@@ -123,6 +123,17 @@ def hand_over(paths, timeout_ms=3000):
     return bool(ok and b"ok" in reply)
 
 
+def accepted(paths):
+    """What a second start may hand over: the same files and folders a
+    first start opens (app/startfiles.py) - PDFs, tool sets, zipped sets,
+    saved emails, folders. Nov 28, Chief of Staff: a .zip, .eml, .msg or
+    folder handed to a running copy was dropped here without a word."""
+    from . import startfiles
+    if not isinstance(paths, list):
+        return []
+    return startfiles.pick([p for p in paths[:200] if isinstance(p, str)])
+
+
 def listen(open_paths):
     """In the running program: take files handed over. Returns the
     server (keep a reference) or None."""
@@ -143,10 +154,8 @@ def listen(open_paths):
                 if not c.canReadLine():
                     return
                 try:
-                    paths = json.loads(bytes(c.readLine()).decode("utf-8"))
-                    paths = [p for p in paths if isinstance(p, str) and
-                             p.lower().endswith((".pdf", ".qstools")) and
-                             os.path.isfile(p)]
+                    paths = accepted(json.loads(
+                        bytes(c.readLine()).decode("utf-8")))
                 except (ValueError, UnicodeDecodeError):
                     paths = []
                 c.write(b"ok\n")

@@ -1,0 +1,3 @@
+QuantiSheet 1.1.50
+- Fixed: with QuantiSheet already open, a zipped set, a saved email or a folder opened from Windows (or started with QuantiSheet) was ignored without a word; only PDFs got through. They now open in the open window, the same as at a first start.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.50 - the full source of this build. Help > About shows the same link.
