@@ -50,7 +50,7 @@ def test_whats_new_111():
         assert w in s
     assert "Adobe" not in s and "Bluebeam" not in s
     from app import __version__
-    assert __version__ == "1.1.33"
+    assert __version__ == "1.1.51"
 
 
 def test_whats_new_112():
@@ -548,4 +548,222 @@ def test_whats_new_1133():
         assert w in s
     for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro"):
+        assert bad not in s
+
+
+def test_whats_new_1134():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.34"]
+    for w in ("Faster OCR", "Auto Scale", "smaller program", "v1.1.34"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus"):
+        assert bad not in s
+
+
+def test_whats_new_1135():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.35"]
+    for w in ("SCALE: NONE", "who pressed Send",
+              "Send Error Reports Automatically", "v1.1.35"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus"):
+        assert bad not in s
+
+
+def test_whats_new_1136():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.36"]
+    for w in ("Terms of Service (version 1.1)", "clickable",
+              "browser add-on", "v1.1.36"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge"):
+        assert bad not in s
+
+
+def test_whats_new_1137():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.37"]
+    for w in ("browser add-on", "v1.1.37"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1138():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.38"]
+    for w in ("browser add-on", "v1.1.38"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1139():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.39"]
+    for w in ("browser add-on", "Ctrl+Z", "v1.1.39"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1140():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.40"]
+    for w in ("Outlook", "drag", "v1.1.40"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1141():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.41"]
+    for w in ("browser add-on", "Cut-outs", "v1.1.41"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1142():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.42"]
+    for w in ("Outlook", "colour", "v1.1.42"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1143():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.43"]
+    for w in ("whole email", "Outlook", "v1.1.43"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1144():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.44"]
+    for w in ("half-sent", "never touched", "v1.1.44"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1145():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.45"]
+    for w in ("Zipped bid sets", ".zip", "new Outlook", "v1.1.45"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1146():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.46"]
+    for w in ("new Outlook", "promise", "Explorer", "v1.1.46"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1147():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.47"]
+    for w in ("Saved emails", ".eml", "File > Open", "v1.1.47"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1148():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.48"]
+    for w in (".msg", "project folder", "v1.1.48"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave"):
+        assert bad not in s
+
+
+def test_whats_new_1149():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.49"]
+    for w in ("several PDFs at once", "saved email", "v1.1.49"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave", "Chief"):
+        assert bad not in s
+
+
+def test_whats_new_1150():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.50"]
+    for w in ("already open", "saved email", "v1.1.50"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave", "Chief"):
+        assert bad not in s
+
+
+def test_whats_new_1151():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.51"]
+    for w in ("add-on store", "v1.1.51"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave", "Chief"):
         assert bad not in s
