@@ -35,3 +35,4 @@ private/
 FOR_CLAUDE_*
 *.esx
 .work/
+outlook_addin_proof/manifest.xml
