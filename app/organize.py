@@ -8,7 +8,7 @@ leaves the document untouched; apply_plan() makes it so.
 import logging
 
 import fitz
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QItemSelectionModel, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QImage, QPixmap, QTransform
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
                                QHBoxLayout, QLabel, QListWidget,
@@ -28,7 +28,12 @@ def apply_plan(doc, plan):
         raise ValueError("A document needs at least one page.")
     seen = set()
     order = []
-    with jobdata.keep_scales(doc):           # scales stay with their pages
+    # each new page takes the scale of the page it came from - copies
+    # included. Nov 30, Chief of Staff: keep_scales' "page replaced in the
+    # same slot" rule gave a copy the scale of a page deleted in the same
+    # Apply, with no warning, and its takeoffs came out wrong.
+    scales = jobdata._scales(doc)
+    with jobdata.keep_scales(doc):           # (and every embedded file)
         for src, _rot in plan:
             if src in seen:
                 doc.fullcopy_page(src, -1)       # a real copy at the end
@@ -37,11 +42,52 @@ def apply_plan(doc, plan):
                 seen.add(src)
                 order.append(src)
         doc.select(order)
+    if scales or jobdata._scales(doc):
+        jobdata._write_scales(doc, {i: scales[src]
+                                    for i, (src, _r) in enumerate(plan)
+                                    if src in scales})
     for i, (_src, rot) in enumerate(plan):
         if rot % 360:
             p = doc[i]
             p.set_rotation((p.rotation + rot) % 360)
     return len(plan)
+
+
+class PageGrid(QListWidget):
+    """The Organize Pages grid. Dragging pages reorders them
+    (app/pagedrag.py: Qt's own snap mode only moved the pictures)."""
+
+    def startDrag(self, actions):                         # noqa: N802
+        from . import pagedrag
+        pagedrag.start_drag(self)
+
+    def dragEnterEvent(self, e):                          # noqa: N802
+        from . import pagedrag
+        if pagedrag.is_own_drag(self, e):
+            e.setDropAction(Qt.MoveAction)
+            e.accept()
+            return
+        e.ignore()
+
+    def dragMoveEvent(self, e):                           # noqa: N802
+        from . import pagedrag
+        if pagedrag.is_own_drag(self, e):
+            super().dragMoveEvent(e)                 # draws the drop line
+            e.setDropAction(Qt.MoveAction)
+            e.accept()
+            return
+        e.ignore()
+
+    def dropEvent(self, e):                               # noqa: N802
+        from . import pagedrag
+        if not pagedrag.is_own_drag(self, e):
+            e.ignore()
+            return
+        to = pagedrag.target_row(self, e.position().toPoint())
+        rows = sorted(self.row(it) for it in self.selectedItems())
+        e.setDropAction(Qt.MoveAction)
+        e.accept()
+        self.parent_dialog.move_rows(rows, to)
 
 
 class OrganizeDialog(QDialog):
@@ -80,12 +126,12 @@ class OrganizeDialog(QDialog):
         self.size.valueChanged.connect(self._resize)
         bar.addWidget(self.size)
         v.addLayout(bar)
-        self.list = QListWidget()
+        self.list = PageGrid()
+        self.list.parent_dialog = self
         self.list.setViewMode(QListWidget.IconMode)
-        self.list.setMovement(QListWidget.Snap)
         self.list.setResizeMode(QListWidget.Adjust)
-        self.list.setDragDropMode(QAbstractItemView.InternalMove)
-        self.list.setDefaultDropAction(Qt.MoveAction)
+        from . import pagedrag
+        pagedrag.setup(self.list)
         self.list.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.list.setSpacing(12)
         self.list.setWordWrap(True)
@@ -161,10 +207,38 @@ class OrganizeDialog(QDialog):
         src, rot = it.data(ROLE)
         return int(src), int(rot)
 
+    def release(self):
+        """Free the page pictures and the window itself (it was made with
+        the main window as its parent, which would otherwise keep it, and
+        every thumbnail in it, until QuantiSheet closes)."""
+        self._queue = []
+        self._closed = True
+        self._thumbs.clear()
+        try:
+            self.list.clear()
+        except RuntimeError:
+            pass
+        self.setParent(None)
+        self.deleteLater()
+
+    def done(self, result):                               # noqa: D401
+        """Closing stops the thumbnails still waiting to be drawn (Nov 30,
+        Chief of Staff: on a big PDF they went on loading after the window
+        closed, then failed)."""
+        self._queue = []
+        self._closed = True
+        super().done(result)
+
     def _load_some(self):
         """Render thumbnails a few at a time so big sets open at once."""
+        if getattr(self, "_closed", False):
+            return
+        try:
+            self.list.count()
+        except RuntimeError:                     # the window is gone
+            return
         for _ in range(6):
-            if not self._queue:
+            if not self._queue or getattr(self, "_closed", False):
                 return
             src = self._queue.pop(0)
             for it in self.items():
@@ -237,7 +311,28 @@ class OrganizeDialog(QDialog):
         self._renumber()
 
     def move(self, row, to):
-        """Move one page (what a drag does)."""
+        """Move one page so it ends up at row `to`."""
         it = self.list.takeItem(row)
         self.list.insertItem(to, it)
         self._renumber()
+
+    def move_rows(self, rows, to):
+        """What a drag does: the pages at `rows` go before row `to` (as
+        they stood before the move), still in their order and selected."""
+        from . import pagedrag
+        n = self.list.count()
+        order = pagedrag.new_order(n, rows, to)
+        if order == list(range(n)):
+            return False
+        items = [self.list.takeItem(0) for _ in range(n)]
+        for r in order:
+            self.list.addItem(items[r])
+        self.list.clearSelection()
+        moved = set(rows)
+        for new, old in enumerate(order):
+            if old in moved:
+                self.list.item(new).setSelected(True)
+        self.list.setCurrentRow(order.index(sorted(moved)[0]),
+                                QItemSelectionModel.NoUpdate)
+        self._renumber()
+        return True

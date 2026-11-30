@@ -1,0 +1,4 @@
+QuantiSheet 1.1.46
+- Dragging a PDF attachment out of Outlook onto QuantiSheet did nothing with the new Outlook and Outlook on the web: they do not hand over a file, only a promise to download it once it is dropped, and only to a program that asks the way Windows Explorer does. QuantiSheet now asks that way. The PDF (or .zip) is copied to Downloads\QuantiSheet and opens. Dragging files from a folder works as before.
+- A drag the window does not take now leaves a line in the log saying what kind of data it carried (never a name or contents), so the next one that fails can be explained.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.46 - the full source of this build. Help > About shows the same link.

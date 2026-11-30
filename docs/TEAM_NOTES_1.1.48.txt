@@ -1,0 +1,5 @@
+QuantiSheet 1.1.48
+- Emails saved by Outlook (.msg) open the same way as .eml ones: open or drop one and the PDFs attached to it open. QuantiSheet reads the file itself; Outlook does not have to be installed or running.
+- A whole email dragged from classic Outlook is now read straight from the drag when Outlook hands it over, without asking Outlook afterwards.
+- Drop a folder on QuantiSheet and it becomes the project folder, the same as File > Open Project Folder: its PDFs are listed under Documents.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.48 - the full source of this build. Help > About shows the same link.
