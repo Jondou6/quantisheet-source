@@ -1,0 +1,4 @@
+QuantiSheet 1.1.47
+- Saved emails: open or drop a saved email (.eml) and the PDFs attached to it open. A whole email dragged out of the new Outlook arrives this way too. Zipped sets attached to the email open as well. Only the PDFs and .zip files are saved (in Downloads\QuantiSheet); the email's text is not read and the email itself is not kept.
+- File > Open now also lists zipped sets of PDFs (.zip) and saved emails (.eml), and both open when given to QuantiSheet any other way a PDF can be.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.47 - the full source of this build. Help > About shows the same link.

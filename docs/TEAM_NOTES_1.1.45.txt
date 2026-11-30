@@ -1,0 +1,4 @@
+QuantiSheet 1.1.45
+- Zipped bid sets: drop a .zip on QuantiSheet (from a folder, or a .zip attachment dragged from Outlook) and the PDFs inside open. They are saved in their own folder under Downloads\QuantiSheet, named after the .zip, in sheet order; the first 20 open. The .zip itself is not changed. A password-protected .zip has to be unzipped in Windows first.
+- Several PDFs dragged from an email at once: QuantiSheet now takes each file the mail program hands over with the drag, so this can work with the new Outlook too, not only classic Outlook.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.45 - the full source of this build. Help > About shows the same link.

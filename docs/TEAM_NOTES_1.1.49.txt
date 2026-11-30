@@ -1,0 +1,4 @@
+QuantiSheet 1.1.49
+- Fixed: starting QuantiSheet with several PDFs at once (for example a group of files opened together from a folder), or with a zipped set, a saved email or a folder, did nothing - it stopped before the window opened. They now open in the window, the same as when they are dropped on it.
+- Fixed: after a dropped saved email opened its PDFs, a note wrongly said the email was "not a PDF, skipped".
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.49 - the full source of this build. Help > About shows the same link.
