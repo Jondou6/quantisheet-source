@@ -1,0 +1,3 @@
+QuantiSheet 1.1.51
+- The Open in QuantiSheet browser add-on, once installed from a browser's add-on store, sends PDFs straight to QuantiSheet (no download step). Before, only the copy loaded by hand could.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.51 - the full source of this build. Help > About shows the same link.

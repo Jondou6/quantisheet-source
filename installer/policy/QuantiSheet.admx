@@ -39,6 +39,12 @@
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
+    <policy name="DontAddPrinter" class="Both" displayName="$(string.DontAddPrinter)" explainText="$(string.DontAddPrinter_Help)" key="Software\Policies\QuantiSheet" valueName="DontAddPrinter">
+      <parentCategory ref="Licensing" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
     <policy name="PriceDatabasePath" class="Both" displayName="$(string.PriceDatabasePath)" explainText="$(string.PriceDatabasePath_Help)" presentation="$(presentation.PriceDatabasePath)" key="Software\Policies\QuantiSheet">
       <parentCategory ref="Shared" />
       <supportedOn ref="SUPPORTED_QuantiSheet" />
@@ -111,6 +117,18 @@
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
     <policy name="DisablePackageStatus" class="Both" displayName="$(string.DisablePackageStatus)" explainText="$(string.DisablePackageStatus_Help)" key="Software\Policies\QuantiSheet" valueName="DisablePackageStatus">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableErrorReports" class="Both" displayName="$(string.DisableErrorReports)" explainText="$(string.DisableErrorReports_Help)" key="Software\Policies\QuantiSheet" valueName="DisableErrorReports">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableBrowserAddon" class="Both" displayName="$(string.DisableBrowserAddon)" explainText="$(string.DisableBrowserAddon_Help)" key="Software\Policies\QuantiSheet" valueName="DisableBrowserAddon">
       <parentCategory ref="Internet" />
       <supportedOn ref="SUPPORTED_QuantiSheet" />
       <enabledValue><decimal value="1" /></enabledValue>

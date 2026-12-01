@@ -1,0 +1,3 @@
+QuantiSheet 1.1.52
+- Fixed: dragging page thumbnails to put pages in a new order did nothing, in the Pages panel and in Organize Pages - the picture moved but the page order stayed the same. Dragging now moves the pages: they go before the page you drop on (or after it, if you drop past its middle), and a line shows where. Several selected pages move together, as one step Ctrl+Z undoes.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.52 - the full source of this build. Help > About shows the same link.

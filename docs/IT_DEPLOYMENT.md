@@ -72,7 +72,7 @@ Optional switches. Each one writes the matching policy value to `HKLM\Software\P
 | `/OFFLINE=1` | `OfflineMode` |
 | `/NOAI=1` | `DisableAI` |
 
-Tasks: `/TASKS="openwith,gpo"` is the default. Add `printer` for the "QuantiSheet" printer (below; off by default since 0.12.26). Add `relay` to run the collaboration relay on this machine. Add `desktopicon` for an all-users desktop shortcut.
+Tasks: `/TASKS="openwith,gpo,printer"` is the default. The `printer` task adds the "QuantiSheet" printer (below; on by default again from 1.1.55 - leave it out of `/TASKS` to skip it). Add `relay` to run the collaboration relay on this machine. Add `desktopicon` for an all-users desktop shortcut.
 
 QuantiSheet 1.0.0 and later have no agreement page; `/ACCEPTAGREEMENT=1` is still accepted and does nothing.
 
@@ -111,7 +111,8 @@ The file `QuantiSheet.exe` (its file version) in the install folder also works a
 
 Print from any program to the printer **QuantiSheet** and the pages open in QuantiSheet as a new PDF, the way "Adobe PDF" works. A copy is kept in each person's `Documents\QuantiSheet\Printed`.
 
-- **Added by** the server setup (task `printer`, off by default), the MSI (`PRINTER=1`; off by default), or by hand: `QuantiSheet.exe printer --install --all-users` as administrator. Standalone users can use Help > Add the QuantiSheet Printer (Windows asks for an administrator).
+- **Added by** the server setup (task `printer`, on by default from 1.1.55), the MSI (on by default from 1.1.55; `PRINTER=0` leaves it out), or by hand: `QuantiSheet.exe printer --install --all-users` as administrator.
+- **Added by itself** (from 1.1.55): a few seconds after QuantiSheet first starts on a PC without the printer, it asks Windows to add it (one administrator prompt; a "no" is not asked again, and Help > Add the QuantiSheet Printer still does it). With a per-user install the elevated program is Windows' own PowerShell with fixed steps in its command line - QuantiSheet.exe in a user-writable folder is never run as administrator. Where the printer is already there, QuantiSheet only switches on that person's print helper. Policy **DontAddPrinter** turns the automatic add off (Help > Add the QuantiSheet Printer still works).
 - **Removed by** uninstalling, or `QuantiSheet.exe printer --remove`. `QuantiSheet.exe printer --status` shows what is there.
 - **How it works:** the printer uses Windows' own *Microsoft Print To PDF* driver (no third-party driver), with a file port `C:\ProgramData\QuantiSheet\print\spool\job.pdf`. Windows writes each job there as the person printing; a small helper (`QuantiSheet.exe print-helper`) runs **as each signed-in person**, started at sign-in by the value *QuantiSheet Printer* under `HKLM` (all users, `--all-users`) or `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (one person, `printer --user-on`), and by QuantiSheet when it opens. It only touches that person's own jobs: it checks the file's owner, saves it into their Documents (redirected or network Documents folders work) and opens it in QuantiSheet. A person's jobs queue one at a time. Nothing runs as SYSTEM.
 - **Why it changed (0.12.26):** 0.12.24-0.12.25 ran the helper as SYSTEM from a scheduled task and started QuantiSheet in the user's session from there. Microsoft Defender's machine-learning rules flagged that as malware (`Trojan:Win32/Bearfoos.A!ml`) on an unsigned build. On a Remote Desktop server, two people printing at the very same moment can make the second job fail (the port is one file); print again.
@@ -160,6 +161,9 @@ Users can't change these inside the program. `LicenseKey`, `AcceptAgreement` and
 | `DisableAI` | on/off | Local AI features off. |
 | `DisableUpdateCheck` | on/off | No daily update check: the team copy's check for a newer version, and the Microsoft Store copy's reminder when the Store has an update waiting (the Store does the install). |
 | `DisablePackageStatus` | on/off | No live package status (Package Tracker > Check Status). |
+| `DisableErrorReports` | on/off | Team copy only: removes Help > Send Error Reports Automatically (off unless a tester turns it on). |
+| `DontAddPrinter` | on/off | QuantiSheet doesn't add the "QuantiSheet" printer by itself when it starts (no administrator prompt). Help > Add the QuantiSheet Printer and the setup's `printer` task still add it. |
+| `DisableBrowserAddon` | on/off | QuantiSheet takes no PDFs from the Open in QuantiSheet browser add-on (its direct line and its `quantisheet://` links). Nothing leaves the computer either way. |
 
 ### Which settings work in which copy
 
@@ -169,6 +173,8 @@ Every setting is read from the same registry keys, so Group Policy works the sam
 |---|---|---|
 | `LicenseKey`, `SkipEmailSignIn`, `PriceDatabasePath`, `RelayURL`, `RelayToken`, `DisableAI`, `AIHost`, `OfflineMode`, `DisableAerial`, `DisableWeather`, `DisableRateLookup`, `DisableDocuSign`, `DisableDropbox`, `DropboxAppKey`, `DisableQuantiLink`, `QuantiLinkURL`, `QuantiLinkKey`, `DisablePackageStatus`, `LogDirectory` | Yes | Yes |
 | `DisableUpdateCheck` | Turns off the signed daily check | Turns off the Store-update reminder |
+| `DisableErrorReports` | Removes Help > Send Error Reports Automatically | Not in the Store copy |
+| `DisableBrowserAddon` | Turns off the add-on's direct line and its links | Turns off its links (the Store copy has no direct line) |
 | Right-click actions in File Explorer | Setup option "Add QuantiSheet actions to the right-click menu" | PDFs only: Open in QuantiSheet, Reduce size. Convert to PDF and Combine PDFs (folders) need the setup copy |
 | "QuantiSheet" printer | Setup option | Switch on "QuantiSheet Printer" in Settings > Apps > Startup |
 
@@ -191,6 +197,7 @@ Opening, marking up, measuring, estimating and printing drawings never use the i
 | Local AI | `localhost:11434` (or `AIHost`) – stays on your network | `DisableAI` |
 | Live package status (Package Tracker > Check Status, only with that carrier's keys; only the tracking number is sent) | `onlinetools.ups.com`, `apis.fedex.com`, `apis.usps.com`, `api-eu.dhl.com` | `DisablePackageStatus` |
 | Update check (team copy only; once a day and Help > Check for Updates Now) | `pub-1121abaa7290424187564108985e68a0.r2.dev` (the team update host, Cloudflare R2; set in `app/updatecheck.py` `UPDATE_BASE`) | `DisableUpdateCheck` |
+| Automatic error reports (team copy only, and only after a tester turns on Help > Send Error Reports Automatically; a short report with no drawings, job files, file names, prices or logs) | `reports.quantisheet.com` | `DisableErrorReports` |
 | Collaboration | your own relay (`RelayURL`), TCP 8765 and 8766 | don't set a relay |
 
 `OfflineMode` turns off every internet feature above.

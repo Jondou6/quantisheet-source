@@ -71,7 +71,7 @@ ChangesEnvironment=no
 Name: "desktopicon"; Description: "Desktop shortcut for every user"; GroupDescription: "Shortcuts:"; Flags: unchecked
 Name: "openwith"; Description: "Add QuantiSheet to ""Open with"" for PDF files"; GroupDescription: "Shortcuts:"
 Name: "gpo"; Description: "Copy the Group Policy template (ADMX) to this computer's PolicyDefinitions"; GroupDescription: "IT:"
-Name: "printer"; Description: "Add the ""QuantiSheet"" printer (print from any program to a new PDF)"; GroupDescription: "Shortcuts:"; Flags: unchecked
+Name: "printer"; Description: "Add the ""QuantiSheet"" printer (print from any program to a new PDF)"; GroupDescription: "Shortcuts:"
 Name: "relay"; Description: "Run the collaboration relay on this server (starts with Windows, TCP 8765/8766, firewall rule added)"; GroupDescription: "IT:"; Flags: unchecked
 
 [Dirs]

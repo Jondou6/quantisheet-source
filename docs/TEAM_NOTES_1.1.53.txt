@@ -1,0 +1,4 @@
+QuantiSheet 1.1.53
+- Fixed (serious): putting several pages in a new order - dragging more than one page in the Pages panel, or Apply in Organize Pages - could remove the takeoff data stored in the PDF (scales, assemblies and other takeoff files, and files attached to the PDF), and it stayed gone after saving. Every file in the PDF is now kept through any change to the pages. If a PDF was reordered in 1.1.52 and saved, reopen an earlier copy; Ctrl+Z before saving brings the data back.
+- Fixed: closing Organize Pages on a large PDF could leave page pictures still loading behind it, which then failed.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.53 - the full source of this build. Help > About shows the same link.
