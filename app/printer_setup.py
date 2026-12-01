@@ -105,6 +105,100 @@ def status():
     return rows
 
 
+PRINTERS_KEY = r"SYSTEM\CurrentControlSet\Control\Print\Printers"
+
+
+def printer_exists():
+    """Is the "QuantiSheet" printer in Windows? A quick registry look
+    (no PowerShell), for the check when QuantiSheet starts."""
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            PRINTERS_KEY + "\\" + ph.PRINTER):
+            return True
+    except OSError:
+        return False
+
+
+def admin_script():
+    """The administrator part of install() as one PowerShell script, for
+    Windows' own PowerShell to run elevated (Dec 1, Jon: the printer
+    "needs to be on automatically"). QuantiSheet.exe itself is never run
+    as administrator from a per-user install - a folder the user can
+    change (threat model T-006) - so the elevated program is
+    %SystemRoot%'s powershell.exe and the script travels in its command
+    line; nothing it reads is in a folder the user can change. Fixed
+    text: the only values in it are QuantiSheet's own constants."""
+    spool, port, name, drv = (_q(ph.SPOOL_DIR), _q(ph.PORT), _q(ph.PRINTER),
+                              _q(ph.DRIVER))
+    acl = " ".join(_q(a) for a in (
+        "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F",
+        "*S-1-5-11:(WD,AD,S,RA)", "*S-1-3-0:(OI)(CI)(IO)F"))
+    return "\n".join([
+        "$ErrorActionPreference = 'Stop'",
+        f"if (-not (Get-PrinterDriver -Name {drv} -ErrorAction "
+        f"SilentlyContinue)) {{ Add-PrinterDriver -Name {drv} }}",
+        f"New-Item -ItemType Directory -Force -Path {spool} | Out-Null",
+        f"& icacls.exe {spool} /inheritance:r /grant:r {acl} | Out-Null",
+        "if ($LASTEXITCODE -ne 0) { exit 3 }",
+        f"if (-not (Get-PrinterPort -Name {port} -ErrorAction "
+        f"SilentlyContinue)) {{ Add-PrinterPort -Name {port} }}",
+        f"if (Get-Printer -Name {name} -ErrorAction SilentlyContinue) {{ "
+        f"Set-Printer -Name {name} -DriverName {drv} -PortName {port} }} "
+        f"else {{ Add-Printer -Name {name} -DriverName {drv} -PortName "
+        f"{port} }}",
+    ])
+
+
+def elevated_args():
+    """(program, arguments) that add the printer as administrator."""
+    import base64
+    enc = base64.b64encode(admin_script().encode("utf-16-le")).decode()
+    return _ps_exe(), ("-NoProfile -NonInteractive -ExecutionPolicy Bypass "
+                       "-WindowStyle Hidden -EncodedCommand " + enc)
+
+
+def install_elevated(wait=True):
+    """Ask Windows to add the printer (the administrator prompt appears).
+    True when it ran and the printer is there afterwards (or, with
+    wait=False, when the prompt was accepted)."""
+    if not sys.platform.startswith("win"):
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    class SEI(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("fMask", wintypes.ULONG),
+                    ("hwnd", wintypes.HWND), ("lpVerb", wintypes.LPCWSTR),
+                    ("lpFile", wintypes.LPCWSTR),
+                    ("lpParameters", wintypes.LPCWSTR),
+                    ("lpDirectory", wintypes.LPCWSTR),
+                    ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+                    ("lpIDList", ctypes.c_void_p),
+                    ("lpClass", wintypes.LPCWSTR),
+                    ("hkeyClass", wintypes.HKEY), ("dwHotKey", wintypes.DWORD),
+                    ("hIcon", wintypes.HANDLE),
+                    ("hProcess", wintypes.HANDLE)]
+    exe, args = elevated_args()
+    sei = SEI()
+    sei.cbSize = ctypes.sizeof(SEI)
+    sei.fMask = 0x00000040                   # SEE_MASK_NOCLOSEPROCESS
+    sei.lpVerb, sei.lpFile, sei.lpParameters = "runas", exe, args
+    sei.nShow = 0
+    if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei)):
+        return False                         # declined, or no admin
+    if not wait or not sei.hProcess:
+        return True
+    k32 = ctypes.windll.kernel32
+    k32.WaitForSingleObject(sei.hProcess, 120000)
+    code = wintypes.DWORD()
+    k32.GetExitCodeProcess(sei.hProcess, ctypes.byref(code))
+    k32.CloseHandle(sei.hProcess)
+    return code.value == 0 and printer_exists()
+
+
 def install(all_users=False, exe=None, log=print):
     """Driver check, spool folder, port and printer (admin). With
     all_users, every person gets the sign-in entry (HKLM). Raises

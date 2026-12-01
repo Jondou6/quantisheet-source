@@ -16,7 +16,8 @@ What it installs (per machine, 64-bit, needs admin):
     Administrators (users read only) - IT's policy.json lives there
     (Fable review S1);
   * "Open with" for PDF files (OPENWITH=1, the default);
-  * the "QuantiSheet" printer (PRINTER=1 adds it; off by default);
+  * the "QuantiSheet" printer (PRINTER=0 leaves it out; on by default
+    from 1.1.55 - Jon, Dec 1);
   * the policy values given on the command line, in
     HKLM\\Software\\Policies\\QuantiSheet, exactly like the server setup's
     switches: LICENSEKEY, PRICEDB, RELAYURL, AIHOST, LOGDIR,
@@ -139,7 +140,7 @@ def build(app_dir, out_path, version, publisher="QuantiSheet",
         ("ARPPRODUCTICON", ICON),
         ("ARPCOMMENTS", "QuantiSheet - PDF program for construction"),
         ("UpgradeCode", UPGRADE_CODE),
-        ("OPENWITH", "1"), ("GPO", "1"), ("PRINTER", "0"),
+        ("OPENWITH", "1"), ("GPO", "1"), ("PRINTER", "1"),
         ("SecureCustomProperties", ";".join(PUBLIC))])
     add(db, "Icon", [(ICON, msilib.Binary(icon))])
     add(db, "Upgrade", [
@@ -286,8 +287,8 @@ def build(app_dir, out_path, version, publisher="QuantiSheet",
         ("DesktopIcon", "DesktopFolder", "QUANTI~1|QuantiSheet", "Desktop",
          exe_ref, None, "QuantiSheet", None, ICON, 0, None,
          "INSTALLDIR")])
-    # the "QuantiSheet" printer (PRINTER=1 to add it; off by default since
-    # 0.12.26): the program sets it up and takes it down itself -
+    # the "QuantiSheet" printer (on by default from 1.1.55; PRINTER=0 leaves
+    # it out): the program sets it up and takes it down itself -
     # deferred, failures don't stop the install. Each user's helper then
     # runs as them from sign-in (HKLM Run, --all-users). printer --remove
     # takes the printer away.

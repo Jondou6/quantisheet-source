@@ -2,11 +2,13 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QHBoxLayout,
-                               QHeaderView, QInputDialog, QLabel, QMenu,
-                               QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout)
+                               QHeaderView, QInputDialog, QLabel,
+                               QListWidget, QListWidgetItem, QMenu,
+                               QMessageBox, QPushButton, QSplitter,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
-from . import bidday, levelboard as LB
+from . import bidday, levelboard as LB, subgaps
 from ..dmoney import c2 as _c2
 
 COLORS = {LB.GREEN: QColor(214, 241, 222), LB.YELLOW: QColor(255, 241, 189),
@@ -44,7 +46,8 @@ class LevelBoard(QDialog):
             "<span style='background:#d6f1de'>&nbsp;confirmed&nbsp;</span> "
             "<span style='background:#fff1bd'>&nbsp;unclear&nbsp;</span> "
             "<span style='background:#fad6d2'>&nbsp;gap - plugged from "
-            "our takeoff&nbsp;</span>  Right-click a cell to change it."))
+            "our takeoff&nbsp;</span>  Right-click a cell to change it. "
+            "Drop sub quote PDFs here to add them."))
         self.table = QTableWidget(0, len(FIXED))
         self.table.verticalHeader().hide()
         self.table.horizontalHeader().setSectionResizeMode(
@@ -52,7 +55,25 @@ class LevelBoard(QDialog):
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._menu)
-        lay.addWidget(self.table, 1)
+        # Dec 1 (Jon): the quotes read against the whole takeoff - "the
+        # electrical quote excludes fire alarm"
+        split = QSplitter(Qt.Vertical)
+        split.addWidget(self.table)
+        box = QWidget()
+        bl = QVBoxLayout(box)
+        bl.setContentsMargins(0, 4, 0, 0)
+        self.gap_head = QLabel("<b>Gaps vs my takeoff</b>")
+        self.gap_head.setWordWrap(True)
+        bl.addWidget(self.gap_head)
+        self.gap_list = QListWidget()
+        self.gap_list.setWordWrap(True)
+        self.gap_list.itemDoubleClicked.connect(self._gap_source)
+        bl.addWidget(self.gap_list, 1)
+        split.addWidget(box)
+        split.setSizes([400, 170])
+        lay.addWidget(split, 1)
+        self.setAcceptDrops(True)
+        self.found = []
         self.summary = QLabel("")
         self.summary.setWordWrap(True)
         lay.addWidget(self.summary)
@@ -78,6 +99,7 @@ class LevelBoard(QDialog):
             self.summary.setText("No package yet: New From Trade… builds "
                                  "one from the takeoff and the specs.")
             self.data = None
+            self.fill_gaps()
             return None
         self.data = d = LB.board(self.doc, p)
         names = [b["name"] for b in d["bidders"]]
@@ -107,7 +129,91 @@ class LevelBoard(QDialog):
         self.summary.setText(" &nbsp; ".join(parts) + (
             f"<br>Leveled low: <b>{d['low']}</b>" if d["low"] else "") +
             ("<br>" + q if q else ""))
+        self.fill_gaps()
         return d
+
+    def fill_gaps(self):
+        """Every quote on the board against the whole takeoff."""
+        self.gap_list.clear()
+        p = self.package()
+        self.found = []
+        if p:
+            try:
+                self.found = subgaps.gaps(self.doc, p)
+            except Exception:                             # noqa: BLE001
+                import logging
+                logging.getLogger(__name__).warning(
+                    "gaps vs takeoff failed", exc_info=True)
+        has_quotes = bool(self.data and self.data["bidders"])
+        head = subgaps.summary(self.found) if has_quotes else \
+            "Add or drop in sub quotes to check them against your takeoff."
+        self.gap_head.setText(f"<b>Gaps vs my takeoff</b> - {head}")
+        tint = {subgaps.EXCLUDED: COLORS[LB.RED],
+                subgaps.NOT_QUOTED: COLORS[LB.YELLOW]}
+        for f in self.found:
+            it = QListWidgetItem(subgaps.text(f))
+            if f["kind"] in tint:
+                it.setBackground(tint[f["kind"]])
+            it.setData(Qt.UserRole, f)
+            if f["words"]:
+                it.setToolTip("Double-click to see it in the quote")
+            self.gap_list.addItem(it)
+        return self.found
+
+    def _gap_source(self, item):
+        f = item.data(Qt.UserRole) or {}
+        if f.get("words"):
+            return self.show_source(f["bidder"], exclusion=f["words"])
+        if f.get("row"):
+            r = next((i for i, row in enumerate(
+                (self.data or {}).get("rows") or [])
+                if row["id"] == f["row"]), None)
+            if r is not None:
+                self.table.selectRow(r)
+        return None
+
+    # sub quotes dropped on the window (Dec 1, Jon: "drop in sub quotes")
+    QUOTE_ENDINGS = (".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff")
+
+    def _dropped(self, e):
+        md = e.mimeData()
+        if not md.hasUrls():
+            return []
+        import os
+        return [os.path.normpath(u.toLocalFile()) for u in md.urls()
+                if u.isLocalFile() and
+                u.toLocalFile().lower().endswith(self.QUOTE_ENDINGS)]
+
+    def dragEnterEvent(self, e):
+        if self._dropped(e):
+            e.acceptProposedAction()
+        else:
+            e.ignore()
+
+    def dragMoveEvent(self, e):
+        self.dragEnterEvent(e)
+
+    def dropEvent(self, e):
+        paths = self._dropped(e)
+        if not paths:
+            e.ignore()
+            return
+        e.acceptProposedAction()
+        self.add_quotes(paths)
+
+    def add_quotes(self, paths):
+        """Several quotes at once; returns what each import found."""
+        if not self.package():
+            QMessageBox.information(self, self.windowTitle(),
+                                    "Make a package first (New From Trade), "
+                                    "then drop the quotes in.")
+            return []
+        got = []
+        for p in paths:
+            r = self.add_quote(p)
+            if r is not None:
+                got.append(r)
+        return got
 
     def read_with_ai(self, bidder=None, ask=None, review=None):
         """Read one bidder's quote file again with the AI on this PC;

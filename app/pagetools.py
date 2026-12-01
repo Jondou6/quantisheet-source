@@ -35,6 +35,17 @@ def move(doc, frm, to):
             doc.move_page(frm, to)
 
 
+def reorder(doc, order):
+    """Put the pages in `order` (old page numbers, each once)."""
+    n = doc.page_count
+    if sorted(order) != list(range(n)):
+        raise ValueError("The new page order must list every page once.")
+    if list(order) == list(range(n)):
+        return
+    with jobdata.keep_scales(doc):
+        doc.select(list(order))
+
+
 def insert_blank(doc, after):
     """Insert a blank page (same size as page `after`) after it."""
     ref = doc[after].rect if 0 <= after < doc.page_count else fitz.paper_rect("letter")
