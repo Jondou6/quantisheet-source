@@ -17,6 +17,7 @@ COLS = ["Section", "Required item", "From", "Page", "In the takeoff",
         "Decision", "Note"]
 RED, GREEN, GREY = QColor(250, 214, 210), QColor(214, 241, 222), \
     QColor(235, 235, 235)
+YELLOW = QColor(255, 241, 189)          # only the same kind was found
 
 
 def _it(text, tip=""):
@@ -181,11 +182,14 @@ class SpecChecklistDialog(QDialog):
                 vals = [r["section"], r["text"],
                         "Section Includes" if r["kind"] == "includes" else
                         "Part 2 product", r["page"] + 1,
-                        f"yes - {r['by']}" if r["counted"] else "NOT COUNTED"]
+                        f"yes - {r['by']}" if r["counted"] else
+                        f"CHECK - only {r['by']} (same kind)" if r.get("maybe")
+                        else "NOT COUNTED"]
                 for c, v in enumerate(vals):
                     it = _it(v, r["title"] if c == 0 else "")
                     it.setBackground(GREEN if r["counted"] else
-                                     GREY if r["decision"] else RED)
+                                     GREY if r["decision"] else
+                                     YELLOW if r.get("maybe") else RED)
                     self.table.setItem(i, c, it)
                 if r["counted"]:
                     self.table.setItem(i, 5, _it(""))
@@ -222,11 +226,8 @@ class SpecChecklistDialog(QDialog):
         if i is None or not 0 <= i < len(self._rows):
             return
         r = self._rows[i][1]
-        if not r.get("decision"):
-            # a note alone is kept with the first decision made
-            r["note"] = item.text()
-            return
-        specgap.decide(self.doc, r, r["decision"], item.text())
+        # a note is kept even before a decision is picked (Chief's B2)
+        specgap.decide(self.doc, r, r.get("decision", ""), item.text())
         r["note"] = item.text()
         self._changed()
 

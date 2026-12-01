@@ -104,6 +104,39 @@ const say = (ok, what) => console.log((ok ? 'ok   ' : 'FAIL ') + what);
   await page.waitForFunction(() => window.QSTakeoff && window.QSTakeoff.count() === 1, null, { timeout: 15000 })
     .then(() => say(true, 'the takeoff is kept for that file after a reload'),
           () => say(false, 'the takeoff is kept for that file after a reload'));
+  // edit the PDF (Dec 1, Jon): Edit shows the tools, a text note goes
+  // on, Save PDF downloads the PDF with it written in
+  await page.tap('#qsWebEdit');
+  say(await page.isVisible('#editorFreeText') && await page.isVisible('#qsWebSavePdf'),
+      'Edit shows the PDF editing tools and Save PDF on a phone');
+  await page.tap('#editorFreeText');
+  await page.waitForTimeout(300);
+  const at = await page.evaluate(() => {
+    const r = document.querySelector('.page[data-page-number="1"] .canvasWrapper').getBoundingClientRect();
+    return [r.left + r.width * 0.3, r.top + r.height * 0.15];
+  });
+  await page.mouse.click(at[0], at[1]);
+  await page.waitForTimeout(400);
+  await page.keyboard.type('Field note 42');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  const edits = await page.evaluate(() => window.PDFViewerApplication.pdfDocument.annotationStorage.size);
+  say(edits >= 1, 'a text note was added (' + edits + ' edit)');
+  [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.tap('#qsWebSavePdf')]);
+  const saved = fs.readFileSync(await dl.path());
+  const st = saved.toString('latin1');
+  say(/\.pdf$/i.test(dl.suggestedFilename()) && st.startsWith('%PDF') && /\/FreeText/.test(st) && saved.length > fs.statSync(PLAN).size,
+      'Save PDF: ' + dl.suggestedFilename() + ' has the note in it (' + saved.length + ' bytes)');
+  fs.writeFileSync(WORK + '/edited.pdf', saved);
+  // a takeoff tool turns the editing tool off
+  const modeBefore = await page.evaluate(() => window.PDFViewerApplication.pdfViewer.annotationEditorMode);
+  await page.evaluate(() => window.QSTakeoff.open());
+  await page.waitForTimeout(300);
+  await page.tap('button[data-tool=length]');
+  await page.waitForTimeout(300);
+  say(await page.evaluate(() => window.PDFViewerApplication.pdfViewer.annotationEditorMode) === 0,
+      'picking a takeoff tool turns the editing tool off (was mode ' + modeBefore + ')');
+  await page.screenshot({ path: WORK + '/3-edit.png' });
   say(asked.length === 0, 'nothing was asked of any other site: ' + (asked.slice(0, 3).join(' ') || 'none'));
   say(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 2).join(' | ') : ''));
   console.log('files in', WORK);

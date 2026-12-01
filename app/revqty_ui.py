@@ -167,6 +167,9 @@ class RevisionQtyDialog(QDialog):
             self.table.setRowCount(0)
             return
         self.head.setText(revqty.summary(rep))
+        # an incomplete total must not look complete (Chief's B3)
+        self.head.setStyleSheet("color:#b3261e;font-weight:600"
+                                if rep.get("unmeasured") else "")
         show_all = self.unchanged.isChecked()
         self._rows = [s for s in rep["sheets"]
                       if show_all or s["status"] != "same"]
