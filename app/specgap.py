@@ -265,38 +265,53 @@ def vocabulary(doc):
 
 
 def covered_by(item, vocab):
-    """The takeoff entry that counts a required item, or None. Its words
-    must turn up in one entry (one word for a one- or two-word item, two
-    for longer), or the two share a scope family; a coded entry of
-    another division doesn't count."""
+    """(the takeoff entry that counts a required item, how) or (None, "").
+
+    how is "words": the item's words turn up in one entry (one word for a
+    one- or two-word item, two for longer) and so does its last word -
+    what the item is ("Fire alarm control PANEL" is not counted by "Fire
+    alarm wire"). Or how is "family": nothing names it, but an entry of
+    the same scope family is in the takeoff (horn/strobes for a fire alarm
+    panel) - only a maybe, shown to be checked, never counted (Chief's
+    B1, Dec 1). A coded entry of another division doesn't count."""
     from .estimating import subgaps
-    words = set(_words(item["text"]))
+    text = re.sub(r"\([^)]*\)", " ", item["text"])
+    order = _words(text) or _words(item["text"])
+    words = set(order)
     if not words:
-        return None
+        return None, ""
+    head = order[-1]
     need = 1 if len(words) <= 2 else 2
-    fams = set(subgaps.families_of(item["text"]))
-    best, score = None, 0
+    fams = set(subgaps.families_of(item["text"], specific=True))
+    best, score, kin = None, 0, None
     for v in vocab:
         if v["division"] and item.get("division") and \
                 v["division"] != item["division"]:
             continue
         hit = len(words & v["words"])
-        if hit >= need or (fams & v["families"]):
-            s = hit + (1 if fams & v["families"] else 0)
-            if s > score:
-                best, score = v, s
-    return best
+        if hit >= need and head in v["words"]:
+            if hit > score:
+                best, score = v, hit
+        elif kin is None and fams & v["families"]:
+            kin = v
+    if best is not None:
+        return best, "words"
+    if kin is not None:
+        return kin, "family"
+    return None, ""
 
 
 def check(items, vocab):
-    """Each required item with what counts it: adds "counted" (bool) and
-    "by" (the takeoff entry's name, "<part> in <item>" for a part)."""
+    """Each required item with what counts it: adds "counted" (bool),
+    "maybe" (only an entry of the same scope family was found) and "by"
+    (the takeoff entry's name, "<part> in <item>" for a part)."""
     rows = []
     for it in items:
-        v = covered_by(it, vocab)
+        v, how = covered_by(it, vocab)
         by = "" if v is None else (
             f"{v['name']} in {v['via']}" if v["via"] else v["name"])
-        rows.append(dict(it, counted=v is not None, by=by))
+        rows.append(dict(it, counted=how == "words", maybe=how == "family",
+                         by=by))
     return rows
 
 
@@ -332,12 +347,15 @@ def write(doc, data):
 
 
 def decide(doc, item, decision, note=""):
-    """Record (or with decision "" clear) a bid-day decision."""
+    """Record a bid-day decision and its note. With decision "" the
+    decision is cleared; a note typed before any decision is kept on its
+    own (Chief's B2, Dec 1), and with no note either nothing is kept."""
     if decision and decision not in DECISIONS:
         raise ValueError(f"not a decision: {decision!r}")
     data = read(doc)
     k = norm_key(item["section"], item["text"])
-    if not decision:
+    note = str(note or "").strip()
+    if not decision and not note:
         data["decisions"].pop(k, None)
     else:
         who = ""
@@ -385,6 +403,10 @@ def summary(rep):
          f"{rep['counted']} counted in the takeoff, {n} not counted")
     if n:
         s += f" ({rep['open']} still open, {rep['decided']} decided)"
+    maybe = sum(1 for r in rep["rows"] if r.get("maybe"))
+    if maybe:
+        s += (f"; {maybe} of them only have something of the same kind in "
+              "the takeoff - check them")
     if rep["empty"]:
         s += (f". {len(rep['empty'])} section"
               f"{'s' if len(rep['empty']) != 1 else ''} with nothing of "
@@ -417,7 +439,9 @@ def export_xlsx(rep, path):
         ws.append([safe(r["section"]), safe(r["title"]), safe(r["text"]),
                    "Section Includes" if r["kind"] == "includes" else
                    "Part 2", r["page"] + 1,
-                   "yes" if r["counted"] else "NO", safe(r["by"]),
+                   "yes" if r["counted"] else
+                   "check - same scope family" if r.get("maybe") else "NO",
+                   safe(r["by"]),
                    r["decision"], safe(r["note"])])
     for col, w in zip("ABCDEFGHI", (12, 30, 44, 16, 6, 12, 30, 16, 30)):
         ws.column_dimensions[col].width = w

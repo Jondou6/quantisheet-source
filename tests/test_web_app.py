@@ -67,3 +67,16 @@ def test_finger_taps_reach_further_for_a_line_end():
     t = _read("browser_extension", "takeoff.js")
     assert 'e.pointerType === "touch" ? 20 : 9' in t
     assert "window.QS_WEB" in t and "window.QSTakeoff" in t
+
+
+def test_the_pdf_can_be_edited_and_saved_on_any_screen():
+    """Dec 1 (Jon): "at quantisheet.com/app we need to be able to edit the
+    pdf" - PDF.js's own editing tools, shown on a phone with Edit, and
+    Save PDF writes the edits into the downloaded PDF."""
+    js = _read("web_app", "web-qs.js")
+    assert 'o.set("annotationEditorMode", 0)' in js
+    assert "qsWebEdit" in js and "qsWebSavePdf" in js
+    assert "body.qsEditing #editorModeButtons{display:flex!important}" in js
+    assert "app.downloadOrSave()" in js
+    t = _read("browser_extension", "takeoff.js")
+    assert '"switchannotationeditormode"' in t and "stop: () =>" in t

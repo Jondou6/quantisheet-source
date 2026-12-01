@@ -80,16 +80,36 @@ def test_what_the_takeoff_counted_and_what_it_never_did():
     assert by["Acoustical Joint Sealant"][0] is False
 
 
-def test_a_scope_family_counts_a_required_item():
+def test_a_scope_family_alone_is_only_a_maybe():
+    """Chief's B1 (Dec 1): horn/strobes in the takeoff don't count the fire
+    alarm panel nobody took off - it's shown to be checked."""
     fa = {"number": "28 31 00", "title": "Fire Detection and Alarm",
           "division": "28"}
-    items = specgap.section_items(
-        [("1.2 SUMMARY", 0, (0, 0, 1, 1)),
-         ("A. Fire alarm system devices.", 0, (0, 0, 1, 1)),
-         ("B. Duct smoke detectors.", 0, (0, 0, 1, 1))], fa)
-    rows = specgap.check(items, _vocab())
-    assert [r["counted"] for r in rows] == [True, True]
-    assert rows[0]["by"] == "Smoke Detector"
+    lines = [("1.2 SUMMARY", 0, (0, 0, 1, 1)),
+             ("A. Fire alarm control panel.", 0, (0, 0, 1, 1)),
+             ("B. Smoke detectors.", 0, (0, 0, 1, 1)),
+             ("C. Horn/strobe notification appliances.", 0, (0, 0, 1, 1)),
+             ("C. Duct smoke detectors.", 0, (0, 0, 1, 1)),
+             ("PART 2 - PRODUCTS", 0, (0, 0, 1, 1)),
+             ("2.1 MANUAL PULL STATIONS", 0, (0, 0, 1, 1)),
+             ("2.2 ANNUNCIATOR PANEL", 0, (0, 0, 1, 1))]
+    rows = specgap.check(specgap.section_items(lines, fa), _vocab() + [
+        {"name": "Horn/Strobe", "words": set(specgap._words("Horn/Strobe")),
+         "division": "28", "families": {"fire alarm"}, "via": ""},
+        {"name": "Fire alarm wire", "words": set(specgap._words(
+            "Fire alarm wire")), "division": "28",
+         "families": {"fire alarm"}, "via": ""}])
+    got = {r["text"]: (r["counted"], r["maybe"]) for r in rows}
+    assert got["Smoke detectors"] == (True, False)
+    assert got["Duct smoke detectors"] == (True, False)
+    # the panels: nobody named them - a maybe, not counted
+    assert got["Fire alarm control panel"] == (False, True)
+    assert got["Annunciator Panel"] == (False, True)
+    assert got["Manual Pull Stations"] == (False, True)
+    rep = specgap.checklist(None, items=specgap.section_items(lines, fa),
+                            secs=[], vocab=_vocab())
+    assert rep["open"] == sum(1 for r in rep["rows"] if not r["counted"])
+    assert "same kind in the takeoff - check them" in specgap.summary(rep)
 
 
 def test_checklist_decisions_and_summary(tmp_path):
@@ -120,6 +140,14 @@ def test_checklist_decisions_and_summary(tmp_path):
     d2 = fitz.open("pdf", doc.tobytes())
     assert specgap.read(d2)["decisions"]
     specgap.decide(doc, blank, "")
+    assert specgap.read(doc)["decisions"] == {}
+    # Chief's B2: a note typed before any decision is kept
+    specgap.decide(doc, blank, "", "ask the insulation sub")
+    rep = specgap.checklist(doc, items=items, secs=secs, vocab=_vocab())
+    r = next(r for r in rep["rows"] if r["text"] == blank["text"])
+    assert r["note"] == "ask the insulation sub" and r["decision"] == ""
+    assert rep["decided"] == 0 and rep["open"] == 3
+    specgap.decide(doc, blank, "", "")
     assert specgap.read(doc)["decisions"] == {}
     with pytest.raises(ValueError):
         specgap.decide(doc, blank, "maybe")

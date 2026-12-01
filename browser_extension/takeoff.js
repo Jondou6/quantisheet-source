@@ -742,6 +742,11 @@
     finish();
     state.tool = state.tool === tool ? null : tool;
     state.at = null;
+    // a PDF editing tool (text, drawing...) steps aside for takeoff
+    if (state.tool && app.pdfViewer && app.pdfViewer.annotationEditorMode > 0) {
+      app.eventBus.dispatch("switchannotationeditormode",
+                            { source: window, mode: 0 });
+    }
     if (state.tool) loadSnaps((app.page || 1) - 1);
     drawAll();
     hint();
@@ -1094,6 +1099,7 @@
   }
 
   window.QSTakeoff = { data, totals, useKey,
+                       stop: () => { if (state.tool) setTool(state.tool); },
                        count: () => state.marks.length,
                        open: () => { if (panel) { dock(true); showPanel(); } } };
 })();

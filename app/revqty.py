@@ -242,6 +242,8 @@ def line(row):
             for r in row["rows"]]
     if not bits:
         why = row.get("why") or "no quantity moved"
+        if row.get("measured") is False:
+            why = "not measured - " + why + " (not in the total)"
         head = {"new": "new sheet", "removed": "removed"}.get(row["status"])
         return f"{name}: " + (f"{head} - " if head else "") + why
     if row["dollars"] is not None:
@@ -314,15 +316,23 @@ def track(old, new, rate=None, progress=None, compare=None,
         for w in (wb, wa):
             if w and w not in why:
                 why.append(w)
-        out.append(sheet_row(p, b, a, rate, "AI Takeoff, both sets",
-                             "; ".join(why)))
+        if why:
+            # one side (or both) couldn't be measured, or only in part:
+            # a difference would be the whole of the other side - the
+            # sheet is listed as not measured, never priced (Chief's B3)
+            row = sheet_row(p, {}, {}, rate, "not measured", "; ".join(why))
+            row["measured"] = False
+            out.append(row)
+            continue
+        out.append(sheet_row(p, b, a, rate, "AI Takeoff, both sets"))
     priced = [s["dollars"] for s in out if s["dollars"] is not None]
     return {"sheets": out, "dollars": sum(priced, Z),
             "unpriced": sum(1 for s in out for r in s["rows"]
                             if r["dollars"] is None),
             "changed": sum(1 for s in out if s["status"] != "same"),
             "same": sum(1 for s in out if s["status"] == "same"),
-            "stopped": stopped}
+            "stopped": stopped,
+            "unmeasured": sum(1 for s in out if s.get("measured") is False)}
 
 
 def summary(report):
@@ -330,6 +340,11 @@ def summary(report):
     head = (f"{n} sheet{'s' if n != 1 else ''} changed, "
             f"{report['same']} unchanged. Bid price change: "
             f"{money(report['dollars'])}")
+    u = report.get("unmeasured", 0)
+    if u:
+        head += (f" - INCOMPLETE: {u} of the {n} changed sheet"
+                 f"{'s' if n != 1 else ''} could not be measured and "
+                 f"{'are' if u != 1 else 'is'} not in this total")
     if report["unpriced"]:
         head += (f" ({report['unpriced']} quantit"
                  f"{'ies' if report['unpriced'] != 1 else 'y'} not priced "

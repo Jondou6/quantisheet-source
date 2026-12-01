@@ -126,3 +126,23 @@ def test_families():
         ["fire alarm"]
     assert "low voltage" in subgaps.families_of("All Cat6 cabling")
     assert subgaps.families_of("Overtime") == []
+
+
+def test_an_uncoded_item_is_matched_by_its_own_family_only(board):
+    """Chief's B4 (Dec 1): an uncoded 'Batt Insulation' is building
+    insulation, so a plumber's 'Pipe insulation by plumber' is not about
+    it; an uncoded 'Pipe Insulation' still is."""
+    items = [{"name": "Batt Insulation", "qty": 2000, "unit": "sq ft",
+              "code": "", "division": "", "unit_cost": Decimal(0)},
+             {"name": "Pipe Insulation", "qty": 300, "unit": "ft",
+              "code": "", "division": "", "unit_cost": Decimal(0)}]
+    board["Electrical"] = _sheet([{
+        "name": "Pipe Co", "prices": {"1": "1", "2": "1"}, "excluded": [],
+        "exclusions": ["Pipe insulation by plumber"], "inclusions": []}])
+    found = subgaps.gaps(None, "Electrical", items)
+    assert [i["name"] for f in found for i in f["items"]] == \
+        ["Pipe Insulation"]
+    assert subgaps.families_of("Batt Insulation", specific=True) == \
+        ["building insulation"]
+    assert set(subgaps.families_of("Batt Insulation")) == \
+        {"insulation", "building insulation"}

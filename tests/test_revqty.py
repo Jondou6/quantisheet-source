@@ -92,13 +92,16 @@ def test_track_measures_only_what_changed_and_says_how():
     assert lines == ["A-101: no change",
                      "A-201: +42 LF Wall, +$420",
                      "A-301 (new sheet): +800 SF Rooms, not priced",
-                     "E-101: removed - not a sheet AI Takeoff measures "
-                     "(schedule)"]
+                     "E-101: removed - not measured - not a sheet AI "
+                     "Takeoff measures (schedule) (not in the total)"]
     assert rep["sheets"][1]["source"] == "AI Takeoff, both sets"
     assert rep["dollars"] == Decimal("420.00")
     assert rep["changed"] == 3 and rep["same"] == 1 and rep["unpriced"] == 1
-    assert revqty.summary(rep).startswith(
-        "3 sheets changed, 1 unchanged. Bid price change: +$420")
+    assert revqty.summary(rep) == (
+        "3 sheets changed, 1 unchanged. Bid price change: +$420 - "
+        "INCOMPLETE: 1 of the 3 changed sheets could not be measured and is "
+        "not in this total (1 quantity not priced in the estimate).")
+    assert rep["unmeasured"] == 1
 
 
 def test_re_measured_takeoff_on_both_sides_is_used_first():
@@ -152,3 +155,34 @@ def test_export_is_formula_safe(tmp_path):
     ws = openpyxl.load_workbook(path).active
     names = [ws.cell(row=r, column=4).value for r in range(4, ws.max_row + 1)]
     assert names == ["'=HYPERLINK(1)"]
+
+
+def test_a_set_that_cannot_be_measured_never_looks_complete():
+    """Chief's B3 (Dec 1): a plain architect set AI Takeoff can't measure,
+    plus one removed sheet that had takeoff: the headline must say the
+    total leaves the changed sheets out, and no half-measured sheet is
+    priced as if all of it went away."""
+    pairs = [{"old": i, "new": i, "sheet": f"A-10{i + 1}",
+              "changes": [(0, 0, 1, 1)]} for i in range(3)] + \
+        [{"old": 3, "new": None, "sheet": "A-105", "changes": []}]
+    own = {("old", 3): {("Door", "EA"): 6.0}}
+
+    def ai(d, p):
+        if d.name == "old":
+            return {("Wall", "LF"): 100.0}, ""      # the job measured fine
+        return {}, "not a sheet AI Takeoff measures (plan)"
+
+    rep = revqty.track(_Doc("old"), _Doc("new"),
+                       rate={("door", "EA"): Decimal("121")},
+                       compare=lambda a, b: pairs, measure_ai=ai,
+                       measure_own=lambda d, p: own.get((d.name, p), {}))
+    assert rep["dollars"] == Decimal("-726.00")
+    assert rep["unmeasured"] == 3
+    head = revqty.summary(rep)
+    assert head.startswith("4 sheets changed, 0 unchanged. Bid price "
+                           "change: -$726 - INCOMPLETE: 3 of the 4 changed "
+                           "sheets could not be measured")
+    # the walls are not priced as if they all went away
+    assert all(not s["rows"] for s in rep["sheets"][:3])
+    assert revqty.line(rep["sheets"][0]).startswith(
+        "A-101: not measured - not a sheet AI Takeoff measures (plan)")

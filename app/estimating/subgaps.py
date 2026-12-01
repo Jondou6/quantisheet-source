@@ -45,6 +45,7 @@ FAMILIES = {
         "duct detector", "horn strobe", "horn/strobe", "strobe", "horn",
         "pull station", "manual station", "facp", "fire alarm panel",
         "annunciator", "notification appliance", "nac panel",
+        "fire alarm control panel", "alarm control panel",
         "monitor module", "control module", "speaker strobe")),
     "security": (("28",), (
         "security", "access control", "card reader", "cctv", "camera",
@@ -104,35 +105,55 @@ FAMILIES = {
     "glazing": (("08",), ("glass", "glazing", "storefront", "window")),
 }
 # words that alone say nothing about scope
-_SKIP = {"by others", "others", "by", "owner", "gc", "general contractor",
+_SKIP = {"by others", "others", "other", "by", "owner", "gc", "general contractor",
          "excluded", "exclude", "excludes", "not included", "no", "all",
          "any", "the", "and", "or", "of", "for", "to", "in", "work",
          "system", "systems"}
 
 
+def _one(w):
+    """A word without its plural ending: stations -> station."""
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "y"
+    if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us")):
+        return w[:-1]
+    return w
+
+
 def _norm(t):
-    t = str(t or "").lower().replace("/", " / ").replace("&", " and ")
-    return " " + " ".join(re.sub(r"[^a-z0-9/ ]", " ", t).split()) + " "
+    """Lower case, words only (a slash splits words), each word singular:
+    'Horn/Strobes & Pull Stations' -> ' horn strobe and pull station '."""
+    t = str(t or "").lower().replace("&", " and ")
+    return " " + " ".join(_one(w) for w in
+                          re.sub(r"[^a-z0-9 ]", " ", t).split()) + " "
 
 
 def _has(text, word):
-    return " " + " ".join(re.sub(r"[^a-z0-9/ ]", " ",
-                                 word.lower()).split()) + " " in text
+    return _norm(word) in text
 
 
-def families_of(text):
-    """The scope families a piece of text is about."""
+def families_of(text, specific=False):
+    """The scope families a piece of text is about. With `specific`, a
+    family found only through words that sit inside another family's
+    longer phrase is left out: "Batt Insulation" is building insulation,
+    not also the plumber's pipe insulation (Chief's B4, Dec 1)."""
     t = _norm(text)
-    out = []
+    best = {}
     for fam, (_div, words) in FAMILIES.items():
-        if _has(t, fam) or any(_has(t, w) for w in words):
-            out.append(fam)
-    return out
+        hits = [w for w in (fam,) + tuple(words) if _has(t, w)]
+        if hits:
+            best[fam] = max(hits, key=len)
+    if specific:
+        def inside(a, b):
+            a, b = " " + _norm(a).strip() + " ", " " + _norm(b).strip() + " "
+            return a != b and a in b
+        best = {f: w for f, w in best.items()
+                if not any(inside(w, o) for g, o in best.items() if g != f)}
+    return [f for f in FAMILIES if f in best]
 
 
 def _item_families(item):
-    fams = set(families_of(item["name"]))
-    return fams
+    return set(families_of(item["name"], specific=True))
 
 
 def takeoff_items(doc):
