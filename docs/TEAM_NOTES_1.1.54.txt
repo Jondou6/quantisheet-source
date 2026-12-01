@@ -1,0 +1,4 @@
+QuantiSheet 1.1.54
+- Fixed: in Organize Pages, duplicating one page and deleting another in the same Apply could give the copy the deleted page's scale, without a warning, so takeoffs on the copy came out wrong. Every page, copies included, now keeps the scale of the page it came from.
+- Fixed: each time Organize Pages was opened and closed, QuantiSheet kept its page pictures in memory (about 50 MB each time on a large PDF). They are now freed when it closes.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.54 - the full source of this build. Help > About shows the same link.

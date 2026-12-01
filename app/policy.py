@@ -55,6 +55,15 @@ SETTINGS = {
     "DisablePackageStatus": (bool, "No live package status from the "
                                    "carriers (Package Tracker > Check "
                                    "Status)"),
+    "DisableErrorReports": (bool, "No automatic error reports (team copy; "
+                                  "Help > Send Error Reports "
+                                  "Automatically)"),
+    "DontAddPrinter": (bool, "Don't add the \"QuantiSheet\" printer "
+                             "automatically when QuantiSheet starts (IT adds "
+                             "it with the setup, or not at all)"),
+    "DisableBrowserAddon": (bool, "No PDFs from the Open in QuantiSheet "
+                                  "browser add-on (its direct line and "
+                                  "its links)"),
     "DropboxAppKey": (str, "The Dropbox App key for every user (from the "
                            "company's Dropbox app; no App secret is "
                            "needed)"),
@@ -117,6 +126,9 @@ NETWORK = {
     # team copy only (updatecheck.py; must equal its MANIFEST_HOSTS |
     # DOWNLOAD_HOSTS - tests/test_updatecheck.py)
     "update": ("DisableUpdateCheck", [_update_host()]),
+    # team copy only, and only when a tester turned it on
+    # (errorreports.py REPORT_HOST - tests/test_errorreports.py)
+    "errorreports": ("DisableErrorReports", ["reports.quantisheet.com"]),
 }
 
 _cache = None

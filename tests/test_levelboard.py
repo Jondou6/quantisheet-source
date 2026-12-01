@@ -104,3 +104,42 @@ def test_board_window(doc, tmp_path):
     assert "(plug)" in w.table.item(1, 4).text()
     assert w.export_scope(str(tmp_path / "x.csv"))
     assert w.use_low()["bidder"] == "Acme Drywall"
+
+
+def test_board_window_gaps_vs_takeoff_and_dropped_quotes(doc, tmp_path,
+                                                         monkeypatch):
+    """Dec 1 (Jon): sub quotes dropped on the board are checked against
+    the whole takeoff - here a drywall quote that excludes the slab."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6.QtWidgets")
+    from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+    from PySide6.QtGui import QDropEvent
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from app import proposal_level
+    from app.estimating import levelboard_ui
+    w = levelboard_ui.LevelBoard(doc)
+    w.new_from_trade("09", ask=False)
+    assert "Add or drop in sub quotes" in w.gap_head.text()
+    quote = tmp_path / "Acme Drywall quote.pdf"
+    quote.write_bytes(b"%PDF-1.4 made up")
+    monkeypatch.setattr(proposal_level, "parse", lambda path: {
+        "bidder": "Acme Drywall", "path": str(path),
+        "lines": [{"desc": "Gypsum board walls", "amount": 2400.0}],
+        "exclusions": ["Concrete slab and acoustic ceiling"]})
+    md = QMimeData()
+    md.setUrls([QUrl.fromLocalFile(str(quote))])
+    ev = QDropEvent(QPointF(10, 10), Qt.CopyAction, md, Qt.LeftButton,
+                    Qt.NoModifier)
+    assert w._dropped(ev) == [str(quote)]
+    w.dropEvent(ev)
+    texts = [w.gap_list.item(i).text() for i in range(w.gap_list.count())]
+    assert any(t.startswith("Acme Drywall excludes concrete slab and "
+                            "acoustic ceiling - your takeoff has") and
+               "Concrete slab 900 SF" in t for t in texts), texts
+    assert "1 exclusion" in w.gap_head.text()
+    # a file that isn't a quote is not taken
+    md2 = QMimeData()
+    md2.setUrls([QUrl.fromLocalFile(str(tmp_path / "notes.docx"))])
+    assert w._dropped(QDropEvent(QPointF(1, 1), Qt.CopyAction, md2,
+                                 Qt.LeftButton, Qt.NoModifier)) == []

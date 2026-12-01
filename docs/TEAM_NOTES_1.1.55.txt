@@ -1,0 +1,4 @@
+QuantiSheet 1.1.55
+- The QuantiSheet printer is now added by itself: a few seconds after QuantiSheet starts on a PC that doesn't have it, Windows asks once for permission, and from then on "QuantiSheet" is in every program's Print window - print from Word, Excel, Outlook or a web page and the pages open in QuantiSheet as a new PDF (a copy is kept in Documents\QuantiSheet\Printed). If you say no, it isn't asked again; Help > Add the QuantiSheet Printer still adds it. This now works for a QuantiSheet installed just for you, too.
+- For IT: the company setup adds the printer by default, and the new policy DontAddPrinter turns the automatic add off.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.55 - the full source of this build. Help > About shows the same link.

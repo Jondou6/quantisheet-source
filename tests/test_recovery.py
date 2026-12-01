@@ -172,6 +172,10 @@ def test_dialog(qapp_pm, store, tmp_path, monkeypatch):
     page = w.show_tool("gantt")
     d = page.recovery()
     from PySide6.QtCore import QDate
+    # (Dec 1, 2026: on that very day the box already held the date, so
+    # setting it changed nothing and nothing was worked out - move it off
+    # first)
+    d.target.setDate(QDate(2026, 11, 2))
     d.target.setDate(QDate(2026, 12, 1))
     QApplication.processEvents()
     assert "8 workday(s)" in d.stand.text()

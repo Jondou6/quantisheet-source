@@ -88,18 +88,33 @@ def test_user_writable_folder_is_spotted(tmp_path):
 @pytest.mark.skipif(os.name != "nt", reason="Windows elevation")
 def test_per_user_program_is_never_run_as_admin(win, tmp_path, monkeypatch):
     """T-006: a QuantiSheet.exe in a folder the user can change is not
-    started with "runas" - a swapped file would get admin rights."""
+    started with "runas" - a swapped file would get admin rights. From
+    1.1.55 (Jon: the printer "needs to be on automatically") Windows' own
+    PowerShell is elevated instead, with QuantiSheet's fixed steps in its
+    command line; nothing it runs is in a folder the user can change."""
+    import base64
     import ctypes
     import sys
+    from app import printer_setup, printhelper
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "QuantiSheet.exe"))
-    told = []
-    monkeypatch.setattr(mw.QMessageBox, "information",
-                        lambda *a, **k: told.append(a[2]))
+    system_ps = (r"C:\Windows\System32\WindowsPowerShell\v1.0"
+                 r"\powershell.exe")
+    monkeypatch.setattr(printer_setup, "_ps_exe", lambda: system_ps)
+    monkeypatch.setattr(printer_setup, "_set_run", lambda *a: None)
+    monkeypatch.setattr(printhelper, "ensure_running", lambda: True)
+    ran = []
     monkeypatch.setattr(ctypes.windll.shell32, "ShellExecuteW",
-                        lambda *a: pytest.fail("elevated"), raising=False)
-    assert win.add_printer(confirm=False) is False
-    assert told and "installed just for you" in told[0]
+                        lambda *a: ran.append(a) or 42, raising=False)
+    assert win.add_printer(confirm=False) is True
+    (_hwnd, verb, exe, args, _cwd, _show), = ran
+    assert verb == "runas" and exe == system_ps
+    assert str(tmp_path).lower() not in (exe + args).lower()
+    assert "QuantiSheet.exe" not in exe
+    script = base64.b64decode(args.split("-EncodedCommand ", 1)[1]
+                              ).decode("utf-16-le")
+    assert script == printer_setup.admin_script()
+    assert "QuantiSheet.exe" not in script and "-File" not in script
 
 
 def test_ai_requests_skip_proxies_and_redirects(monkeypatch):
