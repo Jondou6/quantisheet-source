@@ -156,16 +156,19 @@ def test_nothing_runs_as_system():
         "C:\\x\\QuantiSheet.exe")
 
 
-def test_msi_and_server_setup_leave_the_printer_off():
+def test_msi_and_server_setup_add_the_printer_by_default():
+    """On by default again from 1.1.55 (Jon, Dec 1: "needs to be on
+    automatically"); it was off from 0.12.26 to 1.1.54. IT leaves it out
+    with PRINTER=0 or /TASKS without printer."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     msi = open(os.path.join(root, "tools", "make_msi.py"),
                encoding="utf-8").read()
-    assert '("PRINTER", "0")' in msi and "--all-users" in msi
+    assert '("PRINTER", "1")' in msi and "--all-users" in msi
     iss = open(os.path.join(root, "installer", "quantisheet_server.iss"),
                encoding="utf-8").read()
     line = next(ln for ln in iss.splitlines()
                 if ln.startswith('Name: "printer"'))
-    assert "unchecked" in line
+    assert "unchecked" not in line
 
 
 def test_printer_commands_need_no_pdf_libraries(monkeypatch):

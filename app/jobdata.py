@@ -116,18 +116,72 @@ def _write_scales(doc, scales):
         {str(k): v for k, v in sorted(scales.items())}).encode())
 
 
+def _all_files(doc):
+    """Every embedded file: {name: (bytes, description)}. Read through
+    embfiles (PyMuPDF's own reader mixes files up in some name trees)."""
+    out = {}
+    try:
+        names_ = list(embfiles.names(doc))
+    except Exception:                                     # noqa: BLE001
+        log.warning("could not list embedded files", exc_info=True)
+        return out
+    for n in names_:
+        try:
+            data = bytes(embfiles.get(doc, n))
+        except Exception:                                 # noqa: BLE001
+            log.warning("could not read embedded file %s", n, exc_info=True)
+            continue
+        try:
+            desc = doc.embfile_info(n).get("desc") or ""
+        except Exception:                                 # noqa: BLE001
+            desc = ""
+        out[n] = (data, desc)
+    return out
+
+
+def _put_back(doc, files):
+    """Put back any of `files` the page operation dropped (Nov 30, Chief
+    of Staff's stress test of 1.1.52: PyMuPDF's select(), used to put
+    pages in a new order, strips the PDF's embedded files - every scale,
+    assembly and other takeoff file, and the user's own attachments, gone
+    after a two-page swap and still gone after saving). Returns how many."""
+    if not files:
+        return 0
+    try:
+        have = set(embfiles.names(doc))
+    except Exception:                                     # noqa: BLE001
+        have = set()
+    back = 0
+    for n, (data, desc) in files.items():
+        if n in have:
+            continue
+        try:
+            embfiles.put(doc, n, data, desc or "QuantiSheet job data")
+            back += 1
+        except Exception:                                 # noqa: BLE001
+            log.error("could not put back embedded file %s", n,
+                      exc_info=True)
+    if back:
+        log.info("page change: put back %d embedded file(s) the PDF "
+                 "library dropped", back)
+    return back
+
+
 @contextmanager
 def keep_scales(doc):
     """Keep each page's scale (and viewports) with that page through
     whatever the block does to the page order. A page that is replaced in
-    place (OCR, Replace Pages) keeps the scale of the page it replaced."""
+    place (OCR, Replace Pages) keeps the scale of the page it replaced.
+    Every embedded file (takeoff data, attachments) is kept too: any the
+    block drops is put back."""
+    files = _all_files(doc)
     before = _scales(doc)
-    if not before:
-        yield
-        return
     old = [doc.page_xref(i) for i in range(doc.page_count)]
-    by_xref = {old[i]: v for i, v in before.items() if 0 <= i < len(old)}
     yield
+    _put_back(doc, files)
+    if not before:
+        return
+    by_xref = {old[i]: v for i, v in before.items() if 0 <= i < len(old)}
     new = [doc.page_xref(i) for i in range(doc.page_count)]
     alive, was = set(new), set(old)
     out = {}
@@ -137,7 +191,7 @@ def keep_scales(doc):
         elif x not in was and i < len(old) and old[i] not in alive \
                 and i in before:
             out[i] = before[i]                  # same slot, page replaced
-    if out != before:
+    if out != before or _scales(doc) != out:
         _write_scales(doc, out)
 
 

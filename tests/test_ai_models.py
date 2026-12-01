@@ -292,9 +292,15 @@ def test_module_does_not_download():
 
 
 def test_free_disk_matches_the_drive(tmp_path):
+    before = shutil.disk_usage(tmp_path).free
     got = models.free_disk(tmp_path)
     usage = shutil.disk_usage(tmp_path)
-    assert got.free_bytes == usage.free
+    # the other test processes write to the same drive while this runs
+    # (Nov 25: it failed now and then in the full run, never alone), so
+    # the figure only has to lie between the readings either side of it
+    low, high = sorted((before, usage.free))
+    slack = 64 * 1024 * 1024
+    assert low - slack <= got.free_bytes <= high + slack
     assert got.total_bytes == usage.total
     assert os.path.samefile(got.path, tmp_path)
 
@@ -385,7 +391,11 @@ def test_inventory_bundles_the_snapshot(ollama, tmp_path):
     assert inv.used_bytes == BIG + SMALL
     assert inv.used_label == models.format_bytes(BIG + SMALL)
     assert inv.advice.max_bytes == 5 * models.GB
-    assert inv.disk.free_bytes == shutil.disk_usage(tmp_path).free
+    # the free space moves while the other test processes write files
+    # (Dec 1: this failed now and then in the full suite), so "the same
+    # disk's free space" means within a gigabyte of a fresh reading
+    assert abs(inv.disk.free_bytes - shutil.disk_usage(tmp_path).free) \
+        < models.GB
     assert [path for method, path, host in ollama.requests] == ["/api/tags"]
 
 

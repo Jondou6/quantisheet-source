@@ -278,11 +278,14 @@ def test_dense_sheet_with_vector_text_and_an_enlarged_plan():
     drawing walk is done once per sheet, not once per scale or per
     tool."""
     d, tags = dense_plan(40, vector_text=20000, detail=True)
-    t0 = time.perf_counter()
+    # CPU time, not the clock (Dec 1): the full suite runs 8 processes at
+    # once, and on a busy PC waiting for a turn on the processor made this
+    # fail now and then though the work itself was no slower
+    t0 = time.process_time()
     found, missed = autotakeoff.all_rooms(d[0], _scale(PPF8),
                                           skip_measured=False)
-    dt = time.perf_counter() - t0
-    assert dt < 40, f"all_rooms took {dt:.1f} s"
+    dt = time.process_time() - t0
+    assert dt < 40, f"all_rooms used {dt:.1f} s of processor time"
     assert not missed
     got = {r["number"]: r for r in found}
     assert set(got) == set(tags)

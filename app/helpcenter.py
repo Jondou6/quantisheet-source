@@ -1382,6 +1382,14 @@ class HelpCenter(QDialog):
         if self.width() < left + 640:
             self.resize(left + 640, self.height())
         split.setSizes([left, self.width() - left])
+        # the titles keep their room however the window ends up sized: a
+        # floor on the list and the page takes any squeeze (Dec 1: on a
+        # busy or small screen the splitter shared the cut and titles
+        # were clipped again - the test of this failed now and then)
+        self.tree.setMinimumWidth(min(longest + 40, 440) - 20)
+        split.setStretchFactor(0, 0)
+        split.setStretchFactor(1, 1)
+        split.setCollapsible(0, False)
         self.open_tutorial(start)
 
     def fill(self):

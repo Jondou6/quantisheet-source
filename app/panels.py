@@ -42,6 +42,7 @@ class ThumbList(QListWidget):
 
     page_clicked = Signal(int)
     page_moved = Signal(int, int)        # from index, to index
+    pages_moved = Signal(list)           # new order: old page numbers
     action = Signal(str, list)           # page action name, page indexes
     files_dropped = Signal(list, int)    # PDFs dropped in, before this page
 
@@ -54,9 +55,8 @@ class ThumbList(QListWidget):
         self.setResizeMode(QListView.Adjust)
         self.setIconSize(QSize(THUMB_W, int(THUMB_W * 1.4)))
         self.setSpacing(6)
-        self.setMovement(QListView.Snap)
-        self.setDragDropMode(QAbstractItemView.InternalMove)
-        self.setDefaultDropAction(Qt.MoveAction)
+        from . import pagedrag           # drags reorder (Nov 30)
+        pagedrag.setup(self)
         self.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.setMinimumWidth(THUMB_W + 40)
         self.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -145,30 +145,71 @@ class ThumbList(QListWidget):
         row = self.row(it)
         return row + 1 if pos.y() > r.center().y() else row
 
+    def startDrag(self, actions):                         # noqa: N802
+        from . import pagedrag
+        pagedrag.start_drag(self)
+        # (a second startDrag further down used to replace this one - Nov
+        # 30; its safety net is kept: the list never ends up short of rows)
+        if self.doc is not None and self.count() != self.doc.page_count:
+            self.set_doc(self.doc, max(0, self.currentRow()))
+
     def dragEnterEvent(self, e):
-        if e.source() is not self and self._pdf_urls(e.mimeData()):
+        from . import pagedrag
+        if pagedrag.is_own_drag(self, e):
+            e.setDropAction(Qt.MoveAction)
+            e.accept()
+            return
+        if self._pdf_urls(e.mimeData()):
             e.setDropAction(Qt.CopyAction)
             e.accept()
             return
-        super().dragEnterEvent(e)
+        e.ignore()
 
     def dragMoveEvent(self, e):
-        if e.source() is not self and self._pdf_urls(e.mimeData()):
+        from . import pagedrag
+        if pagedrag.is_own_drag(self, e):
+            super().dragMoveEvent(e)                 # draws the drop line
+            e.setDropAction(Qt.MoveAction)
+            e.accept()
+            return
+        if self._pdf_urls(e.mimeData()):
             e.setDropAction(Qt.CopyAction)
             e.accept()
             return
-        super().dragMoveEvent(e)
+        e.ignore()
 
     def dropEvent(self, e):
-        paths = self._pdf_urls(e.mimeData()) if e.source() is not self \
-            else []
+        from . import pagedrag
+        if pagedrag.is_own_drag(self, e):
+            to = pagedrag.target_row(self, e.position().toPoint())
+            e.setDropAction(Qt.MoveAction)
+            e.accept()
+            self.move_rows(self.selected_pages(), to)
+            return
+        paths = self._pdf_urls(e.mimeData())
         if paths:
             e.setDropAction(Qt.CopyAction)
             e.accept()
             self.files_dropped.emit(paths, self.drop_row(
                 e.position().toPoint()))
             return
-        super().dropEvent(e)
+        e.ignore()
+
+    def move_rows(self, rows, to):
+        """Dragged pages `rows` go before row `to`: says so with
+        page_moved (one page) or pages_moved (several). The window moves
+        the pages and redraws this list."""
+        from . import pagedrag
+        n = self.count()
+        order = pagedrag.new_order(n, rows, to)
+        if order == list(range(n)):
+            return False
+        if len(set(rows)) == 1:
+            frm = rows[0]
+            self.page_moved.emit(frm, order.index(frm))
+        else:
+            self.pages_moved.emit(order)
+        return True
 
     def mimeData(self, items):
         """Dragging pages also carries them as a PDF file, so dropping
@@ -199,13 +240,8 @@ class ThumbList(QListWidget):
         pagetools.extract(self.doc, rows, out)
         return out
 
-    def startDrag(self, actions):
-        super().startDrag(actions)
-        # dropped outside (Explorer): the list must not lose the rows
-        if self.doc is not None and self.count() != self.doc.page_count:
-            self.set_doc(self.doc, max(0, self.currentRow()))
-
     def _moved(self, _parent, start, end, _dest, row):
+        # (Qt moving rows itself; drags are handled in dropEvent now)
         if self._quiet:
             return
         to = row if row < start else row - 1
