@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Hardened Runtime entitlements for the signed QuantiSheet.app.
+         Kept minimal: add more only if notarization or a crash on the Mac
+         runner shows a library needs it (e.g. JIT). -->
+    <!-- Python's ctypes / cffi and some native wheels (OpenCV, PyMuPDF)
+         map executable memory that isn't in a signed file. -->
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <!-- Load the bundled Qt / Python extension libraries, which are
+         re-signed ad hoc when the app is signed. -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <!-- Live collaboration relay and update check (HTTPS). -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+    <!-- The phone web app / relay listens on the local network. -->
+    <key>com.apple.security.network.server</key>
+    <true/>
+</dict>
+</plist>
