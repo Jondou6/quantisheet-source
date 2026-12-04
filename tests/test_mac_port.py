@@ -27,7 +27,8 @@ class FakeKeychain:
             stdout = ""
             stderr = ""
         r = R()
-        key = (args[args.index("-s") + 1], args[args.index("-a") + 1])
+        key = (args[args.index("-s") + 1], args[args.index("-a") + 1]) \
+            if "-s" in args else None
         if args[0] == "find-generic-password":
             if key in self.items:
                 r.stdout = self.items[key] + "\n"
@@ -62,7 +63,7 @@ def test_keychain_key_made_once_and_kept(keychain):
     monkeypatch_cache = mackeychain._key_cache
     mackeychain._key_cache = None
     assert mackeychain.key() == k1           # read back, not made again
-    adds = [c for c in keychain.calls if c[0] == "add-generic-password"]
+    adds = [c for c in keychain.calls if c == ["-i"]]   # security -i
     assert len(adds) == 1
     assert monkeypatch_cache == k1
 
