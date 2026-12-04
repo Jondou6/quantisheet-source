@@ -331,3 +331,84 @@ def serve(stdin, stdout, receiver=None):
 def main():
     stdin, stdout = _std_streams()
     return serve(stdin, stdout)
+
+
+# ---- macOS: where the browsers look for the native messaging host ----------
+# On Windows the installer writes the manifest path into the registry. On
+# macOS each Chromium browser reads <name>.json from its own folder under
+# ~/Library/Application Support. Safari doesn't use these files: its
+# extension talks to the app through a SafariWebExtensionHandler (see
+# packaging/macos/safari).
+MAC_HOST_DIRS = {
+    "chrome": ("Google", "Chrome"),
+    "chromium": ("Chromium",),
+    "brave": ("BraveSoftware", "Brave-Browser"),
+    "edge": ("Microsoft Edge",),
+    "vivaldi": ("Vivaldi",),
+}
+
+
+def mac_host_manifest_paths(home=None, browsers=None):
+    """{browser: path of com.quantisheet.open.json} on macOS."""
+    base = os.path.join(home or os.path.expanduser("~"), "Library",
+                        "Application Support")
+    out = {}
+    for b, parts in MAC_HOST_DIRS.items():
+        if browsers and b not in browsers:
+            continue
+        out[b] = os.path.join(base, *parts, "NativeMessagingHosts",
+                              NAME + ".json")
+    return out
+
+
+def app_executable(exe=None):
+    """The program a browser should start as the host. Inside
+    QuantiSheet.app this is Contents/MacOS/QuantiSheet."""
+    return os.path.abspath(exe or sys.executable)
+
+
+def mac_host_manifest(exe=None, allowed_origins=None):
+    """The native messaging host manifest for macOS: same name, type and
+    allowed add-ons as installer/browser-host.json, with an absolute path
+    (Chrome on macOS requires one)."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if allowed_origins is None:
+        allowed_origins = []
+        for cand in (os.path.join(root, "installer", "browser-host.json"),
+                     os.path.join(getattr(sys, "_MEIPASS", root),
+                                  "browser-host.json")):
+            try:
+                with open(cand, encoding="utf-8") as f:
+                    allowed_origins = list(json.load(f).get(
+                        "allowed_origins") or [])
+                break
+            except (OSError, ValueError):
+                continue
+    return {
+        "name": NAME,
+        "description": "Open in QuantiSheet: receives a PDF from the "
+                       "browser add-on and opens it",
+        "path": app_executable(exe),
+        "type": "stdio",
+        "allowed_origins": list(allowed_origins),
+    }
+
+
+def install_mac_hosts(exe=None, home=None, browsers=None):
+    """Write the host manifest for each Chromium browser found on this
+    Mac (one whose Application Support folder exists). Returns the paths
+    written."""
+    manifest = mac_host_manifest(exe)
+    written = []
+    for b, path in mac_host_manifest_paths(home, browsers).items():
+        browser_dir = os.path.dirname(os.path.dirname(path))
+        if not os.path.isdir(browser_dir):
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2)
+            f.write("\n")
+        os.replace(tmp, path)
+        written.append(path)
+    return written
