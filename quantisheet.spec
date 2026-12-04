@@ -126,7 +126,7 @@ exe = EXE(
     console=False,          # the launcher attaches to a terminal for CLI use
     disable_windowed_traceback=False,
     argv_emulation=False,
-    target_arch=None,
+    target_arch="arm64" if sys.platform == "darwin" else None,
     codesign_identity=None,
     entitlements_file=None,
     icon=icon_file,
