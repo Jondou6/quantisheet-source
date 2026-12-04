@@ -270,7 +270,15 @@ class UpdateNotice(QFrame):
                 f"saved here; run it yourself:\n\n{self._path}")
             try:
                 os.startfile(os.path.dirname(self._path))  # noqa: S606
-            except (AttributeError, OSError):
+            except AttributeError:              # macOS / Linux
+                try:
+                    from PySide6.QtCore import QUrl
+                    from PySide6.QtGui import QDesktopServices
+                    QDesktopServices.openUrl(QUrl.fromLocalFile(
+                        os.path.dirname(self._path)))
+                except Exception:                         # noqa: BLE001
+                    pass
+            except OSError:
                 pass
             return
         app = QApplication.instance()
