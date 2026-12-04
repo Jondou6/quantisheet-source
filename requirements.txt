@@ -1,6 +1,9 @@
 pymupdf>=1.28.2,<2  # 2.0 loses takeoff items on save; lift after that is fixed
 numpy>=1.26
-opencv-python-headless>=4.9
+opencv-python-headless>=4.9; sys_platform != "darwin"
+# macOS 14+: OpenCV 5's arm64 wheel needs macOS 15 (macosx_15_0_arm64);
+# 4.14 has macosx_13_0_arm64 (checked on PyPI, Dec 4)
+opencv-python-headless>=4.9,<5; sys_platform == "darwin"
 pyhanko>=0.25
 pyhanko-certvalidator>=0.26
 cryptography>=42

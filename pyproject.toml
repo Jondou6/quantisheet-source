@@ -11,7 +11,8 @@ requires-python = ">=3.10"
 dependencies = [
     "pymupdf>=1.28.2,<2",
     "numpy>=1.26",
-    "opencv-python-headless>=4.9",
+    "opencv-python-headless>=4.9; sys_platform != 'darwin'",
+    "opencv-python-headless>=4.9,<5; sys_platform == 'darwin'",
     "pyhanko>=0.25",
     "pyhanko-certvalidator>=0.26",
     "cryptography>=42",
