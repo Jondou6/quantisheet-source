@@ -7,7 +7,9 @@ user of the PC, or a copy of the file on another computer, can't open it.
 A signature found in settings.json is moved here the first time it is
 asked for.
 
-On a system without DPAPI (not Windows) the file is kept unencrypted and
+On macOS (Dec 4, Mac port) the file is encrypted with AES-256-GCM under a
+key in the login Keychain (app/mackeychain.py) and starts with QSSIGK.
+On another system without DPAPI (Linux) the file is kept unencrypted and
 marked so; QuantiSheet ships for Windows.
 """
 import base64
@@ -21,6 +23,7 @@ from . import settings
 log = logging.getLogger(__name__)
 KINDS = ("signature", "initials")
 MAGIC_DPAPI, MAGIC_PLAIN = b"QSSIG1\n", b"QSSIG0\n"
+MAGIC_KEYCHAIN = b"QSSIGK\n"
 _ENTROPY = b"QuantiSheet drawn signature"
 
 
@@ -29,8 +32,16 @@ def path(kind):
 
 
 def protected():
-    """Is the signature encrypted for this Windows account here?"""
-    return sys.platform == "win32"
+    """Is the signature encrypted for this user account here (Windows
+    DPAPI, or the macOS Keychain)?"""
+    return sys.platform in ("win32", "darwin")
+
+
+def _mac(data, protect):
+    from . import mackeychain
+    if protect:
+        return mackeychain.protect(data, aad=_ENTROPY)
+    return mackeychain.unprotect(data, aad=_ENTROPY)
 
 
 def _dpapi(data, protect):
@@ -74,7 +85,9 @@ def save(kind, data):
     if not _valid(data):
         raise ValueError("There is nothing drawn to keep.")
     raw = json.dumps(data).encode("utf-8")
-    if protected():
+    if sys.platform == "darwin":
+        body = MAGIC_KEYCHAIN + base64.b64encode(_mac(raw, True))
+    elif protected():
         body = MAGIC_DPAPI + base64.b64encode(_dpapi(raw, True))
     else:
         body = MAGIC_PLAIN + base64.b64encode(raw)
@@ -96,6 +109,8 @@ def _read(kind):
     try:
         if body.startswith(MAGIC_DPAPI):
             raw = _dpapi(base64.b64decode(body[len(MAGIC_DPAPI):]), False)
+        elif body.startswith(MAGIC_KEYCHAIN):
+            raw = _mac(base64.b64decode(body[len(MAGIC_KEYCHAIN):]), False)
         elif body.startswith(MAGIC_PLAIN):
             raw = base64.b64decode(body[len(MAGIC_PLAIN):])
         else:

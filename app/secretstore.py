@@ -7,8 +7,11 @@ doesn't give the secret away. A plain value from an older version is
 encrypted the first time it is read.
 
 protect()/unprotect() do the same for raw bytes (the signing key's
-passphrase). Off Windows there is no DPAPI: values stay as they were, and
-a warning is logged once.
+passphrase). On macOS (Dec 4, Mac port) the same calls encrypt with
+AES-256-GCM under a random key kept in the user's login Keychain
+(app/mackeychain.py); values are stored as "keychain:<base64>". On other
+systems (Linux) there is no DPAPI: values stay as they were, and a
+warning is logged once.
 """
 import base64
 import logging
@@ -18,6 +21,7 @@ from . import settings
 
 log = logging.getLogger(__name__)
 PREFIX = "dpapi:"
+MAC_PREFIX = "keychain:"
 _warned = set()
 
 
@@ -67,9 +71,33 @@ def _ctypes_call(name, data):
         ctypes.windll.kernel32.LocalFree(out.pbData)
 
 
+class _MacKeychain:
+    """AES-256-GCM with a key from the login Keychain (macOS only)."""
+
+    @staticmethod
+    def protect(data):
+        from . import mackeychain
+        return mackeychain.protect(data)
+
+    @staticmethod
+    def unprotect(blob):
+        from . import mackeychain
+        return mackeychain.unprotect(blob)
+
+
 def _backend():
-    """The encryption backend, or None where there is none (not Windows)."""
-    return _DPAPI if sys.platform == "win32" else None
+    """The encryption backend, or None where there is none (not Windows
+    or macOS)."""
+    if sys.platform == "win32":
+        return _DPAPI
+    if sys.platform == "darwin":
+        return _MacKeychain
+    return None
+
+
+def prefix():
+    """The marker in front of an encrypted value in settings."""
+    return MAC_PREFIX if sys.platform == "darwin" else PREFIX
 
 
 def available():
@@ -106,21 +134,22 @@ def set_secret(key, value):
         return
     blob = protect(value.encode("utf-8"), key)
     settings.set(key, value if blob is None else
-                 PREFIX + base64.b64encode(blob).decode("ascii"))
+                 prefix() + base64.b64encode(blob).decode("ascii"))
 
 
 def get_secret(key):
     raw = settings.get(key) or ""
     if not raw:
         return ""
-    if raw.startswith(PREFIX):
-        try:
-            return unprotect(base64.b64decode(raw[len(PREFIX):])) \
-                .decode("utf-8")
-        except Exception:
-            log.warning("could not decrypt %s (another Windows user or PC?)",
-                        key, exc_info=True)
-            return ""
+    for mark in (PREFIX, MAC_PREFIX):
+        if raw.startswith(mark):
+            try:
+                return unprotect(base64.b64decode(raw[len(mark):])) \
+                    .decode("utf-8")
+            except Exception:
+                log.warning("could not decrypt %s (another user or "
+                            "computer?)", key, exc_info=True)
+                return ""
     if available():                     # plain value from an older version
         set_secret(key, raw)
     else:
