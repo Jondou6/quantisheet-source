@@ -14,6 +14,11 @@ The Keychain is reached through the Security framework (ctypes), not the
 `security` CLI: `security -i` waits for a prompt and timed out on the
 GitHub macOS runner (run 47369062759).
 
+Tests set QUANTISHEET_FAKE_KEYCHAIN=1 so this module keeps the key in
+memory and never calls Security.framework. A real Keychain prompt cannot
+be interrupted by pytest-timeout; run 47376962356 attempt 2 hung in
+Tests until the 90-minute job was cancelled, and no DMG was built.
+
 Off macOS nothing here is used.
 """
 import logging
@@ -34,7 +39,14 @@ _errSecItemNotFound = -25300
 _errSecDuplicateItem = -25299
 
 _key_cache = None
+_mem_key = None                # used only when QUANTISHEET_FAKE_KEYCHAIN=1
 _lock = threading.Lock()
+_FAKE_ENV = "QUANTISHEET_FAKE_KEYCHAIN"
+
+
+def _use_memory():
+    """True when tests asked for an in-memory key, not the login Keychain."""
+    return os.environ.get(_FAKE_ENV, "") == "1"
 
 
 class KeychainError(OSError):
@@ -86,6 +98,8 @@ def _kc_delete(item):
 
 def _read_key():
     """The stored key (bytes), or None when there isn't one yet."""
+    if _use_memory():
+        return _mem_key
     _item, raw = _kc_find()
     if raw is None:
         return None
@@ -98,6 +112,10 @@ def _write_key(key):
     key = bytes(key)
     if len(key) != 32:
         raise KeychainError("refusing to store a damaged QuantiSheet key")
+    if _use_memory():
+        global _mem_key
+        _mem_key = key
+        return
     lib, ctypes = _security()
     item, _existing = _kc_find()
     if item is not None:

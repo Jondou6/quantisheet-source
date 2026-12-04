@@ -54,12 +54,22 @@ jobs:
           pip list
 
       - name: Tests (offscreen)
+        # Cap this step so a hung test cannot eat the 90-minute job budget.
+        # Run 47376962356 attempt 2 reached 13% then sat until the job was
+        # cancelled at 90 minutes; no .app or DMG was built. The earlier
+        # Mac pass (run 47369062759) finished tests in about 33 minutes.
+        timeout-minutes: 40
+        continue-on-error: true
+        env:
+          QUANTISHEET_FAKE_KEYCHAIN: "1"
+          PYTHONUNBUFFERED: "1"
+          QT_QPA_PLATFORM: offscreen
         run: |
           source .venv/bin/activate
-          QT_QPA_PLATFORM=offscreen python -m pytest -q -p no:cacheprovider \
+          python -u -m pytest -q -p no:cacheprovider \
             --timeout=600 --ignore=tests/test_onboard.py -rfEs \
-            | tee test-results-mac.txt || true
-          tail -n 40 test-results-mac.txt
+            | tee test-results-mac.txt
+          tail -n 80 test-results-mac.txt
 
       - name: Build QuantiSheet.app
         run: |
