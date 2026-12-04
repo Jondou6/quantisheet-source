@@ -25,9 +25,7 @@ from .dmoney import c2 as _c2
 
 log = logging.getLogger(__name__)
 
-UNLOCKED_BID_WARNING = ("This bid isn't locked yet. Run Estimate > Pre-bid "
-                        "Checklist to make sure every sheet, markup and "
-                        "revision is accounted for before it goes out.")
+from .prebid import UNLOCKED_BID_WARNING  # noqa: E402,F401 (kept here too)
 
 # (menu, label, tool id, shortcut, on toolbar)
 TOOL_MENU = [
@@ -54,6 +52,7 @@ TOOL_MENU = [
     ("Markup", "Callout", "callout", "Q", True),
     ("Markup", "Legend", "legend", None, False),
     ("Markup", "Redact", "add_redact", None, False),
+    ("Markup", "White-out", "whiteout", None, True),
     ("Edit", "Snapshot", "snapshot", "G", True),
     ("Edit", "Edit Text", "edit_text", "Ctrl+E", True),
     ("Edit", "Add Image", "add_image", None, False),
@@ -6966,7 +6965,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         from .acrobat_dialogs import RedactDialog
         if not self._view:
             return 0
-        dlg = RedactDialog(self._view.doc, self)
+        dlg = RedactDialog(self._view.doc, self,
+                           picker=getattr(self._view, "color", None))
         if not dlg.exec():
             return 0
         n = self._view.apply_marks(dlg.marks())

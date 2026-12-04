@@ -133,6 +133,9 @@ class MenusMixin:
                   lambda: self._view and self._view.delete_selected())
         self._act(e, "Add Selected Markup to Tool Chest…", None,
                   self.add_selected_to_chest)
+        # Dec 2 (Jon): White-out in Edit too (also Markup, right-click)
+        self._act(e, "White-out", None,
+                  lambda: self.set_tool("whiteout"))
         e.addSeparator()
         self._act(e, "Find…", QKeySequence.Find, self.find)
         e.addSeparator()

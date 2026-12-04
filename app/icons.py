@@ -70,6 +70,7 @@ _P = {
     "date_stamp": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path A d="M8 14h3v3H8z"/>',
     "callout": '<path d="M4 4h16v10H10l-4 4v-4H4z"/><path A d="M8 8h8M8 11h5"/>',
     "legend": '<rect x="3" y="4" width="18" height="16" rx="2"/><path A d="M7 9h2M7 13h2M7 17h2"/><path d="M12 9h5M12 13h5M12 17h5"/>',
+    "whiteout": '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 15l6-6M10 16l6-6"/>',
     "add_redact": '<rect x="3" y="5" width="18" height="14" rx="1.5"/><rect AF x="6" y="9" width="12" height="6" rx="1"/>',
     "color": '<circle A cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z"/>',
     "line_style": '<path d="M3 7h18"/><path A d="M3 12h4M10 12h4M17 12h4"/><path d="M3 17h2M8 17h2M13 17h2M18 17h2"/>',

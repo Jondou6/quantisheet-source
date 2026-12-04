@@ -28,6 +28,13 @@ def sha(p):
 
 def main():
     from app import updatecheck as uc
+    # the private host serves team builds only: sign this version's stamp
+    # here, as the installer's build.json carries it (build PC only)
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import beta_keys
+    from app import betalicense
+    uc.BUILD_HEADER = betalicense.stamp_header(
+        betalicense.make_tester_stamp(beta_keys._load_priv()))
     print("manifest:", uc.MANIFEST_URL)
     raw = uc.fetch_manifest()
     m = uc.parse_manifest(raw)                     # raises if bad signature
@@ -39,8 +46,8 @@ def main():
     print("newer than itself (no loop on 1.0.2):",
           uc.is_newer(m["version"], m["version"]))
     up = os.path.join(ROOT, "release", "r2_upload")
-    local = next((os.path.join(up, d, "team") for d in os.listdir(up)
-                  if os.path.isdir(os.path.join(up, d, "team"))), None)
+    local = os.path.join(up, "private", "team")
+    local = local if os.path.isdir(local) else None
     if local:
         with open(os.path.join(local, "version.json"), "rb") as f:
             print("version.json same as the local upload copy:",

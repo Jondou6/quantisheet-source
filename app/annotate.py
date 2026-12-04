@@ -971,7 +971,8 @@ def _add(doc, page, kind, p, oid):
         # Remove the text, line art and image pixels underneath, not just
         # cover them (the viewer then proves it: app/redaction.proof)
         from . import redaction
-        return redaction.redact(doc, page, r)
+        return redaction.redact(doc, page, r,
+                                fill=redaction.fill_color(p.get("fill")))
     if kind == "replace_span":
         # Edit text: remove what's there, write the new text in its place.
         # Graphics under the text are kept.
@@ -1009,6 +1010,14 @@ def _add(doc, page, kind, p, oid):
     elif kind == "add_strike":
         a = page.add_strikeout_annot(_quads(p, r))
         a.set_colors(stroke=color)
+    elif kind == "add_rect" and p.get("whiteout"):
+        # White-out: a solid white box with no outline, a markup that can be
+        # moved or deleted (it covers what's under it; Redact removes it)
+        a = page.add_rect_annot(r)
+        a.set_colors(stroke=(1, 1, 1), fill=(1, 1, 1))
+        a.set_border(width=0)
+        a.set_opacity(1)
+        p = dict(p, subject=p.get("subject") or "White-out")
     elif kind in ("add_rect", "add_cloud"):
         a = page.add_rect_annot(r)
         _style_shape(a, color, p, kind)

@@ -113,3 +113,38 @@ def test_cutout_tool_in_the_app(win):
     assert v.commit_points("measure_cutout", [P(500, 500), P(540, 500),
                                               P(540, 540)]) == 0
     assert shown
+
+
+def test_right_click_on_an_area_offers_the_cutout(win):
+    """Dec 1 (Jon): the cutout was hard to find - right-click an area and
+    it's there; picking it turns the cutout tool on."""
+    from PySide6.QtWidgets import QMenu
+    v = win._view
+    assert v.calibrate(240.0, real=24, unit="ft", all_pages=False)
+    P = fitz.Point
+    v.style["subject"] = "Floor"
+    assert v.commit_points("measure_area", [P(100, 100), P(300, 100),
+                                            P(300, 300), P(100, 300)])
+    it = annotate.takeoff_items(v.doc)[0]
+    for a in annotate.iter_annots(v.pg):
+        if annotate.tag_of(a) == it["tag"] and not annotate.is_label(v.doc, a):
+            v.select(a)
+            break
+    m = QMenu()
+    v._measure_menu(m)
+    acts = {x.text().split("\t")[0]: x for x in m.actions()}
+    assert "Cutout (Deduct From This Area)" in acts
+    acts["Cutout (Deduct From This Area)"].trigger()
+    assert win._view.tool == "measure_cutout"
+    # a length doesn't offer it
+    v.set_tool("select")
+    v.style["subject"] = "Wall"
+    assert v.commit_points("measure_polylength", [P(400, 100), P(600, 100)])
+    it = next(i for i in annotate.takeoff_items(v.doc) if i["group"] == "Wall")
+    for a in annotate.iter_annots(v.pg):
+        if annotate.tag_of(a) == it["tag"] and not annotate.is_label(v.doc, a):
+            v.select(a)
+            break
+    m2 = QMenu()
+    v._measure_menu(m2)
+    assert not any(x.text().startswith("Cutout") for x in m2.actions())

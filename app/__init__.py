@@ -1,4 +1,4 @@
-__version__ = "1.1.57"
+__version__ = "1.1.58"
 
 
 # Money rounds half up everywhere, the way an estimator rounds by hand:

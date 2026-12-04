@@ -137,6 +137,39 @@ const say = (ok, what) => console.log((ok ? 'ok   ' : 'FAIL ') + what);
   say(await page.evaluate(() => window.PDFViewerApplication.pdfViewer.annotationEditorMode) === 0,
       'picking a takeoff tool turns the editing tool off (was mode ' + modeBefore + ')');
   await page.screenshot({ path: WORK + '/3-edit.png' });
+  // a cut-out's corners don't snap to the drawing's line ends (Chief, Dec 2:
+  // a phone cut-out took 118 sq ft for 97.5); corner 1 is tapped 4 pt from
+  // the drawn line's end at 100,400
+  await page.evaluate(() => window.QSTakeoff.load({
+    scales: [{ page: 0, all: false, ppu: 18, unit: 'ft', name: '1/4" = 1\'-0"' }],
+    marks: [{ page: 0, type: 'area', group: 'Floor', pts: [[60, 300], [420, 300], [420, 560], [60, 560]] },
+            // another measurement with a corner 15 pt from cut-out corner 2
+            // (Chief, Dec 2: zoomed out on a Pixel a corner jumped ~80 pt)
+            { page: 0, type: 'area', group: 'Pad', pts: [[191, 404], [230, 404], [230, 440], [191, 440]] }] }));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.QSTakeoff.open());
+  await page.waitForTimeout(300);
+  await page.tap('button[data-tool=cutout]');
+  await page.waitForTimeout(200);
+  // the drawn line sits under the takeoff column on a phone: scroll it up
+  await page.evaluate(() => { document.getElementById('viewerContainer').scrollTop += 120; });
+  await page.waitForTimeout(400);
+  const corners = await page.evaluate(() => {
+    const pv = window.PDFViewerApplication.pdfViewer.getPageView(0);
+    const r = (pv.div.querySelector('svg.qsTakeoff') || pv.canvas || pv.div).getBoundingClientRect();
+    return [[104, 404], [176, 404], [176, 476], [104, 476]].map(([x, y]) => { const [a, b] = pv.viewport.convertToViewportPoint(x, y);
+      return [r.left + a, r.top + b]; });
+  });
+  for (const [x, y] of corners) { await page.touchscreen.tap(x, y); await page.waitForTimeout(700); }
+  await page.screenshot({ path: WORK + '/4-cutout.png' });
+  await page.tap('#qsDone');
+  await page.waitForTimeout(300);
+  const reachPt = await page.evaluate(() => 12 / window.PDFViewerApplication.pdfViewer.getPageView(0).viewport.scale);
+  const cut = await page.evaluate(() => window.QSTakeoff.marksFull().filter((m) => m.type === 'cutout').map((m) => m.pts));
+  const cpts = cut[0] || [];
+  let a2 = 0; for (let i = 0; i < cpts.length; i++) { const [x1, y1] = cpts[i], [x2, y2] = cpts[(i + 1) % cpts.length]; a2 += x1 * y2 - x2 * y1; }
+  const sf = Math.abs(a2) / 2 / (18 * 18);
+  say(cut.length === 1 && Math.abs(sf - 16) < 0.3, 'a phone cut-out keeps the corners tapped: ' + sf.toFixed(2) + ' sq ft (72 x 72 pt = 16 sq ft; a finger reaches ' + reachPt.toFixed(0) + ' pt here)');
   say(asked.length === 0, 'nothing was asked of any other site: ' + (asked.slice(0, 3).join(' ') || 'none'));
   say(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 2).join(' | ') : ''));
   console.log('files in', WORK);

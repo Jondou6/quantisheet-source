@@ -238,3 +238,18 @@ def test_onboard_is_required_and_added(tmp_path):
     assert "app/onboard.py" in public_source.REQUIRED_UNTRACKED
     assert "app/onboard.py" in public_source.ALWAYS_EXACT   # not from git
     assert public_source.exclude_reason("tools/unlock_code.py", None)
+
+
+def test_the_old_update_folder_never_goes_public(tmp_path, monkeypatch):
+    """Private updates (Dec 2): the old public folder's address, kept only
+    in the build PC's private file, fails the public-source scan."""
+    ps = public_source
+    legacy = tmp_path / "legacy.txt"
+    legacy.write_text("https://old-host.example.test/madeupfolder12345\n")
+    monkeypatch.setattr(ps, "LEGACY_UPDATE_FILE", str(legacy))
+    got = dict((t, i) for i, t in ps.private_update_strings())
+    assert got == {"old-host.example.test": "update-folder",
+                   "madeupfolder12345": "update-folder"}
+    assert ("update-folder", "madeupfolder12345") in ps.enabled_strings({"entries": []})
+    monkeypatch.setattr(ps, "LEGACY_UPDATE_FILE", str(tmp_path / "none.txt"))
+    assert ps.private_update_strings() == []

@@ -196,7 +196,7 @@ Opening, marking up, measuring, estimating and printing drawings never use the i
 | Send with QuantiLink (only when a user clicks Send) | the office's own QuantiLink server (`QuantiLinkURL`), https | `DisableQuantiLink` |
 | Local AI | `localhost:11434` (or `AIHost`) – stays on your network | `DisableAI` |
 | Live package status (Package Tracker > Check Status, only with that carrier's keys; only the tracking number is sent) | `onlinetools.ups.com`, `apis.fedex.com`, `apis.usps.com`, `api-eu.dhl.com` | `DisablePackageStatus` |
-| Update check (team copy only; once a day and Help > Check for Updates Now) | `pub-1121abaa7290424187564108985e68a0.r2.dev` (the team update host, Cloudflare R2; set in `app/updatecheck.py` `UPDATE_BASE`) | `DisableUpdateCheck` |
+| Update check (team copy only; once a day and Help > Check for Updates Now) | `updates.quantisheet.com` (the team update host: private files, served only to team builds; set in `app/updatecheck.py` `UPDATE_BASE`) | `DisableUpdateCheck` |
 | Automatic error reports (team copy only, and only after a tester turns on Help > Send Error Reports Automatically; a short report with no drawings, job files, file names, prices or logs) | `reports.quantisheet.com` | `DisableErrorReports` |
 | Collaboration | your own relay (`RelayURL`), TCP 8765 and 8766 | don't set a relay |
 

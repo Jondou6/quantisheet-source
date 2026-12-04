@@ -1,5 +1,4 @@
-// Open in QuantiSheet: takeoff in the add-on's viewer (Jon, Nov 27,
-// option B): set a scale, click out lengths, areas and counts.
+// Open in QuantiSheet: takeoff in the add-on's viewer: set a scale, click out lengths, areas and counts.
 //
 // What is drawn here is a working picture. The numbers shown are a
 // preview. Nothing is written into the PDF: Open in QuantiSheet sends
@@ -253,14 +252,24 @@
   // p moved onto a drawn line end (or one of the measurements' own
   // corners) when one is close; p itself when not, or when Snap is off.
   // A finger covers more of the screen than a mouse pointer, so a tap
-  // reaches further for a line end.
-  function snap(page, p, px) {
+  // reaches a little further for a line end (12 px; 20 pulled a phone
+  // cut-out's corners onto nearby lines in a live test).
+  // A cut-out's corners snap only to the measurements' own corners: inside
+  // an area the drawing is thick with short line ends (hatching, ticks,
+  // text) that pulled a phone cut-out's corners 3-7 px off and took 118 sq
+  // ft for a 97.5 sq ft opening in live tests).
+  function snap(page, p, px, ownOnly) {
     const on = panel && panel.querySelector("#qsSnap");
     if (on && !on.checked) return p;
-    const reach = (px || 9) / (view(page).viewport.scale || 1);
+    let reach = (px || 9) / (view(page).viewport.scale || 1);
+    // zoomed out, 12 screen px is 75+ pt of paper: a cut-out corner moves
+    // at most 12 pt (a Pixel cut-out corner jumped ~80 pt onto another
+    // measurement's corner)
+    if (ownOnly) reach = Math.min(reach, 12);
     const own = [];
     for (const m of state.marks) if (m.page === page) own.push(...m.pts);
     let best = nearest(gridOf(own), p, reach);
+    if (ownOnly) return best ? [best[0], best[1]] : p;
     const grid = snaps.get(page);
     if (!grid) loadSnaps(page);
     else if (grid !== "loading") {
@@ -277,7 +286,8 @@
     if (e && e.shiftKey && now && now.page === page && now.pts.length) {
       return square(now.pts[now.pts.length - 1], p);
     }
-    return snap(page, p, e && e.pointerType === "touch" ? 20 : 9);
+    return snap(page, p, e && e.pointerType === "touch" ? 12 : 9,
+                (now ? now.type : state.tool) === "cutout");
   }
 
   // How far point p is from the line a-b.
@@ -420,7 +430,10 @@
       const old = Date.now() - 24 * 60 * 60 * 1000;
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (!k || !k.startsWith("qs-takeoff:") || /[?&]src=/.test(k)) {
+        // (the web version's takeoff, kept per file, stays until it is
+        // cleared too: its keys start "qs-takeoff:file:")
+        if (!k || !k.startsWith("qs-takeoff:") || /[?&]src=/.test(k) ||
+            k.startsWith("qs-takeoff:file:")) {
           continue;
         }
         let at = 0;
@@ -1030,11 +1043,58 @@
     right.insertBefore(b, open ? open.nextSibling : right.firstChild);
   }
 
+  // Right-click (or a long press) on a measured area: Cut-out (it was
+  // hard to find on the toolbar alone)
+  function areaMenu(e) {
+    const div = e.target && e.target.closest && e.target.closest(".page[data-page-number]");
+    if (!div || !state.marks.length) return;
+    const page = Number(div.dataset.pageNumber) - 1;
+    const pv = view(page);
+    if (!pv || !pv.viewport) return;
+    const r = (div.querySelector(".canvasWrapper") || div).getBoundingClientRect();
+    const p = pv.viewport.convertToPdfPoint(e.clientX - r.left, e.clientY - r.top);
+    const i = markAt(state.marks, page, p, 6 / (pv.viewport.scale || 1));
+    if (i < 0 || state.marks[i].type !== "area") return;
+    e.preventDefault();
+    closeAreaMenu();
+    const m = document.createElement("div");
+    m.id = "qsAreaMenu";
+    m.style.cssText = "position:fixed;z-index:200001;left:" + e.clientX + "px;top:" +
+      e.clientY + "px;background:#fff;border:1px solid #9fb3b0;border-radius:6px;" +
+      "box-shadow:0 2px 8px rgba(0,0,0,.25);padding:4px;font:13px system-ui,sans-serif";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.id = "qsAreaCutout";
+    b.textContent = "Cut-out (deduct from this area)";
+    b.style.cssText = "display:block;border:0;background:none;padding:7px 10px;" +
+      "font:600 13px system-ui,sans-serif;color:#0e6a60;cursor:pointer;white-space:nowrap";
+    b.addEventListener("click", () => {
+      closeAreaMenu();
+      if (panel && panel.hidden) { dock(true); showPanel(); }
+      if (state.tool !== "cutout") setTool("cutout");
+    });
+    m.appendChild(b);
+    document.body.appendChild(m);
+    setTimeout(() => document.addEventListener("pointerdown", awayFromMenu, true), 0);
+  }
+
+  function awayFromMenu(e) {
+    const m = document.getElementById("qsAreaMenu");
+    if (m && !m.contains(e.target)) closeAreaMenu();
+  }
+
+  function closeAreaMenu() {
+    const m = document.getElementById("qsAreaMenu");
+    if (m) m.remove();
+    document.removeEventListener("pointerdown", awayFromMenu, true);
+  }
+
   function start() {
     app = window.PDFViewerApplication;
     restore();
     build();
     toolbarButton();
+    document.addEventListener("contextmenu", areaMenu);
     app.eventBus.on("pagerendered", (e) => draw(e.pageNumber - 1));
     app.eventBus.on("pagechanging", showPanel);
     app.eventBus.on("pagesloaded", drawAll);
@@ -1098,8 +1158,71 @@
     if (app && app.pdfViewer) drawAll();
   }
 
+  // The pages were reordered, deleted or added (the web version's page
+  // tools): `order` lists, for each page of the new document, the old
+  // page index it came from (null for a page that is new). Measurements
+  // and scales follow their page; those on a deleted page go.
+  function remapPages(order) {
+    const to = {};
+    order.forEach((old, i) => { if (old !== null && old !== undefined) to[old] = i; });
+    state.now = null;
+    state.hover = null;
+    state.marks = state.marks.filter((m) => m.page in to)
+      .map((m) => Object.assign({}, m, { page: to[m.page] }));
+    const sc = {};
+    for (const [k, v] of Object.entries(state.scales)) {
+      if (k in to) sc[to[k]] = v;
+    }
+    state.scales = sc;
+    snaps.clear();
+    keep();
+    return state.marks.length;
+  }
+
+  // A job file's takeoff (the web version's Open Job): replaces what is
+  // shown. d = {scales: [{page, all, ppu, unit, name}], marks: [...]};
+  // marks may carry the web version's own fields (desk, deskPts).
+  function load(d) {
+    state.now = null;
+    state.hover = null;
+    state.scales = {};
+    state.everyPage = null;
+    for (const sc of (d && d.scales) || []) {
+      const v = { ppu: sc.ppu, unit: sc.unit, name: sc.name || "" };
+      if (sc.all) state.everyPage = v;
+      else state.scales[sc.page] = v;
+    }
+    state.marks = ((d && d.marks) || []).filter((m) => m && Array.isArray(m.pts))
+      .map((m) => Object.assign({}, m, { pts: m.pts.map((p) => [p[0], p[1]]) }));
+    snaps.clear();
+    keep();
+    if (app && app.pdfViewer) drawAll();
+    if (panel) {
+      if (state.marks.length) dock(true);
+      showPanel();
+      hint();
+    }
+    return state.marks.length;
+  }
+
   window.QSTakeoff = { data, totals, useKey,
+                       load,
+                       marksFull: () => state.marks.map((m) => Object.assign({}, m,
+                         { pts: m.pts.map((p) => [p[0], p[1]]) })),
                        stop: () => { if (state.tool) setTool(state.tool); },
+                       remapPages,
                        count: () => state.marks.length,
-                       open: () => { if (panel) { dock(true); showPanel(); } } };
+                       open: () => { if (panel) { dock(true); showPanel(); } },
+                       // measure with an assembly (the web's Assemblies
+                       // Take Off, as the desktop's): its name goes on the
+                       // takeoff, so its parts and costs fill in
+                       takeWith: (name, measure) => {
+                         if (!panel) return false;
+                         dock(true); showPanel();
+                         const g = panel.querySelector("#qsGroup");
+                         if (g) { g.value = String(name || ""); g.dispatchEvent(new Event("input")); }
+                         const tool = { length: "length", area: "area", count: "count" }[measure] || "length";
+                         if (state.tool !== tool) setTool(tool);
+                         return true;
+                       } };
 })();

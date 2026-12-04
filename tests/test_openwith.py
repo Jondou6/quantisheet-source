@@ -140,7 +140,8 @@ def test_uninstall_only_removes_its_own_keys():
         mine = (CLASSES + prog).lower()
         for r in regs:
             key, flags = r["subkey"].lower(), r.get("flags", "")
-            if key == APP_KEY + "\\shell\\open\\command":
+            if key in (APP_KEY + "\\shell\\open\\command",
+                       APP_KEY + "\\shell\\open"):     # + its name (Dec 3)
                 assert owns_app, f"{name} writes {r['subkey']}"
                 continue
             if key == LIST:
@@ -167,7 +168,8 @@ def test_msi_component_keypath_is_an_openwith_row():
 def test_upgrade_removes_only_the_earlier_open_with_entry():
     """The clean-up lines of the standalone setup remove the "Open with"
     entry 0.13.14 and earlier registered - that ProgID and nothing else."""
-    regs = [r for r in iss_registry("quantisheet.iss") if _cleanup(r)]
+    regs = [r for r in iss_registry("quantisheet.iss") if _cleanup(r)
+            and "muicache" not in r["subkey"].lower()]   # Dec 3, below
     assert len(regs) == 2
     assert {r["subkey"].lower() for r in regs} == {
         CLASSES + "pdfstudio.pdf", LIST}
@@ -189,3 +191,19 @@ def test_tool_set_files_open_in_quantisheet():
     import build_msix
     src = open(build_msix.__file__, encoding="utf-8").read()
     assert '<uap:FileType>.qstools</uap:FileType>' in src
+
+
+def test_upgrade_clears_only_the_saved_open_with_name():
+    """Dec 3: the only other clean-up is Windows' saved name for
+    QuantiSheet.exe (it showed "QuantiSheet Beta"), and the Open-with entry
+    is named "QuantiSheet" by setup itself."""
+    regs = [r for r in iss_registry("quantisheet.iss") if _cleanup(r)
+            and "muicache" in r["subkey"].lower()]
+    assert len(regs) == 2
+    assert all(r["root"] == "HKCU" and r["valuetype"] == "none" and
+               r["valuename"].endswith("\\QuantiSheet.exe.FriendlyAppName")
+               for r in regs)
+    named = [r for r in iss_registry("quantisheet.iss")
+             if r.get("subkey", "").lower() == APP_KEY + "\\shell\\open"]
+    assert [(r["valuename"], r["valuedata"]) for r in named] == \
+        [("FriendlyAppName", "QuantiSheet")]

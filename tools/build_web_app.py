@@ -10,6 +10,8 @@ OUT_DIR (default web_app/dist) gets:
                          copy the browser add-on carries
     takeoff.js           the add-on's takeoff column (shared file)
     web-qs.js            this web version's own page script
+    web-edit.js          full PDF editing (text, white-out, redact, shapes,
+                         pages), with pdf-lib.min.js (pdf-lib 1.17.1, MIT)
 and release/web/quantisheet-web-<version>.zip beside it.
 
 Nothing in it talks to a server: the PDF is opened from the device and
@@ -17,7 +19,9 @@ stays there.
 """
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 import zipfile
 
@@ -26,8 +30,54 @@ EXT = os.path.join(ROOT, "browser_extension")
 OLD_LINES = ('  <script src="../../core.js"></script>\n'
              '  <script src="../../viewer-qs.js"></script>\n'
              '  <script src="../../takeoff.js"></script>\n')
-NEW_LINES = ('  <script src="../../web-qs.js"></script>\n'
-             '  <script src="../../takeoff.js"></script>\n')
+SCRIPTS = ("pdf-lib.min.js", "web-qs.js", "takeoff.js", "web-edit.js",
+           "web-jobs.js", "web-py.js", "web-estimate.js", "web-bid.js",
+           "web-calc.js")
+
+# Web stage W3: the desktop's own estimating code, run in the browser by
+# Pyodide 0.29.5 (Python 3.13, WebAssembly) with PyMuPDF 1.26.3. The
+# Pyodide files are not kept in git: they come from QS_PYODIDE (default
+# _incoming/pyodide/, fetched by Chief with their sha256 in README.txt).
+PYODIDE_CORE = "pyodide-core-0.29.5.tar.bz2"
+PYODIDE_SHA = {
+    "pyodide-core-0.29.5.tar.bz2":
+        "ab08aafc11a3c9a0fe73825eb2cec78bda9464348dd17414e7ec0132ef3451e8",
+    "pymupdf-1.26.3-cp313-none-pyemscripten_2025_0_wasm32.whl":
+        "60eb2b1d1f7ed467e6a5a464cb6932059717be4841f788cc8e10b57e23d0265d",
+    "micropip-0.11.1-py3-none-any.whl":
+        "a5569ea4002b9cdd6cf50eda0c14fb3fcb0da9d8c702feadcfd04459b4c3040a",
+    "packaging-26.2-py3-none-any.whl":
+        "7a0e80a4de677fefa2782ea4d34063708a3ac3d54469298f22cedcc4c7bebb4b",
+    "openpyxl-3.1.5-py2.py3-none-any.whl":
+        "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+    "et_xmlfile-2.0.0-py3-none-any.whl":
+        "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+    "sqlite3-1.0.0-cp313-cp313-pyemscripten_2025_0_wasm32.whl":
+        "3d64fee45743c2d9662110709086b342a226389253b0ea7f531a92845b008fea",
+}
+# wheels Chief adds later are taken when present (their sha256 in README)
+# loaded only when a tool needs them (the revision tracker's sheet
+# alignment): numpy and OpenCV, from the same release (sha256 below)
+PYODIDE_OPTIONAL = ("numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+                    "opencv_python-4.11.0.86-cp313-cp313-pyemscripten_2025_0_wasm32.whl")
+PYODIDE_SHA_OPTIONAL = {
+    "numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl":
+        "800c98edc0c864dfa49f07005680c699b4b42b84eae1f8cb19d35b3634e7f05c",
+    "opencv_python-4.11.0.86-cp313-cp313-pyemscripten_2025_0_wasm32.whl":
+        "eb9feb15145b633f2bdc7e9a4758d73dab5be2904d34433391c86e8734c033d9",
+}
+CORE_FILES = ("pyodide.js", "pyodide.mjs", "pyodide.asm.js", "pyodide.asm.wasm",
+              "python_stdlib.zip", "pyodide-lock.json")
+# the app's data the estimate needs (not help, fonts or the ADA files)
+APP_DATA = ("costbooks", "assembly_catalog.csv", "heavy_starter.json",
+            "assembly_codes_TEMPLATE.csv", "whats_new.json")
+
+
+def new_lines(ver):
+    """The web version's scripts, each with ?v=<version> so a browser
+    holding an older copy fetches the new one (Chief's fix, Dec 1)."""
+    return "".join(f'  <script src="../../{n}?v={ver}"></script>\n'
+                   for n in SCRIPTS)
 INDEX = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -36,6 +86,16 @@ INDEX = """<!doctype html>
 <p style="font:16px system-ui,sans-serif;padding:24px">
 <a href="pdfjs/web/viewer.html">Open QuantiSheet on the web</a></p>
 """
+
+
+# The web stage (Jon's order, Dec 1: W1 editing, W2 jobs, W3 estimate, W4
+# bid tools, W5 the rest). Part of the web version's own number, so each
+# stage is a new number even when the desktop's hasn't moved.
+WEB_STAGE = "w5k"
+
+
+def web_version():
+    return f"{version()}-{WEB_STAGE}"
 
 
 def version():
@@ -51,7 +111,7 @@ def viewer_page(text):
     if OLD_LINES not in text:
         raise SystemExit("viewer.html: the add-on's script lines moved; "
                          "update build_web_app.py")
-    text = text.replace(OLD_LINES, NEW_LINES)
+    text = text.replace(OLD_LINES, new_lines(web_version()))
     text = text.replace(
         "<!-- Open in QuantiSheet: the only change to Mozilla's viewer page -->",
         "<!-- QuantiSheet on the web: the only change to Mozilla's viewer "
@@ -74,18 +134,223 @@ def build(out):
     with open(viewer, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     shutil.copy2(os.path.join(EXT, "takeoff.js"), out)
-    shutil.copy2(os.path.join(ROOT, "web_app", "web-qs.js"), out)
+    for name in ("web-qs.js", "web-edit.js", "web-jobs.js", "web-py.js",
+                 "web-estimate.js", "web-bid.js", "web-calc.js", "pdf-lib.min.js",
+                 "pdf-lib.LICENSE.md"):
+        shutil.copy2(os.path.join(ROOT, "web_app", name), out)
+    has_py = py_files(out)
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(INDEX)
     with open(os.path.join(out, "version.json"), "w", encoding="utf-8") as f:
-        json.dump({"version": version()}, f)
+        info = {"version": web_version(), "desktop": version()}
+        if has_py:
+            # what the estimating engine loads (web-py.js)
+            info["estimate"] = True
+            info["packages"] = ["sqlite3"]
+            # loaded when a tool asks (web-py.js ensure)
+            info["later"] = [{"numpy": "numpy", "opencv_python":
+                              "opencv-python"}[n.split("-")[0]]
+                             for n in PYODIDE_OPTIONAL
+                             if os.path.isfile(os.path.join(out, "pyodide",
+                                                            n))]
+        json.dump(info, f)
+    check_public(out)
     return out
+
+
+# Our own files in the build are public: no person's name, no account
+# (comments included), and no update address.
+PRIVATE = re.compile(r"\b(Chief|Jon|jdougherty\w*)\b|r2\.dev|pub-[0-9a-f]{8}")
+
+
+def check_public(out):
+    mine = list(SCRIPTS) + ["index.html", "version.json",
+                            os.path.join("pdfjs", "web", "viewer.html")]
+    bad = []
+    for rel in mine:
+        p = os.path.join(out, rel)
+        if rel == "pdf-lib.min.js" or not os.path.isfile(p):
+            continue
+        with open(p, encoding="utf-8", errors="replace") as f:
+            for n, line in enumerate(f, 1):
+                if PRIVATE.search(line):
+                    bad.append(f"{rel}:{n}")
+    if bad:
+        raise SystemExit("private words in the public web files: "
+                         + ", ".join(bad[:10]))
+
+
+def _sha(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def pyodide_dir():
+    return os.environ.get("QS_PYODIDE") or os.path.join(ROOT, "_incoming",
+                                                        "pyodide")
+
+
+# a module the web needs a name from, with nothing private in it: the
+# update checker's addresses stay out of the web version
+STUBS = {
+    "app.updatecheck": 'UPDATE_BASE = ""\nUPDATE_HOST = ""\n',
+    # Back Office is a separate desktop program: on the web each of its
+    # steps says so (the service windows show it), never a Python error
+    "app.backoffice_hook": (
+        'MESSAGE = ("Back Office is a desktop program - use the QuantiSheet '
+        'desktop app for this.")\n'
+        'def _desktop_only(*a, **k):\n'
+        '    try:\n'
+        '        from app import webqt\n'
+        '        webqt.NOTES.append({"kind": "info", "title": "Back Office", '
+        '"text": MESSAGE})\n'
+        '    except Exception:\n'
+        '        pass\n'
+        '    raise RuntimeError(MESSAGE)\n'
+        'launch_snapshot = launch = write_snapshot = write_given_snapshot = '
+        'open_from_window = snapshot = _desktop_only\n'),
+}
+
+# never in the web version, whatever the list says
+NEVER = ("app.main_window", "app.mw_", "app.viewer", "app.docks", "app.ai.",
+         "app.aitakeoff", "app.proposal_ai", "app.secretstore",
+         "app.betalicense", "app.packaged", "app.collab", "app.mail",
+         "app.sign")
+
+
+def web_modules():
+    """tools/web_modules.txt: the app modules the web version ships."""
+    with open(os.path.join(ROOT, "tools", "web_modules.txt"),
+              encoding="utf-8") as f:
+        mods = [ln.strip() for ln in f if ln.strip() and
+                not ln.startswith("#")]
+    bad = [m for m in mods if m == "app.ai" or m.startswith(NEVER)]
+    if bad:
+        raise SystemExit(f"never in the web version: {bad}")
+    return mods
+
+
+def _module_file(mod):
+    p = os.path.join(ROOT, *mod.split("."))
+    if os.path.isfile(p + ".py"):
+        return p + ".py", "/".join(mod.split(".")) + ".pyc"
+    if os.path.isfile(os.path.join(p, "__init__.py")):
+        return (os.path.join(p, "__init__.py"),
+                "/".join(mod.split(".")) + "/__init__.pyc")
+    raise SystemExit(f"{mod}: no such module")
+
+
+COMPILE = r"""
+import importlib.util, json, marshal, sys
+out = {}
+for arc, src, text in json.load(sys.stdin):
+    if text is None:
+        with open(src, "rb") as f:
+            text = f.read().decode("utf-8")
+    code = compile(text, arc[:-1], "exec", optimize=2, dont_inherit=True)
+    data = (importlib.util.MAGIC_NUMBER + (0).to_bytes(4, "little") +
+            (0).to_bytes(8, "little") + marshal.dumps(code))
+    out[arc] = data.hex()
+json.dump(out, sys.stdout)
+"""
+
+
+def _python313():
+    """A Python 3.13 (Pyodide's), to compile with: this one, QS_PY313, or
+    python3.13 / py -3.13 on the PATH."""
+    if sys.version_info[:2] == (3, 13):
+        return [sys.executable]
+    if os.environ.get("QS_PY313"):
+        return [os.environ["QS_PY313"]]
+    for cand in (["python3.13"], ["py", "-3.13"]):
+        if shutil.which(cand[0]):
+            try:
+                v = subprocess.run(cand + ["-c", "import sys; print(sys.version_info[:2])"],
+                                   capture_output=True, text=True, timeout=60)
+                if v.stdout.strip() == "(3, 13)":
+                    return cand
+            except (OSError, subprocess.SubprocessError):
+                pass
+    raise SystemExit("The web version's Python is compiled for Python 3.13 "
+                     "(Pyodide's) - none found: install Python 3.13 or set "
+                     "QS_PY313. Not built (no source is ever shipped).")
+
+
+def compiled_modules():
+    """{path in app.zip: .pyc bytes}: the listed modules compiled for
+    Python 3.13 with docstrings and asserts left out (-OO); no .py file
+    and no build path goes in. An unchecked .pyc (no source to compare)."""
+    jobs = []
+    for mod in web_modules():
+        src, arc = _module_file(mod)
+        jobs.append([arc, src, STUBS.get(mod)])
+    r = subprocess.run(_python313() + ["-I", "-c", COMPILE],
+                       input=json.dumps(jobs), capture_output=True, text=True,
+                       timeout=600)
+    if r.returncode:
+        raise SystemExit("couldn't compile the web modules:\n" + r.stderr[-2000:])
+    return {k: bytes.fromhex(v) for k, v in json.loads(r.stdout).items()}
+
+
+def py_files(out):
+    """pyodide/ (the checked Pyodide files) and py/app.zip (the modules in
+    tools/web_modules.txt, compiled - never the desktop's source) beside
+    the page. Without the
+    Pyodide files the page still works; Estimate then says it isn't in
+    this build."""
+    import tarfile
+    src = pyodide_dir()
+    core = os.path.join(src, PYODIDE_CORE)
+    if not os.path.isfile(core):
+        print("note: no Pyodide files in", src, "- Estimate left out")
+        return False
+    dest = os.path.join(out, "pyodide")
+    os.makedirs(dest)
+    for name, want in PYODIDE_SHA.items():
+        p = os.path.join(src, name)
+        if _sha(p) != want:
+            raise SystemExit(f"{name}: sha256 doesn't match - not built")
+    with tarfile.open(core, "r:bz2") as t:
+        for m in t.getmembers():
+            base = os.path.basename(m.name)
+            if m.isfile() and base in CORE_FILES:
+                with t.extractfile(m) as f, open(os.path.join(dest, base),
+                                                 "wb") as g:
+                    shutil.copyfileobj(f, g)
+    for name in PYODIDE_OPTIONAL:
+        p = os.path.join(src, name)
+        if os.path.isfile(p) and _sha(p) != PYODIDE_SHA_OPTIONAL[name]:
+            raise SystemExit(f"{name}: sha256 doesn't match - not built")
+    for name in list(PYODIDE_SHA) + list(PYODIDE_OPTIONAL):
+        if name.endswith(".whl") and os.path.isfile(os.path.join(src, name)):
+            shutil.copy2(os.path.join(src, name), dest)
+    os.makedirs(os.path.join(out, "py"))
+    app = os.path.join(ROOT, "app")
+    with zipfile.ZipFile(os.path.join(out, "py", "app.zip"), "w",
+                         zipfile.ZIP_DEFLATED) as z:
+        for arc, data in compiled_modules().items():
+            z.writestr(arc, data)
+        for name in APP_DATA:
+            full = os.path.join(app, "data", name)
+            if os.path.isdir(full):
+                for b2, _d2, f2 in os.walk(full):
+                    for n2 in sorted(f2):
+                        p2 = os.path.join(b2, n2)
+                        z.write(p2, os.path.join("app", os.path.relpath(p2,
+                                                                        app)))
+            elif os.path.isfile(full):
+                z.write(full, os.path.join("app", "data", name))
+    return True
 
 
 def zip_it(out):
     rel = os.path.join(ROOT, "release", "web")
     os.makedirs(rel, exist_ok=True)
-    path = os.path.join(rel, f"quantisheet-web-{version()}.zip")
+    path = os.path.join(rel, f"quantisheet-web-{web_version()}.zip")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for base, _dirs, files in os.walk(out):
             for name in sorted(files):
@@ -95,6 +360,9 @@ def zip_it(out):
 
 
 def main(argv):
+    if "--no-estimate" in argv:          # a build without the engine
+        argv = [a for a in argv if a != "--no-estimate"]
+        os.environ["QS_PYODIDE"] = os.path.join(ROOT, "_no_pyodide_")
     out = argv[0] if argv else os.path.join(ROOT, "web_app", "dist")
     build(out)
     size = sum(os.path.getsize(os.path.join(b, f))

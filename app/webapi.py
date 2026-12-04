@@ -1,0 +1,1059 @@
+"""The desktop's estimating, for QuantiSheet on the web (web stage W3,
+Dec 1, Jon: the web version matches the desktop feature for feature,
+except AI, and its numbers match exactly).
+
+The web page runs this module in the browser with Pyodide (Python built
+for WebAssembly) and PyMuPDF's WebAssembly build: the same estimate,
+assemblies, cost book, bid build-up and export code the desktop runs,
+on the same job PDF. Nothing here talks to a server or imports Qt.
+
+The page calls one function, with JSON in and JSON out:
+
+    call(name, args_json) -> json text  {"ok": true, ...} | {"ok": false,
+                                         "error": "..."}
+
+    estimate      {path}                 every priced item, totals by kind
+    groups        {path}                 the takeoff groups (quantities)
+    proposal      {path}                 the proposal's lines and bid
+                                         build-up (overhead, profit...)
+    assemblies_xlsx {path, out}          the assembly estimate workbook
+    estimate_xlsx {path, out}            the estimate (every item) workbook
+    proposal_pdf  {path, out}            the proposal PDF
+
+Money comes back as text ("1234.50") so no cent is lost on the way to
+JavaScript.
+"""
+import json
+import logging
+import os
+import traceback
+from decimal import Decimal
+
+log = logging.getLogger(__name__)
+
+
+def _plain(v):
+    """JSON-safe: Decimal as text, tuples as lists, the rest as is."""
+    if isinstance(v, Decimal):
+        return str(v)
+    if isinstance(v, dict):
+        return {str(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, set)):
+        return [_plain(x) for x in v]
+    if isinstance(v, float):
+        return v if v == v and v not in (float("inf"), float("-inf")) else None
+    if v is None or isinstance(v, (str, int, bool)):
+        return v
+    return str(v)
+
+
+def _old_names():
+    """Jobs saved under the old file names (app/oldnames.py) convert on
+    open, as on the desktop."""
+    try:
+        from . import oldnames
+        oldnames.install()
+    except Exception:                                     # noqa: BLE001
+        log.debug("old names not converted", exc_info=True)
+
+
+def _open(path):
+    """The job, with the takeoff made in the browser (carried inside the
+    PDF as quantisheet_webmarks.json) turned into measurements exactly as
+    the desktop does when it opens the job - so the estimate counts it."""
+    import fitz
+    if not path or not os.path.isfile(path):
+        raise ValueError("No job PDF to read.")
+    _old_names()
+    doc = fitz.open(path)
+    take_web(doc)
+    return doc
+
+
+def take_web(doc):
+    """Apply the browser's takeoff inside `doc` (in memory). Returns
+    (measurements added, left out)."""
+    from . import annotate, webmarks
+    data = webmarks.read_embedded(doc)
+    if not data:
+        return 0, 0
+    marks, skipped = webmarks.build(doc, data)
+    added = 0
+    for pno, kind, payload in marks:
+        if annotate.apply_op(doc, annotate.new_op(kind, pno, **payload),
+                             fresh=True) and kind != "set_scale":
+            added += 1
+    more, left = webmarks.cutouts(doc, data)
+    for pno, kind, payload in more:
+        if annotate.apply_op(doc, annotate.new_op(kind, pno, **payload),
+                             fresh=True):
+            added += 1
+    try:
+        from . import embfiles
+        embfiles.delete(doc, webmarks.EMBEDDED)
+    except Exception:                                     # noqa: BLE001
+        log.debug("web marks attachment left", exc_info=True)
+    return added, skipped + left
+
+
+# ---- reading -----------------------------------------------------------------
+
+def estimate(path):
+    from .estimating import items
+    doc = _open(path)
+    try:
+        est = items.collect(doc)
+        keep = ("id", "kind", "code", "desc", "unit", "qty", "unit_cost",
+                "total", "parts", "hours", "source", "problem", "net_qty",
+                "waste_pct", "group")
+        # the takeoff groups too, priced or not: the web's Estimate shows an
+        # unpriced one with an empty unit cost to type in (the desktop's
+        # Estimate panel lists every group the same way)
+        from . import estimate as E
+        groups = [{"name": g["name"], "type": g.get("type", ""),
+                   "unit": g.get("unit", ""),
+                   "quantity": g.get("adjusted", g.get("quantity", 0)),
+                   "unit_cost": g.get("unit_cost") or 0,
+                   "code": g.get("code", "")} for g in E.lines(doc)]
+        return {"items": [{k: it.get(k) for k in keep} for it in est["items"]],
+                "groups": groups,
+                "total": est["total"], "by_kind": est.get("by_kind") or {}}
+    finally:
+        doc.close()
+
+
+def groups(path):
+    from . import estimate as est
+    doc = _open(path)
+    try:
+        return {"groups": [{"name": g["name"], "type": g.get("type", ""),
+                            "unit": g.get("unit", ""),
+                            "quantity": g.get("quantity", 0),
+                            "count": g.get("count", 0),
+                            "code": g.get("code", "")}
+                           for g in est.lines(doc)]}
+    finally:
+        doc.close()
+
+
+def proposal(path):
+    from . import proposal as P
+    doc = _open(path)
+    try:
+        data = P.read(doc)
+        priced = P.price(doc, data)
+        return {"settings": {k: data.get(k) for k in
+                             ("overhead", "profit", "detail", "client",
+                              "project")},
+                "lines": priced.get("lines") or [],
+                "total": priced.get("total"),
+                "steps": priced.get("steps") or [],
+                "errors": priced.get("errors") or []}
+    finally:
+        doc.close()
+
+
+# ---- files -------------------------------------------------------------------
+
+def assemblies_xlsx(path, out):
+    from . import assemblies
+    doc = _open(path)
+    try:
+        assemblies.export_xlsx(doc, out)
+        return {"out": out, "bytes": os.path.getsize(out)}
+    finally:
+        doc.close()
+
+
+def estimate_xlsx(path, out):
+    """Every priced item of the estimate in one sheet, with formulas for
+    the line totals and the grand total (money as numbers to the cent)."""
+    import openpyxl
+    from openpyxl.styles import Font
+    est = estimate(path)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Estimate"
+    head = ["Code", "Item", "Kind", "Qty", "Unit", "Unit cost", "Total",
+            "Source"]
+    ws.append(head)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+
+    def safe(v):
+        s = str(v or "")
+        return "'" + s if s[:1] in "=+-@" else s
+
+    from . import dmoney, rounding
+    for i, it in enumerate(est["items"], start=2):
+        # the quantity as the estimate prices it (rounding.money_qty, as
+        # estimate.lines does), so Excel's sum is the app's total to the
+        # cent (Chief, Dec 2: =Qty*UnitCost on the unrounded quantity
+        # summed $0.16 high); an item priced some other way (an assembly's
+        # parts) keeps its total as a number
+        qty = rounding.money_qty(dmoney.D(it["qty"] or 0))
+        uc = dmoney.D(it["unit_cost"] or 0)
+        total = dmoney.cents(dmoney.D(it["total"] or 0))
+        same = dmoney.cents(qty * uc) == total
+        ws.append([safe(it["code"]), safe(it["desc"]), it["kind"],
+                   float(qty), safe(it["unit"]), float(uc),
+                   f"=ROUND(D{i}*F{i},2)" if same else float(total),
+                   safe(it.get("source"))])
+    n = len(est["items"]) + 1
+    ws.append(["", "Total", "", "", "", "", f"=SUM(G2:G{n})", ""])
+    ws.cell(row=n + 1, column=2).font = Font(bold=True)
+    for row in ws.iter_rows(min_row=2):
+        row[5].number_format = "$#,##0.00"
+        row[6].number_format = "$#,##0.00"
+    for col, w in zip("ABCDEFGH", (12, 40, 10, 12, 8, 12, 14, 30)):
+        ws.column_dimensions[col].width = w
+    wb.save(out)
+    return {"out": out, "bytes": os.path.getsize(out), "items": n - 1}
+
+
+def proposal_pdf(path, out):
+    from . import proposal as P
+    doc = _open(path)
+    try:
+        pdf = P.make_pdf(doc, P.read(doc))
+        pdf.save(out)
+        pdf.close()
+        return {"out": out, "bytes": os.path.getsize(out)}
+    finally:
+        doc.close()
+
+
+def set_price(path, out, name, mtype, unit, **values):
+    """A takeoff group's price, as the desktop's Estimate panel sets it
+    (unit_cost, waste, multiplier, code, cost_type), written into the job
+    and saved to `out`. The browser's takeoff inside the job is left as it
+    is (it isn't turned into measurements here)."""
+    import fitz
+    from . import estimate as est
+    if not path or not os.path.isfile(path):
+        raise ValueError("No job PDF to read.")
+    allowed = {k: v for k, v in values.items()
+               if k in ("unit_cost", "waste", "multiplier", "code",
+                        "cost_type")}
+    _old_names()
+    doc = fitz.open(path)
+    try:
+        est.set_price(doc, name, mtype, unit, **allowed)
+        doc.save(out, garbage=1, deflate=True)
+    finally:
+        doc.close()
+    return {"out": out, "bytes": os.path.getsize(out)}
+
+
+# ---- bid tools (web stage W4) ---------------------------------------------------
+
+def _save(doc, out):
+    doc.save(out, garbage=1, deflate=True)
+    return {"out": out, "bytes": os.path.getsize(out)}
+
+
+def _raw(path):
+    """The job as it is (the browser's takeoff left inside it): for
+    writing a decision or a board back into the job."""
+    import fitz
+    if not path or not os.path.isfile(path):
+        raise ValueError("No job PDF to read.")
+    _old_names()
+    return fitz.open(path)
+
+
+def spec_checklist(path, spec, front_end=False):
+    """Bid-Day Spec Checklist: what the spec book requires that the job's
+    takeoff never counted, with the decisions kept in the job."""
+    import fitz
+    from . import specgap
+    if not spec or not os.path.isfile(spec):
+        raise ValueError("Open the spec book first.")
+    doc = _open(path)
+    sp = fitz.open(spec)
+    try:
+        rep = specgap.checklist(doc, sp, front_end=bool(front_end))
+        rows = [{k: r.get(k) for k in ("section", "title", "division",
+                                        "text", "kind", "page", "counted",
+                                        "maybe", "by", "decision", "note")}
+                for r in rep["rows"]]
+        return {"rows": rows, "summary": specgap.summary(rep),
+                "empty": [{k: s.get(k) for k in ("number", "title",
+                                                  "division", "start")}
+                          for s in rep["empty"]],
+                "open": rep["open"], "decided": rep["decided"],
+                "counted": rep["counted"], "total": rep["total"]}
+    finally:
+        sp.close()
+        doc.close()
+
+
+def spec_decide(path, out, section, text, decision="", note=""):
+    from . import specgap
+    doc = _raw(path)
+    try:
+        specgap.decide(doc, {"section": section, "text": text}, decision,
+                       note)
+        return _save(doc, out)
+    finally:
+        doc.close()
+
+
+def prebid_check(path):
+    """Pre-bid Checklist: sheets reviewed, markups and revision clouds
+    accounted for."""
+    from . import prebid
+    doc = _open(path)
+    try:
+        rep = prebid.check(doc)
+        return {"ok_to_lock": rep.ok, "counts": rep.counts(),
+                "unreviewed": [{"page": s["page"], "sheet": s["sheet"]}
+                               for s in rep.unreviewed_sheets],
+                "open_markups": [{k: m.get(k) for k in ("page", "label")}
+                                 for m in rep.open_markups][:500],
+                "clouds": [{k: c.get(k) for k in ("page", "label")}
+                           for c in rep.unaccounted_clouds][:500]}
+    finally:
+        doc.close()
+
+
+def revisions(path, other, newer_is_open=False):
+    """Revision Quantity Tracker: the other set lined up against this job,
+    each changed sheet's quantity and bid price change. Sheets are
+    measured from their own takeoff (AI Takeoff isn't in the web version:
+    a sheet without takeoff on both versions is reported as not measured,
+    and the total says it's incomplete)."""
+    import fitz
+    from . import revqty
+    if not other or not os.path.isfile(other):
+        raise ValueError("Open the other set first.")
+    job = _open(path)
+    oth = fitz.open(other)
+    take_web(oth)
+    try:
+        rate = revqty.rates(job)
+        old, new = (oth, job) if newer_is_open else (job, oth)
+        # AI Takeoff is left out of the web version (Jon, Dec 1: everything
+        # except AI): a sheet without its own takeoff on both sets is
+        # reported as not measured, and the total says it's incomplete
+        def ai(d, p):
+            return {}, "no takeoff on both versions (AI Takeoff is desktop only)"
+        rep = revqty.track(old, new, rate=rate, measure_ai=ai)
+        sheets = []
+        for s in rep["sheets"]:
+            sheets.append({"sheet": s["sheet"], "status": s["status"],
+                           "source": s["source"], "why": s["why"],
+                           "line": revqty.line(s), "dollars": s["dollars"],
+                           "rows": s["rows"], "old": s["old"],
+                           "new": s["new"]})
+        return {"summary": revqty.summary(rep), "sheets": sheets,
+                "dollars": rep["dollars"], "unmeasured": rep["unmeasured"],
+                "changed": rep["changed"], "same": rep["same"]}
+    finally:
+        oth.close()
+        job.close()
+
+
+def level_packages(path):
+    from .estimating import bidday, levelboard as LB
+    doc = _open(path)
+    try:
+        trades = LB.trades(doc)
+        from . import csi
+        return {"packages": bidday.packages(doc),
+                "trades": [{"division": d, "title": csi.DIVISIONS.get(
+                    d, "Uncoded items") if d else "Uncoded items",
+                    "groups": len(g)} for d, g in sorted(trades.items())]}
+    finally:
+        doc.close()
+
+
+def level_new(path, out, division, spec=None):
+    """A Leveling Board package for one trade from the takeoff (and the
+    spec book's items for that trade, when given)."""
+    import fitz
+    from .estimating import levelboard as LB
+    # the scope from the takeoff as the desktop counts it (the browser's
+    # takeoff included); the board written into the job as it is, so the
+    # browser's takeoff stays the browser's
+    seen = _open(path)
+    doc = _raw(path)
+    sp = fitz.open(spec) if spec and os.path.isfile(spec) else None
+    try:
+        sheet = LB.scope_sheet(seen, division, sp)
+        pkg = LB.start_board(doc, sheet)
+        got = _save(doc, out)
+        got["package"] = pkg
+        return got
+    finally:
+        if sp is not None:
+            sp.close()
+        seen.close()
+        doc.close()
+
+
+def level_quote(path, out, package, quote):
+    """A sub's quote PDF read onto the board."""
+    from .estimating import levelboard as LB
+    if not quote or not os.path.isfile(quote):
+        raise ValueError("No quote file.")
+    doc = _raw(path)
+    try:
+        res = LB.import_quote(doc, package, quote)
+        got = _save(doc, out)
+        got["imported"] = res
+        return got
+    finally:
+        doc.close()
+
+
+def level_board(path, package):
+    """The board (rows x bidders, colours, plugs, leveled low) and the
+    quotes read against the whole takeoff (Gaps vs my takeoff)."""
+    from .estimating import levelboard as LB, subgaps
+    doc = _open(path)
+    try:
+        b = LB.board(doc, package)
+        found = subgaps.gaps(doc, package)
+        return {"board": b, "gaps": [dict(f, text=subgaps.text(f))
+                                     for f in found],
+                "gap_summary": subgaps.summary(found)}
+    finally:
+        doc.close()
+
+
+def level_cell(path, out, package, bidder, row_id, status, amount=None):
+    from .estimating import levelboard as LB
+    doc = _raw(path)
+    try:
+        LB.set_status(doc, package, bidder, row_id, status, amount)
+        return _save(doc, out)
+    finally:
+        doc.close()
+
+
+# ---- estimate settings (web stage W5) --------------------------------------
+
+PROPOSAL_FIELDS = ("client", "attention", "client_address", "project",
+                   "project_address", "number", "date", "valid_days",
+                   "detail", "tax", "overhead", "profit", "scope",
+                   "inclusions", "exclusions", "qualifications", "terms")
+
+
+def proposal_get(path):
+    from . import proposal as P
+    doc = _raw(path)
+    try:
+        data = P.read(doc)
+        return {"fields": {k: data.get(k) for k in PROPOSAL_FIELDS}}
+    finally:
+        doc.close()
+
+
+def proposal_set(path, out, fields):
+    """The proposal's details and markups (overhead, profit, tax...),
+    written into the job as the desktop's Create Proposal does."""
+    from . import proposal as P
+    if not isinstance(fields, dict):
+        raise ValueError("fields must be an object")
+    doc = _raw(path)
+    try:
+        data = P.read(doc)
+        for k, v in fields.items():
+            if k not in PROPOSAL_FIELDS:
+                continue
+            if k in ("tax", "overhead", "profit"):
+                v = float(P._num(v, 0.0))
+                if not 0 <= v <= 1000:
+                    raise ValueError(f"{k} must be between 0 and 1000 %")
+            elif k == "valid_days":
+                v = int(float(v or 0))
+            else:
+                v = str(v or "")[:5000]
+            data[k] = v
+        P.write(doc, data)
+        return _save(doc, out)
+    finally:
+        doc.close()
+
+
+def line_add(path, out, desc, qty=1, unit="ls", code="", cost_type="",
+             mat=0, lab=0, eqp=0, sub=0):
+    """An added estimate line (not from the takeoff), as the desktop's
+    Estimate panel adds one."""
+    from . import estimate_lines as EL
+    doc = _raw(path)
+    try:
+        ids = EL.add(doc, [EL.new_line(desc=str(desc)[:200], qty=qty,
+                                       unit=unit, code=code,
+                                       cost_type=cost_type, mat=mat,
+                                       lab=lab, eqp=eqp, sub=sub,
+                                       source="web")])
+        got = _save(doc, out)
+        got["id"] = ids[0]
+        return got
+    finally:
+        doc.close()
+
+
+def line_delete(path, out, ids):
+    from . import estimate_lines as EL
+    doc = _raw(path)
+    try:
+        EL.delete(doc, list(ids or []))
+        return _save(doc, out)
+    finally:
+        doc.close()
+
+
+CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
+         "set_price": set_price,
+         "proposal_get": proposal_get, "proposal_set": proposal_set,
+         "line_add": line_add, "line_delete": line_delete,
+         "spec_checklist": spec_checklist, "spec_decide": spec_decide,
+         "prebid_check": prebid_check, "revisions": revisions,
+         "level_packages": level_packages, "level_new": level_new,
+         "level_quote": level_quote, "level_board": level_board,
+         "level_cell": level_cell,
+         "assemblies_xlsx": assemblies_xlsx, "estimate_xlsx": estimate_xlsx,
+         "proposal_pdf": proposal_pdf}
+
+
+# ---- calculators (web stage W5): the desktop's own dialog, headless --------
+
+_CALC = {"dlg": None, "doc": None, "reg": {}}
+
+
+def _calc_state():
+    dlg = _CALC["dlg"]
+    if dlg is None:
+        raise ValueError("Open the calculators first.")
+    from . import webqt
+    tab = dlg._tab()
+    rows, reg = webqt.form(tab)
+    out = getattr(tab, "out", None)
+    keep = []
+    for r in rows:
+        if out is not None and r.get("id") == out._qid:
+            continue
+        # a file picker (Import Roof Report...) isn't on the web yet
+        if r.get("kind") == "button" and r.get("text", "").startswith("Import"):
+            continue
+        keep.append(r)
+    _CALC["reg"] = reg
+    try:
+        text = tab.text()                  # Copy Results' own wording
+    except (ValueError, AttributeError, KeyError, ZeroDivisionError):
+        text = ""
+    return {"tab": dlg.tabs.currentIndex(), "text": text,
+            "tabs": [dlg.tabs.tabText(i).replace("&&", "&")
+                     for i in range(dlg.tabs.count())],
+            "rows": keep, "result": out.text() if out is not None else "",
+            "can_add": hasattr(tab, "estimate_rows")}
+
+
+def calc_open(tab=0, path=None):
+    """The desktop's Calculators (Estimate tab), every tab, run as on a PC.
+    With the job's path, a takeoff group fills the sizes (From takeoff)."""
+    from . import webqt
+    webqt.install()
+    from . import calculators_ui
+    if _CALC["doc"] is not None:
+        try:
+            _CALC["doc"].close()
+        except Exception:                                 # noqa: BLE001
+            pass
+    doc = _open(path) if path else None
+    _CALC.update(doc=doc, dlg=calculators_ui.CalculatorDialog(None, doc,
+                                                              int(tab)))
+    return _calc_state()
+
+
+def calc_tab(tab):
+    _CALC["dlg"] is not None and _CALC["dlg"].tabs.setCurrentIndex(int(tab))
+    return _calc_state()
+
+
+def calc_set(id, value=None):  # noqa: A002 - the page's word
+    from . import webqt
+    w = _CALC["reg"].get(int(id))
+    if w is None:
+        raise ValueError("That field isn't on the form any more.")
+    webqt.set_value(w, value)
+    return _calc_state()
+
+
+def calc_add(path, out):
+    """The tab's quantities onto the job's estimate as lines (the
+    desktop's Add to Estimate), written into the job."""
+    dlg = _CALC["dlg"]
+    if dlg is None:
+        raise ValueError("Open the calculators first.")
+    doc = _raw(path)
+    keep = dlg.doc
+    try:
+        dlg.doc = doc
+        ids = dlg.add_to_estimate()
+        if not ids:
+            raise ValueError("Nothing to add from this tab.")
+        got = _save(doc, out)
+        got["ids"] = ids
+        got.update(_calc_state())
+        return got
+    finally:
+        dlg.doc = keep
+        doc.close()
+
+
+CALLS.update({"calc_open": calc_open, "calc_tab": calc_tab,
+              "calc_set": calc_set, "calc_add": calc_add})
+
+
+# ---- the desktop's other form dialogs, headless (web stage W5) -------------
+
+def _bidbuild(doc):
+    from . import proposal
+    return (doc, None, proposal.read(doc)), _bidbuild_done
+
+
+def _bidbuild_done(dlg, doc):
+    from . import proposal
+    proposal.write(doc, dlg.data)
+
+
+class _WebWin:
+    """The few things a dialog asks of the main window (its open job), for
+    the dialogs that are handed the window rather than the job."""
+
+    class _View:
+        pass
+
+    def __init__(self, doc, path):
+        self._view = self._View()
+        self._view.doc = doc
+        self._view.page_index = 0
+        self._view.selected = None
+        self._path = path
+
+    def _doc_edited(self, *a):
+        pass
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return lambda *a, **k: None
+
+
+def _proposal(doc):
+    from .estimating import bidgate_ui
+    from . import prebid
+    warning = None
+    if not prebid.lock_state(doc):
+        warning = prebid.UNLOCKED_BID_WARNING
+    gate = bidgate_ui.gate_text(doc)
+    if gate:
+        warning = (warning + "\n\n" if warning else "") + gate
+    return (doc, None, None, warning), _proposal_done
+
+
+def _proposal_done(dlg, doc):
+    """Create Proposal's OK: the proposal PDF to download, the details kept
+    with the job (as on a PC)."""
+    from . import proposal
+    data, comp = dlg.result_data, dlg.company_values()
+    proposal.save_company(comp)
+    out = proposal.make_pdf(doc, data, comp)
+    proposal.write(doc, data)
+    from .reportname import report_file_name
+    name = report_file_name("Proposal", data.get("project") or "",
+                            data.get("number") or None, data.get("date"))
+    path = os.path.join(os.path.dirname(os.path.abspath(_DLG["path"])),
+                        "out-proposal-dialog.pdf")
+    out.save(path)
+    _DLG["downloads"].append({"path": path, "name": os.path.basename(
+        name if name.lower().endswith(".pdf") else name + ".pdf"),
+        "type": "application/pdf"})
+
+
+# name: (module, class, needs a job, how it's made) - only dialogs that keep
+# what they change in the job's own data files (or nothing at all)
+DIALOGS = {
+    "datecalc": ("app.datecalc_ui", "DateCalcDialog", False,
+                 lambda doc: ((None, (), 0), None)),
+    "sheathing": ("app.sheathing_ui", "SheathingDialog", True,
+                  lambda doc: ((doc,), None)),
+    "bidbuild": ("app.bidbuild_ui", "BidBuildDialog", True, _bidbuild),
+    "placeholders": ("app.estimating.bidgate_ui", "PlaceholdersDialog", True,
+                     lambda doc: ((doc,), None)),
+    "escalation": ("app.estimating.bidgate_ui", "EscalationDialog", True,
+                   lambda doc: ((doc,), None)),
+    "model": ("app.estimate_ui", "ModelEstimateDialog", True,
+              lambda doc: ((doc,), None)),
+    "quicksf": ("app.estimate_ui", "QuickSFDialog", True,
+                lambda doc: ((doc,), None)),
+    "submittal": ("app.bidsubmittal_ui", "SubmittalDialog", True,
+                  lambda doc: ((doc,), None)),
+    "bidtabs": ("app.pricedb_ui", "BidTabDialog", True,
+                lambda doc: ((doc,), None)),
+    "location": ("app.location_ui", "LocationFactorsDialog", True,
+                 lambda doc: ((None, doc), None)),
+    "labor": ("app.estimating_ui", "LaborDialog", True,
+              lambda doc: ((doc,), None)),
+    "costbooks": ("app.estimating_ui", "CostBookDialog", True,
+                  lambda doc: ((doc,), None)),
+    "billing": ("app.billing_ui", "BillingDialog", True,
+                lambda doc: ((doc,), None)),
+    "proposal": ("app.proposal_ui", "ProposalDialog", True, _proposal),
+    "heavy": ("app.heavy_ui", "HeavyDialog", True,
+              lambda doc: ((_WebWin(doc, _DLG.get("path")), 0), None)),
+    "audit": ("app.audit_ui", "AuditDialog", True,
+              lambda doc: ((_WebWin(doc, _DLG.get("path")), 0), None)),
+    "specmfrs": ("app.specmfrs_ui", "SpecMfrsDialog", True,
+                 lambda doc: ((_WebWin(doc, _DLG.get("path")),), None)),
+    "bidterms": ("app.bidterms_ui", "BidTermsDialog", True,
+                 lambda doc: ((_WebWin(doc, _DLG.get("path")),), None)),
+    "assemblies": ("app.assemblies_webui", "AssembliesWindow", True,
+                   lambda doc: ((doc, _take_off), None)),
+}
+
+
+def _service_dialogs():
+    """The service desk's windows (app/service/menu.py ENTRIES): no job,
+    their records kept in the per-user folder (in the browser, its own
+    storage)."""
+    try:
+        from .service import menu
+    except Exception:                                     # noqa: BLE001
+        return {}
+    out = {}
+    for e in menu.ENTRIES:
+        mod, fn = e["call"].rsplit(".", 1)
+        out["svc_" + mod.rsplit(".", 1)[1].replace("_ui", "")] = (
+            mod, fn, False, lambda doc: ((None,), None))
+    return out
+
+
+DIALOGS.update(_service_dialogs())
+
+
+def svc_list():
+    """The service tools, as the desktop's Service menu lists them."""
+    from .service import menu
+    return {"tools": [{"name": "svc_" + e["call"].rsplit(".", 1)[0]
+                       .rsplit(".", 1)[1].replace("_ui", ""),
+                       "label": e["label"].replace("…", "").strip()}
+                      for e in menu.ENTRIES]}
+
+
+# ---- email an invoice to the office (web; Dec 2, Jon: options 1 and 2) -------
+#
+# The page shares the invoice PDF (the phone's share menu: Mail, Outlook,
+# Gmail) or, with no share menu, downloads it and opens an email to the
+# office. Nothing goes through a server; the email is the tech's own.
+
+OFFICE_KEY = "web_office_email"
+
+
+def _office_ok(addr):
+    import re
+    return bool(re.fullmatch(r"[^@\s<>,;\"']{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}",
+                             addr or ""))
+
+
+def svc_invoices():
+    """The invoices the work orders made, newest first."""
+    from . import settings
+    from .service import workorder
+    store = workorder.load()
+    out = []
+    for inv in reversed(store.get("invoices") or []):
+        out.append({"id": inv["id"], "number": inv.get("number", ""),
+                    "customer": inv.get("customer", ""),
+                    "site": inv.get("site", ""),
+                    "date": inv.get("date", ""),
+                    "total": str(inv.get("total", "")),
+                    "emailed": (inv.get("office_emailed") or {}).get("at")})
+    return {"invoices": out, "office": settings.get(OFFICE_KEY, "") or ""}
+
+
+def svc_office(email):
+    """The office's email address (kept in the per-user folder)."""
+    from . import settings
+    email = str(email or "").strip()
+    if not _office_ok(email):
+        raise ValueError("That doesn't look like an email address.")
+    settings.set(OFFICE_KEY, email)
+    return {"office": email}
+
+
+def svc_invoice_pdf(id, out_dir="/job"):  # noqa: A002 - the page's word
+    """The invoice as a PDF, with the email's subject and text."""
+    from . import dmoney, settings
+    from .service import workorder
+    store = workorder.load()
+    inv = next((i for i in store.get("invoices") or [] if i["id"] == id), None)
+    if inv is None:
+        raise ValueError("That invoice isn't there any more.")
+    num = "".join(c for c in str(inv.get("number", "")) if c.isalnum() or
+                  c in "-_") or "invoice"
+    path = os.path.join(out_dir, f"Invoice {num}.pdf")
+    workorder.invoice_pdf(store, id, path)
+    total = dmoney.fmt(inv.get("total", 0))
+    subject = f"Invoice {inv.get('number', '')} - {inv.get('customer', '')}"
+    lines = [f"Invoice {inv.get('number', '')} for the office's records.",
+             f"Customer: {inv.get('customer', '')}"]
+    if inv.get("site"):
+        lines.append(f"Site: {inv['site']}")
+    if inv.get("date"):
+        lines.append(f"Date: {inv['date']}")
+    lines += [f"Total: {total}", "", "The invoice PDF is attached."]
+    body = "\n".join(lines)
+    return {"path": path, "name": os.path.basename(path), "subject": subject,
+            "body": body, "office": settings.get(OFFICE_KEY, "") or "",
+            "number": inv.get("number", ""), "total": total}
+
+
+def svc_invoice_emailed(id):  # noqa: A002
+    """Mark an invoice as emailed to the office (shown in the list; the
+    desktop's own Send invoices routes are separate)."""
+    import datetime as dt
+    from .service import workorder
+    store = workorder.load()
+    inv = next((i for i in store.get("invoices") or [] if i["id"] == id), None)
+    if inv is None:
+        raise ValueError("That invoice isn't there any more.")
+    inv["office_emailed"] = {"at": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
+    workorder.save(store)
+    return {"emailed": inv["office_emailed"]["at"]}
+
+
+def _take_off(a):
+    """The panel's Take Off: the page starts measuring with this name."""
+    _DLG["take_off"] = {"name": a.get("name", ""),
+                        "measure": a.get("measure", "length")}
+
+_DLG = {"dlg": None, "doc": None, "reg": {}, "base": {}, "done": None,
+        "after": None, "name": "", "path": None, "downloads": []}
+
+
+def _mime(path):
+    return {".pdf": "application/pdf", ".csv": "text/csv",
+            ".xlsx": "application/vnd.openxmlformats-officedocument."
+                     "spreadsheetml.sheet", ".json": "application/json",
+            ".txt": "text/plain", ".html": "text/html",
+            ".docx": "application/vnd.openxmlformats-officedocument."
+                     "wordprocessingml.document"}.get(
+        os.path.splitext(path)[1].lower(), "application/octet-stream")
+
+
+def _dlg_top():
+    stack = _DLG.get("stack") or []
+    return stack[-1]["dlg"] if stack else _DLG["dlg"]
+
+
+def _dlg_state():
+    from . import embfiles, webqt
+    root = _DLG["dlg"]
+    if root is None:
+        raise ValueError("No dialog is open.")
+    done = getattr(root, "_done", None)
+    if done == "accepted" and _DLG["after"] and _DLG["done"] is None:
+        _DLG["after"](root, _DLG["doc"])
+    _DLG["done"] = done
+    dlg = _dlg_top()             # a dialog it opened is shown in its place
+    rows, reg = webqt.form(dlg)
+    # files a "Save as..." wrote (app/webqt.py QFileDialog): downloaded
+    for p in list(webqt.SAVES):
+        if os.path.isfile(p):
+            _DLG["downloads"].append({"path": p, "name": os.path.basename(p),
+                                      "type": _mime(p)})
+    webqt.SAVES.clear()
+    _DLG["reg"] = reg
+    changed = []
+    if _DLG["doc"] is not None:
+        now = embfiles.snapshot(_DLG["doc"])
+        base = _DLG["base"]
+        changed = sorted(n for n in set(now) | set(base)
+                         if now.get(n) != base.get(n))
+    try:
+        text = dlg.text() if hasattr(dlg, "text") else ""
+    except Exception:                                     # noqa: BLE001
+        text = ""
+    downloads, _DLG["downloads"] = _DLG["downloads"], []
+    notes = list(webqt.NOTES)
+    webqt.NOTES.clear()
+    take, _DLG["take_off"] = _DLG.get("take_off"), None
+    return {"name": _DLG["name"], "title": dlg.windowTitle(), "rows": rows,
+            "closed": done, "changed": changed, "text": text,
+            "downloads": downloads, "notes": notes,
+            "depth": len(_DLG.get("stack") or []), "take_off": take}
+
+
+def dlg_open(name, path=None, tab=None):
+    """One of the desktop's dialogs (DIALOGS), run as on a PC. With the
+    job's path it reads the job (the browser's takeoff counted)."""
+    import importlib
+    from . import webqt, embfiles
+    if name not in DIALOGS:
+        raise ValueError(f"No such dialog: {name}")
+    mod, cls, needs_job, make = DIALOGS[name]
+    webqt.install()
+    if _DLG["doc"] is not None:
+        try:
+            _DLG["doc"].close()
+        except Exception:                                 # noqa: BLE001
+            pass
+        _DLG["doc"] = None
+    doc = _open(path) if path else None
+    if needs_job and doc is None:
+        raise ValueError("Open a PDF first.")
+    _DLG.update(path=path, downloads=[], stack=[], pending=None,
+                take_off=None)
+    args, after = make(doc)
+    klass = getattr(importlib.import_module(mod), cls)
+    dlg = klass(*args)
+    if tab is not None:
+        tabs = next((w for w in _tab_widgets(dlg)), None)
+        if tabs is not None:
+            tabs.setCurrentIndex(int(tab))
+    _DLG.update(dlg=dlg, doc=doc, after=after, done=None, name=name,
+                base=embfiles.snapshot(doc) if doc is not None else {})
+    return _dlg_state()
+
+
+def _tab_widgets(dlg):
+    from . import webqt
+    for v in vars(dlg).values():
+        if isinstance(v, webqt.QTabWidget):
+            yield v
+
+
+def _act(w, value, answers):
+    """Run one change; a question or a dialog it opens stops it (it runs
+    again, from the start, once answered)."""
+    from . import webqt
+    webqt.ANSWERS[:] = list(answers)
+    try:
+        webqt.set_value(w, value)
+        return None
+    except webqt.NeedAnswer as q:
+        _DLG["pending"] = (w, value, list(answers))
+        return {"ask": q.ask}
+    except webqt.NeedDialog as d:
+        _DLG.setdefault("stack", []).append(
+            {"dlg": d.child, "action": (w, value, list(answers))})
+        return None
+    finally:
+        webqt.ANSWERS.clear()
+
+
+def _settle():
+    """Dialogs the person closed hand their answer back: the change that
+    opened each runs again and takes it."""
+    from . import webqt
+    stack = _DLG.get("stack") or []
+    while stack and getattr(stack[-1]["dlg"], "_done", None):
+        frame = stack.pop()
+        _DLG["tokens"] = _DLG.get("tokens", 0) + 1
+        tok = _DLG["tokens"]
+        webqt.DIALOG_RESULTS[tok] = (
+            frame["dlg"], 1 if frame["dlg"]._done == "accepted" else 0)
+        w, value, answers = frame["action"]
+        got = _act(w, value, answers + [{"dialog": tok}])
+        if got:
+            return got
+    return None
+
+
+def dlg_set(id, value=None):  # noqa: A002 - the page's word
+    """Change one field or press one button in the dialog shown. When it
+    asks something (a name, yes or no) the answer comes back as {"ask"}
+    and the page sends it with dlg_answer; a dialog it opens is shown in
+    its place until the person closes it."""
+    w = _DLG["reg"].get(int(id))
+    if w is None:
+        raise ValueError("That field isn't on the form any more.")
+    _DLG["pending"] = None
+    got = _act(w, value, []) or _settle()
+    st = _dlg_state()
+    st.update(got or {})
+    return st
+
+
+def dlg_answer(value=None):
+    """The person's answer to the dialog's question (None: Cancel)."""
+    pending = _DLG.get("pending")
+    if not pending:
+        raise ValueError("No question is waiting.")
+    _DLG["pending"] = None
+    w, v, answers = pending
+    got = _act(w, v, answers + [value]) or _settle()
+    st = _dlg_state()
+    st.update(got or {})
+    return st
+
+
+def dlg_save(path, out):
+    """What the dialog changed in the job's data files, written into the
+    job as it is (the browser's takeoff left as it was)."""
+    from . import embfiles
+    doc = _DLG["doc"]
+    if doc is None:
+        raise ValueError("No job in this dialog.")
+    now = embfiles.snapshot(doc)
+    base = _DLG["base"]
+    raw = _raw(path)
+    try:
+        names = set(embfiles.names(raw))
+        for n in sorted(set(now) | set(base)):
+            if now.get(n) == base.get(n):
+                continue
+            if n in now:
+                embfiles.put(raw, n, now[n])
+            elif n in names:
+                embfiles.delete(raw, n)
+        got = _save(raw, out)
+    finally:
+        raw.close()
+    _DLG["base"] = now
+    got.update(_dlg_state())
+    return got
+
+
+CALLS.update({"dlg_open": dlg_open, "dlg_set": dlg_set,
+              "dlg_answer": dlg_answer, "svc_list": svc_list,
+              "svc_invoices": svc_invoices, "svc_office": svc_office,
+              "svc_invoice_pdf": svc_invoice_pdf,
+              "svc_invoice_emailed": svc_invoice_emailed,
+              "dlg_save": dlg_save})
+
+
+def call(name, args_json="{}"):
+    """The one entry the web page uses: JSON in, JSON out."""
+    try:
+        # the per-user folder the desktop code expects (the price database
+        # reports "catalogs unavailable" without it - Chief, Dec 2)
+        from . import settings
+        os.makedirs(settings.DIR, exist_ok=True)
+        fn = CALLS.get(name)
+        if fn is None:
+            raise ValueError(f"No such call: {name}")
+        args = json.loads(args_json or "{}")
+        if not isinstance(args, dict):
+            raise ValueError("Arguments must be an object.")
+        got = fn(**args)
+        return json.dumps(dict(ok=True, **_plain(got)))
+    except ModuleNotFoundError as e:
+        # the web version ships only the modules it needs (tools/
+        # web_modules.txt): a part that needs another says so plainly
+        if not (e.name or "").startswith("app"):
+            return json.dumps({"ok": False, "error": str(e),
+                               "trace": traceback.format_exc()[-1500:]})
+        log.debug("web call %s needs %s", name, e.name)
+        return json.dumps({"ok": False, "error": "That part of QuantiSheet "
+                           "isn't in the web version yet - use the desktop "
+                           "app for it.", "missing": e.name})
+    except Exception as e:                                # noqa: BLE001
+        log.debug("web call %s failed", name, exc_info=True)
+        return json.dumps({"ok": False, "error": str(e) or type(e).__name__,
+                           "trace": traceback.format_exc()[-1500:]})

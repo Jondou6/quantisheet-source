@@ -121,7 +121,8 @@ def _add_pages():
          "The menu starts with <b>Set Scale</b>, <b>Length</b>, "
          "<b>Area</b> and <b>Count</b>. When you clicked on PDF text, "
          "<b>Edit Text Here</b> edits that text in place.",
-         "It also has <b>Redact Area</b>, <b>Snapshot</b> and <b>New RFI "
+         "It also has <b>Redact Area</b>, <b>White-out Area</b>, "
+         "<b>Snapshot</b> and <b>New RFI "
          "Here</b>, plus <b>Again:</b> rows for the last tools you used.",
          "Then <b>Rotate This Page</b> and <b>Insert Pages From PDF "
          "Here</b>.",
@@ -135,6 +136,9 @@ def _add_pages():
          "New RFI Here starts an RFI on this sheet and opens the RFI "
          "panel.",
          "Redact Area starts the Redact tool. See Keeping files safe.",
+         "White-out Area starts the White-out tool: drag a box to cover "
+         "what's there in white. It is a markup - move it or delete it. "
+         "The words under it stay in the file; use Redact to remove them.",
          "Length, Area and Count are the tools in Measure by hand. Set "
          "Scale is in Set the scale."],
         practice=False)
@@ -610,6 +614,9 @@ def _add_pages():
          "in the saved file.",
          "<b>Redact Area</b> (right-click the page) removes the text, line "
          "art and picture under the box, then checks that nothing is left. "
+         "Pick the box colour when it asks (black unless you change it); "
+         "it starts from the markup colour you picked and remembers your "
+         "choice. Search &amp; Redact has the same colour list. "
          "After you save, the saved file is checked for the redacted "
          "words.",
          "When a PDF comes back without its QuantiSheet data (email and "

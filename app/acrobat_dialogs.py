@@ -119,10 +119,11 @@ class ProtectDialog(QDialog):
 class RedactDialog(QDialog):
     """Find words or patterns to redact everywhere in the document."""
 
-    def __init__(self, doc, parent=None):
+    def __init__(self, doc, parent=None, picker=None):
         super().__init__(parent)
         self.doc = doc
         self.hits = []
+        self.picker = picker
         self.setWindowTitle("Search & Redact")
         form = QFormLayout(self)
         self.kind = QComboBox()
@@ -143,6 +144,16 @@ class RedactDialog(QDialog):
         form.addRow(self.whole)
         form.addRow(self.case)
         form.addRow(self.result)
+        # Dec 2 (Jon): redaction box colour - starts from the markup colour
+        # picker's colour, else the last one used
+        from . import redact_color
+        self.color = QComboBox()
+        first = redact_color.start(picker)
+        for i, (name, c) in enumerate(redact_color.choices(picker)):
+            self.color.addItem(name, c)
+            if redact_color._same(c, first):
+                self.color.setCurrentIndex(i)
+        form.addRow("Box colour", self.color)
         self.note = QLabel("<small>Redaction permanently removes the text "
                            "and anything under it. You can undo until you "
                            "save.</small>")
@@ -248,5 +259,14 @@ class RedactDialog(QDialog):
                             "page(s)" if self.hits else "No matches")
         self.go.setEnabled(bool(self.hits))
 
+    def fill(self):
+        from .redaction import FILL
+        return tuple(self.color.currentData() or FILL)
+
     def marks(self):
-        return [(p, "add_redact", {"rect": list(r)}) for p, r in self.hits]
+        """The redactions; the box colour is kept for next time."""
+        from . import settings
+        fill = list(self.fill())
+        settings.set("redact_fill", fill)
+        return [(p, "add_redact", {"rect": list(r), "fill": fill})
+                for p, r in self.hits]

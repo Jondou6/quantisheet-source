@@ -487,6 +487,11 @@
      "tip": "Add Selected Markup to Tool Chest"
     },
     {
+     "text": "White-out",
+     "keys": "",
+     "tip": ""
+    },
+    {
      "text": "Find…",
      "keys": "Ctrl+F",
      "tip": "Find"
@@ -949,6 +954,11 @@
     },
     {
      "text": "Redact",
+     "keys": "",
+     "tip": ""
+    },
+    {
+     "text": "White-out",
      "keys": "",
      "tip": ""
     },
@@ -1641,6 +1651,11 @@
      "tip": "Move your takeoff onto a new revision of the drawings."
     },
     {
+     "text": "Revision Quantity Tracker…",
+     "keys": "",
+     "tip": "Revision Quantity Tracker"
+    },
+    {
      "text": "Typical Sheet (Count This Sheet N Times)…",
      "keys": "",
      "tip": "Count this sheet's takeoff more than once, e.g. 4 identical floors."
@@ -2215,6 +2230,11 @@
      "text": "Spec Book Risk Scanner…",
      "keys": "",
      "tip": "Spec Book Risk Scanner"
+    },
+    {
+     "text": "Bid-Day Spec Checklist…",
+     "keys": "",
+     "tip": "Bid-Day Spec Checklist"
     },
     {
      "text": "AI: Translate Markups…",

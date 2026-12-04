@@ -82,26 +82,50 @@ def test_put_signs_the_file_it_sends(bucket, tmp_path):
     assert "AccessDenied" in str(e.value) and SECRET not in str(e.value)
 
 
-def test_installer_goes_before_version_json(bucket, tmp_path, monkeypatch):
-    from app import updatecheck
-    folder = "madeupfolder"
-    monkeypatch.setattr(updatecheck, "UPDATE_BASE",
-                        f"https://updates.example.com/{folder}")
-    monkeypatch.setattr(r2, "ROOT", str(tmp_path))
-    team = tmp_path / "release" / "r2_upload" / folder / "team"
+def _team_files(team, version):
     team.mkdir(parents=True)
-    (team / "QuantiSheet-Beta-Setup-9.9.9.exe").write_bytes(b"x" * 10)
+    (team / f"QuantiSheet-Beta-Setup-{version}.exe").write_bytes(b"x" * 10)
     (team / "version.json").write_text(json.dumps(
+        {"manifest": {"version": version}, "sig": "s"}))
+
+
+def test_installer_goes_before_version_json(bucket, tmp_path, monkeypatch):
+    """Private updates (Dec 2): the private bucket's files first, then the
+    old public folder's while private/legacy_update_base.txt names it; in
+    each, the installer before version.json."""
+    monkeypatch.setattr(r2, "ROOT", str(tmp_path))
+    up = tmp_path / "release" / "r2_upload"
+    monkeypatch.setattr(r2, "LEGACY_FILE", str(tmp_path / "none.txt"))
+    _team_files(up / "private" / "team", "9.9.9")
+    (up / "private" / "team" / "version.json").write_text(json.dumps(
         {"manifest": {"version": "9.9.8"}, "sig": "s"}))
     with pytest.raises(SystemExit, match="another version"):
         r2.files("9.9.9")
-    (team / "version.json").write_text(json.dumps(
+    (up / "private" / "team" / "version.json").write_text(json.dumps(
         {"manifest": {"version": "9.9.9"}, "sig": "s"}))
     monkeypatch.setattr(r2, "load_cred", lambda: {
         "account": "a", "key_id": KEY_ID, "secret": SECRET})
     r2.upload(bucket.url, "9.9.9")
-    assert [g["path"].rsplit("/", 1)[1] for g in bucket.got] == [
-        "QuantiSheet-Beta-Setup-9.9.9.exe", "version.json"]
+    assert [g["path"] for g in bucket.got] == [
+        "/quantisheet-team-updates/team/QuantiSheet-Beta-Setup-9.9.9.exe",
+        "/quantisheet-team-updates/team/version.json"]
+    # with the old public folder named, it is kept up to date too
+    legacy = tmp_path / "legacy.txt"
+    legacy.write_text("https://old.example.test/madeupfolder\n")
+    monkeypatch.setattr(r2, "LEGACY_FILE", str(legacy))
+    with pytest.raises(SystemExit, match="missing"):
+        r2.files("9.9.9")
+    _team_files(up / "madeupfolder" / "team", "9.9.9")
+    bucket.got.clear()
+    r2.upload(bucket.url, "9.9.9")
+    assert [g["path"] for g in bucket.got] == [
+        "/quantisheet-team-updates/team/QuantiSheet-Beta-Setup-9.9.9.exe",
+        "/quantisheet-team-updates/team/version.json",
+        "/quantisheet-updates/madeupfolder/team/QuantiSheet-Beta-Setup-9.9.9.exe",
+        "/quantisheet-updates/madeupfolder/team/version.json"]
+    legacy.write_text("http://old.example.test")
+    with pytest.raises(SystemExit, match="https address"):
+        r2.legacy_base()
 
 
 def test_key_is_kept_encrypted(tmp_path, monkeypatch):
