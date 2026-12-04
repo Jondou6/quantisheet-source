@@ -21,9 +21,10 @@
 // DRAFT: not compiled yet (needs Xcode on a macOS runner).
 
 import Foundation
+import Darwin
 import SafariServices
 
-let appGroup = "group.com.quantisheet"
+let appGroup = "U92FU2PF24.com.quantisheet"
 let socketName = "browserhost.sock"
 
 class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
@@ -71,11 +72,13 @@ final class Relay {
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
         let bytes = Array(path.utf8)
+        // sun_path must hold the bytes and a trailing NUL.
         guard bytes.count < MemoryLayout.size(ofValue: addr.sun_path) else {
             close(s); throw RelayError.connect
         }
         withUnsafeMutableBytes(of: &addr.sun_path) { buf in
             for (i, b) in bytes.enumerated() { buf[i] = b }
+            buf[bytes.count] = 0
         }
         let rc = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -88,6 +91,15 @@ final class Relay {
 
     func send(_ json: Data) throws -> [String: Any] {
         lock.lock(); defer { lock.unlock() }
+        do {
+            return try sendOnce(json)
+        } catch {
+            drop()
+            return try sendOnce(json)
+        }
+    }
+
+    private func sendOnce(_ json: Data) throws -> [String: Any] {
         try connect()
         var len = UInt32(json.count).littleEndian
         var frame = Data(bytes: &len, count: 4)

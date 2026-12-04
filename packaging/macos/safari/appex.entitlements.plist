@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Safari loads app extensions only when they are sandboxed. -->
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <!-- Same macOS-style App Group as QuantiSheet.app, so the handler can
+         open <container>/browserhost.sock. No provisioning profile for
+         this form of the id (Apple TN3125). -->
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>U92FU2PF24.com.quantisheet</string>
+    </array>
+</dict>
+</plist>
