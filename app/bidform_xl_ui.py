@@ -11,6 +11,18 @@ from . import bidform_xl as BX
 from .dmoney import c2 as _c2
 
 
+
+def open_with_system(path):
+    """Open a file in the program the system uses for it. Windows:
+    os.startfile, as before. macOS / Linux (no os.startfile): Qt's
+    QDesktopServices, which asks Finder / the desktop."""
+    startfile = getattr(os, "startfile", None)
+    if startfile is not None:
+        return startfile(path)
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+    return QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.abspath(path)))
+
 class BidFormWorkbook(QDialog):
     """From the owner's bid form: the Excel workbook for the estimator, and
     the calculating bid form PDF filled from it with one click."""
@@ -21,7 +33,7 @@ class BidFormWorkbook(QDialog):
         self.setWindowTitle("Bid Form Workbook")
         self.resize(640, 420)
         self.open_result = open_result
-        self.open_file = open_file or (lambda p: os.startfile(p))
+        self.open_file = open_file or open_with_system
         self.project = project
         self.src = None
         self.doc = None

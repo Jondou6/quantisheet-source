@@ -196,7 +196,14 @@ def send(to, subject, body="", cc=(), attachments=(), html=None,
     path = to_eml(msg)
     try:
         os.startfile(path)                      # type: ignore[attr-defined]
-    except (AttributeError, OSError):
+    except AttributeError:                      # macOS / Linux
+        try:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.abspath(path)))
+        except Exception:                                 # noqa: BLE001
+            pass
+    except OSError:
         pass
     return "eml"
 
