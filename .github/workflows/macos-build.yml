@@ -66,6 +66,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           source .venv/bin/activate
+          set -o pipefail
           python -u -m pytest -q -p no:cacheprovider \
             --timeout=600 --ignore=tests/test_onboard.py -rfEs \
             | tee test-results-mac.txt
@@ -118,12 +119,19 @@ jobs:
             --app-name QuantiSheetSafari \
             --bundle-identifier com.quantisheet.safari \
             --project-location "$RUNNER_TEMP/safari" || exit 0
-          PROJ=$(find "$RUNNER_TEMP/safari" -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          PROJ=$(find "$RUNNER_TEMP/safari" -maxdepth 3 -name "*.xcodeproj" | head -n 1)
           [ -n "$PROJ" ] || exit 0
-          xcodebuild -project "$PROJ" -scheme "QuantiSheetSafari Extension" \
+          xcodebuild -project "$PROJ" -list
+          # The converter's scheme name is not always
+          # "QuantiSheetSafari Extension" (run 47397633361). Prefer a
+          # scheme with "Extension" in the name, else the first scheme.
+          SCHEME=$(xcodebuild -project "$PROJ" -list | python3 packaging/macos/ci_pick_xcode_scheme.py)
+          echo "Safari scheme: ${SCHEME:-<none>}"
+          [ -n "$SCHEME" ] || exit 0
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" \
             -configuration Release -derivedDataPath "$RUNNER_TEMP/safari-dd" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build || true
-          find "$RUNNER_TEMP/safari-dd" -name "*.appex" -maxdepth 6 || true
+          find "$RUNNER_TEMP/safari-dd" -name "*.appex" -maxdepth 8 || true
 
       - name: Import signing certificate (only if secrets exist)
         id: signing
@@ -175,10 +183,13 @@ jobs:
         env:
           MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
         run: |
-          # inside-out: every Mach-O file, then the bundle
-          find dist/QuantiSheet.app -type f \( -name "*.dylib" -o -name "*.so" \) -print0 \
-            | xargs -0 -n 20 codesign --force --timestamp --options runtime \
-                --sign "$MACOS_SIGN_IDENTITY"
+          # inside-out: every Mach-O (not only *.dylib/*.so — framework
+          # binaries and helpers often have no extension and kept
+          # PyInstaller's ad-hoc signature). codesign --verify accepts
+          # ad-hoc; notarytool does not (run 47397633361, submission
+          # 0a2459e1-23e4-4df3-9e27-b4071af6d42c, status Invalid).
+          python3 packaging/macos/ci_sign_macho.py "$MACOS_SIGN_IDENTITY" \
+            dist/QuantiSheet.app
           codesign --force --timestamp --options runtime \
             --entitlements packaging/macos/entitlements.plist \
             --sign "$MACOS_SIGN_IDENTITY" dist/QuantiSheet.app
@@ -212,15 +223,36 @@ jobs:
             exit 0
           fi
           codesign --force --timestamp --sign "$MACOS_SIGN_IDENTITY" "$DMG"
-          echo "$NOTARY_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary.p8"
-          xcrun notarytool submit "$DMG" --key "$RUNNER_TEMP/notary.p8" \
-            --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --wait
-          rm -f "$RUNNER_TEMP/notary.p8"
+          P8="$RUNNER_TEMP/notary.p8"
+          echo "$NOTARY_KEY_P8_BASE64" | base64 --decode > "$P8"
+          # Keep the key until after we can fetch the notary log. submit
+          # --wait can exit 0 even when status is Invalid (run 47397633361);
+          # only staple on Accepted.
+          set +e
+          xcrun notarytool submit "$DMG" --key "$P8" \
+            --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" \
+            --wait --output-format json | tee "$RUNNER_TEMP/notary-submit.json"
+          set -e
+          eval "$(python3 packaging/macos/ci_parse_notary.py "$RUNNER_TEMP/notary-submit.json")"
+          echo "notary status=${NOTARY_STATUS:-unknown} id=${NOTARY_ID:-none}"
+          if [ "$NOTARY_STATUS" != "Accepted" ]; then
+            echo "Notarization did not succeed; fetching the notary log."
+            if [ -n "$NOTARY_ID" ]; then
+              xcrun notarytool log "$NOTARY_ID" --key "$P8" \
+                --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" || true
+            fi
+            rm -f "$P8"
+            exit 1
+          fi
+          rm -f "$P8"
           xcrun stapler staple "$DMG"
           xcrun stapler validate "$DMG"
           spctl --assess --type open --context context:primary-signature -vv "$DMG" || true
 
       - name: Upload DMG artifact
+        # Still upload a signed-but-not-notarized DMG if notary fails
+        # (run 47397633361 skipped this step, so the 157 MB DMG was lost).
+        if: success() || failure()
         uses: actions/upload-artifact@v4
         with:
           name: QuantiSheet-mac-arm64-dmg
