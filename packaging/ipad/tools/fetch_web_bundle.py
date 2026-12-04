@@ -11,6 +11,7 @@ pinned build (1.1.60-w5m). A local copy can be used instead with
 """
 import argparse
 import hashlib
+import re
 import os
 import shutil
 import sys
@@ -35,6 +36,27 @@ def read_manifest(path):
                 raise SystemExit("bad manifest path: " + rel)
             entries.append((digest, rel))
     return entries
+
+
+# Cloudflare Web Analytics injects a beacon <script> into HTML responses
+# from quantisheet.com (seen Dec 4, 2026: run 47423620556 failed on
+# index.html and pdfjs/web/viewer.html). Remove it before checking the
+# pinned SHA-256, so the bundled copy is the original web build.
+CF_BEACON = re.compile(
+    rb'<script\b[^>]*\bsrc="https://static\.cloudflareinsights\.com/[^"]*"[^>]*>'
+    rb'\s*</script>\n?')
+
+
+def strip_cf_beacon(path):
+    if not path.lower().endswith((".html", ".htm")):
+        return 0
+    with open(path, "rb") as fh:
+        data = fh.read()
+    new, n = CF_BEACON.subn(b"", data)
+    if n:
+        with open(path, "wb") as fh:
+            fh.write(new)
+    return n
 
 
 def sha256(path):
@@ -68,6 +90,9 @@ def main(argv=None):
             req = urllib.request.Request(url, headers={"User-Agent": "quantisheet-ipad-build"})
             with urllib.request.urlopen(req, timeout=120) as resp, open(out, "wb") as fh:
                 shutil.copyfileobj(resp, fh)
+        stripped = strip_cf_beacon(out)
+        if stripped:
+            print(f"removed Cloudflare analytics beacon from {rel}")
         if sha256(out) != digest:
             bad.append(rel)
         fetched += 1
