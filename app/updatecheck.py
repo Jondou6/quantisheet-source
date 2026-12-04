@@ -14,14 +14,16 @@ for Updates Now):
   2. The manifest must carry a valid Ed25519 signature from the build PC
      (app/data/update_pubkey.txt). No key, or a bad signature: nothing is
      offered (fails closed).
-  3. If its version is newer than this copy and not skipped, the window
-     shows a notice: Update now / Later / Skip this version.
+  3. If its version is newer than this copy: the automatic check
+     (Dec 3, Jon) downloads it in the background and it installs by
+     itself when QuantiSheet closes (or at the next start) - no clicking;
+     see keep_ready / install_ready. Help > Check for Updates Now still
+     shows the notice: Update now / Later / Skip this version.
   4. Update now: the installer is downloaded (only from DOWNLOAD_HOSTS,
      HTTPS only), its size and SHA-256 are checked, and a mismatch
      deletes it. QuantiSheet closes (unsaved work is asked about), the
      hash is checked AGAIN, and the setup installs with a progress bar and
-     no questions, then starts QuantiSheet again (QUIET_SWITCHES). It
-     never runs without the person clicking Update now.
+     no questions, then starts QuantiSheet again (QUIET_SWITCHES).
 
 Turn it off: Help > "Check for Updates Automatically" (setting
 "update_check_enabled"), or IT: policy DisableUpdateCheck or OfflineMode.
@@ -75,6 +77,8 @@ S_LAST = "update_last_check"          # epoch seconds of the last attempt
 S_SKIP = "update_skip_version"        # "1.0.3": don't offer this one
 S_WAITING = "update_waiting"          # {"version", "notes"} offered, not in
 S_SEEN = "update_seen_version"        # the version that last ran
+S_READY = "update_ready"              # downloaded and checked, installs on
+#                                       close / next start (Dec 3, Jon)
 
 
 class UpdateError(Exception):
@@ -561,7 +565,88 @@ QUIET_SWITCHES = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
                   "/CLOSEAPPLICATIONS", "/QSRELAUNCH"]
 
 
-def launch_installer(path, info, run=None):
+# Automatic updates (Dec 3, Jon: "Just do an automatic update. no
+# clicking"): a newer team version found by the daily check downloads in
+# the background, then installs by itself when QuantiSheet closes - a
+# progress bar, no questions, nothing reopens, nothing interrupted. If it didn't (the PC shut down
+# with QuantiSheet open), it installs at the next start and QuantiSheet
+# opens again on the new version.
+CLOSE_SWITCHES = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+                  "/CLOSEAPPLICATIONS"]
+START_SWITCHES = QUIET_SWITCHES
+MAX_TRIES = 2              # a setup that keeps failing isn't run forever
+_launched = False          # a setup was started by this run already
+
+
+def keep_ready(info, path):
+    """Remember a downloaded, checked installer for the automatic install.
+    Only what is needed to check it again is kept."""
+    from . import settings
+    settings.set(S_READY, {
+        "version": str(info["version"]), "size": int(info["size"]),
+        "sha256": str(info["sha256"]).lower(),
+        "signer": info.get("signer") or None,
+        "path": path, "tries": 0})
+
+
+def ready_update(local_version=None):
+    """(info, path) of the automatic update waiting to install: newer than
+    this copy, not tried too often, and the file still exactly what was
+    checked. Anything else is forgotten. None when there's nothing."""
+    from . import settings
+    r = settings.get(S_READY)
+    if not isinstance(r, dict):
+        return None
+    try:
+        info = {"version": str(r["version"]), "size": int(r["size"]),
+                "sha256": str(r["sha256"]), "signer": r.get("signer")}
+        path = str(r["path"])
+        tries = int(r.get("tries") or 0)
+    except (KeyError, TypeError, ValueError):
+        settings.set(S_READY, None)
+        return None
+    local = local_version or current_version()
+    if (parse_version(info["version"]) is None
+            or not is_newer(info["version"], local)
+            or tries >= MAX_TRIES or not os.path.isfile(path)
+            or os.path.basename(path) != os.path.basename(
+                installer_path(info, os.path.dirname(path)))
+            or not verify_file(path, info)):
+        settings.set(S_READY, None)
+        return None
+    return info, path
+
+
+def install_ready(when="close", run=None, local_version=None):
+    """Start the waiting automatic update: when="close" (QuantiSheet is
+    closing: a progress bar, nothing reopens) or "start" (a progress bar, then
+    QuantiSheet opens again). Returns the version started, or None.
+    Never raises."""
+    from . import settings
+    global _launched
+    if _launched:
+        return None
+    try:
+        ok, _why = eligible(manual=False)
+        if not ok:
+            return None
+        got = ready_update(local_version)
+        if not got:
+            return None
+        info, path = got
+        r = dict(settings.get(S_READY))
+        r["tries"] = int(r.get("tries") or 0) + 1   # counted before running
+        settings.set(S_READY, r)
+        launch_installer(path, info, run=run,
+                         switches=CLOSE_SWITCHES if when == "close"
+                         else START_SWITCHES)
+        return info["version"]
+    except Exception:                                     # noqa: BLE001
+        log.info("automatic update didn't start", exc_info=True)
+        return None
+
+
+def launch_installer(path, info, run=None, switches=None):
     """Run the downloaded setup with QUIET_SWITCHES, only after its SHA-256
     is checked once more. Started with CreateProcess (Popen), not
     ShellExecute, so QuantiSheet itself never asks Windows to elevate it.
@@ -590,7 +675,9 @@ def launch_installer(path, info, run=None):
     if run is None:
         import subprocess
         run = lambda a: subprocess.Popen(a, close_fds=True)  # noqa: E731
-    run([path] + QUIET_SWITCHES)
+    global _launched
+    run([path] + list(switches or QUIET_SWITCHES))
+    _launched = True
     return True
 
 

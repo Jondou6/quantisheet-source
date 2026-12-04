@@ -849,7 +849,7 @@ def test_whats_new_1158():
                      "whats_new.json")
     s = json.load(open(p, encoding="utf-8"))["1.1.58"]
     for w in ("White-out", "box colour", "Deduct From This Area",
-              "Open with", "v1.1.58"):
+              "Open with", "update by themselves", "v1.1.58"):
         assert w in s
     for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
