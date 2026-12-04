@@ -315,10 +315,34 @@ def parse_manifest(data, pubkey_text=None):
     if not isinstance(signer, str) or (signer and not re.fullmatch(
             r"[0-9A-Fa-f]{40}", signer)):
         raise UpdateError("signer thumbprint malformed")
-    return {"version": m["version"].strip(), "url": m["url"],
-            "sha256": sha.lower(), "size": size,
-            "notes": notes[:MAX_NOTES], "published": str(
-                m.get("published", ""))[:40], "signer": signer.upper()}
+    out = {"version": m["version"].strip(), "url": m["url"],
+           "sha256": sha.lower(), "size": size,
+           "notes": notes[:MAX_NOTES], "published": str(
+               m.get("published", ""))[:40], "signer": signer.upper()}
+    if sys.platform == "darwin":
+        out = mac_asset(m, out)
+    return out
+
+
+def mac_asset(m, out):
+    """On macOS use the manifest's Mac disk image ("mac": {"url",
+    "sha256", "size"}, inside the signed manifest) instead of the Windows
+    setup. Without a valid Mac entry nothing is offered on the Mac
+    (UpdateError), so a Mac never downloads a Windows .exe."""
+    mac = m.get("mac")
+    if not isinstance(mac, dict):
+        raise UpdateError("the update has no Mac version")
+    url, sha, size = mac.get("url"), mac.get("sha256"), mac.get("size")
+    if not isinstance(url, str) or not _host_ok(url, DOWNLOAD_HOSTS) \
+            or not urlparse(url).path.lower().endswith(".dmg"):
+        raise UpdateError("Mac download address not allowed")
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", sha):
+        raise UpdateError("Mac sha256 missing or malformed")
+    if not isinstance(size, int) or isinstance(size, bool) or \
+            not 0 < size <= MAX_INSTALLER:
+        raise UpdateError("Mac size missing or out of range")
+    out = dict(out, url=url, sha256=sha.lower(), size=size, signer="")
+    return out
 
 
 # ---- the check --------------------------------------------------------------
@@ -475,9 +499,23 @@ def whats_new(local_version=None, used_before=None):
 
 # ---- download and install ---------------------------------------------------
 def download_dir():
+    if sys.platform == "darwin" and not os.environ.get("LOCALAPPDATA"):
+        return os.path.join(os.path.expanduser("~"), "Library", "Caches",
+                            "QuantiSheet", "updates")
     base = os.environ.get("LOCALAPPDATA") or os.path.join(
         os.path.expanduser("~"), ".cache")
     return os.path.join(base, "QuantiSheet", "updates")
+
+
+def installer_suffix():
+    """The downloaded update's file type: a disk image on macOS, the
+    setup .exe on Windows."""
+    return ".dmg" if sys.platform == "darwin" else ".exe"
+
+
+def installer_prefix():
+    return "QuantiSheet-Mac-" if sys.platform == "darwin" else \
+        "QuantiSheet-Team-Setup-"
 
 
 def installer_path(info, folder=None):
@@ -485,7 +523,7 @@ def installer_path(info, folder=None):
     if parse_version(v) is None:
         raise UpdateError("bad version")
     return os.path.join(folder or download_dir(),
-                        f"QuantiSheet-Team-Setup-{v}.exe")
+                        f"{installer_prefix()}{v}{installer_suffix()}")
 
 
 def sha256_file(path):
@@ -676,7 +714,12 @@ def launch_installer(path, info, run=None, switches=None):
         import subprocess
         run = lambda a: subprocess.Popen(a, close_fds=True)  # noqa: E731
     global _launched
-    run([path] + list(switches or QUIET_SWITCHES))
+    if sys.platform == "darwin":
+        # a disk image can't install itself: open it in Finder, where the
+        # person drags QuantiSheet to Applications
+        run(["/usr/bin/open", path])
+    else:
+        run([path] + list(switches or QUIET_SWITCHES))
     _launched = True
     return True
 
@@ -725,7 +768,8 @@ def previous_installer(folder=None, current=None):
     except OSError:
         return None
     for n in names:
-        m = re.fullmatch(r"QuantiSheet-Team-Setup-(.+)\.exe", n)
+        m = re.fullmatch(re.escape(installer_prefix()) + r"(.+)"
+                         + re.escape(installer_suffix()), n)
         v = parse_version(m.group(1)) if m else None
         if v is None or cur is None or not v < cur:
             continue
@@ -742,12 +786,12 @@ def tidy(keep_version=None, folder=None, keep_previous=True):
         names = os.listdir(folder)
     except OSError:
         return
-    keep = {f"QuantiSheet-Team-Setup-{keep_version}.exe"
-            if keep_version else None}
+    pre, suf = installer_prefix(), installer_suffix()
+    keep = {f"{pre}{keep_version}{suf}" if keep_version else None}
     if keep_previous:
-        keep.add(f"QuantiSheet-Team-Setup-{current_version()}.exe")
+        keep.add(f"{pre}{current_version()}{suf}")
     for n in names:
-        if n.startswith("QuantiSheet-Team-Setup-") and n not in keep:
+        if n.startswith(pre) and n not in keep:
             try:
                 os.remove(os.path.join(folder, n))
             except OSError:
