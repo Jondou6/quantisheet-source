@@ -39,6 +39,9 @@ def win(qapp, tmp_path, monkeypatch):
                         staticmethod(lambda *a, **k: (ANSWERS["item"], True)))
     monkeypatch.setattr(QInputDialog, "getInt",
                         staticmethod(lambda *a, **k: (ANSWERS["int"], True)))
+    # the Redact box (with its colour list, Dec 2) answers black
+    monkeypatch.setattr("app.redact_color.ask_redact",
+                        lambda parent=None, picker=None: (0.0, 0.0, 0.0))
     monkeypatch.setattr(QMessageBox, "question",
                         staticmethod(lambda *a, **k: QMessageBox.Yes))
     for name in ("information", "warning", "about"):

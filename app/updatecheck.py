@@ -43,11 +43,14 @@ from urllib.parse import urlparse
 log = logging.getLogger(__name__)
 
 # ---- where -----------------------------------------------------------------
-# Hosting: Cloudflare R2 (Pages caps files at 25 MiB; the installer is
-# ~121 MB). ONE value: the public R2 base URL plus an unguessable folder.
-# The signed version.json and the installer both live under it.
-# Bucket quantisheet-updates (set up Nov 1 2026, public r2.dev address).
-UPDATE_BASE = "https://pub-1121abaa7290424187564108985e68a0.r2.dev/1ff3f159332530fe277b9b0f"
+# Team updates are private (Dec 2, final decision): the signed version.json
+# and the installer live in a private R2 bucket (no public address) behind
+# updates.quantisheet.com (cloudflare/team-updates-worker.js), which hands
+# them only to a request carrying a team build's signed stamp. The address
+# isn't the secret; the files are. (Until 1.1.58 they were in a public R2
+# folder; tools/r2_release.py keeps that folder up to date while the team
+# moves over - its address is in a private file on the build PC only.)
+UPDATE_BASE = "https://updates.quantisheet.com"
 UPDATE_HOST = urlparse(UPDATE_BASE).hostname
 MANIFEST_URL = UPDATE_BASE.rstrip("/") + "/team/version.json"
 MANIFEST_HOSTS = frozenset({UPDATE_HOST})
@@ -57,6 +60,8 @@ CHANNEL = "team"
 SIG_CONTEXT = b"quantisheet-update-manifest|v1|"
 PUBKEY_FILE = "update_pubkey.txt"
 USER_AGENT = "QuantiSheet"
+# a tool on the build PC may set this to a stamp it made (verify_update)
+BUILD_HEADER = None
 INTERVAL = 24 * 3600                  # at most one automatic check a day
 TIMEOUT = 10                          # seconds, manifest
 DOWNLOAD_TIMEOUT = 60                 # seconds per read, installer
@@ -216,10 +221,19 @@ def _open(url, hosts, timeout):
         raise UpdateError(f"not an allowed HTTPS address: {url}")
     from . import policy
     policy.check("update", url)
-    # only these headers: nothing about the PC, the person or the copy
-    req = urllib.request.Request(url, headers={
-        "User-Agent": USER_AGENT, "Accept": "*/*",
-        "Cache-Control": "no-cache"})
+    # only these headers: nothing about the PC or the person. The update
+    # host also gets this team build's stamp (the same for every team copy
+    # of this version) - the private update files are only for team builds
+    headers = {"User-Agent": USER_AGENT, "Accept": "*/*",
+               "Cache-Control": "no-cache"}
+    if (urlparse(url).hostname or "").lower() == UPDATE_HOST:
+        stamp = BUILD_HEADER
+        if stamp is None:
+            from . import betalicense
+            stamp = betalicense.build_header()
+        if stamp:
+            headers["X-QuantiSheet-Build"] = stamp
+    req = urllib.request.Request(url, headers=headers)
     opener = urllib.request.build_opener(_SafeRedirects(hosts))
     return opener.open(req, timeout=timeout)
 

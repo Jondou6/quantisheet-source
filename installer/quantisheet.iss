@@ -87,6 +87,13 @@ Root: HKA; Subkey: "Software\Classes\QuantiSheet.pdf\shell\open"; ValueType: str
 Root: HKA; Subkey: "Software\Classes\QuantiSheet.pdf\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\QuantiSheet.exe"" ""%1"""; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: none; ValueName: "QuantiSheet.pdf"; Flags: uninsdeletevalue; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\Applications\QuantiSheet.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\QuantiSheet.exe"" ""%1"""; Flags: uninsdeletekey; Tasks: openwith
+Root: HKA; Subkey: "Software\Classes\Applications\QuantiSheet.exe\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "QuantiSheet"; Tasks: openwith
+; Dec 3 (Jon): "Open with" showed the early test build's name - Windows
+; saved it (MuiCache) and never re-reads it. Clear it so Windows takes the
+; name from the program again ("QuantiSheet"); also the one for the
+; program's old install folder.
+Root: HKCU; Subkey: "Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache"; ValueType: none; ValueName: "{app}\QuantiSheet.exe.FriendlyAppName"; Flags: deletevalue
+Root: HKCU; Subkey: "Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache"; ValueType: none; ValueName: "{localappdata}\Programs\PDF Studio\QuantiSheet.exe.FriendlyAppName"; Flags: deletevalue
 ; QuantiSheet tool set files (Tool Chest > Save Sets as a File): this is
 ; the program's own file type, so double-clicking one opens it in
 ; QuantiSheet and adds the sets to the Tool Chest (Nov 2)

@@ -322,7 +322,8 @@ def test_request_is_a_plain_get_with_no_user_data(monkeypatch):
     assert req.full_url == updatecheck.MANIFEST_URL
     assert "?" not in req.full_url and "#" not in req.full_url
     names = {k.lower() for k, _v in req.header_items()}
-    assert names <= {"user-agent", "accept", "cache-control"}
+    assert names <= {"user-agent", "accept", "cache-control",
+                     "x-quantisheet-build"}
     assert dict(req.header_items())["User-agent"] == "QuantiSheet"
     from app import __version__
     assert __version__ not in json.dumps(req.header_items())
@@ -516,3 +517,51 @@ def test_one_host_value_drives_everything():
         {updatecheck.UPDATE_HOST}
     assert policy.NETWORK["update"][1] == [updatecheck.UPDATE_HOST]
     assert "pages.dev" not in updatecheck.UPDATE_BASE
+
+
+def test_team_updates_are_private_behind_the_build_stamp(monkeypatch):
+    """Dec 2, final decision: the team update files are private. The
+    program asks updates.quantisheet.com (no public bucket address in it),
+    sending this team build's stamp - the build PC's signature, the same
+    for every team copy of this version, nothing about the PC or person -
+    and only to that host."""
+    import base64
+    from app import betalicense
+    assert updatecheck.UPDATE_BASE == "https://updates.quantisheet.com"
+    src = open(updatecheck.__file__, encoding="utf-8").read()
+    assert ("r2" + ".dev") not in src and ("pub" + "-") not in src
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import \
+        Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization
+    key = Ed25519PrivateKey.generate()
+    pub = base64.urlsafe_b64encode(key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    ).decode().rstrip("=")
+    stamp = betalicense.make_tester_stamp(key)
+    monkeypatch.setattr(betalicense, "build_stamp", lambda: stamp)
+    monkeypatch.setattr(betalicense, "public_key_text", lambda: pub)
+    seen = []
+
+    class Opener:
+        def open(self, req, timeout):
+            seen.append(req)
+            raise urllib.error.URLError("stop")
+    monkeypatch.setattr(updatecheck.urllib.request, "build_opener",
+                        lambda *h: Opener())
+    with pytest.raises(urllib.error.URLError):
+        updatecheck.fetch_manifest()
+    h = dict(seen[0].header_items()).get("X-quantisheet-build")
+    got = json.loads(base64.urlsafe_b64decode(h + "=" * (-len(h) % 4)))
+    from app import __version__
+    assert set(got) == {"version", "sig"} and got["version"] == __version__
+    key.public_key().verify(base64.urlsafe_b64decode(
+        got["sig"] + "=" * (-len(got["sig"]) % 4)), betalicense.stamp_body())
+    # another host never gets it
+    with pytest.raises((urllib.error.URLError, updatecheck.UpdateError)):
+        updatecheck._open("https://example.com/x", {"example.com"}, 5)
+    assert "X-quantisheet-build" not in dict(seen[-1].header_items())
+    # a copy whose stamp doesn't check out sends none
+    monkeypatch.setattr(betalicense, "build_stamp", lambda: {"edition": "tester", "sig": "AAAA"})
+    with pytest.raises(urllib.error.URLError):
+        updatecheck.fetch_manifest()
+    assert "X-quantisheet-build" not in dict(seen[-1].header_items())

@@ -14,7 +14,8 @@ release").
 `setup` is for Jon to run in a console window: it asks for the Cloudflare
 account ID and an R2 API token's Access Key ID and Secret Access Key
 (R2 > Manage API tokens > Create, "Object Read & Write" on the
-quantisheet-updates bucket only) and keeps them encrypted for this
+quantisheet-team-updates bucket, plus quantisheet-updates while the old
+public folder is kept) and keeps them encrypted for this
 Windows user (DPAPI) in ~/QuantiSheet Keys/r2_upload.dat. They are never
 printed, logged or put in the repo.
 
@@ -37,7 +38,26 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 KEYS = os.path.join(os.path.expanduser("~"), "QuantiSheet Keys")
 CRED = os.path.join(KEYS, "r2_upload.dat")
-BUCKET = "quantisheet-updates"
+BUCKET = "quantisheet-updates"          # the old, public one (until 1.1.58)
+TEAM_BUCKET = "quantisheet-team-updates"  # private: updates.quantisheet.com
+# the old public folder's address: on the build PC only, never in the repo
+LEGACY_FILE = os.path.join(ROOT, "private", "legacy_update_base.txt")
+PRIVATE_DIR = "private"                  # release/r2_upload/private/team
+
+
+def legacy_base(path=None):
+    """The old public update folder (https://<public r2 host>/<folder>),
+    kept up to date while the team moves to 1.1.58, or None."""
+    try:
+        with open(path or LEGACY_FILE, encoding="utf-8") as f:
+            base = f.read().strip()
+    except OSError:
+        return None
+    u = urllib.parse.urlparse(base)
+    if u.scheme != "https" or not u.hostname or not u.path.strip("/"):
+        raise SystemExit("private/legacy_update_base.txt isn't an https "
+                         "address with a folder")
+    return base.rstrip("/")
 REGION = "auto"
 
 
@@ -76,11 +96,12 @@ def _sha_file(path):
     return h.hexdigest()
 
 
-def put(cred, key, path, content_type, endpoint=None, now=None):
+def put(cred, key, path, content_type, endpoint=None, now=None,
+        bucket=BUCKET):
     """PUT one file to the bucket; returns the HTTP status."""
     endpoint = endpoint or f"https://{cred['account']}.r2.cloudflarestorage.com"
     u = urllib.parse.urlparse(endpoint)
-    obj = f"/{BUCKET}/{key}"
+    obj = f"/{bucket}/{key}"
     payload = _sha_file(path)
     amz = (now or datetime.datetime.now(datetime.timezone.utc)) \
         .strftime("%Y%m%dT%H%M%SZ")
@@ -208,32 +229,45 @@ def verify_key(endpoint=None, path=CRED):
 
 # ---- what to upload
 def files(version=None):
-    """[(bucket key, local path, content type)], installer first."""
-    from app import __version__, updatecheck
+    """[(bucket, bucket key, local path, content type)]: the private
+    bucket's two files, then (while it's kept) the old public folder's
+    two; in each, the installer before version.json (so a tester never
+    sees a version.json whose installer isn't there yet)."""
+    from app import __version__
     v = version or __version__
-    folder = urllib.parse.urlparse(updatecheck.UPDATE_BASE).path.strip("/")
-    team = os.path.join(ROOT, "release", "r2_upload", folder, "team")
     setup_exe = f"QuantiSheet-Beta-Setup-{v}.exe"
-    out = [(f"{folder}/team/{setup_exe}", os.path.join(team, setup_exe),
-            "application/vnd.microsoft.portable-executable"),
-           (f"{folder}/team/version.json",
-            os.path.join(team, "version.json"), "application/json")]
-    for _k, p, _t in out:
-        if not os.path.isfile(p):
-            raise SystemExit(f"missing {os.path.basename(p)} - run "
-                             "tools/sign_team_update.py first")
-    with open(out[1][1], encoding="utf-8") as f:
-        if (json.load(f).get("manifest") or {}).get("version") != v:
-            raise SystemExit("version.json is for another version - run "
-                             "tools/sign_team_update.py again")
+    places = [(TEAM_BUCKET, "", os.path.join(ROOT, "release", "r2_upload",
+                                             PRIVATE_DIR, "team"))]
+    legacy = legacy_base()
+    if legacy:
+        folder = urllib.parse.urlparse(legacy).path.strip("/")
+        places.append((BUCKET, folder + "/", os.path.join(
+            ROOT, "release", "r2_upload", folder, "team")))
+    out = []
+    for bucket, prefix, team in places:
+        pair = [(bucket, f"{prefix}team/{setup_exe}",
+                 os.path.join(team, setup_exe),
+                 "application/vnd.microsoft.portable-executable"),
+                (bucket, f"{prefix}team/version.json",
+                 os.path.join(team, "version.json"), "application/json")]
+        for _b, _k, p, _t in pair:
+            if not os.path.isfile(p):
+                raise SystemExit(f"missing {os.path.basename(p)} - run "
+                                 "tools/sign_team_update.py first")
+        with open(pair[1][2], encoding="utf-8") as f:
+            if (json.load(f).get("manifest") or {}).get("version") != v:
+                raise SystemExit("version.json is for another version - "
+                                 "run tools/sign_team_update.py again")
+        out += pair
     return out
 
 
 def upload(endpoint=None, version=None):
     cred = load_cred()
-    for key, path, ctype in files(version):
-        st = put(cred, key, path, ctype, endpoint)
-        print("uploaded", os.path.basename(path), "- HTTP", st)
+    for bucket, key, path, ctype in files(version):
+        st = put(cred, key, path, ctype, endpoint, bucket=bucket)
+        where = "private" if bucket == TEAM_BUCKET else "old public folder"
+        print("uploaded", os.path.basename(path), f"({where}) - HTTP", st)
 
 
 def _tool(name):

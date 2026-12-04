@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Workers for QuantiSheet (ES modules); see README.md"
+}

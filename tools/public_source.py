@@ -253,9 +253,34 @@ def load_scrub(path=None):
     return data
 
 
-def enabled_strings(scrub):
-    """(entry id, string) for entries the scan enforces."""
+# the old public update folder's address (private updates, Dec 2): read
+# from the build PC's private file, so it isn't written in the repo either
+LEGACY_UPDATE_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "private", "legacy_update_base.txt")
+
+
+def private_update_strings(path=None):
+    """The old update folder's host and folder name, never to be public."""
+    from urllib.parse import urlparse
+    try:
+        with open(path or LEGACY_UPDATE_FILE, encoding="utf-8") as f:
+            u = urlparse(f.read().strip())
+    except OSError:
+        return []
     out = []
+    if u.hostname:
+        out.append(("update-folder", u.hostname))
+    folder = u.path.strip("/")
+    if len(folder) >= 8:
+        out.append(("update-folder", folder))
+    return out
+
+
+def enabled_strings(scrub):
+    """(entry id, string) for entries the scan enforces, plus the old
+    update folder's address."""
+    out = list(private_update_strings())
     for entry in scrub["entries"]:
         if not entry.get("enabled"):
             continue

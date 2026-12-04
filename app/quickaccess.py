@@ -5,7 +5,7 @@ much to find and use features"; the 10 fixes from Chief's review).
      same list as Simple Menus' Pinned group), right-click any ribbon
      button > Pin to Quick Bar, drag to reorder, right-click to unpin.
   2. Right-click on empty paper: Set Scale, Length / Area / Count, Edit
-     Text Here, Redact Area, Snapshot, New RFI Here, Paste.
+     Text Here, Redact Area, White-out Area, Snapshot, New RFI Here, Paste.
   3. Ctrl+K also finds sheets ("A2.1"), takeoff items, Tool Chest tools
      and RFIs, and "Show Me Where" lights up a command's ribbon button.
   4. Auto scale when a set opens (title-block scales that read cleanly);
@@ -441,6 +441,7 @@ def page_menu_items(win, page_pt=None):
         if blk is not None:
             rows.append(("Edit Text Here", lambda: v.edit_text_here(page_pt)))
     cmd("Redact Area", "Redact")
+    cmd("White-out Area", "White-out")
     cmd("Snapshot", "Snapshot")
     if v is not None and page_pt is not None:
         rows.append(("New RFI Here…", lambda: win.new_rfi_at(page_pt)))

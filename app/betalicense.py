@@ -267,6 +267,36 @@ def make_tester_stamp(private_key, version=None):
             "sig": _b64e(private_key.sign(stamp_body(version)))}
 
 
+def build_stamp():
+    """This copy's build.json (its edition and the build PC's signature),
+    or {}."""
+    data = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+    try:
+        with open(os.path.join(data, "build.json"), encoding="utf-8") as f:
+            stamp = json.load(f)
+        return stamp if isinstance(stamp, dict) else {}
+    except Exception:                                     # noqa: BLE001
+        return {}
+
+
+def stamp_header(stamp, version=None):
+    """What the private update host checks (cloudflare/team-updates-
+    worker.js): base64url of {"version", "sig"}."""
+    from . import __version__
+    return _b64e(json.dumps({"version": version or __version__,
+                             "sig": stamp["sig"]},
+                            separators=(",", ":")).encode())
+
+
+def build_header():
+    """This team copy's stamp for the update host, or None (not a team
+    build, or the stamp doesn't check out)."""
+    stamp = build_stamp()
+    if not tester_stamp_ok(stamp):
+        return None
+    return stamp_header(stamp)
+
+
 def tester_stamp_ok(stamp, pubkey_text=None):
     try:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import \

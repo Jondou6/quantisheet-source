@@ -1,5 +1,5 @@
-// QuantiSheet on the web (Jon, Dec 1: "a web version for phones and
-// tablets", to live on quantisheet.com). Mozilla's PDF.js viewer with the
+// QuantiSheet on the web: a web version for phones and tablets, on
+// quantisheet.com. Mozilla's PDF.js viewer with the
 // browser add-on's takeoff column (../takeoff.js, shared with the add-on).
 //
 // The PDF is opened from this device and stays on it: nothing is
@@ -11,11 +11,12 @@
 //   * Save for QuantiSheet - a small file (<name>.pdf.qsweb.json) to put
 //     beside the PDF; QuantiSheet on a PC takes the measurements in when
 //     it opens that PDF and works the quantities out itself;
-//   * Save PDF (Dec 1, Jon: "we need to be able to edit the pdf") - Edit
+//   * Save PDF - Edit
 //     shows PDF.js's own tools (text, drawing, highlight, picture) on any
 //     screen, and Save PDF downloads the PDF with those edits in it.
 (function () {
   let fileName = "drawing.pdf";
+  let nextName = null;                 // a recent job opened from this browser
   if (typeof window !== "undefined") window.QS_WEB = true;   // takeoff.js
 
   function setUp() {
@@ -26,6 +27,11 @@
     o.set("externalLinkTarget", 2);     // links in a PDF open a new tab
     o.set("disableHistory", true);
     o.set("annotationEditorMode", 0);   // the editing tools are on
+    // a phone: a PDF with bookmarks doesn't open with the outline over the
+    // page; the sidebar button still opens it
+    if (window.matchMedia && matchMedia("(max-width: 699px)").matches) {
+      o.set("sidebarViewOnLoad", 0);
+    }
     // a phone's toolbar: page number, zoom, Open and Takeoff - the PDF
     // editing buttons and the presentation/print/save buttons move out
     // of the way (they are still in the menu at the right)
@@ -34,7 +40,7 @@
       "#editorModeSeparator,#printButton,#downloadButton,#print," +
       "#download,#presentationMode,#viewBookmark,#openFile" +
       "{display:none!important}" +
-      "#qsWebOpen,#qsTakeoffBtn,#qsWebEdit,#qsWebSavePdf" +
+      "#qsWebOpen,#qsTakeoffBtn,#qsWebEdit,#qsWebSavePdf,#qsWebEstimate" +
       "{padding:0 7px!important}" +
       // Edit pressed: the editing tools come back, on a row of their own
       "body.qsEditing #editorModeButtons{display:flex!important}" +
@@ -42,12 +48,43 @@
       "#qsWebSavePdf{display:none}body.qsEditing #qsWebSavePdf" +
       "{display:inline-block}}" +
       "#qsWebEdit[aria-pressed=true]{background:#0e6a60!important;" +
-      "color:#fff!important}";
+      "color:#fff!important}" +
+      // the toolbar (and the tool option pop-ups under it) sit above the
+      // takeoff column (z-index 100000), which otherwise covered them
+      ".toolbar{z-index:100003!important}" +
+      // Edit shows/hides the editing tools on every screen width
+      "body:not(.qsEditing) #editorModeButtons," +
+      "body:not(.qsEditing) #editorModeSeparator{display:none!important}" +
+      // before a PDF is open PDF.js keeps the tools disabled; a click on
+      // one then reaches the row, which asks for a PDF (see addButtons)
+      "#editorModeButtons button:disabled{pointer-events:none}" +
+      // a mid-size window (a laptop at 150%, a half-screen window): our
+      // four buttons pushed the editing tools off the right edge, where
+      // they can't be clicked. Zoom, print and download step aside (zoom
+      // with Ctrl +/-, print and download stay in the >> menu, and Save
+      // PDF downloads) so the tools stay on screen.
+      "@media (min-width: 700px) and (max-width: 959px){" +
+      "#scaleSelectContainer,#printButton,#downloadButton" +
+      "{display:none!important}" +
+      "#qsWebOpen,#qsTakeoffBtn,#qsWebEdit,#qsWebSavePdf,#qsWebEstimate" +
+      "{padding:0 6px!important;margin:0 1px!important}}";
+    // the toolbar always fits the phone's width: under 430 px the zoom box
+    // goes (pinch to zoom); under 360 px (iPhone SE) the search and page
+    // arrows too (they're in the menu)
+    css.textContent += "@media (max-width: 429px){#toolbarViewerMiddle{display:none!important}}" +
+      "@media (max-width: 359px){#mainContainer{min-width:0!important}" +
+      "#previous,#next,#numPages,#toolbarViewerLeft .toolbarButtonWithContainer{display:none!important}" +
+      "#qsWebOpen,#qsTakeoffBtn,#qsWebEdit{padding:0 5px!important}}";
     document.head.appendChild(css);
     const app = window.PDFViewerApplication;
     // (one step later than takeoff.js's own start, so its column exists)
     app.initializedPromise.then(() => null).then(() => {
       addButtons(app);
+      // a wide screen starts with the editing tools showing (as before);
+      // Edit then hides and shows them. A phone starts with them hidden.
+      if (!(window.matchMedia && matchMedia("(max-width: 699px)").matches)) {
+        setEditing(app, true);
+      }
       welcome(app, true);
       app.eventBus.on("documentloaded", () => opened(app));
     }).catch((e) => console.error("web:", e));
@@ -57,8 +94,12 @@
   // the PDF's own fingerprint, so two different files of one name differ
   function opened(app) {
     welcome(app, false);
+    // the editor reloading the same PDF after a page change: same file,
+    // same name, same takeoff
+    if (window.QSEdit && window.QSEdit.reloading) return;
     const doc = app.pdfDocument;
-    fileName = cleanName(app._docFilename || app._title || "drawing.pdf");
+    fileName = cleanName(nextName || app._docFilename || app._title || "drawing.pdf");
+    nextName = null;
     const fp = (doc && doc.fingerprints && doc.fingerprints[0]) || "";
     if (window.QSTakeoff) {
       window.QSTakeoff.useKey("file:" + fileName + ":" +
@@ -92,9 +133,10 @@
     if (right) {
       const open = button("qsWebOpen", "Open", "Open a PDF on this device",
                           () => pick(app));
-      const edit = button("qsWebEdit", "Edit", "Add text, drawing, " +
-                          "highlights or a picture to the PDF",
-                          () => setEditing(app));
+      const edit = button("qsWebEdit", "Edit", "Edit the PDF: change its " +
+                          "words, white-out, redact, shapes, pages, notes, " +
+                          "drawing and pictures",
+                          () => editClicked(app));
       edit.setAttribute("aria-pressed", "false");
       const save = button("qsWebSavePdf", "Save PDF", "Download the PDF " +
                           "with your edits in it", () => savePdf(app));
@@ -105,19 +147,54 @@
     // an editing tool picked: the takeoff tool steps aside (and takeoff.js
     // turns editing off when a takeoff tool is picked)
     app.eventBus.on("annotationeditormodechanged", (e) => {
-      if (e && e.mode > 0 && window.QSTakeoff) window.QSTakeoff.stop();
+      if (e && e.mode > 0) stopTakeoff();
     });
+    // an editing tool clicked with no PDF open (the tools are greyed out
+    // until one is): say so and open the file picker, never a dead click
+    const tools = document.getElementById("editorModeButtons");
+    if (tools) {
+      tools.addEventListener("click", () => {
+        if (!app.pdfDocument) needPdf(app);
+      });
+    }
     const panel = document.getElementById("qsTakeoffPanel");
     if (!panel) return;
     const row = document.createElement("div");
     row.style.cssText = "margin:0 0 6px 0;display:flex;flex-wrap:wrap;gap:4px";
     row.append(
+      button("qsWebJob", "Save Job", "Download the job: the PDF with your " +
+             "edits and takeoff inside. It opens here again or in QuantiSheet " +
+             "on a PC", () => window.QSJobs && window.QSJobs.saveJob()),
       button("qsWebCsv", "Quantities (CSV)",
              "Download the totals as a spreadsheet file", () => saveCsv()),
       button("qsWebSave", "Save for QuantiSheet",
              "Download a small file to put beside the PDF; QuantiSheet on " +
              "a PC takes the measurements in", () => saveMarks()));
     panel.insertBefore(row, panel.firstChild.nextSibling);
+  }
+
+  // a takeoff tool's layer lies over the page and takes the clicks: an
+  // editing tool needs it put away (guarded: an older cached takeoff.js
+  // has no stop())
+  function stopTakeoff() {
+    const t = window.QSTakeoff;
+    if (t && typeof t.stop === "function") t.stop();
+  }
+
+  // Edit with no PDF open: the tools can't work yet, so Edit stays on
+  // and the file picker opens; the tools come on when the PDF loads
+  function editClicked(app) {
+    if (!app.pdfDocument) {
+      setEditing(app, true);
+      needPdf(app);
+      return;
+    }
+    setEditing(app);
+  }
+
+  function needPdf(app) {
+    tell("Open a PDF first to add text, drawing or pictures.");
+    pick(app);
   }
 
   // Edit: on a phone the editing tools are hidden until asked for; on a
@@ -128,6 +205,7 @@
       : on;
     document.body.classList.toggle("qsEditing", on);
     if (b) b.setAttribute("aria-pressed", on ? "true" : "false");
+    if (on) stopTakeoff();
     if (!on && app.pdfViewer && app.pdfViewer.annotationEditorMode > 0) {
       app.eventBus.dispatch("switchannotationeditormode",
                             { source: window, mode: 0 });
@@ -139,6 +217,20 @@
   function savePdf(app) {
     if (!app.pdfDocument) return tell("Open a PDF first.");
     const edits = app.pdfDocument.annotationStorage.size;
+    if (window.QSEdit && window.QSEdit.save) {
+      // the full editor: the PDF's own text and pages changed too
+      tell("Saving the PDF with your edits…");
+      return window.QSEdit.save(fileName).then((r) => {
+        if (r && r.covered) {
+          tell("Saved. " + r.covered + " changed text" + (r.covered > 1 ? "s were" : " was") +
+               " covered with white (the old words are still in the file there).");
+        }
+        return r;
+      }).catch((e) => {
+        console.error("save:", e);
+        tell("The PDF couldn't be saved: " + (e && e.message));
+      });
+    }
     app.downloadOrSave();
     tell(edits ? "Saving the PDF with your edits…"
       : "Saving the PDF (no edits yet).");
@@ -182,8 +274,15 @@
     const note = document.createElement("div");
     note.textContent = "Your PDF stays on this device. Nothing is uploaded.";
     note.style.cssText = "color:#4d5f5c;font-size:13px;max-width:30em";
-    box.append(h, p, b, note);
+    // the service desk's tools need no PDF (web-calc.js)
+    const svc = button("qsWebServiceBig", "Service tools", "Work orders, agreements, refrigerant log and the other service tools",
+                       () => window.QSCalc && window.QSCalc.openService());
+    svc.style.height = "36px";
+    svc.style.padding = "0 16px";
+    box.append(h, p, b, svc, note);
     document.body.appendChild(box);
+    // this browser's recent jobs (web-jobs.js), when there are any
+    if (window.QSJobs && window.QSJobs.fillRecent) window.QSJobs.fillRecent();
   }
 
   function download(name, text, type) {
@@ -238,6 +337,10 @@
     tell("Saved. Put it in the same folder as " + fileName + "; QuantiSheet " +
          "takes the measurements in when it opens the PDF.");
   }
+
+  // for web-edit.js and web-jobs.js
+  window.QSWeb = { tell: (t) => tell(t), name: () => fileName,
+                   setName: (n) => { nextName = n; } };
 
   function tell(text) {
     let t = document.getElementById("qsWebTell");

@@ -79,6 +79,7 @@ TOOLS = {
     "add_note": ("Sticky Note", "click"),
     "add_textbox": ("Text Box", "rect"),
     "add_redact": ("Redact", "rect"),
+    "whiteout": ("White-out", "rect"),
     "edit_text": ("Edit Text", "click"),
     "select_text": ("Select Text", "text"),
     "add_image": ("Image", "rect"),
@@ -2831,6 +2832,10 @@ class PdfView(QWidget):
         """Right-click items for the selected measurement (Nov 2)."""
         from . import measure_extra, measure_tools
         sel = measure_tools.selected_measure(self)
+        if sel and sel["type"] == "area":
+            # Dec 1 (Jon): the cutout was hard to find - it's here too
+            m.addAction("Cutout (Deduct From This Area)\tShift+X",
+                        self.start_cutout)
         if sel and sel["run"] and sel["type"] in ("length", "area"):
             m.addAction("Rise / Drop…", self.ask_rise)
             m.addAction("Wall Height and Openings…", self.ask_wall_selected)
@@ -2853,6 +2858,18 @@ class PdfView(QWidget):
             at = getattr(self, "_menu_pt", None)
             m.addAction("Split Run at This Corner",
                         lambda a=at: self._split_run(a))
+
+    def start_cutout(self):
+        """Right-click > Cutout (Deduct From This Area): the cutout tool
+        on, with the main window's tool buttons following."""
+        w = self.window()
+        if hasattr(w, "set_tool"):
+            w.set_tool("measure_cutout")
+        else:
+            self.set_tool("measure_cutout")
+        self.status.emit("Cutout: click around the part to take out, "
+                         "inside the area, then close it like an area.")
+        return self.tool
 
     def ask_rise(self):
         from . import measure_tools
@@ -3528,13 +3545,20 @@ class PdfView(QWidget):
         if tool in ("add_rect", "add_ellipse", "add_cloud"):
             return self._mark(tool, rect=list(pr))
         if tool == "add_redact":
-            if QMessageBox.question(
-                    self, "Redact",
-                    "Permanently remove everything inside this box?\n"
-                    "(Undo works until you save.)") != QMessageBox.Yes:
+            # Dec 2 (Jon): any colour, not only black - picked here, starting
+            # from the markup colour picker's colour (else the last pick)
+            from .redact_color import ask_redact
+            fill = ask_redact(self, self.color)
+            if fill is None:
                 return 0
             return self.apply_marks([(self.page, "add_redact",
-                                      {"rect": list(pr)})])
+                                      {"rect": list(pr), "fill": list(fill)})])
+        if tool == "whiteout":
+            # White-out (Dec 2, Jon): a borderless white box over what's
+            # there - a markup (move it, delete it); Redact removes for good
+            return self.apply_marks([(self.page, "add_rect", {
+                "rect": list(pr), "whiteout": True,
+                "author": settings.author()})])
         if tool == "add_textbox":
             text, ok = QInputDialog.getMultiLineText(self, "Text Box",
                 TEXT_PROMPT)

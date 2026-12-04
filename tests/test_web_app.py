@@ -6,6 +6,9 @@ import importlib.util
 import json
 import os
 import re
+import zipfile
+
+import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -16,6 +19,23 @@ def _tool():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def _has_py313():
+    try:
+        _tool()._python313()
+        return True
+    except SystemExit:
+        return False
+
+
+@pytest.fixture(autouse=True)
+def _no_engine_without_py313(monkeypatch, tmp_path):
+    """The web engine (py/app.zip) is compiled for Python 3.13 (Pyodide's);
+    where there's none (Jon's PC has 3.12) these build checks leave the
+    engine out, as a build without the Pyodide files does."""
+    if not _has_py313():
+        monkeypatch.setenv("QS_PYODIDE", str(tmp_path / "no-pyodide-here"))
 
 
 def _read(*parts):
@@ -31,10 +51,12 @@ def test_the_build_swaps_in_the_web_scripts(tmp_path):
     # the add-on's own scripts (they talk to the add-on) are left out
     assert "viewer-qs.js" not in viewer and "core.js\"" not in viewer
     assert "<title>QuantiSheet</title>" in viewer
-    for name in ("index.html", "takeoff.js", "web-qs.js", "version.json"):
+    for name in ("index.html", "takeoff.js", "web-qs.js", "web-edit.js",
+                 "web-jobs.js", "pdf-lib.min.js", "pdf-lib.LICENSE.md",
+                 "version.json"):
         assert os.path.isfile(os.path.join(out, name)), name
     with open(os.path.join(out, "version.json"), encoding="utf-8") as f:
-        assert json.load(f)["version"] == tool.version()
+        assert json.load(f)["version"] == tool.web_version()
     # the shared takeoff column is the add-on's, unchanged
     assert _read(out, "takeoff.js") == _read("browser_extension", "takeoff.js")
 
@@ -65,7 +87,7 @@ def test_the_csv_holds_quantities_only_and_is_safe_in_a_spreadsheet():
 
 def test_finger_taps_reach_further_for_a_line_end():
     t = _read("browser_extension", "takeoff.js")
-    assert 'e.pointerType === "touch" ? 20 : 9' in t
+    assert 'e.pointerType === "touch" ? 12 : 9' in t
     assert "window.QS_WEB" in t and "window.QSTakeoff" in t
 
 
@@ -80,3 +102,117 @@ def test_the_pdf_can_be_edited_and_saved_on_any_screen():
     assert "app.downloadOrSave()" in js
     t = _read("browser_extension", "takeoff.js")
     assert '"switchannotationeditormode"' in t and "stop: () =>" in t
+
+
+def test_full_editing_ships_with_its_library_and_fresh_script_tags(tmp_path):
+    """Dec 1 (Jon, via Chief): change and delete the PDF's own words, move
+    text, white-out, redact, shapes, page tools, Save PDF keeping it all -
+    web-edit.js with pdf-lib (MIT). Each script tag carries ?v=<version>
+    so a browser holding an older copy fetches the new one."""
+    tool = _tool()
+    out = tool.build(str(tmp_path / "dist"))
+    viewer = _read(out, "pdfjs", "web", "viewer.html")
+    v = tool.web_version()
+    for name in ("pdf-lib.min.js", "web-qs.js", "takeoff.js", "web-edit.js"):
+        assert f'src="../../{name}?v={v}"' in viewer, name
+    lic = _read(out, "pdf-lib.LICENSE.md")
+    assert "MIT" in lic or "Permission is hereby granted" in lic
+    js = _read("web_app", "web-edit.js").replace(
+        '"http://www.w3.org/2000/svg"', "SVG_NAMESPACE")
+    for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket",
+                 "http://", "https://"):
+        assert word not in js, word
+    for want in ("removeRuns", "applyPages", "flatten", "remapPages",
+                 '"whiteout"', '"redact"', '"ellipse"', '"arrow"'):
+        assert want in js, want
+    # Chief's live-site fixes are kept in the source
+    qs = _read("web_app", "web-qs.js")
+    for want in (".toolbar{z-index:100003!important}", "function stopTakeoff",
+                 "function editClicked", "Open a PDF first",
+                 "@media (min-width: 700px) and (max-width: 959px)"):
+        assert want in qs, want
+
+
+def test_jobs_are_the_pdf_itself_and_stay_in_this_browser():
+    """Web stage W2 (Dec 1): Save Job downloads the PDF with the takeoff
+    inside (quantisheet_webmarks.json, the name app/webmarks.py takes in
+    on open); the desktop's own takeoff in a PDF is read; recent jobs are
+    kept in this browser's IndexedDB, never uploaded."""
+    js = _read("web_app", "web-jobs.js")
+    assert 'const EMB = "quantisheet_webmarks.json"' in js
+    from app import webmarks
+    assert webmarks.EMBEDDED == "quantisheet_webmarks.json"
+    assert '"Takeoff:"' in js and '"quantisheet_scale.json"' in js
+    assert "indexedDB.open" in js
+    for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket",
+                 "http://", "https://"):
+        assert word not in js, word
+    t = _read("browser_extension", "takeoff.js")
+    assert "function load(d)" in t and 'k.startsWith("qs-takeoff:file:")' in t
+
+
+def test_a_phone_opens_a_pdf_without_the_outline_over_it():
+    """Chief, Dec 1: on a phone a PDF with bookmarks opened with PDF.js's
+    outline sidebar covering the page."""
+    js = _read("web_app", "web-qs.js")
+    assert 'o.set("sidebarViewOnLoad", 0)' in js
+    assert 'matchMedia("(max-width: 699px)").matches' in js
+
+
+def test_the_calculators_ship_and_send_nothing(tmp_path):
+    """Web stage W5 (Dec 1, Jon: "Build stage 5"): the desktop's own
+    Calculators dialog runs in the browser (app/webqt.py stands in for the
+    Qt widgets); its result HTML is shown with only bold, italics, line
+    breaks and the OK / OVER colors kept."""
+    tool = _tool()
+    assert "web-calc.js" in tool.SCRIPTS
+    out = tool.build(str(tmp_path / "dist"))
+    assert os.path.isfile(os.path.join(out, "web-calc.js"))
+    js = _read("web_app", "web-calc.js")
+    for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket",
+                 "http://", "https://"):
+        assert word not in js, word
+    assert "function safeHtml" in js and '"calc_add"' in js
+    assert "Calculators…" in _read("web_app", "web-estimate.js")
+
+
+def test_the_web_engine_is_only_the_listed_modules_compiled(tmp_path):
+    """Jon, Dec 2 (via Chief): py/app.zip is public, so it must not hold the
+    desktop's source - only the modules the web needs (tools/
+    web_modules.txt), compiled for Python 3.13, docstrings out; no main
+    window, no AI, no licensing; the update checker is a stub without its
+    addresses."""
+    tool = _tool()
+    mods = tool.web_modules()
+    assert "app.webapi" in mods and "app.main_window" not in mods
+    assert not [m for m in mods if m == "app.ai" or m.startswith(tool.NEVER)]
+    if not _has_py313() or not os.path.isfile(os.path.join(
+            tool.pyodide_dir(), tool.PYODIDE_CORE)):
+        pytest.skip("needs Python 3.13 and the Pyodide files")
+    out = tool.build(str(tmp_path / "dist"))
+    z = zipfile.ZipFile(os.path.join(out, "py", "app.zip"))
+    names = z.namelist()
+    assert not [n for n in names if n.endswith(".py")]
+    pyc = [n for n in names if n.endswith(".pyc")]
+    assert len(pyc) == len(mods)
+    import importlib.util as iu
+    assert all(z.read(n)[:4] == z.read(pyc[0])[:4] for n in pyc)
+    stub = z.read("app/updatecheck.pyc")
+    assert b"r2.dev" not in stub and b"pub-" not in stub
+    for n in pyc:
+        data = z.read(n)
+        assert b"r2.dev" not in data and b"Chief" not in data, n
+
+
+def test_the_public_web_files_carry_no_names(tmp_path):
+    """Chief, Dec 2: the live takeoff.js had comments naming people. The
+    build refuses a public file of ours with a name, an account or an
+    update address in it."""
+    tool = _tool()
+    out = tool.build(str(tmp_path / "dist"))      # clean now
+    p = os.path.join(out, "web-qs.js")
+    with open(p, "a", encoding="utf-8") as f:
+        f.write("\n// found by Chief\n")
+    with pytest.raises(SystemExit) as e:
+        tool.check_public(out)
+    assert "web-qs.js" in str(e.value)

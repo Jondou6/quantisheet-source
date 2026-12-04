@@ -52,7 +52,11 @@ def host(put=None, fetch=None):
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import r2_release
     from app import updatecheck
-    base = urllib.parse.urlparse(updatecheck.UPDATE_BASE)
+    # the proof page sits in the old public bucket (it must be public)
+    legacy = r2_release.legacy_base()
+    if not legacy:
+        raise SystemExit("needs private/legacy_update_base.txt")
+    base = urllib.parse.urlparse(legacy)
     address = f"https://{base.netloc}/{PREFIX}"
     cred = None if put else r2_release.load_cred()
     for name, ctype in FILES:
