@@ -143,3 +143,70 @@ coll = COLLECT(
     upx=False,
     name="QuantiSheet",
 )
+
+# macOS: wrap the one-folder build in QuantiSheet.app (Dec 4, Mac port).
+# Windows/Linux builds stop above and are unchanged.
+if sys.platform == "darwin":
+    from app import __version__ as _qs_version
+
+    _mac = os.path.join(ROOT, "packaging", "macos")
+    _mac_icon = os.path.join(_mac, "QuantiSheet.icns")
+    _entitlements = os.path.join(_mac, "entitlements.plist")
+    # Developer ID signing happens after the build (codesign --deep, or
+    # inside-out in CI); PyInstaller signs ad hoc unless an identity is
+    # given here through QS_CODESIGN_IDENTITY.
+    _identity = os.environ.get("QS_CODESIGN_IDENTITY") or None
+    # BUNDLE inherits these from the COLLECT it wraps (which took them
+    # from the EXE), so set them on both.
+    _ent = _entitlements if os.path.exists(_entitlements) else None
+    for _t in (exe, coll):
+        _t.codesign_identity = _identity
+        _t.entitlements_file = _ent
+
+    app = BUNDLE(
+        coll,
+        name="QuantiSheet.app",
+        icon=_mac_icon if os.path.exists(_mac_icon) else None,
+        bundle_identifier="com.quantisheet.app",
+        version=_qs_version,
+        info_plist={
+            "CFBundleName": "QuantiSheet",
+            "CFBundleDisplayName": "QuantiSheet",
+            "CFBundleShortVersionString": _qs_version,
+            "CFBundleVersion": _qs_version,
+            "LSMinimumSystemVersion": "14.0",
+            "LSApplicationCategoryType": "public.app-category.productivity",
+            "NSHighResolutionCapable": True,
+            "NSRequiresAquaSystemAppearance": False,
+            "CFBundleDocumentTypes": [
+                {
+                    "CFBundleTypeName": "PDF Document",
+                    "CFBundleTypeRole": "Viewer",
+                    "LSHandlerRank": "Alternate",
+                    "LSItemContentTypes": ["com.adobe.pdf"],
+                },
+                {
+                    "CFBundleTypeName": "QuantiSheet Tool Set",
+                    "CFBundleTypeRole": "Editor",
+                    "LSHandlerRank": "Owner",
+                    "LSItemContentTypes": ["com.quantisheet.qstools"],
+                },
+            ],
+            "UTExportedTypeDeclarations": [
+                {
+                    "UTTypeIdentifier": "com.quantisheet.qstools",
+                    "UTTypeDescription": "QuantiSheet Tool Set",
+                    "UTTypeConformsTo": ["public.data"],
+                    "UTTypeTagSpecification": {
+                        "public.filename-extension": ["qstools"],
+                    },
+                },
+            ],
+            "CFBundleURLTypes": [
+                {
+                    "CFBundleURLName": "com.quantisheet.link",
+                    "CFBundleURLSchemes": ["quantisheet"],
+                },
+            ],
+        },
+    )
