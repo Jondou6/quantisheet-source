@@ -107,31 +107,45 @@ jobs:
           print("overall ok:", r.get("ok"))
           PY
 
-      - name: Safari Web Extension (optional, unsigned draft)
+      - name: Safari Web Extension (build and embed, unsigned until Sign)
         continue-on-error: true
         run: |
-          # Converts the Chrome add-on (browser_extension/) into a Safari
-          # Web Extension Xcode project and builds the .appex unsigned.
-          # Draft: see packaging/macos/safari/SAFARI_PORT.md. Not embedded
-          # in QuantiSheet.app yet.
+          # Converts the Chrome add-on into a Safari Web Extension project,
+          # swaps in our SafariWebExtensionHandler, and copies the .appex
+          # into dist/QuantiSheet.app/Contents/PlugIns/ before signing.
+          # Bundle id prefix must be the containing app: com.quantisheet.app.
           xcrun safari-web-extension-converter browser_extension \
             --macos-only --no-open --no-prompt \
             --app-name QuantiSheetSafari \
-            --bundle-identifier com.quantisheet.safari \
+            --bundle-identifier com.quantisheet.app \
             --project-location "$RUNNER_TEMP/safari" || exit 0
           PROJ=$(find "$RUNNER_TEMP/safari" -maxdepth 3 -name "*.xcodeproj" | head -n 1)
           [ -n "$PROJ" ] || exit 0
+          python3 packaging/macos/ci_safari_prepare.py "$RUNNER_TEMP/safari"
           xcodebuild -project "$PROJ" -list
-          # The converter's scheme name is not always
-          # "QuantiSheetSafari Extension" (run 47397633361). Prefer a
-          # scheme with "Extension" in the name, else the first scheme.
+          # Prefer the extension scheme (run 47404560449 built
+          # "QuantiSheetSafari Extension.appex" with scheme QuantiSheetSafari).
           SCHEME=$(xcodebuild -project "$PROJ" -list | python3 packaging/macos/ci_pick_xcode_scheme.py)
           echo "Safari scheme: ${SCHEME:-<none>}"
           [ -n "$SCHEME" ] || exit 0
           xcodebuild -project "$PROJ" -scheme "$SCHEME" \
             -configuration Release -derivedDataPath "$RUNNER_TEMP/safari-dd" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build || true
-          find "$RUNNER_TEMP/safari-dd" -name "*.appex" -maxdepth 8 || true
+          APPEX=$(find "$RUNNER_TEMP/safari-dd/Build/Products" -name "*.appex" -type d | head -n 1)
+          echo "appex: ${APPEX:-<none>}"
+          [ -n "$APPEX" ] || exit 0
+          mkdir -p dist/QuantiSheet.app/Contents/PlugIns
+          rm -rf "dist/QuantiSheet.app/Contents/PlugIns/$(basename "$APPEX")"
+          cp -R "$APPEX" dist/QuantiSheet.app/Contents/PlugIns/
+          EMBEDDED="dist/QuantiSheet.app/Contents/PlugIns/$(basename "$APPEX")"
+          # Extension bundle id must be prefixed by the containing app
+          # (com.quantisheet.app). Set it on the built appex.
+          /usr/libexec/PlistBuddy -c \
+            "Set :CFBundleIdentifier com.quantisheet.app.safari" \
+            "$EMBEDDED/Contents/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" \
+            "$EMBEDDED/Contents/Info.plist" || true
+          ls -la dist/QuantiSheet.app/Contents/PlugIns/
 
       - name: Import signing certificate (only if secrets exist)
         id: signing
@@ -190,6 +204,18 @@ jobs:
           # 0a2459e1-23e4-4df3-9e27-b4071af6d42c, status Invalid).
           python3 packaging/macos/ci_sign_macho.py "$MACOS_SIGN_IDENTITY" \
             dist/QuantiSheet.app
+          # Safari .appex: sign the bundle after its Mach-O files, with the
+          # extension's own entitlements (sandbox + App Group) and a
+          # secure timestamp. Then the outer app.
+          if [ -d dist/QuantiSheet.app/Contents/PlugIns ]; then
+            find dist/QuantiSheet.app/Contents/PlugIns -name "*.appex" -type d -print0 \
+              | while IFS= read -r -d '' appex; do
+                  codesign --force --timestamp --options runtime \
+                    --entitlements packaging/macos/safari/appex.entitlements.plist \
+                    --sign "$MACOS_SIGN_IDENTITY" "$appex"
+                  codesign --verify --verbose=2 "$appex"
+                done
+          fi
           codesign --force --timestamp --options runtime \
             --entitlements packaging/macos/entitlements.plist \
             --sign "$MACOS_SIGN_IDENTITY" dist/QuantiSheet.app
