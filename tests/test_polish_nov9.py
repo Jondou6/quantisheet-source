@@ -402,7 +402,10 @@ def _run_and_cancel(host, after=0.5):
             got["type"] = type(e).__name__
             got["e"] = str(e)
         got["t"] = time.monotonic() - t0
-    th = threading.Thread(target=go)
+    # daemon: if a cancel doesn't wake the reader, the thread must not
+    # hold the pytest process open (run 47429919254 waited 382 s at
+    # exit for this thread's 900 s request timeout)
+    th = threading.Thread(target=go, daemon=True)
     th.start()
     time.sleep(after)
     tok.cancel()
