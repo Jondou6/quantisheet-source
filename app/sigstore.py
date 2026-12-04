@@ -86,7 +86,12 @@ def save(kind, data):
         raise ValueError("There is nothing drawn to keep.")
     raw = json.dumps(data).encode("utf-8")
     if sys.platform == "darwin":
-        body = MAGIC_KEYCHAIN + base64.b64encode(_mac(raw, True))
+        try:
+            body = MAGIC_KEYCHAIN + base64.b64encode(_mac(raw, True))
+        except OSError:         # Keychain locked or refused: marked plain
+            log.warning("the Keychain couldn't be used; the %s is kept "
+                        "unencrypted", kind)
+            body = MAGIC_PLAIN + base64.b64encode(raw)
     elif protected():
         body = MAGIC_DPAPI + base64.b64encode(_dpapi(raw, True))
     else:

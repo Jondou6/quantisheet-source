@@ -132,7 +132,15 @@ def set_secret(key, value):
     if not value:
         settings.set(key, "")
         return
-    blob = protect(value.encode("utf-8"), key)
+    try:
+        blob = protect(value.encode("utf-8"), key)
+    except OSError:
+        if sys.platform != "darwin":
+            raise
+        # macOS: the Keychain couldn't be used (locked, or refused): keep
+        # the value as before rather than losing it, and say so once
+        _warn(key)
+        blob = None
     settings.set(key, value if blob is None else
                  prefix() + base64.b64encode(blob).decode("ascii"))
 

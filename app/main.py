@@ -317,6 +317,7 @@ def run(argv=None):
                 QTimer.singleShot(1200, lambda: quickaccess.first_run(w))
         except Exception:
             logging.getLogger(__name__).debug("ignored error", exc_info=True)
+    take = None
     try:                            # later files open in this window
         from . import singleinstance
 
@@ -329,7 +330,7 @@ def run(argv=None):
         w._single_instance = singleinstance.listen(take)
     except Exception:
         logging.getLogger(__name__).debug("ignored error", exc_info=True)
-    if isinstance(app, QApplication) and hasattr(app, "set_file_handler"):
+    if take is not None and hasattr(app, "set_file_handler"):
         try:                # macOS: files opened from the Finder
             app.set_file_handler(take)
         except Exception:                                 # noqa: BLE001

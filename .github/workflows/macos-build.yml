@@ -85,6 +85,25 @@ jobs:
           print("overall ok:", r.get("ok"))
           PY
 
+      - name: Safari Web Extension (optional, unsigned draft)
+        continue-on-error: true
+        run: |
+          # Converts the Chrome add-on (browser_extension/) into a Safari
+          # Web Extension Xcode project and builds the .appex unsigned.
+          # Draft: see packaging/macos/safari/SAFARI_PORT.md. Not embedded
+          # in QuantiSheet.app yet.
+          xcrun safari-web-extension-converter browser_extension \
+            --macos-only --no-open --no-prompt \
+            --app-name QuantiSheetSafari \
+            --bundle-identifier com.quantisheet.safari \
+            --project-location "$RUNNER_TEMP/safari" || exit 0
+          PROJ=$(find "$RUNNER_TEMP/safari" -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          [ -n "$PROJ" ] || exit 0
+          xcodebuild -project "$PROJ" -scheme "QuantiSheetSafari Extension" \
+            -configuration Release -derivedDataPath "$RUNNER_TEMP/safari-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build || true
+          find "$RUNNER_TEMP/safari-dd" -name "*.appex" -maxdepth 6 || true
+
       - name: Import signing certificate (only if secrets exist)
         id: signing
         env:
