@@ -46,16 +46,10 @@ _oldnames.install()      # as the program does: old-named files convert
 import pytest  # noqa: E402
 
 
-@pytest.fixture(autouse=True)
-def _no_real_mac_keychain():
-    """Drop any in-memory Keychain key between tests."""
-    from app import mackeychain
-    mackeychain._key_cache = None
-    mackeychain._mem_key = None
-    yield
-    mackeychain._key_cache = None
-    mackeychain._mem_key = None
-
+# The in-memory Keychain key (QUANTISHEET_FAKE_KEYCHAIN=1) is kept for the
+# whole run, like the real login Keychain. Wiping it between tests broke
+# test_r111_tmtag: a earlier test encrypted a signing-key passphrase, and
+# this test could not unprotect it (run 47397633361).
 
 @pytest.fixture(autouse=True)
 def _no_real_registry(monkeypatch):
