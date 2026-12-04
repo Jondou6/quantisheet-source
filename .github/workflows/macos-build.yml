@@ -8,6 +8,12 @@ on:
   push:
     branches: [mac, mac-port]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "GitHub-hosted macOS runner (macos-15 and macos-14 are both Apple silicon / arm64)"
+        type: choice
+        options: [macos-15, macos-14]
+        default: macos-15
 
 permissions:
   contents: read
@@ -15,9 +21,14 @@ permissions:
 env:
   PYTHON_VERSION: "3.12"
 
+# Push events use this runner. If macos-15 arm64 jobs sit queued
+# ("job was not acquired by Runner of type hosted") or fail with an
+# internal server error before a runner is assigned, change macos-15
+# below to macos-14 (also Apple silicon) and push the mac branch, or
+# start this workflow manually and pick macos-14. Do not change main.
 jobs:
   build:
-    runs-on: macos-15          # Apple silicon (arm64)
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
