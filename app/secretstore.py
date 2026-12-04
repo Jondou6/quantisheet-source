@@ -96,8 +96,11 @@ def _backend():
 
 
 def prefix():
-    """The marker in front of an encrypted value in settings."""
-    return MAC_PREFIX if sys.platform == "darwin" else PREFIX
+    """The marker in front of an encrypted value in settings. Follows
+    the backend actually in use (so a test that stubs DPAPI on a Mac
+    still stores "dpapi:", and a Mac with the Keychain stores
+    "keychain:")."""
+    return MAC_PREFIX if _backend() is _MacKeychain else PREFIX
 
 
 def available():

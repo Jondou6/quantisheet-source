@@ -10,28 +10,28 @@ encrypted values stay in the same files as on Windows; only the key is in
 the Keychain, so a copy of the settings folder (a backup, a synced
 folder, another Mac) doesn't give the secrets away.
 
-The Keychain is reached through /usr/bin/security (part of macOS), so no
-extra Python package is needed. A new key is written through security's
-interactive mode (security -i) on standard input, never on the command
-line where other programs could see it.
+The Keychain is reached through the Security framework (ctypes), not the
+`security` CLI: `security -i` waits for a prompt and timed out on the
+GitHub macOS runner (run 47369062759).
 
 Off macOS nothing here is used.
 """
-import base64
 import logging
 import os
 import secrets
-import subprocess
 import threading
 
 log = logging.getLogger(__name__)
 
-SECURITY = "/usr/bin/security"
 SERVICE = "QuantiSheet"
 ACCOUNT = "secret-key"
 _MAGIC = b"QSKC1"                 # format marker + 12-byte nonce + ciphertext
 _NONCE = 12
-_TIMEOUT = 30
+
+# Security.framework (macOS)
+_errSecSuccess = 0
+_errSecItemNotFound = -25300
+_errSecDuplicateItem = -25299
 
 _key_cache = None
 _lock = threading.Lock()
@@ -41,42 +41,73 @@ class KeychainError(OSError):
     """The Keychain couldn't be read or written."""
 
 
-def _run(args, stdin=None):
-    return subprocess.run([SECURITY] + list(args), input=stdin,
-                          capture_output=True, text=True, timeout=_TIMEOUT)
+def _security():
+    import ctypes
+    import ctypes.util
+    name = ctypes.util.find_library("Security")
+    if not name:
+        raise KeychainError("the macOS Security framework isn't available")
+    lib = ctypes.CDLL(name)
+    lib.SecKeychainFindGenericPassword.restype = ctypes.c_int32
+    lib.SecKeychainAddGenericPassword.restype = ctypes.c_int32
+    lib.SecKeychainItemDelete.restype = ctypes.c_int32
+    lib.SecKeychainItemFreeContent.restype = ctypes.c_int32
+    return lib, ctypes
+
+
+def _kc_find():
+    """(item_ref or None, password_bytes or None)."""
+    lib, ctypes = _security()
+    length = ctypes.c_uint32(0)
+    data = ctypes.c_void_p()
+    item = ctypes.c_void_p()
+    svc, acc = SERVICE.encode("utf-8"), ACCOUNT.encode("utf-8")
+    status = lib.SecKeychainFindGenericPassword(
+        None, len(svc), svc, len(acc), acc,
+        ctypes.byref(length), ctypes.byref(data), ctypes.byref(item))
+    if status == _errSecItemNotFound:
+        return None, None
+    if status != _errSecSuccess:
+        raise KeychainError(f"couldn't read the QuantiSheet key "
+                            f"from the Keychain ({status})")
+    try:
+        pw = ctypes.string_at(data.value, length.value) if data.value else b""
+    finally:
+        if data.value:
+            lib.SecKeychainItemFreeContent(None, data)
+    return item, pw
+
+
+def _kc_delete(item):
+    if item:
+        lib, _ctypes = _security()
+        lib.SecKeychainItemDelete(item)
 
 
 def _read_key():
     """The stored key (bytes), or None when there isn't one yet."""
-    r = _run(["find-generic-password", "-s", SERVICE, "-a", ACCOUNT, "-w"])
-    if r.returncode != 0:
-        return None                          # 44 = item not found
-    text = (r.stdout or "").strip()
-    try:
-        # -w prints hex when the value isn't plain text; accept base64 too
-        if len(text) == 64 and all(c in "0123456789abcdefABCDEF"
-                                   for c in text):
-            key = bytes.fromhex(text)
-        else:
-            key = base64.b64decode(text, validate=True)
-    except Exception:                                     # noqa: BLE001
+    _item, raw = _kc_find()
+    if raw is None:
+        return None
+    if len(raw) != 32:
         raise KeychainError("the QuantiSheet key in the Keychain is damaged")
-    if len(key) != 32:
-        raise KeychainError("the QuantiSheet key in the Keychain is damaged")
-    return key
+    return raw
 
 
 def _write_key(key):
-    # The key goes to security's interactive mode on standard input, never
-    # on the command line where other programs could see it. Hex, so the
-    # value has no characters the interactive parser treats specially.
-    hexkey = key.hex()
-    cmd = (f"add-generic-password -U -s {SERVICE} -a {ACCOUNT} "
-           f"-l \"QuantiSheet secret key\" -X {hexkey}\n")
-    r = _run(["-i"], stdin=cmd)
-    if r.returncode != 0:
+    key = bytes(key)
+    if len(key) != 32:
+        raise KeychainError("refusing to store a damaged QuantiSheet key")
+    lib, ctypes = _security()
+    item, _existing = _kc_find()
+    if item is not None:
+        _kc_delete(item)
+    svc, acc = SERVICE.encode("utf-8"), ACCOUNT.encode("utf-8")
+    status = lib.SecKeychainAddGenericPassword(
+        None, len(svc), svc, len(acc), acc, len(key), key, None)
+    if status != _errSecSuccess:
         raise KeychainError("couldn't save the QuantiSheet key in the "
-                            f"Keychain: {(r.stderr or '').strip()[:200]}")
+                            f"Keychain ({status})")
 
 
 def key(create=True):
