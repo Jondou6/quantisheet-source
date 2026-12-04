@@ -335,6 +335,24 @@ def run(argv=None):
             app.set_file_handler(take)
         except Exception:                                 # noqa: BLE001
             logging.getLogger(__name__).debug("ignored error", exc_info=True)
+    if take is not None and sys.platform == "darwin":
+        try:                # Safari Web Extension -> Unix socket -> this window
+            from PySide6.QtCore import QObject, Qt, Signal
+            from . import safaribridge
+
+            class _SafariPoster(QObject):
+                got = Signal(list)
+
+            poster = _SafariPoster(w)
+            poster.got.connect(take, Qt.ConnectionType.QueuedConnection)
+            w._safari_poster = poster
+
+            def _safari_deliver(path, poster=poster):
+                poster.got.emit([path])
+
+            w._safari_bridge = safaribridge.start(deliver=_safari_deliver)
+        except Exception:                                 # noqa: BLE001
+            logging.getLogger(__name__).debug("ignored error", exc_info=True)
     try:                    # the printer's helper, if you have it turned on
         from . import printhelper
         threading.Thread(target=printhelper.ensure_running,
