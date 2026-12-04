@@ -518,6 +518,12 @@ def installer_prefix():
         "QuantiSheet-Team-Setup-"
 
 
+def _installer_match(name):
+    """Match a downloaded update, Windows or Mac name."""
+    return re.fullmatch(r"QuantiSheet-(?:Mac-|Team-Setup-)(.+)\.(?:dmg|exe)$",
+                        name)
+
+
 def installer_path(info, folder=None):
     v = info["version"]
     if parse_version(v) is None:
@@ -768,8 +774,7 @@ def previous_installer(folder=None, current=None):
     except OSError:
         return None
     for n in names:
-        m = re.fullmatch(re.escape(installer_prefix()) + r"(.+)"
-                         + re.escape(installer_suffix()), n)
+        m = _installer_match(n)
         v = parse_version(m.group(1)) if m else None
         if v is None or cur is None or not v < cur:
             continue
@@ -786,13 +791,16 @@ def tidy(keep_version=None, folder=None, keep_previous=True):
         names = os.listdir(folder)
     except OSError:
         return
-    pre, suf = installer_prefix(), installer_suffix()
-    keep = {f"{pre}{keep_version}{suf}" if keep_version else None}
+    keep_versions = set()
+    if keep_version:
+        keep_versions.add(keep_version)
     if keep_previous:
-        keep.add(f"{pre}{current_version()}{suf}")
+        keep_versions.add(current_version())
     for n in names:
-        if n.startswith(pre) and n not in keep:
-            try:
-                os.remove(os.path.join(folder, n))
-            except OSError:
-                pass
+        m = _installer_match(n)
+        if not m or m.group(1) in keep_versions:
+            continue
+        try:
+            os.remove(os.path.join(folder, n))
+        except OSError:
+            pass
