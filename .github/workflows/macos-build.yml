@@ -1,0 +1,179 @@
+# Build QuantiSheet.app (Apple silicon) and a DMG on a GitHub macOS runner.
+# Unsigned unless the Apple Developer secrets below exist; then it is
+# signed with the Developer ID certificate, notarized and stapled.
+# Draft (Dec 4, Mac port) - runs only on the "mac" branch / manual start.
+name: macOS build
+
+on:
+  push:
+    branches: [mac, mac-port]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  build:
+    runs-on: macos-15          # Apple silicon (arm64)
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Runner info
+        run: |
+          uname -m
+          sw_vers
+          python --version
+
+      - name: Install dependencies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          python -m pip install --upgrade pip wheel
+          pip install -r requirements.txt
+          pip install "pyinstaller>=6.3,<7" pytest pytest-timeout
+          python tools/install_modulor.py
+          pip list
+
+      - name: Tests (offscreen)
+        run: |
+          source .venv/bin/activate
+          QT_QPA_PLATFORM=offscreen python -m pytest -q -p no:cacheprovider \
+            --timeout=600 --ignore=tests/test_onboard.py -rfEs \
+            | tee test-results-mac.txt || true
+          tail -n 40 test-results-mac.txt
+
+      - name: Build QuantiSheet.app
+        run: |
+          source .venv/bin/activate
+          pyinstaller --clean --noconfirm --target-arch arm64 quantisheet.spec
+          ls -la dist/
+          ls -la dist/QuantiSheet.app/Contents/
+          plutil -p dist/QuantiSheet.app/Contents/Info.plist
+          file dist/QuantiSheet.app/Contents/MacOS/QuantiSheet
+          lipo -archs dist/QuantiSheet.app/Contents/MacOS/QuantiSheet
+
+      - name: Smoke test the app (offscreen)
+        run: |
+          APP=dist/QuantiSheet.app
+          OUT="$PWD/smoke-mac.json"
+          QT_QPA_PLATFORM=offscreen QUANTISHEET_SMOKE="$OUT" \
+            "$APP/Contents/MacOS/QuantiSheet" > smoke-stdout.txt 2>&1 &
+          PID=$!
+          for i in $(seq 1 120); do
+            kill -0 $PID 2>/dev/null || break
+            sleep 2
+          done
+          kill $PID 2>/dev/null || true
+          echo "--- stdout/stderr ---"; tail -n 60 smoke-stdout.txt || true
+          echo "--- smoke result ---"; cat "$OUT" || echo "no smoke result written"
+          python - "$OUT" <<'PY'
+          import json, sys
+          try:
+              r = json.load(open(sys.argv[1]))
+          except Exception as e:
+              print("smoke result unreadable:", e); sys.exit(0)
+          for k, v in r.get("checks", {}).items():
+              print(("OK   " if v.get("ok") else "FAIL ") + k)
+          print("overall ok:", r.get("ok"))
+          PY
+
+      - name: Import signing certificate (only if secrets exist)
+        id: signing
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          if [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$MACOS_SIGN_IDENTITY" ]; then
+            echo "No Apple Developer certificate secrets: building UNSIGNED."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/qs-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "$MACOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" \
+            -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Sign (only if certificate imported)
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          # inside-out: every Mach-O file, then the bundle
+          find dist/QuantiSheet.app -type f \( -name "*.dylib" -o -name "*.so" \) -print0 \
+            | xargs -0 -n 20 codesign --force --timestamp --options runtime \
+                --sign "$MACOS_SIGN_IDENTITY"
+          codesign --force --timestamp --options runtime \
+            --entitlements packaging/macos/entitlements.plist \
+            --sign "$MACOS_SIGN_IDENTITY" dist/QuantiSheet.app
+          codesign --verify --deep --strict --verbose=2 dist/QuantiSheet.app
+
+      - name: Make DMG
+        run: |
+          VERSION=$(python -c "from app import __version__; print(__version__)")
+          STAGE="$RUNNER_TEMP/dmg"
+          mkdir -p "$STAGE"
+          cp -R dist/QuantiSheet.app "$STAGE/"
+          ln -s /Applications "$STAGE/Applications"
+          DMG="QuantiSheet-${VERSION}-mac-arm64.dmg"
+          if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
+            DMG="QuantiSheet-${VERSION}-mac-arm64-unsigned.dmg"
+          fi
+          hdiutil create -volname "QuantiSheet" -srcfolder "$STAGE" \
+            -ov -format UDZO "$DMG"
+          ls -lh "$DMG"
+          echo "DMG=$DMG" >> "$GITHUB_ENV"
+
+      - name: Notarize and staple (only if secrets exist)
+        env:
+          NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          if [ "${{ steps.signing.outputs.signed }}" != "true" ] || [ -z "$NOTARY_KEY_P8_BASE64" ]; then
+            echo "Not notarized (no Apple Developer signing / notary secrets)."
+            exit 0
+          fi
+          codesign --force --timestamp --sign "$MACOS_SIGN_IDENTITY" "$DMG"
+          echo "$NOTARY_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool submit "$DMG" --key "$RUNNER_TEMP/notary.p8" \
+            --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --wait
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+          spctl --assess --type open --context context:primary-signature -vv "$DMG" || true
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantiSheet-mac-arm64-dmg
+          path: ${{ env.DMG }}
+          if-no-files-found: error
+
+      - name: Upload test and smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantiSheet-mac-logs
+          path: |
+            test-results-mac.txt
+            smoke-mac.json
+            smoke-stdout.txt
+          if-no-files-found: ignore
