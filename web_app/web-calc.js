@@ -89,6 +89,9 @@
       "@media (pointer: coarse), (max-width: 699px){#qsCalc .tbl input{height:44px;font-size:16px;min-width:84px}" +
       "#qsCalc .tbl td{padding:6px 6px}#qsCalc .lst div{padding:11px 10px}" +
       "#qsCalc .rows button,#qsCalc .bar button,#qsCalc .rows input,#qsCalc .rows select{min-height:44px}" +
+      // a touch screen of any width (an iPad too): 16 px text in fields, so
+      // it reads at arm's length and iOS doesn't zoom in on a tap
+      "#qsCalc .rows input,#qsCalc .rows select,#qsCalc .rows textarea{font-size:16px}" +
       // the email panel and other questions: the same finger sizes, 16 px
       // text (iOS doesn't zoom in)
       "#qsCalc .ask input,#qsCalc .ask select,#qsCalc .ask button,#qsCalc .ask .inv{min-height:44px;font-size:16px}" +

@@ -226,13 +226,6 @@ def run(argv=None):
         splash.finish(w)
     app.processEvents()
     _mark("window shown")
-    try:                    # the Store version beside an old setup copy
-        from . import packaged
-        if packaged.is_packaged():
-            from PySide6.QtCore import QTimer
-            QTimer.singleShot(1500, lambda: packaged.offer_remove_old(w))
-    except Exception:                                    # noqa: BLE001
-        logging.getLogger("quantisheet").debug("ignored", exc_info=True)
     logging.getLogger("quantisheet").info(
         "start-up: " + ", ".join(f"{n} {s}s" for n, s in _MARKS))
     out = os.environ.get("QUANTISHEET_TIMING")

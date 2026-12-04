@@ -272,7 +272,31 @@ const srv = http.createServer((q, r) => {
     if (!b || !b.offsetParent) return id + ':hidden'; const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return id + ':' + (e === b || b.contains(e)); }));
   say(reach.every((x) => /:true$/.test(x)), 'iPad Mini with Edit on: Estimate and Service can be tapped (' + reach.join(', ') + ')');
+  // iPad: service-window fields have 16 px text (a touch screen of any width)
+  await ip.click('#qsWebService2');
+  await ip.waitForFunction(() => document.querySelectorAll('#qsCalc .rows.svc button').length > 0, null, { timeout: 120000 });
+  await ip.click('#qsCalc .rows.svc button');
+  await ip.waitForFunction(() => document.querySelector('#qsCalc[data-dialog]') && document.querySelectorAll('#qsCalc .rows input, #qsCalc .rows select').length > 0, null, { timeout: 60000 }).catch(() => {});
+  const small = await ip.evaluate(() => { const f = [...document.querySelectorAll('#qsCalc .rows input:not([type=checkbox]), #qsCalc .rows select, #qsCalc .rows textarea')].filter((e) => e.offsetParent);
+    return [f.length, f.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).length]; });
+  say(small[0] > 0 && small[1] === 0, 'iPad: service-window fields have 16 px text (' + small[1] + ' of ' + small[0] + ' smaller)');
   await ic.close();
+  // iPad landscape (1024): the toolbar leaves room to spare - Estimate is in
+  // the takeoff column, and the page is no wider than the screen
+  const lc = await browser.newContext(Object.assign({}, devices['iPad Mini landscape']));
+  const lp = await lc.newPage();
+  await lp.goto('http://127.0.0.1:8773/');
+  await lp.waitForSelector('#qsWelcome', { timeout: 20000 });
+  await lp.setInputFiles('#fileInput', WORK + '/Made-up Job J-3.pdf');
+  await lp.waitForSelector('#qsWebEstimate2', { state: 'attached', timeout: 30000 }).catch(() => {});
+  await lp.waitForTimeout(1500);
+  const land = await lp.evaluate(() => { const tr = document.getElementById('toolbarViewerRight'), mid = document.getElementById('toolbarViewerMiddle');
+    const e = document.getElementById('qsWebEstimate'), e2 = document.getElementById('qsWebEstimate2');
+    const left = document.getElementById('toolbarViewerLeft'); const R = (x) => x.getBoundingClientRect();
+    return { spare: Math.round((R(mid).left - R(left).right) + (R(tr).left - R(mid).right)), page: document.documentElement.scrollWidth, w: innerWidth,
+             top: !!(e && e.offsetParent), col: !!(e2 && e2.offsetParent) }; });
+  say(land.page <= land.w && land.spare >= 40 && !land.top && land.col, 'iPad landscape: toolbar has room to spare, Estimate is in the takeoff column: ' + JSON.stringify(land));
+  await lc.close();
   say(asked.length === 0, 'nothing was asked of any other site: ' + (asked.slice(0, 3).join(' ') || 'none'));
   say(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   console.log(fails ? fails + ' failed' : 'all ok');

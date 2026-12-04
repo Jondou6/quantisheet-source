@@ -4564,72 +4564,26 @@ class PdfView(QWidget):
         return True
 
     def block_at(self, pt):
-        """The paragraph under a screen point: {rect (page coords), text,
-        size, color, font, bold, italic, lines, align, line_height} or
-        None. Lines are joined into running text (a hyphen at a line end
-        joins the word)."""
-        for b in self.pg.get_text("dict")["blocks"]:
-            if b.get("type", 0) != 0:
-                continue
-            r = annotate.from_page(self.pg, fitz.Rect(b["bbox"]))
-            if not r.contains(pt):
-                continue
-            lines = [ln for ln in b.get("lines", [])
-                     if "".join(s["text"] for s in ln["spans"]).strip()]
-            if not lines:
-                return None
-            parts = []
-            rich = ""
-            right = b["bbox"][2]
-            for k, ln in enumerate(lines):
-                t = "".join(s["text"] for s in ln["spans"]).strip()
-                if parts and parts[-1].endswith("-"):
-                    parts[-1] = parts[-1][:-1] + t
-                else:
-                    parts.append(t)
-                # a line that ends well short of the paragraph's right
-                # edge, though the next word would have fitted, ended with
-                # a hard return (a heading, a list item)
-                if k + 1 < len(lines):
-                    nxt = "".join(s["text"] for s in lines[k + 1]["spans"])
-                    first = (nxt.strip().split() or [""])[0]
-                    sz = lines[k + 1]["spans"][0]["size"] if \
-                        lines[k + 1]["spans"] else 10
-                    room = right - ln["bbox"][2]
-                    need = (len(first) + 1) * sz * 0.5
-                    if t.endswith("-") and room < need:
-                        rich += t[:-1]
-                    else:
-                        rich += t + ("\n" if room > need + sz else " ")
-                else:
-                    rich += t
-            spans = [s for ln in lines for s in ln["spans"]
-                     if s["text"].strip()]
-            main = max(spans, key=lambda s: len(s["text"]))
-            c = main.get("color", 0)
-            flags = main.get("flags", 0)
-            ys = [ln["bbox"][1] for ln in lines]
-            lh = (ys[-1] - ys[0]) / (len(ys) - 1) if len(ys) > 1 else None
-            x0s = [ln["bbox"][0] for ln in lines]
-            x1s = [ln["bbox"][2] for ln in lines]
-            bw = b["bbox"][2] - b["bbox"][0]
-            centered = all(abs((a + z) / 2 - (b["bbox"][0] + b["bbox"][2])
-                               / 2) < 2 for a, z in zip(x0s, x1s)) and \
-                len(lines) > 1 and min(z - a for a, z in zip(x0s, x1s)) < \
-                bw * 0.9
-            justified = len(lines) > 2 and all(
-                abs(z - b["bbox"][2]) < 1.5 for z in x1s[:-1])
-            return {"rect": list(b["bbox"]), "text": " ".join(parts),
-                    "rich_text": rich,
-                    "size": main["size"],
-                    "color": [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255,
-                              (c & 255) / 255],
-                    "font": main.get("font", ""), "bold": bool(flags & 16),
-                    "italic": bool(flags & 2), "lines": len(lines),
-                    "align": "center" if centered else
-                    "justify" if justified else "left",
-                    "line_height": lh}
-        return None
+        """The piece of text under a page point - a paragraph, or one line
+        of a form (app/editunits.py): {rect (page coords), clear, grow,
+        text, size, color, font, bold, italic, lines, align, line_height}
+        or None. A paragraph's lines are joined into running text (a hyphen
+        at a line end joins the word)."""
+        from . import editunits
+        us = editunits.units(self.pg.get_text("dict"),
+                             tuple(self.pg.rect))
+        # what a fillable field shows is the field's, not the page's text
+        try:
+            fields = [tuple(w.rect) for w in (self.pg.widgets() or [])]
+        except Exception:                                 # noqa: BLE001
+            fields = []
+        us = [u for u in us if not editunits.in_field(u, fields)]
+        hit = [u for u in us if annotate.from_page(
+            self.pg, fitz.Rect(u["bbox"])).contains(pt)]
+        if not hit:
+            return None
+        u = min(hit, key=lambda u: fitz.Rect(u["bbox"]).get_area())
+        return editunits.info(u)
 
     def edit_text_at(self, pt, new_text=None, paragraph=None):
         """Edit Text tool. A click in a paragraph (two or more lines) edits
@@ -4644,7 +4598,8 @@ class PdfView(QWidget):
                 if not ok or new_text == blk["text"]:
                     return 0
             return self.apply_marks([(self.page, "replace_block", {
-                "rect": blk["rect"], "text": new_text,
+                "rect": blk["rect"], "clear": blk.get("clear"),
+                "text": new_text,
                 "size": _c2(blk["size"]), "color": blk["color"],
                 "font": blk["font"], "bold": blk["bold"],
                 "italic": blk["italic"], "align": blk["align"],

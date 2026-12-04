@@ -237,3 +237,37 @@ def test_close_up_misread_foot_mark_still_reads(monkeypatch):
     assert asc.scale_none("SCALE: N RIP_ DETAIL SCALE: NONE") == 2
     assert asc.scale_none("SCALE: NTS") == 1
     assert asc.scale_none("SCALE: NORTH ARROW") == 0
+
+
+def test_no_scale_details_and_as_shown_sheets():
+    """Dec 4: details titled NO SCALE are not to scale; a sheet whose title
+    block says AS SHOWN with no scaled view (legend, notes, one-line
+    diagram) says so, instead of plain 'set it by hand'."""
+    import fitz
+    from app import autoscale as asc
+    assert asc.scale_none("TRIMMER ASSEMBLY NO SCALE 10d NAILS\n"
+                          "COLUMN ASSEMBLY NO SCALE BEAM") == 2
+    assert asc.scale_none("NO SCALE: 1/4\" = 1'-0\"") == 0
+    assert asc.scale_none("PIANO SCALE") == 0
+    assert asc.scale_none("SHEET SCALE: AS INDICATED\nNO SCALE") == 1
+    d = fitz.open()
+    p = d.new_page(width=2448, height=1584)
+    for i in range(2):
+        p.insert_text((300 + 500 * i, 600), "COLUMN ASSEMBLY", fontsize=10)
+        p.insert_text((300 + 500 * i, 615), "NO SCALE", fontsize=9)
+    r = asc.detect(d, use_ocr=False)[0]
+    assert r["status"] == "none" and r["why"] == "nts"
+    assert "2 details" in r["note"] and "NO SCALE" in r["note"]
+    d = fitz.open()
+    p = d.new_page(width=2448, height=1584)
+    p.insert_text((2000, 1500), "SHEET SCALE: AS SHOWN", fontsize=8)
+    p.insert_text((300, 300), "ELECTRICAL LEGEND", fontsize=14)
+    r = asc.detect(d, use_ocr=False)[0]
+    assert r["status"] == "none" and r["why"] == "as_shown"
+    assert "AS SHOWN" in r["note"] and "Calibrate only if" in r["note"]
+    d = fitz.open()
+    p = d.new_page(width=2448, height=1584)
+    p.insert_text((300, 300), "FLOOR PLAN", fontsize=14)
+    r = asc.detect(d, use_ocr=False)[0]
+    assert r["status"] == "none" and not r.get("why")
+    assert "set it by hand" in r["note"]

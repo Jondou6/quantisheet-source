@@ -82,10 +82,12 @@ tut("navigate", "Getting started", "Open, view and move around", 4,
 # ------------------------------------------------------------- editing
 tut("edittext", "Editing PDFs", "Edit text and pictures on the page", 4,
     "Change words, fonts and pictures right on the page.",
-    ["PDF Management tab > <b>Edit Text</b>. Every paragraph and picture "
-     "gets a light outline.",
-     "Click inside a paragraph and type. It keeps the paragraph's own font "
-     "and wraps to its box.",
+    ["PDF Management tab > <b>Edit Text</b>. Point at any text: the piece "
+     "you would change is tinted and outlined - a whole paragraph, or on a "
+     "form just that one label or value.",
+     "Click it and type. It keeps its own font. A paragraph wraps to its "
+     "box; a single line grows to the right as you type (Enter starts a "
+     "second line). Nothing else on the form moves.",
      "Use the small bar above it for font, size, <b>B</b>old, <i>I</i>talic, "
      "colour and alignment (applies to the selected words, or the whole "
      "paragraph). Ctrl+B and Ctrl+I work too.",
