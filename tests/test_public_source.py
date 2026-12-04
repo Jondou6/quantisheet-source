@@ -10,6 +10,11 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import public_source  # noqa: E402
 
+_SCRUB = os.path.join(ROOT, "tools", "public_source_scrub.json")
+needs_scrub = pytest.mark.skipif(
+    not os.path.isfile(_SCRUB),
+    reason="tools/public_source_scrub.json is not in the public source")
+
 
 def _git(repo, *args, env=None):
     subprocess.check_call(
@@ -50,12 +55,14 @@ def test_gitignore_and_never_publish_rules():
     assert public_source.exclude_reason("README.md", ignore) is None
 
 
+@needs_scrub
 def test_kept_email_is_not_a_username_hit(tmp_path):
     text = 'SUPPORT_EMAIL = "' + "jon" + "dou6@hotmail.com" + '"\n'
     (tmp_path / "issue_report.py").write_text(text, encoding="utf-8")
     assert public_source.scan(str(tmp_path)) == []
 
 
+@needs_scrub
 def test_username_windows_path_and_secret_fail(tmp_path):
     user = "jon" + "do"
     users = "Use" + "rs"
@@ -71,6 +78,7 @@ def test_username_windows_path_and_secret_fail(tmp_path):
     assert "ok.txt" not in blob
 
 
+@needs_scrub
 def test_scrubbed_string_fails_and_pending_does_not(tmp_path):
     scrub = public_source.load_scrub()
     enabled = public_source.enabled_strings(scrub)
@@ -92,6 +100,7 @@ def test_scrubbed_string_fails_and_pending_does_not(tmp_path):
     assert public_source.scan(str(folder)) == []
 
 
+@needs_scrub
 def test_export_drops_ignored_tracked_files(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -172,6 +181,7 @@ def test_harness_skips_when_paths_are_unset(tmp_path):
     assert "not set" in proc.stdout
 
 
+@needs_scrub
 def test_export_head_passes_and_injection_fails(tmp_path):
     if not os.path.isdir(os.path.join(ROOT, ".git")):
         pytest.skip("not a git checkout (e.g. the owner's working folder)")
@@ -215,6 +225,7 @@ def test_export_head_passes_and_injection_fails(tmp_path):
     assert "scrubbed string" in again.stdout
 
 
+@needs_scrub
 def test_placeholder_user_paths_are_allowed(tmp_path):
     """Nov 4: made-up and documentation paths are not personal data."""
     users = "Use" + "rs"
