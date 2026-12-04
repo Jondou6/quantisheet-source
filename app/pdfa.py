@@ -17,6 +17,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 
 import fitz
@@ -41,6 +42,12 @@ def ghostscript():
                                                "gswin32c.exe")),
                         reverse=True):
             return p
+    if sys.platform == "darwin":
+        # Homebrew (Apple silicon, then Intel). An app started from Finder
+        # has a short PATH without /opt/homebrew/bin.
+        for cand in ("/opt/homebrew/bin/gs", "/usr/local/bin/gs"):
+            if os.path.isfile(cand) and os.access(cand, os.X_OK):
+                return cand
     here = os.path.normcase(os.path.abspath(os.getcwd()))
     for name in ("gswin64c", "gswin32c", "gs"):
         p = shutil.which(name)
