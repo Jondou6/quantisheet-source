@@ -1,7 +1,7 @@
 # QuantiSheet
 
-This directory is the corresponding source for QuantiSheet release 3bb69078f69c4da1185032cf9fd79e1991b7a576
-(commit 3bb69078f69c4da1185032cf9fd79e1991b7a576).
+This directory is the corresponding source for QuantiSheet release 985c0089ada7f243cb3d5169a02b2355e9c79009
+(commit 985c0089ada7f243cb3d5169a02b2355e9c79009).
 
 QuantiSheet is a program for reviewing and marking up PDFs, measuring
 quantities from drawings, estimating, signing documents, and collaborating

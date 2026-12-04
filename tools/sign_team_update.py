@@ -22,7 +22,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from app import __version__ as V                     # noqa: E402
-from app import updatdef _sign(src, url, out, notes):
+from app import updatecheck                          # noqa: E402
+
+KEY = os.path.join(os.path.expanduser("~"), "QuantiSheet Keys",
+                   "update_signing_key.pem")
+SETUP = f"QuantiSheet-Beta-Setup-{V}.exe"
+
+
+def _sign(src, url, out, notes, allow_host=None):
     os.makedirs(out, exist_ok=True)
     cmd = [sys.executable, os.path.join(ROOT, "tools",
                                         "make_update_manifest.py"),
@@ -30,6 +37,8 @@ from app import updatdef _sign(src, url, out, notes):
            "--out", os.path.join(out, "version.json")]
     if os.path.isfile(notes):
         cmd += ["--notes-file", notes]
+    if allow_host:
+        cmd += ["--allow-host", allow_host]
     r = subprocess.run(cmd)
     if r.returncode:
         sys.exit(r.returncode)
@@ -56,17 +65,11 @@ def main():
         print("old public folder (for copies before 1.1.58):")
         _sign(src, legacy + "/team/" + SETUP,
               os.path.join(up, urlparse(legacy).path.strip("/"), "team"),
-              notes)
+              notes, allow_host=urlparse(legacy).hostname)
     else:
         print("no private/legacy_update_base.txt: the old public folder "
               "isn't updated")
 
-
-techeck.MANIFEST_URL)
-    print("installer URL:", url)
-    print("upload folder:", out)
-    for n in sorted(os.listdir(out)):
-        print("  ", n, os.path.getsize(os.path.join(out, n)), "bytes")
 
 
 if __name__ == "__main__":

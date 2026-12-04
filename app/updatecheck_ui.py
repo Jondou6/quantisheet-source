@@ -6,8 +6,11 @@ public copy). Then it:
   * adds to Help: "Check for Updates Now..." and a checkable
     "Check for Updates Automatically" (the setting to turn it off);
   * 15 s after start, if due (once a day), checks in a background thread.
-A newer version shows a small notice at the bottom of the window - it
-never blocks work and never installs without being asked:
+Automatic (Dec 3, Jon: "no clicking"): a newer version found by the
+automatic check downloads in the background and installs by itself when
+QuantiSheet closes, or at the next start if it didn't (_automatic).
+Help > Check for Updates Now shows a small notice at the bottom of the
+window instead:
     Update now | Later | Skip this version
 Update now (Nov 3, Jon: like normal software) downloads it with a progress
 bar, checks its SHA-256, closes QuantiSheet the usual way (unsaved work is
@@ -33,6 +36,8 @@ from . import updatecheck
 log = logging.getLogger(__name__)
 FIRST_CHECK_MS = 15000
 WHATS_NEW_MS = 2500
+AUTO_RECHECK_MS = 4 * 3600 * 1000     # the daily check, looked at every 4 h
+START_INSTALL_MS = 1500
 
 
 class _Bridge(QObject):
@@ -431,7 +436,34 @@ def show_whats_new(win, show=True):
 
 
 # ---- wiring -------------------------------------------------------------------
+def _auto_download(win, info):
+    """Automatic update (Dec 3, Jon: no clicking): download and check it in
+    the background; it installs when QuantiSheet closes (or at the next
+    start). Nothing is shown while it downloads; a failed download is
+    tried again at the next check."""
+    updatecheck.tidy(keep_version=info["version"])
+    updatecheck.remember(info)
+
+    def work():
+        try:
+            path = updatecheck.ready_download(info) or \
+                updatecheck.download(info)
+            updatecheck.keep_ready(info, path)
+            log.info("update %s downloaded; installs when QuantiSheet "
+                     "closes", info["version"])
+        except Exception as e:                            # noqa: BLE001
+            log.info("automatic update download failed: %s", e)
+            from . import settings
+            settings.set(updatecheck.S_LAST, None)   # try at the next check
+    threading.Thread(target=work, name="qs-update-auto",
+                     daemon=True).start()
+
+
 def _show(win, status, info, manual):
+    if status == "available" and not manual:
+        _auto_download(win, info)
+        refresh_reminders(win)
+        return
     if status == "available":
         old = getattr(win, "_update_notice", None)
         if old is not None:
@@ -545,6 +577,7 @@ def reinstall_previous(win, ask=None, run=None):
         import subprocess
         run = lambda a: subprocess.Popen(a, close_fds=True)  # noqa: E731
     run([p])                         # the normal setup, not a quiet one
+    updatecheck._launched = True     # no automatic update on top of it
     return p
 
 
@@ -568,7 +601,34 @@ def install(win, help_menu=None):
     if not os.environ.get("QUANTISHEET_SMOKE"):
         QTimer.singleShot(FIRST_CHECK_MS, lambda: _auto(win))
         QTimer.singleShot(WHATS_NEW_MS, lambda: show_whats_new(win))
+        if mode == "team":
+            _automatic(win)
     return True if mode == "team" else mode
+
+
+def _automatic(win):
+    """Team copy (Dec 3, Jon): an update downloaded earlier installs now if
+    it didn't when QuantiSheet last closed; while QuantiSheet runs, the
+    daily check also happens every few hours; and a downloaded update
+    installs as QuantiSheet closes."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    if app is None or getattr(app, "_qs_auto_update", False):
+        return
+    app._qs_auto_update = True
+    app.aboutToQuit.connect(lambda: updatecheck.install_ready("close"))
+    t = QTimer(app)
+    t.setInterval(AUTO_RECHECK_MS)
+    t.timeout.connect(lambda: _auto(win))
+    t.start()
+    app._qs_update_timer = t
+    if updatecheck.ready_update():
+        QTimer.singleShot(START_INSTALL_MS, lambda: _install_at_start(app))
+
+
+def _install_at_start(app):
+    if updatecheck.install_ready("start"):
+        QTimer.singleShot(0, app.quit)   # the setup opens QuantiSheet again
 
 
 def _auto(win):

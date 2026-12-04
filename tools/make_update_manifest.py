@@ -81,6 +81,9 @@ def main(argv=None):
     b.add_argument("--url", required=True)
     b.add_argument("--notes-file")
     b.add_argument("--out", required=True)
+    # the old public folder (copies before 1.1.58 download from there):
+    # its host is accepted for the self-check of that manifest only
+    b.add_argument("--allow-host")
     args = ap.parse_args(argv)
     if args.cmd == "new-key":
         return new_key(args.key)
@@ -94,6 +97,9 @@ def main(argv=None):
             notes = f.read().strip()
     doc = build(key, args.installer, args.url, notes, __version__)
     raw = json.dumps(doc, indent=1, ensure_ascii=True).encode("ascii")
+    if args.allow_host:
+        updatecheck.DOWNLOAD_HOSTS = frozenset(
+            updatecheck.DOWNLOAD_HOSTS | {args.allow_host})
     updatecheck.parse_manifest(raw)          # the program must accept it
     with open(args.out, "wb") as f:
         f.write(raw)
