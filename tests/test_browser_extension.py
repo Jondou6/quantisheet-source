@@ -263,6 +263,9 @@ def test_a_web_page_becomes_a_pdf_in_quantisheet():
     assert "debugger" not in json.loads(_read("manifest.json"))["permissions"]
 
 
+@pytest.mark.skipif(
+    not os.path.isfile(os.path.join(EXT, "pdfjs", "build", "pdf.mjs")),
+    reason="PDF.js is not vendored in the public source")
 def test_view_and_mark_up_in_the_browser():
     """Jon, Nov 27: view and mark up in the browser, option A - a viewer
     with basic markup (Mozilla's PDF.js, Apache-2.0), opened by View here

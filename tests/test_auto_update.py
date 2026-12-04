@@ -110,7 +110,10 @@ def test_automatic_check_downloads_without_a_notice(qtbot, team, tmp_path,
     w = QMainWindow()
     w.setCentralWidget(QWidget())
     qtbot.addWidget(w)
-    p = str(tmp_path / "QuantiSheet-Team-Setup-9.0.0.exe")
+    # ready_update requires the platform installer name (QuantiSheet-Mac-
+    # *.dmg on macOS). A hardcoded .exe never becomes "ready" there, so
+    # waitUntil timed out (run 47397633361).
+    p = updatecheck.installer_path(info(), str(tmp_path))
     with open(p, "wb") as f:
         f.write(PAYLOAD)
     monkeypatch.setattr(updatecheck, "ready_download", lambda i: None)

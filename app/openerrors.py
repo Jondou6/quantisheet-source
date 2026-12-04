@@ -68,10 +68,19 @@ def classify(exc, path=""):
     return "internal"
 
 
+def _filename(path):
+    """The file's name, even when the path uses Windows backslashes on
+    macOS or Linux (a job copied from a PC). os.path.basename leaves
+    r"C:\\jobs\\plan.pdf" intact on POSIX, which made the open-error
+    message start with the whole path (run 47397633361)."""
+    if not path:
+        return "The file"
+    return os.path.basename(str(path).replace("\\", "/"))
+
+
 def message(kind, path=""):
     head, step = TEXT.get(kind, TEXT["internal"])
-    name = os.path.basename(path) if path else "The file"
-    return f"{name}: {head}", step
+    return f"{_filename(path)}: {head}", step
 
 
 def repair(path, out=None):

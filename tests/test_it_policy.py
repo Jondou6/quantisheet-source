@@ -103,6 +103,7 @@ def _gpo(monkeypatch, **kw):
 
 
 def test_it_skips_the_prompts(it, monkeypatch):
+    pytest.importorskip("app.onboard", reason="sign-in gate is not in the public source")
     from app import onboard
     assert not onboard.signed_in()
     _gpo(monkeypatch, SkipEmailSignIn=1, AcceptAgreement=1)
@@ -113,6 +114,7 @@ def test_policy_json_cannot_unlock_prompts(it, monkeypatch):
     """Fable review S1: a user could write policy.json where IT hasn't
     made the folder - it may not turn off the sign-in, the agreement or
     supply the license."""
+    pytest.importorskip("app.onboard", reason="sign-in gate is not in the public source")
     from app import onboard
     it(SkipEmailSignIn=1, AcceptAgreement=1, LicenseKey="X" * 20,
        DisableAI=1)
