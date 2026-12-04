@@ -1,0 +1,52 @@
+import XCTest
+@testable import QuantiSheetiPad
+
+final class BridgeTests: XCTestCase {
+    func testSchemeResolvesFilesInsideRoot() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("pdfjs/web"), withIntermediateDirectories: true)
+        let viewer = root.appendingPathComponent("pdfjs/web/viewer.html")
+        try Data("<html></html>".utf8).write(to: viewer)
+
+        let ok = BundledWebSchemeHandler.resolve(
+            url: URL(string: "qs-app://app/pdfjs/web/viewer.html")!, root: root)
+        XCTAssertEqual(ok?.standardizedFileURL.path, viewer.standardizedFileURL.path)
+
+        let escape = BundledWebSchemeHandler.resolve(
+            url: URL(string: "qs-app://app/../../etc/passwd")!, root: root)
+        XCTAssertNil(escape)
+
+        let missing = BundledWebSchemeHandler.resolve(
+            url: URL(string: "qs-app://app/nope.js")!, root: root)
+        XCTAssertNil(missing)
+    }
+
+    func testMimeTypes() {
+        XCTAssertEqual(BundledWebSchemeHandler.mimeType(forExtension: "wasm"), "application/wasm")
+        XCTAssertEqual(BundledWebSchemeHandler.mimeType(forExtension: "mjs"),
+                       "text/javascript; charset=utf-8")
+        XCTAssertEqual(BundledWebSchemeHandler.mimeType(forExtension: "whl"), "application/zip")
+    }
+
+    @MainActor
+    func testPDFSniffAndSafeNames() {
+        XCTAssertTrue(AppModel.looksLikePDF(Data("%PDF-1.7 ...".utf8)))
+        XCTAssertTrue(AppModel.looksLikePDF(Data("junk%PDF-1.4".utf8)))
+        XCTAssertFalse(AppModel.looksLikePDF(Data("PK\u{03}\u{04}".utf8)))
+        XCTAssertEqual(AppModel.safeFileName("../../a:b.pdf"), "..-..-a-b.pdf")
+        XCTAssertEqual(AppModel.safeFileName("  "), "QuantiSheet")
+    }
+
+    func testInfoPlistDeclaresPDFDocumentType() throws {
+        let types = Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes")
+            as? [[String: Any]]
+        // The unit-test bundle has its own Info.plist; read the app's instead.
+        let appBundle = Bundle(for: AppModel.self)
+        let appTypes = (appBundle.object(forInfoDictionaryKey: "CFBundleDocumentTypes")
+            as? [[String: Any]]) ?? types ?? []
+        let utis = appTypes.flatMap { ($0["LSItemContentTypes"] as? [String]) ?? [] }
+        XCTAssertTrue(utis.contains("com.adobe.pdf"), "PDF document type missing: \(utis)")
+    }
+}
