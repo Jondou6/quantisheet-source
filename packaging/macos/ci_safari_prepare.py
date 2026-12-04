@@ -148,7 +148,26 @@ def set_extension_bundle_id(project_root):
     return changed
 
 
+def patch_appex(appex):
+    """The converter leaves JS in the repo's browser_extension/ and
+    xcodebuild copies it into the .appex at build time, so a walk of
+    the generated Xcode project finds no core.js (run 47425290093,
+    shims: 0). Patch the built bundle instead."""
+    shims = install_shim(appex)
+    html = install_html_shim(appex)
+    print("appex shims:", len(shims))
+    for s in shims:
+        print(" ", s)
+    print("appex html pages with shim:", len(html))
+    if not shims:
+        print("warning: no core.js in the appex; safari-native.js was not added")
+        return 1
+    return 0
+
+
 def main(argv):
+    if len(argv) >= 3 and argv[1] == "--appex":
+        return patch_appex(argv[2])
     project_root = argv[1]
     handlers = replace_handler(project_root)
     shims = install_shim(project_root)

@@ -145,6 +145,9 @@ jobs:
             "$EMBEDDED/Contents/Info.plist" || true
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" \
             "$EMBEDDED/Contents/Info.plist" || true
+          # JS lives in browser_extension/ until xcodebuild copies it;
+          # patch the built appex so safari-native.js is actually shipped.
+          python3 packaging/macos/ci_safari_prepare.py --appex "$EMBEDDED"
           ls -la dist/QuantiSheet.app/Contents/PlugIns/
 
       - name: Import signing certificate (only if secrets exist)
