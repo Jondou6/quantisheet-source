@@ -1,0 +1,155 @@
+import SwiftUI
+import UIKit
+import WebKit
+
+/// Owns the WKWebView that shows the bundled QuantiSheet web app.
+@MainActor
+final class WebViewController: NSObject, ObservableObject {
+    static let liveURL = URL(string: "https://quantisheet.com/app/pdfjs/web/viewer.html")!
+
+    let webView: WKWebView
+    let usesBundledWeb: Bool
+    var isPageLoaded = false
+    weak var model: AppModel?
+
+    private let chunkSize = 3 * 1024 * 1024
+
+    init(forceLive: Bool = ProcessInfo.processInfo.arguments.contains("-QSUseLiveSite")) {
+        let bundled = !forceLive && BundledWebSchemeHandler.bundleAvailable()
+        usesBundledWeb = bundled
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()          // keep Recent jobs between launches
+        config.allowsInlineMediaPlayback = true
+        if bundled {
+            config.setURLSchemeHandler(
+                BundledWebSchemeHandler(root: BundledWebSchemeHandler.bundledWebRoot()),
+                forURLScheme: BundledWebSchemeHandler.scheme)
+        }
+        if let bridgeURL = Bundle.main.url(forResource: "native-bridge", withExtension: "js"),
+           let source = try? String(contentsOf: bridgeURL, encoding: .utf8) {
+            config.userContentController.addUserScript(
+                WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        webView = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = false
+        webView.scrollView.bounces = false
+        #if DEBUG
+        webView.isInspectable = true
+        #endif
+        config.userContentController.add(WeakScriptMessageHandler(self), name: "qs")
+    }
+
+    func load() {
+        isPageLoaded = false
+        let url = usesBundledWeb ? BundledWebSchemeHandler.startURL : Self.liveURL
+        webView.load(URLRequest(url: url))
+    }
+
+    /// Send PDF bytes to the web app in base64 chunks and open them with
+    /// PDFViewerApplication.open({ data }).
+    func openPDF(name: String, data: Data) {
+        Task { @MainActor in
+            do {
+                _ = try await webView.callAsyncJavaScript(
+                    "window.QSNativeBridge.openBegin(name)",
+                    arguments: ["name": name], in: nil, contentWorld: .page)
+                var offset = 0
+                while offset < data.count {
+                    let end = min(offset + chunkSize, data.count)
+                    let b64 = data.subdata(in: offset..<end).base64EncodedString()
+                    _ = try await webView.callAsyncJavaScript(
+                        "window.QSNativeBridge.openChunk(b64)",
+                        arguments: ["b64": b64], in: nil, contentWorld: .page)
+                    offset = end
+                }
+                _ = try await webView.callAsyncJavaScript(
+                    "await window.QSNativeBridge.openEnd()",
+                    arguments: [:], in: nil, contentWorld: .page)
+            } catch {
+                model?.alertMessage = "\(name) couldn't be passed to QuantiSheet. \(error.localizedDescription)"
+            }
+        }
+    }
+}
+
+extension WebViewController: WKScriptMessageHandler {
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        guard message.name == "qs", message.frameInfo.isMainFrame else { return }
+        model?.handleBridgeMessage(message.body)
+    }
+}
+
+extension WebViewController: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // The bridge also posts "ready" once PDF.js has initialized; this is
+        // a fallback in case the injected script did not run.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if !self.isPageLoaded {
+                self.isPageLoaded = true
+                self.model?.flushPending()
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        model?.alertMessage = "QuantiSheet couldn't load. \(error.localizedDescription)"
+    }
+
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+        // Links out of the app (a web link inside a PDF) open in Safari.
+        if let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+           url.host != "quantisheet.com", navigationAction.navigationType == .linkActivated {
+            UIApplication.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+}
+
+extension WebViewController: WKUIDelegate {
+    // target=_blank / window.open: external links go to Safari.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction,
+                 windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(),
+           ["http", "https", "mailto"].contains(scheme) {
+            UIApplication.shared.open(url)
+        }
+        return nil
+    }
+}
+
+/// Avoids the retain cycle WKUserContentController -> handler -> controller.
+final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ target: WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+struct WebViewRepresentable: UIViewRepresentable {
+    let controller: WebViewController
+
+    func makeUIView(context: Context) -> WKWebView {
+        controller.webView.accessibilityIdentifier = "qsWebView"
+        return controller.webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}

@@ -37,3 +37,10 @@ FOR_CLAUDE_*
 .work/
 outlook_addin_proof/manifest.xml
 web_app/dist/
+
+# iPad app: the bundled web build is downloaded by packaging/ipad/tools/fetch_web_bundle.py
+packaging/ipad/WebContent/*
+!packaging/ipad/WebContent/.gitkeep
+packaging/ipad/*.xcodeproj/
+packaging/ipad/build/
+packaging/ipad/DerivedData/

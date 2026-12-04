@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Fill packaging/ipad/WebContent with the pinned QuantiSheet web build.
+
+The web build (PDF.js + Pyodide, about 52 MB, 286 files) is not kept in
+git. This downloads each file listed in web-manifest.sha256 from the live
+site and checks its SHA-256, so the iPad app always bundles exactly the
+pinned build (1.1.60-w5m). A local copy can be used instead with
+--source DIR (for example /workspace/qs-web/srcw5m).
+
+    python3 packaging/ipad/tools/fetch_web_bundle.py [--source DIR]
+"""
+import argparse
+import hashlib
+import os
+import shutil
+import sys
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+IPAD = os.path.dirname(HERE)
+MANIFEST = os.path.join(IPAD, "web-manifest.sha256")
+DEST = os.path.join(IPAD, "WebContent")
+BASE_URL = "https://quantisheet.com/app/"
+
+
+def read_manifest(path):
+    entries = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.rstrip("\n")
+            if not line.strip():
+                continue
+            digest, rel = line.split("  ", 1)
+            if rel.startswith("/") or ".." in rel.split("/"):
+                raise SystemExit("bad manifest path: " + rel)
+            entries.append((digest, rel))
+    return entries
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--source", help="local folder with the web build")
+    ap.add_argument("--base-url", default=BASE_URL)
+    ap.add_argument("--dest", default=DEST)
+    args = ap.parse_args(argv)
+
+    entries = read_manifest(MANIFEST)
+    fetched = reused = 0
+    bad = []
+    for digest, rel in entries:
+        out = os.path.join(args.dest, rel)
+        if os.path.isfile(out) and sha256(out) == digest:
+            reused += 1
+            continue
+        os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+        if args.source:
+            shutil.copyfile(os.path.join(args.source, rel), out)
+        else:
+            url = args.base_url + urllib.request.quote(rel)
+            req = urllib.request.Request(url, headers={"User-Agent": "quantisheet-ipad-build"})
+            with urllib.request.urlopen(req, timeout=120) as resp, open(out, "wb") as fh:
+                shutil.copyfileobj(resp, fh)
+        if sha256(out) != digest:
+            bad.append(rel)
+        fetched += 1
+
+    # drop files that are no longer in the manifest
+    wanted = {rel for _, rel in entries}
+    for root, _dirs, files in os.walk(args.dest):
+        for name in files:
+            full = os.path.join(root, name)
+            rel = os.path.relpath(full, args.dest).replace(os.sep, "/")
+            if rel not in wanted and name != ".gitkeep":
+                os.remove(full)
+
+    print(f"web bundle: {len(entries)} files, {fetched} fetched, {reused} already ok")
+    if bad:
+        print("SHA-256 mismatch (live site changed? update web-manifest.sha256 on purpose):")
+        for rel in bad:
+            print("  " + rel)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
