@@ -119,8 +119,10 @@ def start(deliver=None):
         except OSError:
             pass
         sock.listen(4)
-    except OSError:
-        log.info("Safari extension bridge unavailable", exc_info=True)
+    except OSError as e:
+        # A path over ~103 bytes fails on macOS (sun_path is 104 incl. NUL).
+        log.info("Safari extension bridge unavailable (%s, path %d bytes)",
+                 e.strerror, len(path))
         return None
     _stop.clear()
     _listener = sock

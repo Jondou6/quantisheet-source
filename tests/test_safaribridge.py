@@ -3,6 +3,8 @@ framed JSON protocol as the Chrome native-messaging host."""
 import base64
 import json
 import os
+import shutil
+import tempfile
 import socket
 import struct
 import sys
@@ -39,13 +41,20 @@ def _read_frame(sock):
 
 @pytest.fixture
 def bridge(tmp_path, monkeypatch):
-    sock_path = str(tmp_path / "browserhost.sock")
+    # macOS sockaddr_un.sun_path is 104 bytes including a trailing NUL.
+    # pytest's tmp_path on the GitHub runner was 131 characters
+    # (run 47425290093) and bind() failed, so start() returned None.
+    sock_dir = tempfile.mkdtemp(prefix="qs-sf-")
+    sock_path = os.path.join(sock_dir, "s")
     monkeypatch.setenv("QUANTISHEET_SAFARI_SOCKET", sock_path)
     opened = []
     path = safaribridge.start(deliver=opened.append)
     assert path == sock_path
-    yield sock_path, opened, tmp_path
-    safaribridge.stop()
+    try:
+        yield sock_path, opened, tmp_path
+    finally:
+        safaribridge.stop()
+        shutil.rmtree(sock_dir, ignore_errors=True)
 
 
 def _connect(path):
@@ -124,4 +133,13 @@ def test_off_macos_without_override_does_not_listen(monkeypatch, tmp_path):
     monkeypatch.delenv("QUANTISHEET_SAFARI_SOCKET", raising=False)
     monkeypatch.setattr(sys, "platform", "linux")
     safaribridge.stop()
+    assert safaribridge.start() is None
+
+
+def test_too_long_socket_path_returns_none(monkeypatch):
+    """bind() cannot use a path longer than sockaddr_un.sun_path."""
+    safaribridge.stop()
+    long_path = os.path.join("/tmp", "q" * 90, "browserhost.sock")
+    assert len(long_path) > 104
+    monkeypatch.setenv("QUANTISHEET_SAFARI_SOCKET", long_path)
     assert safaribridge.start() is None
