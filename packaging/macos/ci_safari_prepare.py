@@ -97,6 +97,30 @@ def _patch_sw(path):
         open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 
 
+def install_html_shim(project_root):
+    """Popup, open page and viewer load core.js with a script tag, not
+    importScripts. Add safari-native.js right after core.js."""
+    changed = []
+    for path in _walk(project_root):
+        if not path.endswith(".html"):
+            continue
+        text = open(path, encoding="utf-8", errors="replace").read()
+        if "core.js" not in text or "safari-native.js" in text:
+            continue
+        # Keep the relative prefix used by the core.js tag.
+        import re
+        def repl(m):
+            prefix = m.group(1)
+            return (m.group(0) + "\n" +
+                    f'<script src="{prefix}safari-native.js"></script>')
+        new, n = re.subn(
+            r'<script src="([^"]*)core\.js"></script>', repl, text, count=1)
+        if n:
+            open(path, "w", encoding="utf-8").write(new)
+            changed.append(path)
+    return changed
+
+
 def set_extension_bundle_id(project_root):
     """Best effort: extension Info.plist CFBundleIdentifier."""
     changed = []
@@ -128,11 +152,13 @@ def main(argv):
     project_root = argv[1]
     handlers = replace_handler(project_root)
     shims = install_shim(project_root)
+    html = install_html_shim(project_root)
     ids = set_extension_bundle_id(project_root)
     print("handlers replaced:", len(handlers))
     for h in handlers:
         print(" ", h)
     print("shims:", len(shims))
+    print("html pages with shim:", len(html))
     print("extension bundle ids set:", len(ids))
     for i in ids:
         print(" ", i)
