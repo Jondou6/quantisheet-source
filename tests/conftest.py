@@ -6,6 +6,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 os.environ.setdefault("QUANTISHEET_DRAW_PROCESS", "0")   # see test_draw_process
+# Never touch the real macOS login Keychain in tests (run 47376962356).
+os.environ.setdefault("QUANTISHEET_FAKE_KEYCHAIN", "1")
 
 # The whole test run gets its own throwaway home folder, set BEFORE the
 # program is imported (settings.DIR, the price database and every path
@@ -42,6 +44,17 @@ _oldnames.install()      # as the program does: old-named files convert
 
 
 import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_real_mac_keychain():
+    """Drop any in-memory Keychain key between tests."""
+    from app import mackeychain
+    mackeychain._key_cache = None
+    mackeychain._mem_key = None
+    yield
+    mackeychain._key_cache = None
+    mackeychain._mem_key = None
 
 
 @pytest.fixture(autouse=True)

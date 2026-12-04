@@ -42,6 +42,23 @@ def mac(monkeypatch):
 
 
 # ---- Keychain ---------------------------------------------------------------
+def test_fake_keychain_env_never_calls_security(monkeypatch):
+    """QUANTISHEET_FAKE_KEYCHAIN=1 must not reach Security.framework."""
+    monkeypatch.setenv("QUANTISHEET_FAKE_KEYCHAIN", "1")
+    monkeypatch.setattr(mackeychain, "_key_cache", None)
+    monkeypatch.setattr(mackeychain, "_mem_key", None)
+
+    def boom(*_a, **_k):
+        raise AssertionError("must not reach Security.framework")
+
+    monkeypatch.setattr(mackeychain, "_security", boom)
+    monkeypatch.setattr(mackeychain, "_kc_find", boom)
+    monkeypatch.setattr(mackeychain, "_kc_delete", boom)
+    blob = mackeychain.protect(b"hello")
+    assert blob.startswith(b"QSKC1")
+    assert mackeychain.unprotect(blob) == b"hello"
+
+
 def test_keychain_key_made_once_and_kept(keychain):
     k1 = mackeychain.key()
     assert len(k1) == 32
