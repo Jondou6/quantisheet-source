@@ -33,9 +33,12 @@ class FakeKeychain:
                 r.stdout = self.items[key] + "\n"
             else:
                 r.returncode = 44
-        elif args[0] == "add-generic-password":
-            assert args[-1] == "-w"          # value on stdin, not argv
-            self.items[key] = stdin.splitlines()[0]
+        elif args == ["-i"] and "add-generic-password" in (stdin or ""):
+            import shlex
+            parts = shlex.split(stdin)
+            key = (parts[parts.index("-s") + 1],
+                   parts[parts.index("-a") + 1])
+            self.items[key] = parts[parts.index("-X") + 1]   # hex
         return r
 
 

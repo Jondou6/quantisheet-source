@@ -11,9 +11,9 @@ the Keychain, so a copy of the settings folder (a backup, a synced
 folder, another Mac) doesn't give the secrets away.
 
 The Keychain is reached through /usr/bin/security (part of macOS), so no
-extra Python package is needed. A new key is written with its value on
-standard input, never on the command line where other programs could
-see it.
+extra Python package is needed. A new key is written through security's
+interactive mode (security -i) on standard input, never on the command
+line where other programs could see it.
 
 Off macOS nothing here is used.
 """
@@ -53,7 +53,12 @@ def _read_key():
         return None                          # 44 = item not found
     text = (r.stdout or "").strip()
     try:
-        key = base64.b64decode(text, validate=True)
+        # -w prints hex when the value isn't plain text; accept base64 too
+        if len(text) == 64 and all(c in "0123456789abcdefABCDEF"
+                                   for c in text):
+            key = bytes.fromhex(text)
+        else:
+            key = base64.b64decode(text, validate=True)
     except Exception:                                     # noqa: BLE001
         raise KeychainError("the QuantiSheet key in the Keychain is damaged")
     if len(key) != 32:
@@ -62,12 +67,13 @@ def _read_key():
 
 
 def _write_key(key):
-    b64 = base64.b64encode(key).decode("ascii")
-    # -w as the last option: security asks for the password, twice, and
-    # reads both from standard input
-    r = _run(["add-generic-password", "-U", "-s", SERVICE, "-a", ACCOUNT,
-              "-l", "QuantiSheet secret key", "-w"],
-             stdin=f"{b64}\n{b64}\n")
+    # The key goes to security's interactive mode on standard input, never
+    # on the command line where other programs could see it. Hex, so the
+    # value has no characters the interactive parser treats specially.
+    hexkey = key.hex()
+    cmd = (f"add-generic-password -U -s {SERVICE} -a {ACCOUNT} "
+           f"-l \"QuantiSheet secret key\" -X {hexkey}\n")
+    r = _run(["-i"], stdin=cmd)
     if r.returncode != 0:
         raise KeychainError("couldn't save the QuantiSheet key in the "
                             f"Keychain: {(r.stderr or '').strip()[:200]}")
