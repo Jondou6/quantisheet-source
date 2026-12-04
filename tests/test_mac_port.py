@@ -12,43 +12,28 @@ from app import (brand_paths, browserhost, mackeychain, pdfa, secretstore,
                  sigstore, updatecheck)
 
 
-class FakeKeychain:
-    """Stands in for /usr/bin/security: an in-memory Keychain."""
+class FakeStore:
+    """In-memory stand-in for the login Keychain."""
 
     def __init__(self):
-        self.items = {}
-        self.calls = []
+        self.item = None
+        self.writes = 0
 
-    def __call__(self, args, stdin=None):
-        self.calls.append(list(args))
+    def read(self):
+        return self.item
 
-        class R:
-            returncode = 0
-            stdout = ""
-            stderr = ""
-        r = R()
-        key = (args[args.index("-s") + 1], args[args.index("-a") + 1]) \
-            if "-s" in args else None
-        if args[0] == "find-generic-password":
-            if key in self.items:
-                r.stdout = self.items[key] + "\n"
-            else:
-                r.returncode = 44
-        elif args == ["-i"] and "add-generic-password" in (stdin or ""):
-            import shlex
-            parts = shlex.split(stdin)
-            key = (parts[parts.index("-s") + 1],
-                   parts[parts.index("-a") + 1])
-            self.items[key] = parts[parts.index("-X") + 1]   # hex
-        return r
+    def write(self, k):
+        self.item = k
+        self.writes += 1
 
 
 @pytest.fixture
 def keychain(monkeypatch):
-    fake = FakeKeychain()
-    monkeypatch.setattr(mackeychain, "_run", fake)
+    store = FakeStore()
     monkeypatch.setattr(mackeychain, "_key_cache", None)
-    return fake
+    monkeypatch.setattr(mackeychain, "_read_key", store.read)
+    monkeypatch.setattr(mackeychain, "_write_key", store.write)
+    return store
 
 
 @pytest.fixture
@@ -63,8 +48,7 @@ def test_keychain_key_made_once_and_kept(keychain):
     monkeypatch_cache = mackeychain._key_cache
     mackeychain._key_cache = None
     assert mackeychain.key() == k1           # read back, not made again
-    adds = [c for c in keychain.calls if c == ["-i"]]   # security -i
-    assert len(adds) == 1
+    assert keychain.writes == 1
     assert monkeypatch_cache == k1
 
 
@@ -252,31 +236,38 @@ def test_browserhost_mac_install_only_installed_browsers(tmp_path):
 
 # ---- Finder open ------------------------------------------------------------
 def test_macopen_collects_then_delivers(tmp_path):
+    """The delivery protocol, without building a second QApplication
+    (the rest of the suite may already have one; PySide forbids two)."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QCoreApplication
     from PySide6.QtGui import QFileOpenEvent
+    from PySide6.QtWidgets import QApplication
     from app import macopen
-    app = QApplication_instance()
-    a = app if isinstance(app, macopen.MacApplication) else \
-        macopen.MacApplication(sys.argv[:1])
+    if QApplication.instance() is None:
+        QApplication(sys.argv[:1])
     pdf = tmp_path / "plan.pdf"
     import fitz
     d = fitz.open()
     d.new_page()
     d.save(str(pdf))
     d.close()
-    QCoreApplication.sendEvent(a, QFileOpenEvent(str(pdf)))
-    assert a.pending() == [str(pdf)]
+    ev = QFileOpenEvent(str(pdf))
+    assert macopen.event_target(ev) == str(pdf)
+    assert macopen.to_paths([str(pdf)]) == [str(pdf)]
+
+    class Queue:
+        def __init__(self):
+            self._pending = []
+            self._handler = None
+        pending = macopen.MacApplication.pending
+        set_file_handler = macopen.MacApplication.set_file_handler
+        _deliver = macopen.MacApplication._deliver
+    a = Queue()
+    a._pending.append(str(pdf))
     got = []
     a.set_file_handler(got.append)
     assert got == [[str(pdf)]] and a.pending() == []
-    QCoreApplication.sendEvent(a, QFileOpenEvent(str(pdf)))
+    a._deliver([str(pdf)])
     assert got == [[str(pdf)], [str(pdf)]]
-
-
-def QApplication_instance():
-    from PySide6.QtWidgets import QApplication
-    return QApplication.instance()
 
 
 # ---- opening files with the system -----------------------------------------
