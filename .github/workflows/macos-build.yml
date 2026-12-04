@@ -133,8 +133,27 @@ jobs:
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           echo "$MACOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" \
-            -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          # Apple's security(1) expects a legacy-cipher PKCS#12 (the kind
+          # Keychain Access exports). A file made with OpenSSL 3 often
+          # fails to import; rewrite it with openssl -legacy and retry.
+          import_p12() {
+            security import "$1" -k "$KEYCHAIN" -f pkcs12 -A \
+              -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          }
+          if ! import_p12 "$RUNNER_TEMP/cert.p12"; then
+            echo "Direct p12 import failed; converting with openssl -legacy..."
+            PEM="$RUNNER_TEMP/cert.pem"
+            LEGACY="$RUNNER_TEMP/cert-legacy.p12"
+            if ! openssl pkcs12 -in "$RUNNER_TEMP/cert.p12" -nodes \
+                  -passin pass:"$MACOS_CERT_PASSWORD" -out "$PEM"; then
+              openssl pkcs12 -in "$RUNNER_TEMP/cert.p12" -nodes -legacy \
+                -passin pass:"$MACOS_CERT_PASSWORD" -out "$PEM"
+            fi
+            openssl pkcs12 -export -legacy -in "$PEM" -out "$LEGACY" \
+              -passout pass:"$MACOS_CERT_PASSWORD"
+            import_p12 "$LEGACY"
+            rm -f "$PEM" "$LEGACY"
+          fi
           rm -f "$RUNNER_TEMP/cert.p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: \
             -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
@@ -186,6 +205,7 @@ jobs:
           echo "$NOTARY_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary.p8"
           xcrun notarytool submit "$DMG" --key "$RUNNER_TEMP/notary.p8" \
             --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --wait
+          rm -f "$RUNNER_TEMP/notary.p8"
           xcrun stapler staple "$DMG"
           xcrun stapler validate "$DMG"
           spctl --assess --type open --context context:primary-signature -vv "$DMG" || true
