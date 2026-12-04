@@ -86,3 +86,67 @@ Safari only loads extensions signed by a team (or with "Allow unsigned
 extensions" in Safari's Develop menu, which resets on quit). App Groups
 need a Developer ID / provisioning profile. So the Safari extension needs
 the same Apple Developer Program membership as the app.
+
+## 7. Implementation (Dec 4, local mac-port, steps 30-32)
+
+### App Group id (researched, not guessed as a profile requirement)
+
+Use **`U92FU2PF24.com.quantisheet`** (macOS-style: Team ID, dot, name).
+
+Do **not** use `group.U92FU2PF24.com.quantisheet` for this Developer ID
+build.
+
+- Apple TN3125, "Inside Code Signing: Provisioning Profiles":
+  `com.apple.security.application-groups` is an **unrestricted**
+  entitlement on macOS. A Mac app that uses no restricted entitlements
+  does not need a provisioning profile.
+- Apple Developer Forums (DTS, App Groups on macOS, Feb 2025 change):
+  a **macOS-style** group id starts with the Team ID and is granted from
+  the signing team without a provisioning profile. An **iOS-style**
+  `group.` id is allocated on the developer website and, on macOS 15+,
+  is checked against a provisioning profile. Without a profile that
+  grants it, access can fail.
+- Same conclusion in a shipped Developer ID Safari extension (Rowel):
+  group `UFBL3F444A.app.rowel.desktop`, no profile; they refuse `group.`.
+
+**Apple-side for the App Group: nothing to create**, if we stay on the
+macOS-style id. No App Group registration, no provisioning profile.
+
+The appex itself is an app extension. It must be sandboxed
+(`com.apple.security.app-sandbox`) so Safari will load it. Sandbox is
+also unrestricted on macOS (TN3125). Signing the appex with Developer ID
++ hardened runtime + timestamp, then the outer app, is the inside-out
+order notarization already accepted for the app (run 47404560449).
+
+If a future signed build is rejected because the App Group or the appex
+needs a profile, the fallback Apple-side work would be:
+
+1. developer.apple.com > Certificates, IDs & Profiles > Identifiers:
+   App ID `com.quantisheet.app` (already implied by the Developer ID
+   certificate team) and App ID `com.quantisheet.app.safari` for the
+   extension, with the App Groups capability only if using an iOS-style
+   `group.` id.
+2. A **Developer ID** provisioning profile for each App ID that lists
+   that group. Embed it as `Contents/embedded.provisionprofile` in the
+   .app and in the .appex before codesign.
+
+That fallback is **not** required by the sources above for
+`U92FU2PF24.com.quantisheet`. UNVERIFIED on a Mac until the runner signs
+a build that contains the appex.
+
+### What was written
+
+- `app/safaribridge.py`: listens on
+  `~/Library/Group Containers/U92FU2PF24.com.quantisheet/browserhost.sock`
+  and feeds each connection to `browserhost.serve()`.
+- `app/main.py` (app code): on macOS, after the window's file handler
+  exists, starts the bridge. A finished PDF is delivered on the Qt
+  thread via a queued signal to the same `take` used for Finder opens.
+- Swift handler: App Group constant updated; `sun_path` NUL-terminated;
+  one reconnect if the socket drops.
+- Entitlements: app and `safari/appex.entitlements.plist` both list the
+  group. The appex also has the sandbox.
+- Workflow: converter `--bundle-identifier com.quantisheet.app`, prepare
+  script replaces the handler and adds the JS shim, built appex copied
+  to `Contents/PlugIns/`, bundle id set to `com.quantisheet.app.safari`,
+  then signed with the appex entitlements before the outer app.
