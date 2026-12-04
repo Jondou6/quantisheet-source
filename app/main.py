@@ -126,7 +126,11 @@ def run(argv=None):
     except Exception:                                     # noqa: BLE001
         logging.getLogger("quantisheet").info("QuantiSheet starting")
     _mark("PDF engine")
-    app = QApplication(argv)
+    if sys.platform == "darwin":    # Finder "open documents" events
+        from .macopen import MacApplication
+        app = MacApplication(argv)
+    else:
+        app = QApplication(argv)
     _mark("Qt started")
     try:                                    # Venice #18: screen-reader names
         from . import a11y
@@ -206,8 +210,15 @@ def run(argv=None):
         return _smoke(app, os.environ["QUANTISHEET_SMOKE"])
     if not betalicense.gate():
         return 0
-    from . import onboard
-    if not onboard.signed_in():
+    try:
+        from . import onboard
+    except ImportError:
+        # the sign-in gate isn't in the public source (.gitignore); the
+        # public build opens without it
+        onboard = None
+        logging.getLogger("quantisheet").info(
+            "sign-in gate not in this copy; skipped")
+    if onboard is not None and not onboard.signed_in():
         if splash is not None:          # the splash stays on top: close it
             splash.close()
             splash = None
@@ -318,6 +329,11 @@ def run(argv=None):
         w._single_instance = singleinstance.listen(take)
     except Exception:
         logging.getLogger(__name__).debug("ignored error", exc_info=True)
+    if isinstance(app, QApplication) and hasattr(app, "set_file_handler"):
+        try:                # macOS: files opened from the Finder
+            app.set_file_handler(take)
+        except Exception:                                 # noqa: BLE001
+            logging.getLogger(__name__).debug("ignored error", exc_info=True)
     try:                    # the printer's helper, if you have it turned on
         from . import printhelper
         threading.Thread(target=printhelper.ensure_running,
