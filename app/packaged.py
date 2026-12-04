@@ -4,8 +4,7 @@ route)?
     is_packaged()      True inside an MSIX package
     old_install()      the uninstaller of a setup.exe / MSI copy also on
                        this PC (two copies side by side), or None
-    offer_remove_old(window)
-                       once: ask whether to remove that old copy
+                       (never removed from here - Dec 4)
     open_startup_settings()
                        Settings > Apps > Startup (the Store version's
                        print helper is a startup task the person turns on
@@ -53,33 +52,11 @@ def old_install():
     return None
 
 
-def offer_remove_old(window, ask=None, run=None):
-    """Asked once (setting "msix_old_install_asked"): the Store version
-    is installed and so is the old one - remove the old copy? Settings
-    and data are shared, so nothing is lost. Returns "removed",
-    "kept" or None (not packaged / nothing to remove / asked before)."""
-    from . import settings
-    if not is_packaged() or settings.get("msix_old_install_asked"):
-        return None
-    unins = old_install()
-    if not unins:
-        return None
-    settings.set("msix_old_install_asked", True)
-    if ask is None:
-        from PySide6.QtWidgets import QMessageBox
-        ask = lambda: QMessageBox.question(  # noqa: E731
-            window, "QuantiSheet",
-            "An older copy of QuantiSheet (installed with the setup "
-            "program) is also on this PC.\n\nRemove it now? Your settings, "
-            "jobs and price database are kept - this Store version uses "
-            "them.") == QMessageBox.Yes
-    if not ask():
-        return "kept"
-    if run is None:
-        import subprocess
-        run = lambda p: subprocess.Popen([p])  # noqa: E731
-    run(unins)
-    return "removed"
+# Dec 4 (Jon): the Store copy no longer offers to remove the setup copy.
+# It asked "Remove it now?" and Yes ran that copy's uninstaller, which
+# then asked about deleting QuantiSheet's data - the data this Store copy
+# uses. Two quick Yes clicks emptied a data folder. An old copy is left
+# alone; a person removes it in Windows Settings if they want to.
 
 
 def open_startup_settings():

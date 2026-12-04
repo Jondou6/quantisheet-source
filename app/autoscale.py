@@ -135,13 +135,16 @@ _SCALE_WORD = re.compile(r"\bSCALE\b", re.I)
 # NONE, NTS, or a NONE the OCR cut short ("SCALE: N"): a real scale
 # starts with a digit
 _AFTER_NONE = re.compile(r"\s*:?\s*NONE\b|\s*:\s*N[A-Z]{0,2}\b", re.I)
-_AFTER_SKIP = re.compile(r"\s*:?\s*AS\s+(SHOWN|NOTED)\b", re.I)
+_AFTER_SKIP = re.compile(r"\s*:?\s*AS\s+(SHOWN|NOTED|INDICATED)\b", re.I)
 _BEFORE_SKIP = re.compile(r"NOT\s+TO\s+$", re.I)
+_NO_BEFORE = re.compile(r"(?:^|[^A-Z])NO\s+$")
+# the title block's own line: the scale is on the views, if anywhere
+_AS_SHOWN = re.compile(r"SCALE\s*:?\s*AS\s+(SHOWN|NOTED|INDICATED)\b", re.I)
 
 
 def scale_none(text):
-    """How many views say SCALE: NONE, when every scale note on the sheet
-    says so (0 if any note could be a real scale: a bare 'SCALE:' whose
+    """How many views say SCALE: NONE (or NO SCALE), when every scale note
+    on the sheet says so (0 if any note could be a real scale: a bare 'SCALE:' whose
     value wasn't read, or a graphic scale). The title block's SHEET SCALE:
     AS SHOWN and NOT TO SCALE don't count either way. The words may be on
     separate lines of the sheet's text (SCALE: / NONE)."""
@@ -155,6 +158,9 @@ def scale_none(text):
         before = flat[max(0, m.start() - 9):m.start()].upper()
         if _AFTER_NONE.match(after):
             n += 1
+        elif _NO_BEFORE.search(before) and \
+                not after.lstrip().startswith(":"):
+            n += 1               # Dec 4: details titled "NO SCALE"
         elif after.lstrip().startswith(":") or before.endswith("GRAPHIC "):
             return 0             # a scale note that isn't NONE
         # else the word in a sentence ("Do not scale this document")
@@ -486,7 +492,9 @@ _ZOOM_CIVIL = re.compile(r"SCALE\W{0,4}1\W{0,3}=\W{0,3}(5|\d{1,3}0)\b",
 def detect(doc, pages=None, use_ocr=True, progress=None):
     """One row per page: {page, label, ppu, unit, source ('text', 'ocr',
     'civil', 'graphic', 'close-up', 'dimensions' or ''), existing (ppu already set or None), dims {ppu, n,
-    agree}, status ('ok', 'check', 'none'), note}."""
+    agree}, status ('ok', 'check', 'none'), note, and for status 'none'
+    sometimes why: 'nts' (the sheet says it isn't to scale) or 'as_shown'
+    (the title block says AS SHOWN and no view has a scale)}."""
     from . import sheets
     have = annotate.read_scales(doc)
     pages = list(pages if pages is not None else range(doc.page_count))
@@ -571,9 +579,12 @@ def detect(doc, pages=None, use_ocr=True, progress=None):
             if none_n:
                 # Nov 25 (a civil set's detail sheets): it said "no scale
                 # found - set it by hand", which is the wrong advice
+                words = "SCALE: NONE" if re.search(
+                    r"SCALE\s*:?\s*N", " ".join(text.split()), re.I) \
+                    else "NO SCALE"
                 note = (f"{none_n} detail{'s' if none_n > 1 else ''} on "
-                        f"this sheet say{'' if none_n > 1 else 's'} SCALE: "
-                        "NONE (not to scale) - don't measure from it")
+                        f"this sheet say{'' if none_n > 1 else 's'} "
+                        f"{words} (not to scale) - don't measure from it")
         agree = None
         if sc and dims["ppu"] and sc[2] == "ft":
             agree = abs(dims["ppu"] / sc[1] - 1) <= AGREE_TOL
@@ -636,6 +647,16 @@ def detect(doc, pages=None, use_ocr=True, progress=None):
                        note=f"no scale written; {dims['n']} dimension strings agree")
         elif not row["note"]:
             row["note"] = "no scale found - set it by hand (Calibrate)"
+            if _AS_SHOWN.search(" ".join(text.split())):
+                # Dec 4: legends, notes, one-line diagrams - the title
+                # block says AS SHOWN and no view has a scale
+                row["why"] = "as_shown"
+                row["note"] = ("the title block says scale AS SHOWN, but no "
+                               "view on this sheet has a scale printed (a "
+                               "legend, notes or diagram sheet has none) - "
+                               "Calibrate only if you need to measure here")
+        if nts:
+            row["why"] = "nts"
         rows.append(row)
     return rows
 

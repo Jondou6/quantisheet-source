@@ -256,8 +256,29 @@ def _embedded_font(doc, page, name, text):
     return None
 
 
-def _redact_text(page, r):
-    page.add_redact_annot(r, fill=None, cross_out=False)
+def _clear_rects(r, p):
+    """What an edit takes away: the unit's own lines when the editor sent
+    them (`clear`, Dec 4 - a form's neighbouring labels stay), else the
+    whole box. Anything that isn't a small list of boxes is ignored."""
+    out = []
+    c = p.get("clear") if isinstance(p, dict) else None
+    if isinstance(c, (list, tuple)) and 0 < len(c) <= 400:
+        for x in c:
+            try:
+                if len(x) != 4:
+                    return [r]
+                q = fitz.Rect([float(v) for v in x])
+            except (TypeError, ValueError):
+                return [r]
+            if q.is_empty or q.is_infinite:
+                return [r]
+            out.append(q)
+    return out or [r]
+
+
+def _redact_text(page, r, p=None):
+    for q in _clear_rects(r, p):
+        page.add_redact_annot(q, fill=None, cross_out=False)
     try:
         page.apply_redactions(
             images=getattr(fitz, "PDF_REDACT_IMAGE_NONE", 0),
@@ -431,7 +452,7 @@ def _replace_html(doc, page, r, p):
     ligature glyphs), and the box grows downward if it's longer."""
     text = str(p.get("text", ""))
     if not p.get("new"):
-        _redact_text(page, r)
+        _redact_text(page, r, p)
     if not text.strip():
         return True
     paras = _RichParser(str(p.get("html") or "")).paras
@@ -547,7 +568,7 @@ def _replace_block(doc, page, r, p, color):
     text = str(p.get("text", ""))
     size = _size(p, 10)
     if not p.get("new"):
-        _redact_text(page, r)
+        _redact_text(page, r, p)
     if not text.strip():
         return True
     fontname = _base14(p.get("font"), p.get("bold"), p.get("italic"))

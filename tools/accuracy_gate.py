@@ -31,6 +31,9 @@ SCALE_SETS = {"hmb": "harbor_springs_hmb_bid_drawings.pdf",
               "dillon": os.path.join("Dillon", "Bid Drawings.pdf")}
 
 
+WHY = {}       # set name -> {sheet: why no scale ('nts', 'as_shown', '')}
+
+
 def rooms():
     import truth_rooms
     quiet = io.StringIO()
@@ -49,6 +52,8 @@ def scales(name):
         acrobat.make_searchable(doc, sorted(need), vertical=True)
     rows = autoscale.detect(doc, use_ocr=True)
     doc.close()
+    WHY[name] = {str(r["page"] + 1): r.get("why") or "" for r in rows
+                 if r["status"] == "none"}
     return {str(r["page"] + 1): [r["status"], r.get("label")] for r in rows}
 
 
@@ -95,7 +100,16 @@ def summary(now):
         parts.append(f"rooms {now['rooms']['ok']}/{now['rooms']['n']}")
     for name, rows in (now.get("scales") or {}).items():
         found = sum(st != "none" for st, _l in rows.values())
-        parts.append(f"{name} scales {found}/{len(rows)}")
+        part = f"{name} scales {found}/{len(rows)}"
+        why = WHY.get(name)
+        if why is not None:
+            # Dec 4: a sheet that says it isn't to scale, or has no scaled
+            # view, isn't a miss - only the rest are
+            nts = sum(w == "nts" for w in why.values())
+            shown = sum(w == "as_shown" for w in why.values())
+            part += (f" ({nts} not to scale, {shown} with no scaled view, "
+                     f"{len(why) - nts - shown} unread)")
+        parts.append(part)
     return ", ".join(parts) or "no test plan sets on this PC"
 
 

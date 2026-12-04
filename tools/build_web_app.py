@@ -91,7 +91,7 @@ INDEX = """<!doctype html>
 # The web stage (Jon's order, Dec 1: W1 editing, W2 jobs, W3 estimate, W4
 # bid tools, W5 the rest). Part of the web version's own number, so each
 # stage is a new number even when the desktop's hasn't moved.
-WEB_STAGE = "w5k"
+WEB_STAGE = "w5l"
 
 
 def web_version():

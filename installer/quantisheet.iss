@@ -289,6 +289,23 @@ begin
        '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+// The Microsoft Store copy is installed too (Dec 4): it uses the same
+// settings, recovery copies and price database, so removing this copy
+// must not offer to delete them.
+function StoreCopyInstalled(): Boolean;
+var
+  Names: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if RegGetSubkeyNames(HKCU, 'Software\Classes\Local Settings\Software\' +
+      'Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages',
+      Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if Pos('JonDougherty.QuantiSheet_', Names[I]) = 1 then
+        Result := True;
+end;
+
 // uninstall: stop the print helper first, or it keeps the program folder
 // open and files are left behind (Chief's r45 review, item 7)
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -300,8 +317,10 @@ begin
   // "delete my data" (Chief's Store review): QuantiSheet's own settings,
   // recovery copies and price database, and its sign-in memory - never
   // the user's drawings or job folders. Asked; No is the default, and a
-  // silent uninstall keeps everything.
-  if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
+  // silent uninstall keeps everything. Never asked while the Store copy
+  // is installed: it uses the same data.
+  if (CurUninstallStep = usPostUninstall) and not UninstallSilent and
+     not StoreCopyInstalled() then
   begin
     Data := ExpandConstant('{%USERPROFILE}\.quantisheet');
     // (no line may start with "#": the preprocessor reads it)

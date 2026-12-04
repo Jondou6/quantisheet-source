@@ -1,5 +1,5 @@
-"""The Store (MSIX) version: packaged detection, the one-time offer to
-remove an older setup copy, and the print helper's sign-in entry left to
+"""The Store (MSIX) version: packaged detection, an older setup copy is
+never removed from the program, and the print helper's sign-in entry left to
 Windows' Startup settings. No real package or uninstall is touched."""
 from app import packaged, printer_setup, settings
 
@@ -16,23 +16,22 @@ def test_not_packaged_in_tests():
     packaged._CACHE.clear()
 
 
-def test_old_copy_offered_once(tmp_path, monkeypatch):
-    _cfg(tmp_path, monkeypatch)
-    monkeypatch.setattr(packaged, "is_packaged", lambda: True)
-    monkeypatch.setattr(packaged, "old_install", lambda: r"C:\x\unins000.exe")
-    ran = []
-    assert packaged.offer_remove_old(None, ask=lambda: True,
-                                     run=ran.append) == "removed"
-    assert ran == [r"C:\x\unins000.exe"]
-    assert packaged.offer_remove_old(None, ask=lambda: True,
-                                     run=ran.append) is None   # asked once
-    assert len(ran) == 1
-
-
-def test_nothing_asked_when_not_packaged(tmp_path, monkeypatch):
-    _cfg(tmp_path, monkeypatch)
-    monkeypatch.setattr(packaged, "is_packaged", lambda: False)
-    assert packaged.offer_remove_old(None, ask=lambda: 1 / 0) is None
+def test_store_copy_never_removes_the_setup_copy():
+    """Dec 4 (Jon): the Store copy asked "Remove it now?" and ran the setup
+    copy's uninstaller, which then offered to delete the data both copies
+    share - a data folder was emptied that way. No offer, no uninstaller
+    run from the program, anywhere."""
+    import os
+    assert not hasattr(packaged, "offer_remove_old")
+    app = os.path.dirname(packaged.__file__)
+    for name in ("packaged.py", "main.py"):
+        src = open(os.path.join(app, name), encoding="utf-8").read()
+        code = "\n".join(ln for ln in src.splitlines()
+                         if not ln.lstrip().startswith("#"))
+        assert "offer_remove_old(" not in code
+        assert "Popen" not in code or name == "main.py"
+    assert "unins" not in open(os.path.join(app, "main.py"),
+                               encoding="utf-8").read()
 
 
 def test_packaged_print_helper_uses_startup_settings(monkeypatch):

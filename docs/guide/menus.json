@@ -3643,6 +3643,18 @@
      "tip": "Date Stamp"
     }
    ],
+   "Cover": [
+    {
+     "label": "White-out",
+     "action": "White-out",
+     "tip": "White-out"
+    },
+    {
+     "label": "Redact",
+     "action": "Redact",
+     "tip": "Redact"
+    }
+   ],
    "Style": [
     {
      "label": "Color",
@@ -3685,11 +3697,6 @@
      "label": "Add Selected Markup to Tool Chest",
      "action": "Add Selected Markup to Tool Chest…",
      "tip": "Add Selected Markup to Tool Chest"
-    },
-    {
-     "label": "Redact",
-     "action": "Redact",
-     "tip": "Redact"
     }
    ]
   },
