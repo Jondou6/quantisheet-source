@@ -44,6 +44,7 @@ class _Bridge(QObject):
     checked = Signal(str, object, bool)      # status, info, manual
     progress = Signal(int, int)
     downloaded = Signal(object, object, object)  # token, path, error
+    ready = Signal()                         # automatic download finished
 
 
 class UpdateNotice(QFrame):
@@ -308,9 +309,39 @@ def refresh_reminders(win):
         w = None
     open_notice = getattr(win, "_update_notice", None) is not None
     chip = _chip(win)
+    # an update that is downloaded and installs by itself on closing: say
+    # so, and ask for nothing (clicking it installs now instead)
+    auto = None
+    if _mode(win) == "team" and not w:
+        try:
+            got = updatecheck.ready_update()
+            auto = got[0]["version"] if got else None
+        except Exception:                                 # noqa: BLE001
+            auto = None
+    if auto and chip is not None:
+        try:
+            chip.setText(f"Update {auto} installs when you close QuantiSheet")
+            chip.setToolTip("Nothing to do: it installs by itself when you "
+                            "close QuantiSheet. Click to install it now "
+                            "instead.")
+            chip.setVisible(not open_notice)
+        except RuntimeError:
+            pass
+        sp = getattr(win, "start_page", None)
+        if sp is not None and hasattr(sp, "set_update"):
+            try:
+                sp.set_update(f"QuantiSheet {auto} is downloaded and "
+                              "installs by itself when you close "
+                              "QuantiSheet - nothing to click.",
+                              lambda: None)
+            except RuntimeError:
+                pass
+        return auto
     if chip is not None:
         try:
             if w:
+                chip.setToolTip("A newer QuantiSheet is ready to download - "
+                                "click to see what's new and install it")
                 chip.setText("Update available" if _mode(win) == "store"
                              or not w["version"] else
                              f"Update available: {w['version']}")
@@ -441,20 +472,38 @@ def _auto_download(win, info):
     the background; it installs when QuantiSheet closes (or at the next
     start). Nothing is shown while it downloads; a failed download is
     tried again at the next check."""
+    from . import settings
+    if getattr(win, "_update_fetching", None) == info["version"]:
+        return                            # already on its way
+    win._update_fetching = info["version"]
     updatecheck.tidy(keep_version=info["version"])
-    updatecheck.remember(info)
+    # Dec 4 (Jon: "I had to click to install"): no "Update available -
+    # click to install" reminder for an update that installs by itself;
+    # once it's downloaded the status bar says it installs on closing
+    updatecheck.forget()
+    settings.set(updatecheck.S_FETCHING, True)
+    log.info("update %s found; downloading in the background",
+             info["version"])
+    bridge = getattr(win, "_update_bridge", None)
 
     def work():
         try:
             path = updatecheck.ready_download(info) or \
                 updatecheck.download(info)
             updatecheck.keep_ready(info, path)
+            settings.set(updatecheck.S_FETCHING, None)
             log.info("update %s downloaded; installs when QuantiSheet "
                      "closes", info["version"])
         except Exception as e:                            # noqa: BLE001
             log.info("automatic update download failed: %s", e)
-            from . import settings
+            settings.set(updatecheck.S_FETCHING, None)
             settings.set(updatecheck.S_LAST, None)   # try at the next check
+        win._update_fetching = None
+        try:
+            if bridge is not None:
+                bridge.ready.emit()
+        except RuntimeError:
+            pass                          # window already closed
     threading.Thread(target=work, name="qs-update-auto",
                      daemon=True).start()
 
@@ -500,6 +549,7 @@ def run_check(win, manual=False):
     if bridge is None:
         bridge = win._update_bridge = _Bridge(win)
         bridge.checked.connect(lambda s, i, m: _show(win, s, i, m))
+        bridge.ready.connect(lambda: refresh_reminders(win))
 
     def work():
         status, info = updatecheck.check(manual=manual)
