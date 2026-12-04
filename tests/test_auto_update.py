@@ -4,12 +4,13 @@ background, it installs by itself when QuantiSheet closes (a progress
 bar, nothing reopens) or at the next start if it didn't (QuantiSheet opens
 again). Made-up installer bytes; no network."""
 import os
+import sys
 
 import pytest
 
 from app import updatecheck
-from test_updatecheck import (PAYLOAD, _Stream, info, it,  # noqa: F401
-                              own_settings, team)
+from test_updatecheck import (PAYLOAD, _Stream, expected_launch,  # noqa: F401
+                              info, it, own_settings, team)
 
 
 @pytest.fixture(autouse=True)
@@ -31,8 +32,9 @@ def test_installs_on_close_without_reopening(team, tmp_path):
     ran = []
     assert updatecheck.install_ready("close", run=ran.append,
                                      local_version="1.1.58") == "9.0.0"
-    assert ran == [[p] + updatecheck.CLOSE_SWITCHES]
-    assert "/SILENT" in ran[0] and "/QSRELAUNCH" not in ran[0]
+    assert ran == expected_launch(p, updatecheck.CLOSE_SWITCHES)
+    if sys.platform != "darwin":
+        assert "/SILENT" in ran[0] and "/QSRELAUNCH" not in ran[0]
     # one setup per run: closing again starts nothing more
     assert updatecheck.install_ready("close", run=ran.append,
                                      local_version="1.1.58") is None
@@ -44,8 +46,9 @@ def test_installs_at_start_and_reopens(team, tmp_path):
     ran = []
     assert updatecheck.install_ready("start", run=ran.append,
                                      local_version="1.1.58") == "9.0.0"
-    assert ran == [[p] + updatecheck.QUIET_SWITCHES]
-    assert "/QSRELAUNCH" in ran[0]
+    assert ran == expected_launch(p, updatecheck.QUIET_SWITCHES)
+    if sys.platform != "darwin":
+        assert "/QSRELAUNCH" in ran[0]
 
 
 def test_nothing_when_already_on_that_version(team, tmp_path):

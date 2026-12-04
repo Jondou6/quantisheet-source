@@ -205,7 +205,7 @@ def test_connection_kept_and_key_encrypted(no_policy, tmp_path, monkeypatch):
     ql.save_connection(url="files.example.com", key=KEY,
                        space={"id": "s2", "name": "Estimating"}, days=5)
     raw = settings.get(ql.S_KEY)
-    assert KEY not in raw and raw.startswith("dpapi:")
+    assert KEY not in raw and raw.startswith(secretstore.prefix())
     c = ql.connection()
     assert c == {"url": "https://files.example.com", "key": KEY,
                  "space": {"id": "s2", "name": "Estimating"}, "days": 5,

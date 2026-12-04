@@ -69,13 +69,28 @@ def key():
     return k, pub
 
 
+MAC_URL = f"https://{H}/QuantiSheet-9.0.0.dmg"
+
+
+def expected_launch(path, switches):
+    """What launch_installer passes to run() on this system."""
+    if sys.platform == "darwin":
+        return [["/usr/bin/open", path]]
+    return [[path] + list(switches)]
+
+
 def manifest(k, **over):
     from app.betalicense import _b64e
+    digest = hashlib.sha256(PAYLOAD).hexdigest()
     m = {"channel": "team", "version": "9.0.0", "url": GOOD_URL,
-         "sha256": hashlib.sha256(PAYLOAD).hexdigest(),
+         "sha256": digest,
          "size": len(PAYLOAD), "notes": "Fixes and new things.",
-         "published": "2026-11-01"}
+         "published": "2026-11-01",
+         # so parse_manifest succeeds on a Mac runner too (Dec 4)
+         "mac": {"url": MAC_URL, "sha256": digest, "size": len(PAYLOAD)}}
     m.update(over)
+    if "mac" in over and over["mac"] is None:
+        m.pop("mac", None)
     return m, json.dumps({"manifest": m, "sig": _b64e(
         k.sign(updatecheck.signed_bytes(m)))}).encode()
 
@@ -397,8 +412,7 @@ def test_installer_runs_quietly_and_reopens(tmp_path):
                              opener=lambda u: _Stream(PAYLOAD))
     ran = []
     assert updatecheck.launch_installer(p, info(), run=ran.append)
-    assert ran == [[p, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
-                    "/CLOSEAPPLICATIONS", "/QSRELAUNCH"]]
+    assert ran == expected_launch(p, updatecheck.QUIET_SWITCHES)
     with open(os.path.join(ROOT, "app", "updatecheck.py"),
               encoding="utf-8") as f:
         src = f.read()
@@ -502,6 +516,9 @@ def test_build_tool_makes_a_manifest_the_program_accepts(tmp_path, key):
     exe = tmp_path / "setup.exe"
     exe.write_bytes(PAYLOAD)
     doc = tool.build(k, str(exe), GOOD_URL, "notes", "9.0.0")
+    if sys.platform == "darwin":
+        pytest.skip("make_update_manifest is the Windows team tool; "
+                    "a Mac .dmg entry is added to the manifest later")
     m = updatecheck.parse_manifest(json.dumps(doc).encode(), pub)
     assert m["sha256"] == hashlib.sha256(PAYLOAD).hexdigest()
     assert m["size"] == len(PAYLOAD)
