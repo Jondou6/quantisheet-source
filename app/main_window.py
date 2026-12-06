@@ -370,6 +370,9 @@ def repaired_notice(path):
             "Protect & Repair > Check / Repair PDF… to check it and save a repaired copy.")
 
 
+from . import savesafe                     # noqa: E402
+from .savesafe import saved_file_ok, reopen_saved  # noqa: E402,F401
+
 # the window's methods, by part (Nov 25)
 from .mw_menus import MenusMixin            # noqa: E402
 from .mw_ai import AiCommandsMixin          # noqa: E402
@@ -4352,6 +4355,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         except Exception:                                 # noqa: BLE001
             log.debug("job data stamp", exc_info=True)
         same = bool(doc.name) and os.path.abspath(doc.name) == os.path.abspath(path)
+        prot = getattr(view, "protection", None)
+        pages = doc.page_count
         # after a redaction the file is always rewritten whole: a save that
         # adds to it keeps the old page contents, redacted words and all,
         # in the earlier revision (QS-002, Nov 4)
@@ -4367,10 +4372,11 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             # could not be read back from the saved file ("object is not a
             # stream"): check it, and save the whole file when it's lost
             bad = embfiles.saved_mismatches(path, snap)
-            if not bad:
+            if not bad and saved_file_ok(path, pages, prot):
+                reopen_saved(self, view, path, prot)    # see savesafe.py
                 return
-            log.warning("incremental save lost job data %s; saving the "
-                        "whole file", bad)
+            log.warning("incremental save of %s lost job data %s or didn't "
+                        "read back; saving the whole file", path, bad)
             for n in bad:
                 try:
                     embfiles.put(doc, n, snap[n])
@@ -4384,23 +4390,16 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         # S7); re-encrypting from the DocProtection is only the fallback
         # when KEEP fails or the saved file comes back unencrypted. Only
         # Remove Security saves one without.
-        prot = getattr(view, "protection", None)
         # garbage=3 after a redaction: every object the page no longer uses
         # (the old contents) is dropped from the file, not just unlisted
         save_keeping_protection(doc, tmp, prot, garbage=3 if full else 1,
                                 deflate=True)
+        if not saved_file_ok(tmp, pages, prot):   # never kept: file as it was
+            savesafe.discard_bad(tmp)
         if same:
-            page = view.page
             doc.close()
             _replace_in_place(tmp, path)
-            view.doc = fitz.open(path)
-            if prot is not None:
-                prot.reopen(view.doc)
-            view.page = page
-            if view is self._view:
-                self._doc_reloaded()
-            else:
-                view._render() if hasattr(view, "_render") else None
+            reopen_saved(self, view, path, prot)
         else:
             os.replace(tmp, path)
 
@@ -4582,9 +4581,9 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         self._saved()
         return True
 
-    def _job_saved(self, path):
+    def _job_saved(self, path, view=None):
         from . import jobsafe
-        v = self._view
+        v = view or self._view
         try:
             jobsafe.keep_copy(v.doc, path)
         except Exception:                                 # noqa: BLE001

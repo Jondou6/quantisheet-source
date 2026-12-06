@@ -441,7 +441,7 @@ SYNCED_WARNING = ("This file is in a synced folder (OneDrive, SharePoint, "
 
 
 _SYNCED = ("onedrive", "sharepoint", "dropbox", "\\box\\", "google drive",
-           "icloud")
+           "icloud", "mobile documents", "cloudstorage")
 
 
 def is_synced_folder(path):
@@ -473,13 +473,26 @@ def fingerprint(path):
 
 
 def changed_since(path, seen):
-    """True when the file on disk isn't the one we opened / last saved."""
+    """True when the file on disk isn't the one we opened / last saved.
+
+    In a synced folder (Dropbox, iCloud, OneDrive, …) an mtime-only
+    change is not a conflict when the size and the first and last 64 KB
+    still match: those clients retouch mtime after open or save without
+    changing the bytes, which was raising a false "changed by someone
+    else" box on Mac after save, close and reopen (Dec 6). Elsewhere an
+    mtime change still counts (test_lock_and_changed_on_disk). A real
+    same-size overwrite still changes the edge hash (test_p0_safety).
+    """
     now = fingerprint(path)
     if seen is None or now is None:
         return False
     if len(seen) != len(now):            # kept by an older version
         return (now[0], int(now[1] // 1_000_000_000)) != tuple(seen[:2])
-    return now != tuple(seen)
+    if now == tuple(seen):
+        return False
+    if (now[0], now[2]) == (seen[0], seen[2]) and is_synced_folder(path):
+        return False
+    return True
 
 
 # ---- local copy workflow (Venice #14, Nov 4) ------------------------------
