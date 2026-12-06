@@ -49,4 +49,29 @@ final class BridgeTests: XCTestCase {
         let utis = appTypes.flatMap { ($0["LSItemContentTypes"] as? [String]) ?? [] }
         XCTAssertTrue(utis.contains("com.adobe.pdf"), "PDF document type missing: \(utis)")
     }
+
+    func testInfoPlistSupportsIPhoneAndIPadOrientations() throws {
+        let appBundle = Bundle(for: AppModel.self)
+        let phone = appBundle.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations") as? [String] ?? []
+        XCTAssertTrue(phone.contains("UIInterfaceOrientationPortrait"),
+                      "iPhone must allow portrait: \(phone)")
+        let pad = appBundle.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations~ipad") as? [String] ?? []
+        XCTAssertTrue(pad.contains("UIInterfaceOrientationPortrait"),
+                      "iPad must allow portrait: \(pad)")
+        XCTAssertTrue(pad.contains("UIInterfaceOrientationLandscapeLeft")
+                      || pad.contains("UIInterfaceOrientationLandscapeRight"),
+                      "iPad should allow landscape: \(pad)")
+    }
+
+    func testInfoPlistLaunchScreenUsesWebPageColor() throws {
+        let appBundle = Bundle(for: AppModel.self)
+        let launch = appBundle.object(forInfoDictionaryKey: "UILaunchScreen") as? [String: Any]
+        XCTAssertEqual(launch?["UIColorName"] as? String, "LaunchBackground")
+    }
+
+    func testInfoPlistOpensPDFsOnAnyDevice() throws {
+        let appBundle = Bundle(for: AppModel.self)
+        let inPlace = appBundle.object(forInfoDictionaryKey: "LSSupportsOpeningDocumentsInPlace") as? Bool
+        XCTAssertEqual(inPlace, true)
+    }
 }

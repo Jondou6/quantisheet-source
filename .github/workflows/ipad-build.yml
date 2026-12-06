@@ -1,11 +1,12 @@
-# QuantiSheet for iPad (thin SwiftUI + WKWebView shell around the bundled
-# web build). Draft, Dec 4 2026.
+# QuantiSheet for iPhone and iPad (thin SwiftUI + WKWebView shell around
+# the bundled web build). Draft, Dec 4 2026; universal devices Dec 6.
 #  - Every push to the "ipad" branch (or a manual start): generate the Xcode
-#    project with XcodeGen, build for the iPad simulator, run unit + UI tests.
-#  - Only if the signing secrets exist: archive for a device, export a
-#    signed IPA and upload it to TestFlight with the App Store Connect key.
+#    project with XcodeGen, build for iPad and iPhone simulators, run unit
+#    + UI tests on both.
+#  - Only if the signing secrets exist: archive a universal IPA and upload
+#    it to TestFlight with the App Store Connect key.
 # Never runs on main.
-name: iPad build
+name: iOS build
 
 on:
   push:
@@ -68,43 +69,61 @@ jobs:
           cat packaging/ipad/WebContent/version.json
           du -sh packaging/ipad/WebContent
 
-      - name: Check plists
+      - name: Check plists and project
         run: |
           plutil -lint packaging/ipad/QuantiSheetiPad/Info.plist
           plutil -lint packaging/ipad/QuantiSheetiPad/PrivacyInfo.xcprivacy
           plutil -lint packaging/ipad/ExportOptions.plist
+          python3 packaging/ipad/tools/check_project.py
 
       - name: Generate Xcode project
         working-directory: packaging/ipad
         run: xcodegen generate
 
-      - name: Pick an iPad simulator
+      - name: Pick iPad and iPhone simulators
         id: sim
         run: |
           xcrun simctl list devices available
-          UDID=$(python3 - <<'PY'
-          import json, subprocess
+          python3 - <<'PY'
+          import json, os, subprocess
           data = json.loads(subprocess.check_output(
               ["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          best = None
-          for runtime, devices in data["devices"].items():
-              if "iOS" not in runtime:
-                  continue
-              for d in devices:
-                  if d.get("isAvailable") and "iPad" in d["name"]:
-                      key = (runtime, "Pro" in d["name"])
+
+          def pick(kind):
+              best = None
+              for runtime, devices in data["devices"].items():
+                  if "iOS" not in runtime:
+                      continue
+                  for d in devices:
+                      if not d.get("isAvailable"):
+                          continue
+                      name = d["name"]
+                      if kind == "ipad":
+                          if "iPad" not in name:
+                              continue
+                          key = (runtime, "Pro" in name, "13" in name)
+                      else:
+                          if "iPhone" not in name:
+                              continue
+                          key = (runtime,
+                                 "Pro" in name and "Max" not in name,
+                                 "SE" not in name,
+                                 "Plus" not in name and "mini" not in name)
                       if best is None or key > best[0]:
-                          best = (key, d["udid"], d["name"])
-          if best:
-              print(best[1])
+                          best = (key, d["udid"], name)
+              return best
+
+          out = os.environ["GITHUB_OUTPUT"]
+          for kind, label in (("ipad", "iPad"), ("iphone", "iPhone")):
+              picked = pick(kind)
+              if not picked:
+                  print(f"::error::No {label} simulator available")
+                  raise SystemExit(1)
+              _, udid, name = picked
+              with open(out, "a", encoding="utf-8") as fh:
+                  fh.write(f"{kind}={udid}\n")
+              print(f"Using {label} simulator {name} ({udid})")
           PY
-          )
-          if [ -z "$UDID" ]; then
-            echo "::error::No iPad simulator available"
-            exit 1
-          fi
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          echo "Using simulator $UDID"
 
       - name: Build and test (iPad simulator)
         working-directory: packaging/ipad
@@ -114,17 +133,32 @@ jobs:
           xcodebuild test \
             -project QuantiSheetiPad.xcodeproj \
             -scheme "$SCHEME" \
-            -destination "id=${{ steps.sim.outputs.udid }}" \
-            -resultBundlePath build/TestResults.xcresult \
+            -destination "id=${{ steps.sim.outputs.ipad }}" \
+            -resultBundlePath build/TestResults-ipad.xcresult \
             CODE_SIGNING_ALLOWED=NO \
-            | tee build-test.log || { tail -n 150 build-test.log; exit 1; }
+            | tee build-test-ipad.log || { tail -n 150 build-test-ipad.log; exit 1; }
+
+      - name: Build and test (iPhone simulator)
+        working-directory: packaging/ipad
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild test \
+            -project QuantiSheetiPad.xcodeproj \
+            -scheme "$SCHEME" \
+            -destination "id=${{ steps.sim.outputs.iphone }}" \
+            -resultBundlePath build/TestResults-iphone.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build-test-iphone.log || { tail -n 150 build-test-iphone.log; exit 1; }
 
       - name: Save test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ipad-simulator-test-results
-          path: packaging/ipad/build/TestResults.xcresult
+          name: ios-simulator-test-results
+          path: |
+            packaging/ipad/build/TestResults-ipad.xcresult
+            packaging/ipad/build/TestResults-iphone.xcresult
           if-no-files-found: ignore
 
       # ---- Signing + TestFlight (only when the secrets exist) -----------

@@ -1,5 +1,6 @@
-# QuantiSheet for iPad: thin native shell (SwiftUI + WKWebView) around the
-# bundled QuantiSheet web build. The Xcode project is generated, not kept:
+# QuantiSheet for iPhone and iPad: thin native shell (SwiftUI + WKWebView)
+# around the bundled QuantiSheet web build. The Xcode project is generated,
+# not kept:
 #   python3 tools/fetch_web_bundle.py      # fills WebContent/ (pinned, sha256)
 #   cd packaging/ipad && xcodegen generate
 name: QuantiSheetiPad
@@ -12,7 +13,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    TARGETED_DEVICE_FAMILY: "2"          # iPad only
+    TARGETED_DEVICE_FAMILY: "1,2"        # iPhone and iPad
     MARKETING_VERSION: "1.1.60"          # matches the bundled web build 1.1.60-w5m
     CURRENT_PROJECT_VERSION: "1"         # CI overrides with the run number
     CODE_SIGN_STYLE: Automatic

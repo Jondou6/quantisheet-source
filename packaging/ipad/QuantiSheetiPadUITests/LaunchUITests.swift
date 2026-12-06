@@ -6,6 +6,7 @@ final class LaunchUITests: XCTestCase {
     }
 
     /// The app launches and the web view appears.
+    /// CI runs this on both an iPad and an iPhone simulator.
     func testLaunchesWithWebView() throws {
         let app = XCUIApplication()
         app.launch()
