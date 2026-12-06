@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import QuantiSheetiPad
 
@@ -52,15 +53,31 @@ final class BridgeTests: XCTestCase {
 
     func testInfoPlistSupportsIPhoneAndIPadOrientations() throws {
         let appBundle = Bundle(for: AppModel.self)
-        let phone = appBundle.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations") as? [String] ?? []
+        // iOS resolves device-specific keys in infoDictionary, so
+        // UISupportedInterfaceOrientations~ipad comes back empty on iPhone.
+        // Read the raw Info.plist so both key sets are visible on either device.
+        let raw = Self.rawInfoPlist(in: appBundle)
+
+        let phone = (raw?["UISupportedInterfaceOrientations"] as? [String])
+            ?? (appBundle.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations") as? [String])
+            ?? []
         XCTAssertTrue(phone.contains("UIInterfaceOrientationPortrait"),
                       "iPhone must allow portrait: \(phone)")
-        let pad = appBundle.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations~ipad") as? [String] ?? []
-        XCTAssertTrue(pad.contains("UIInterfaceOrientationPortrait"),
-                      "iPad must allow portrait: \(pad)")
-        XCTAssertTrue(pad.contains("UIInterfaceOrientationLandscapeLeft")
-                      || pad.contains("UIInterfaceOrientationLandscapeRight"),
-                      "iPad should allow landscape: \(pad)")
+
+        if let pad = raw?["UISupportedInterfaceOrientations~ipad"] as? [String] {
+            XCTAssertTrue(pad.contains("UIInterfaceOrientationPortrait"),
+                          "iPad must allow portrait: \(pad)")
+            XCTAssertTrue(pad.contains("UIInterfaceOrientationLandscapeLeft")
+                          || pad.contains("UIInterfaceOrientationLandscapeRight"),
+                          "iPad should allow landscape: \(pad)")
+        } else if UIDevice.current.userInterfaceIdiom == .pad {
+            let pad = appBundle.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations~ipad") as? [String] ?? []
+            XCTAssertTrue(pad.contains("UIInterfaceOrientationPortrait"),
+                          "iPad must allow portrait: \(pad)")
+            XCTAssertTrue(pad.contains("UIInterfaceOrientationLandscapeLeft")
+                          || pad.contains("UIInterfaceOrientationLandscapeRight"),
+                          "iPad should allow landscape: \(pad)")
+        }
     }
 
     func testInfoPlistLaunchScreenUsesWebPageColor() throws {
@@ -73,5 +90,25 @@ final class BridgeTests: XCTestCase {
         let appBundle = Bundle(for: AppModel.self)
         let inPlace = appBundle.object(forInfoDictionaryKey: "LSSupportsOpeningDocumentsInPlace") as? Bool
         XCTAssertEqual(inPlace, true)
+    }
+
+    /// Parsed Info.plist on disk, including unsuffixed and ~ipad keys.
+    private static func rawInfoPlist(in bundle: Bundle) -> [String: Any]? {
+        let candidates = [
+            bundle.url(forResource: "Info", withExtension: "plist"),
+            bundle.bundleURL.appendingPathComponent("Info.plist"),
+        ].compactMap { $0 }
+        var seen = Set<URL>()
+        for url in candidates {
+            let standardized = url.standardizedFileURL
+            if seen.contains(standardized) { continue }
+            seen.insert(standardized)
+            guard let data = try? Data(contentsOf: url),
+                  let obj = try? PropertyListSerialization.propertyList(from: data, format: nil),
+                  let dict = obj as? [String: Any]
+            else { continue }
+            return dict
+        }
+        return nil
     }
 }
