@@ -355,7 +355,7 @@ def test_bad_part_limit_setting_doesnt_stop_the_app(monkeypatch):
 
 # ---- Venice's third pass (Nov 9) -------------------------------------------------
 
-def _slow_server(handler_sleep=5, tls=None):
+def _slow_server(handler_sleep=5, tls=None, received=None):
     import http.server
     import socketserver
 
@@ -370,6 +370,8 @@ def _slow_server(handler_sleep=5, tls=None):
                     self.rfile.read(n)
             except OSError:
                 pass
+            if received is not None:
+                received.set()
             time.sleep(handler_sleep)
             body = b'{"response": "late"}'
             try:
@@ -389,7 +391,7 @@ def _slow_server(handler_sleep=5, tls=None):
     return srv
 
 
-def _run_and_cancel(host, after=0.5):
+def _run_and_cancel(host, after=0.5, received=None):
     from app.ai import review
     tok = review.Cancel()
     got = {}
@@ -407,7 +409,17 @@ def _run_and_cancel(host, after=0.5):
     # exit for this thread's 900 s request timeout)
     th = threading.Thread(target=go, daemon=True)
     th.start()
-    time.sleep(after)
+    if received is not None:
+        # Wait until the POST has arrived so cancel happens while the
+        # client is reading the response, not during the TLS handshake.
+        # Cancelling mid-handshake hung the client past join() on the
+        # macOS runner (run 47692732785, got == {}).
+        if not received.wait(5):
+            tok.cancel()
+            th.join(2)
+            raise AssertionError("the test server never got the request")
+    else:
+        time.sleep(after)
     tok.cancel()
     th.join(10)
     return got, tok
@@ -449,9 +461,11 @@ def test_cancel_ends_a_waiting_https_request(tmp_path, monkeypatch):
     server_ctx.load_cert_chain(cert, key)
     client_ctx = ssl.create_default_context(cafile=cert)
     monkeypatch.setattr(review, "_SSL_CONTEXT", client_ctx)
-    srv = _slow_server(tls=server_ctx)
+    received = threading.Event()
+    srv = _slow_server(tls=server_ctx, received=received)
     try:
-        got, tok = _run_and_cancel(f"https://127.0.0.1:{srv.server_port}")
+        got, tok = _run_and_cancel(
+            f"https://127.0.0.1:{srv.server_port}", received=received)
         assert got.get("t", 99) < 3, got
         assert got.get("type") == "AIError" and "Stopped" in got["e"], got
     finally:

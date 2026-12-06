@@ -257,12 +257,17 @@ def test_relay_token_policy(it):
 
 def test_public_build_always_needs_a_key(tmp_path, monkeypatch):
     from app import betalicense
+    import sys
+    # Windows gate: a frozen public copy needs a key. Don't skip on
+    # darwin; pin the platform so the Mac runner checks this too.
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(betalicense.sys, "platform", "win32")
     assert betalicense.edition() == "tester"      # the source folder
     monkeypatch.setattr(betalicense, "edition", lambda: "public")
     monkeypatch.setattr(betalicense, "KEY_REQUIRED", False)
     monkeypatch.delenv("QUANTISHEET_BETA", raising=False)
-    import sys
     monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(betalicense.sys, "frozen", True, raising=False)
     assert betalicense.required()
     monkeypatch.setattr(betalicense, "edition", lambda: "tester")
     assert not betalicense.required()
@@ -296,7 +301,10 @@ def test_public_build_fails_closed(tmp_path, monkeypatch):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import \
         Ed25519PrivateKey
     from app import betalicense
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(betalicense.sys, "platform", "win32")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(betalicense.sys, "frozen", True, raising=False)
     monkeypatch.delenv("QUANTISHEET_BETA", raising=False)
     real = os.path.isfile
     monkeypatch.setattr(os.path, "isfile", lambda p: (

@@ -104,6 +104,9 @@ def test_no_agreement_and_about(store, keys):
 
 
 def test_window_title_and_menu(qapp, store, keys, monkeypatch):
+    # Windows title bar / Help menu (run 47692732785 failed on darwin
+    # after the Mac copy became free).
+    monkeypatch.setattr(bl.sys, "platform", "win32")
     priv, _ = keys
     store["beta_key"] = bl.make_key(priv, "Jane", days=10)
     from app.main_window import MainWindow
@@ -164,6 +167,9 @@ def test_store_copy_has_no_beta_key_or_printer(qapp, store, monkeypatch):
 
 
 def test_store_edition_needs_no_key(monkeypatch):
+    # A frozen public Windows copy still needs a key; the Mac runner's
+    # real darwin platform made the second assert fail (run 47692732785).
+    monkeypatch.setattr(bl.sys, "platform", "win32")
     monkeypatch.setattr(bl, "edition", lambda: "store")
     monkeypatch.setattr(bl.sys, "frozen", True, raising=False)
     monkeypatch.setattr(bl, "KEY_REQUIRED", False)
