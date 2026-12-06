@@ -13,8 +13,10 @@ What that gives you:
     its own; you send new keys to the testers you keep;
   * (no agreement to accept since 1.0.0 - Jon, Oct 30).
 
-The installed (frozen) program requires a key. Running from the source
-folder, as you do while developing, does not.
+The installed (frozen) program requires a key on Windows. On macOS,
+QuantiSheet is free (Jon, Dec 4), so a frozen copy never shows the
+gate unless QUANTISHEET_BETA=1. Running from the source folder, as you
+do while developing, does not require a key.
 """
 import base64
 import datetime as _dt
@@ -314,9 +316,16 @@ def tester_stamp_ok(stamp, pubkey_text=None):
 def required():
     """Installed copies need a key when KEY_REQUIRED is on or the build is
     a public one; the source folder never does (QUANTISHEET_BETA=1 forces
-    the gate, for testing)."""
+    the gate, for testing).
+
+    macOS never needs a key: Jon decided on Dec 4 that QuantiSheet is
+    free, so a frozen public Mac copy must not show LicenseDialog.
+    Windows is unchanged. QUANTISHEET_BETA=1 still forces the gate on
+    every platform, for tests."""
     if os.environ.get("QUANTISHEET_BETA") == "1":
         return True
+    if sys.platform == "darwin":
+        return False
     return (KEY_REQUIRED or edition() == "public") and \
         bool(getattr(sys, "frozen", False))
 
@@ -389,6 +398,8 @@ _READ_ONLY = {"on": False}
 
 def read_only():
     """True while an ended license is in its read-only days."""
+    if not required():
+        return False
     return _READ_ONLY["on"]
 
 
@@ -424,8 +435,11 @@ def accepted():
 
 def label():
     """'Beta - licensed to Name (Company)' for the title bar, or ''.
-    Never on the Store copy, even if a tester key is stored on the PC."""
+    Never on the Store copy, even if a tester key is stored on the PC.
+    Never on a free Mac copy (no key, no Beta branding)."""
     if is_store():
+        return ""
+    if sys.platform == "darwin" and not required():
         return ""
     info = current()
     if not info:

@@ -171,3 +171,56 @@ def test_store_edition_needs_no_key(monkeypatch):
     assert bl.is_store() and not bl.required()
     monkeypatch.setattr(bl, "edition", lambda: "public")
     assert bl.required()
+
+
+def test_mac_frozen_public_copy_does_not_need_a_key(monkeypatch, store):
+    """Jon, Dec 4: QuantiSheet is free; a frozen Mac public build must
+    not show the license dialog (Dec 6)."""
+    monkeypatch.setattr(bl.sys, "platform", "darwin")
+    monkeypatch.setattr(bl.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(bl, "edition", lambda: "public")
+    monkeypatch.delenv("QUANTISHEET_BETA", raising=False)
+    monkeypatch.setitem(bl._READ_ONLY, "on", False)
+    assert not bl.required()
+    assert bl.gate() is True
+    assert not bl.read_only()
+    assert bl.label() == ""
+
+
+def test_mac_beta_env_still_forces_the_gate(monkeypatch):
+    monkeypatch.setattr(bl.sys, "platform", "darwin")
+    monkeypatch.setattr(bl.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(bl, "edition", lambda: "public")
+    monkeypatch.setenv("QUANTISHEET_BETA", "1")
+    assert bl.required()
+
+
+def test_windows_frozen_public_copy_still_needs_a_key(monkeypatch):
+    monkeypatch.setattr(bl.sys, "platform", "win32")
+    monkeypatch.setattr(bl.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(bl, "edition", lambda: "public")
+    monkeypatch.delenv("QUANTISHEET_BETA", raising=False)
+    assert bl.required()
+
+
+def test_mac_does_not_show_beta_branding_or_license_menu(
+        qapp, store, keys, monkeypatch):
+    """No leftover key in the title bar, and no Help > License item."""
+    priv, _ = keys
+    store["beta_key"] = bl.make_key(priv, "Jane", company="Acme", days=10)
+    monkeypatch.setattr(bl.sys, "platform", "darwin")
+    monkeypatch.setattr(bl.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(bl, "edition", lambda: "public")
+    monkeypatch.delenv("QUANTISHEET_BETA", raising=False)
+    from app.main_window import MainWindow
+    from PySide6.QtWidgets import QMessageBox
+    monkeypatch.setattr(QMessageBox, "question",
+                        staticmethod(lambda *a, **k: QMessageBox.No))
+    w = MainWindow()
+    try:
+        assert bl.label() == ""
+        assert "licensed to" not in w.windowTitle()
+        names = [a.text() for a in w._help_menu.actions()]
+        assert "Enter License Key…" not in names
+    finally:
+        w.close()

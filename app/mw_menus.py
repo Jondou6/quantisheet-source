@@ -831,7 +831,10 @@ class MenusMixin:
         self._act(h, "Privacy", None, lambda: self.about("Privacy"), False)
         self._act(h, "Third-Party Licenses", None,
                   lambda: self.about("Third-Party Licenses"), False)
-        if not store:
+        # Mac is free (Dec 4): no license prompt and no Help item, unless
+        # QUANTISHEET_BETA=1 turned the gate back on for a test.
+        mac_free = _bl.sys.platform == "darwin" and not _bl.required()
+        if not store and not mac_free:
             self._act(h, "Enter License Key…", None, self.enter_license,
                       False)
         h.addSeparator()
@@ -1059,12 +1062,15 @@ class MenusMixin:
             ("Restore QuantiSheet Data From a Backup", "Restore", "history"),
             ("Time Log", "Time Log", "calendar"),
         ))
-        missing += self._ribbon_put("Help", "About", (
+        about = [
             ("Support Bundle for IT", "Support Bundle", "package"),
             ("Recent Problems (Log)", "Problems", "history"),
             ("Add the QuantiSheet Printer", "Printer", "print"),
-            ("Enter License Key", "License", "lock"),
-        ))
+        ]
+        from . import betalicense as _bl
+        if not (_bl.sys.platform == "darwin" and not _bl.required()):
+            about.append(("Enter License Key", "License", "lock"))
+        missing += self._ribbon_put("Help", "About", tuple(about))
         missing += self._ribbon_put("Project", "Manage", (
             ("Bid Invites Send As", "Bid Invites", "mail"),
         ))
