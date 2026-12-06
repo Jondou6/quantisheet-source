@@ -8,7 +8,11 @@ struct ContentView: View {
 
     var body: some View {
         WebViewRepresentable(controller: web)
-            .ignoresSafeArea(.container, edges: .bottom)
+            // Edge to edge: no native bars around the web UI. The web page
+            // is given viewport-fit=cover so it can use safe-area insets
+            // (notch, Dynamic Island, home indicator) itself.
+            .ignoresSafeArea()
+            .background(Color(red: 246/255, green: 248/255, blue: 247/255))
             .onAppear {
                 web.model = model
                 model.attach(web)
@@ -34,7 +38,7 @@ struct ContentView: View {
     }
 }
 
-/// The iPad share sheet: save to Files, AirDrop, Mail, print...
+/// The system share sheet: save to Files, AirDrop, Mail, print...
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 

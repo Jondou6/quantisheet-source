@@ -50,7 +50,7 @@ final class AppModel: ObservableObject {
             return
         }
         guard bytes.count <= Self.maxOpenBytes else {
-            alertMessage = "\(url.lastPathComponent) is too large to open on the iPad."
+            alertMessage = "\(url.lastPathComponent) is too large to open on this device."
             return
         }
         guard Self.looksLikePDF(bytes) else {

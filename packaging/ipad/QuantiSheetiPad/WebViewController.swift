@@ -36,7 +36,18 @@ final class WebViewController: NSObject, ObservableObject {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = false
+        webView.allowsLinkPreview = false
+        // No rubber-banding, and no automatic safe-area insets on the
+        // scroll view (those would stack on top of the web page's own
+        // safe-area padding and look like a native gap or double toolbar).
         webView.scrollView.bounces = false
+        webView.scrollView.alwaysBounceVertical = false
+        webView.scrollView.alwaysBounceHorizontal = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        let pageColor = UIColor(red: 246/255, green: 248/255, blue: 247/255, alpha: 1)
+        webView.backgroundColor = pageColor
+        webView.scrollView.backgroundColor = pageColor
+        webView.isOpaque = true
         #if DEBUG
         webView.isInspectable = true
         #endif

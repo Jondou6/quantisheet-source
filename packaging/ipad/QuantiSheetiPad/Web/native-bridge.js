@@ -15,6 +15,50 @@
   "use strict";
   if (window.QSNativeBridge) return;
 
+  // The native shell is edge-to-edge. viewport-fit=cover makes
+  // env(safe-area-inset-*) non-zero so the web UI can clear the notch
+  // and the home indicator. Claude's web phone fixes can rely on this.
+  function enableViewportFitCover() {
+    const head = document.head || document.documentElement;
+    if (!head) return;
+    let meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.setAttribute("name", "viewport");
+      meta.setAttribute("content",
+        "width=device-width, initial-scale=1, viewport-fit=cover");
+      head.appendChild(meta);
+      return;
+    }
+    const c = meta.getAttribute("content") || "";
+    if (!/viewport-fit\s*=/.test(c)) {
+      meta.setAttribute("content",
+        (c.replace(/\s*$/, "") + (c ? ", " : "") + "viewport-fit=cover"));
+    }
+  }
+
+  // No iOS text-selection / callout menu on chrome. Inputs, the PDF text
+  // layer and annotation editors still allow the usual callout.
+  function installChromeCss() {
+    if (document.getElementById("qsNativeChromeCss")) return;
+    const parent = document.head || document.documentElement;
+    if (!parent) return;
+    const style = document.createElement("style");
+    style.id = "qsNativeChromeCss";
+    style.textContent =
+      "html,body{overscroll-behavior:none;-webkit-touch-callout:none}" +
+      "input,textarea,[contenteditable],.textLayer,.annotationLayer," +
+      ".annotationEditorLayer,.canvasWrapper{-webkit-touch-callout:default}";
+    parent.appendChild(style);
+  }
+
+  enableViewportFitCover();
+  installChromeCss();
+  document.addEventListener("DOMContentLoaded", () => {
+    enableViewportFitCover();
+    installChromeCss();
+  }, { once: true });
+
   function post(msg) {
     try {
       window.webkit.messageHandlers.qs.postMessage(msg);
