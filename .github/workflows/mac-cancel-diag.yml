@@ -31,7 +31,7 @@ jobs:
         run: |
           source .venv/bin/activate
           for pre in "" "app" "conftest" "PySide6.QtWidgets" "qapp" "conftest qapp"; do
-            timeout 120 python -u tools/diag/cancel_diag.py $pre 2>&1 | grep -E "RESULT|got=\{\}|File " | head -30 || echo "TIMEOUT pre=$pre"
+            perl -e 'alarm shift; exec @ARGV' 120 python -u tools/diag/cancel_diag.py $pre 2>&1 | grep -E "RESULT|got=\{\}|File " | head -30 || echo "TIMEOUT pre=$pre"
           done
       - name: pytest variants
         continue-on-error: true
