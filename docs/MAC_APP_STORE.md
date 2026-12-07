@@ -46,28 +46,25 @@ the phone web app over Wi-Fi; printing.
 
 ## What Roger does in his Apple developer account (once)
 
-See the thread's checklist; summary:
+The iPhone/iPad app already uses the bundle ID `com.quantisheet.app`, team
+U92FU2PF24, an Apple Distribution certificate (`IOS_DIST_CERT_*` secrets)
+and an App Store Connect API key (`NOTARY_KEY_*`). The Mac App Store
+build reuses all of those. New:
 
-1. Certificates (developer.apple.com > Certificates): an **Apple
-   Distribution** certificate and a **Mac Installer Distribution**
-   certificate. Export both from Keychain Access as .p12 with one password.
-2. Identifier: the App ID `com.quantisheet.app` should already exist (the
-   iPhone/iPad app or the Mac Developer ID build). Turn on **App Groups**
-   with `U92FU2PF24.com.quantisheet` if it isn't.
-3. Profile: a **Mac App Store Connect** (distribution) provisioning profile
-   for `com.quantisheet.app` with the Apple Distribution certificate.
-   Download the `.provisionprofile`.
-4. App Store Connect: add the **macOS** platform to the QuantiSheet app
-   record if it uses `com.quantisheet.app` (otherwise create a new macOS
-   app with that bundle ID).
-5. GitHub secrets on `Jondou6/quantisheet-source` (Settings > Secrets >
-   Actions), each base64 (`base64 -i file | pbcopy`):
-   `MAS_APP_CERT_P12_BASE64`, `MAS_INSTALLER_CERT_P12_BASE64`,
-   `MAS_CERT_PASSWORD` (plain text), `MAS_PROVISION_PROFILE_BASE64`.
-   The App Store Connect API key already used for notarizing
-   (`NOTARY_KEY_*`) is reused for validation and upload if its role is
-   App Manager or Developer; otherwise add `ASC_KEY_P8_BASE64`,
-   `ASC_KEY_ID`, `ASC_ISSUER_ID`.
+1. **Mac Installer Distribution certificate** (developer.apple.com >
+   Certificates > + > "Mac Installer Distribution"). Export it from
+   Keychain Access as a .p12 with a password.
+2. **Mac App Store provisioning profile** (Profiles > + > Distribution >
+   "Mac App Store Connect"), App ID `com.quantisheet.app`, the Apple
+   Distribution certificate. Download the `.provisionprofile`. If the App
+   ID doesn't have the **App Groups** capability with
+   `U92FU2PF24.com.quantisheet`, turn it on first (Identifiers).
+3. **App Store Connect**: on the QuantiSheet app, add the **macOS**
+   platform (Add Platform). Same app record, same bundle ID.
+4. **GitHub secrets** on `Jondou6/quantisheet-source` (Settings > Secrets
+   and variables > Actions): `MAS_INSTALLER_CERT_P12_BASE64` (the .p12,
+   base64: `base64 -i file.p12 | pbcopy`), `MAS_INSTALLER_CERT_PASSWORD`,
+   `MAS_PROVISION_PROFILE_BASE64` (the profile, base64).
 
 Then: run the workflow by hand (Actions > Mac App Store build > Run
 workflow), first with the upload box unticked (it signs, builds the .pkg
