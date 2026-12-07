@@ -274,3 +274,47 @@ def test_saved_file_ok(tmp_path):
     open(bad, "wb").write(data[:data.rfind(b"xref")])
     assert not mw.saved_file_ok(bad)
     assert not mw.saved_file_ok(str(tmp_path / "missing.pdf"))
+
+
+# ---- PARTIAL Dropbox check (Dec 7) -------------------------------------------
+# What the GitHub macOS runner can show without a Dropbox account: a PDF in
+# a folder laid out like the Mac Dropbox app's (~/Library/CloudStorage/
+# Dropbox/...), AutoSave, Save twice, a sync-style mtime touch, close and
+# reopen, Save again: no "changed by someone else" box, and the file reopens
+# whole with every mark. It cannot sign in to Dropbox or prove real sync;
+# the real check waits for a Mac with Dropbox signed in.
+
+def test_partial_dropbox_cloudstorage_save_twice_and_reopen(qapp, win,
+                                                            monkeypatch):
+    home = os.path.expanduser("~")        # the tests' own throwaway home
+    folder = os.path.join(home, "Library", "CloudStorage", "Dropbox", "Jobs")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "Plan A101.pdf")
+    open(path, "wb").write(open(win._path, "rb").read())
+    assert jobsafe.is_synced_folder(path)
+    assert win.close_tab(0)
+    assert win.open_path(path)
+    pages = win._view.doc.page_count
+    before = _whole(path, pages)
+    boxes = []
+    monkeypatch.setattr(mw.QMessageBox, "exec",
+                        lambda self: boxes.append(self.text()) or 0)
+    settings.set("autosave_mode", "file")
+    win.autosaver.restart()
+    _mark(win, 100)
+    assert win.autosaver.tick(force=True) == 1
+    _mark(win, 200)
+    assert win.save_file()
+    _mark(win, 300)
+    assert win.save_file()
+    assert _whole(path, pages) == before + 3
+    # the sync client retouches the file's time without changing it
+    st = os.stat(path)
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 3_000_000_000))
+    assert win.close_tab(0)
+    assert win.open_path(path)
+    _mark(win, 400)
+    assert win.save_file()
+    assert not [b for b in boxes if "changed by someone" in b], boxes
+    assert _whole(path, pages) == before + 4
+    assert not os.path.exists(path + ".quantisheet-tmp")
