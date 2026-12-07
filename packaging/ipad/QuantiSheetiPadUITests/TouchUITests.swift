@@ -79,14 +79,26 @@ final class TouchUITests: XCTestCase {
 
     /// What XCUITest sees along the bottom of the screen, for a MISSING button.
     private func dumpBottom() {
+        // one snapshot of the tree (element queries go stale while the page
+        // changes: run 47885377378 failed here on "Element at index 48")
+        guard let root = try? web.snapshot() else { note("bottom of screen: (no snapshot)"); return }
         let limit = screenFrame.maxY - 140
         var seen: [String] = []
-        for e in web.descendants(matching: .any).allElementsBoundByIndex.prefix(400) {
+        var stack: [XCUIElementSnapshot] = [root]
+        while let e = stack.popLast(), seen.count < 60 {
+            stack.append(contentsOf: e.children)
             let f = e.frame
             if f.isEmpty || f.minY < limit || f.height > 140 { continue }
-            seen.append("type=\(e.elementType.rawValue) label='\(e.label.prefix(30))' id='\(e.identifier)' value='\(e.value ?? "")' \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
+            seen.append("type=\(e.elementType.rawValue) label='\(e.label.prefix(30))' id='\(e.identifier)' \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
         }
         note("bottom of screen: " + seen.joined(separator: " | "))
+    }
+
+    /// Edit is on: iPhone shows the edit bar's Done, iPad the edit row's Select.
+    private func editIsOn() -> Bool {
+        if button("Done").exists || button("Select").exists { return true }
+        let e = button("Edit")
+        return e.exists && "\(e.value ?? "")" == "1"
     }
 
     private var screenFrame: CGRect { app.windows.firstMatch.frame }
@@ -159,9 +171,9 @@ final class TouchUITests: XCTestCase {
     /// Web builds from w6c open a PDF with Edit on; on iPhone (w6j) the edit
     /// bar then replaces the bottom row, so Takeoff is hidden until Done.
     private func leaveEditIfOn() {
-        if !button("Takeoff").exists && button("Done").exists {
-            note("Edit was on after opening; tapping Done")
-            fingerTap("Done")
+        if editIsOn() && (button("Done").exists || !button("Takeoff").isHittable) {
+            note("Edit was on after opening; leaving it")
+            fingerTap(button("Done").exists ? "Done" : "Edit")
         }
     }
 
@@ -246,11 +258,10 @@ final class TouchUITests: XCTestCase {
         // Edit may start on (web 1.1.60-w6c) or off (w6a). iPhone: the
         // edit bar's Done means it is on. iPad (Windows-style toolbar):
         // the Edit toggle's value is 1.
-        let phoneEditing = !button("Edit").exists && button("Done").exists
-        let edit0 = button("Edit")
-        let padEditing = edit0.exists && edit0.elementType == .toggle && "\(edit0.value ?? "")" == "1"
-        if phoneEditing { note("Edit was already on (iPhone)"); fingerTap("Done") }
-        if padEditing { note("Edit was already on (iPad)"); fingerTap("Edit") }
+        if editIsOn() {
+            note("Edit was already on; turning it off first")
+            fingerTap(button("Done").exists ? "Done" : "Edit")
+        }
         XCTAssertTrue(fingerTap("Edit"), "tap on Edit did not reach the page")
         shot("after-tap-edit")
         let phone = UIDevice.current.userInterfaceIdiom == .phone
@@ -313,9 +324,13 @@ final class TouchUITests: XCTestCase {
         launch(["-QSOpenSamplePDF"])
         XCTAssertTrue(button("Open a PDF").waitForNonExistence(timeout: 45), "sample PDF did not open")
         sleep(4)
+        if editIsOn() { note("Edit was on; turning it off for the toolbar check"); fingerTap("Edit") }
         shot("pad-toolbar-before")
-        // the far-left button in the top row
-        let top = buttonSet().filter { $0.value.minY < screenFrame.minY + 110 }
+        // the far-left button in the top row (run 47885377378 picked the
+        // edit row's Select, 50 pt lower, which changes nothing by design)
+        let all = buttonSet()
+        let topY = all.values.map { $0.minY }.min() ?? 0
+        let top = all.filter { $0.value.minY < topY + 12 }
         guard let left = top.min(by: { $0.value.minX < $1.value.minX }) else {
             XCTFail("no buttons in the top row"); return
         }
@@ -371,11 +386,7 @@ final class TouchUITests: XCTestCase {
         note("file name 'Plan From Mail M201' visible: \(named)")
 
         // Save PDF, straight away or from Edit (iPhone keeps it in the edit bar)
-        if !button("Save PDF").exists {
-            let e = button("Edit")
-            let on = e.exists && e.elementType == .toggle && "\(e.value ?? "")" == "1"
-            if !on && !button("Done").exists { fingerTap("Edit") }
-        }
+        if !button("Save PDF").exists && !editIsOn() { fingerTap("Edit") }
         if !button("Save PDF").exists {
             for label in ["Tools", "More", "»", ">>", "⋯"] where button(label).exists {
                 fingerTap(label); break
@@ -415,9 +426,7 @@ final class TouchUITests: XCTestCase {
         XCTAssertTrue(gone, "the in-place PDF did not open")
 
         // Edit on, Text, a tap on the plan, type a word
-        let e = button("Edit")
-        let on = (e.exists && e.elementType == .toggle && "\(e.value ?? "")" == "1") || button("Done").exists
-        if !on { fingerTap("Edit") }
+        if !editIsOn() { fingerTap("Edit") }
         if fingerTap("Text") {
             let wf = web.frame
             app.coordinate(withNormalizedOffset: .zero)
