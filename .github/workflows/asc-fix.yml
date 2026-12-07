@@ -1,0 +1,22 @@
+# One-off, ipad branch only: put the account holder in the internal TestFlight group.
+name: ASC TestFlight fix
+on:
+  push:
+    branches: [ipad]
+    paths:
+      - ".github/workflows/asc-fix.yml"
+      - ".github/asc/fix.py"
+permissions:
+  contents: read
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add tester to internal group
+        env:
+          NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: python3 .github/asc/fix.py
