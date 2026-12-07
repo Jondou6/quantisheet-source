@@ -4,7 +4,7 @@
 The web build (PDF.js + Pyodide, about 52 MB, 286 files) is not kept in
 git. This downloads each file listed in web-manifest.sha256 from the live
 site and checks its SHA-256, so the iPad app always bundles exactly the
-pinned build (1.1.60-w6a). A local copy can be used instead with
+pinned build (1.1.60-w6d). A local copy can be used instead with
 --source DIR (for example /workspace/qs-web/srcw5m).
 
     python3 packaging/ipad/tools/fetch_web_bundle.py [--source DIR]

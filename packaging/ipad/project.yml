@@ -14,7 +14,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"        # iPhone and iPad
-    MARKETING_VERSION: "1.1.60"          # matches the bundled web build 1.1.60-w6a
+    MARKETING_VERSION: "1.1.60"          # matches the bundled web build 1.1.60-w6d
     CURRENT_PROJECT_VERSION: "1"         # CI overrides with the run number
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: U92FU2PF24
