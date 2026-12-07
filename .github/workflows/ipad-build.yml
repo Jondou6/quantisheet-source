@@ -304,3 +304,19 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/ipad-signing.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/app.mobileprovision" "$RUNNER_TEMP/profile.plist"
           rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_"*.p8
+
+      - name: Source tag to publish (AGPL-3.0)
+        if: always()
+        run: |
+          VER=$(grep -o 'MARKETING_VERSION: "[^"]*"' packaging/ipad/project.yml | cut -d'"' -f2)
+          BUILD="${GITHUB_RUN_NUMBER}"
+          if [ "${GITHUB_RUN_ATTEMPT:-1}" != "1" ]; then BUILD="${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"; fi
+          TAG="v${VER}-ios.${BUILD}"
+          {
+            echo "### Source tag for this build"
+            echo "The app's About links to ${TAG}. Publish it before testers get this build (from a clone with push rights):"
+            echo '```'
+            echo "git fetch origin $GITHUB_SHA && git tag -a ${TAG} $GITHUB_SHA -m \"Corresponding source (GNU AGPL-3.0) for QuantiSheet build ${TAG}\" && git push origin ${TAG}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "SOURCE TAG: ${TAG} -> $GITHUB_SHA"
