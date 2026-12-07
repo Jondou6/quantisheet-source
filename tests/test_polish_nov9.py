@@ -420,6 +420,11 @@ def _run_and_cancel(host, after=0.5, received=None):
             raise AssertionError("the test server never got the request")
     else:
         time.sleep(after)
+    import socket as _s, sys as _sys, http.client as _hc
+    print("DIAG socks before cancel:", [(type(x).__name__, x.fileno() if hasattr(x, "fileno") else None) for x in tok._socks],
+          "socket.socket:", _s.socket, "HTTPConnection.connect:", _hc.HTTPConnection.connect,
+          "suspects:", [m for m in ("gevent", "eventlet", "truststore", "sitecustomize", "usercustomize") if m in _sys.modules],
+          flush=True)
     tok.cancel()
     th.join(10)
     if th.is_alive():

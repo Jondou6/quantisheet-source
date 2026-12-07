@@ -26,17 +26,12 @@ jobs:
           pip install -r requirements.txt
           pip install pytest pytest-qt pytest-timeout
           python tools/install_modulor.py
-      - name: bisect
+      - name: one run, with the sockets cancel() sees
         continue-on-error: true
         run: |
           source .venv/bin/activate
-          for pre in "" "app" "conftest" "PySide6.QtWidgets" "qapp" "conftest qapp"; do
-            perl -e 'alarm shift; exec @ARGV' 120 python -u tools/diag/cancel_diag.py $pre 2>&1 | grep -E "RESULT|got=\{\}|File " | head -30 || echo "TIMEOUT pre=$pre"
-          done
-      - name: pytest variants
-        continue-on-error: true
-        run: |
-          source .venv/bin/activate
-          python -m pytest -q -p no:cacheprovider -rf tests/test_polish_nov9.py -k "cancel_ends_a_waiting" 2>&1 | tail -5
-          python -m pytest -q -p no:cacheprovider -p no:pytestqt -rf tests/test_polish_nov9.py -k "cancel_ends_a_waiting" 2>&1 | tail -5
-          python -m pytest -q -p no:cacheprovider -p no:timeout -rf tests/test_polish_nov9.py -k "cancel_ends_a_waiting" 2>&1 | tail -5
+          python -c "import sys; print(sys.flags, sys.path)"
+          ls .venv/lib/python3.12/site-packages/*.pth || true
+          perl -e 'alarm shift; exec @ARGV' 120 python -u tools/diag/cancel_diag.py 2>&1 | grep -E "DIAG|RESULT|got=" | head -20
+          echo "--- same, python -S (no site .pth files), site-packages on PYTHONPATH"
+          PYTHONPATH=.venv/lib/python3.12/site-packages perl -e 'alarm shift; exec @ARGV' 120 python -S -u tools/diag/cancel_diag.py 2>&1 | grep -E "DIAG|RESULT|got=|Error" | head -20
