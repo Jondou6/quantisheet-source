@@ -97,6 +97,71 @@
     "background:rgba(255,255,255,.92);color:#0e6a60;font:600 24px/1 system-ui,sans-serif;" +
     "box-shadow:0 1px 4px rgba(0,0,0,.25);padding:0;cursor:pointer}";
 
+  // The iPad (a page 700 CSS px or wider): a Windows-style toolbar on top
+  // (Roger, Dec 7: "Windows-style top toolbar" for iPad). Two 48 px rows,
+  // every button at least 44 x 44:
+  //   row 1, the Windows Home tab's order: Open, Edit, Save PDF, Takeoff,
+  //          Estimate, Service, Bid Tools (+ PDF.js's tools while
+  //          editing, and the >> menu)
+  //   row 2: thumbnails, find, previous / next, page, zoom
+  // The edit bar sits under it (web-edit.js measures the toolbar), and
+  // the takeoff column down the right starts with Set Scale / Calibrate.
+  const W = "html.qsApp body:not(.qsPhone) ";
+  const WIDE_CSS =
+    "@media (min-width: 700px){" +
+    W + "{--toolbar-height:96px}" +
+    W + "#toolbarContainer{height:96px!important}" +
+    W + "#toolbarContainer #toolbarViewer{flex-wrap:wrap!important;height:96px!important;" +
+    "align-content:flex-start;justify-content:flex-start!important}" +
+    W + "#toolbarViewerRight{order:-1;flex:0 0 100%!important;height:48px;box-sizing:border-box;" +
+    "justify-content:flex-start!important;align-items:center;gap:4px;padding:0 6px!important;" +
+    "overflow-x:auto;overflow-y:hidden;border-bottom:1px solid #d5dedc}" +
+    W + "#toolbarViewerLeft," + W + "#toolbarViewerMiddle{height:48px;align-items:center;" +
+    "position:static!important;transform:none!important;inset:auto!important}" +
+    W + "#toolbarViewerMiddle{margin-left:auto}" +
+    W + "#toolbarContainer .toolbarButton{height:44px!important;min-width:44px!important;" +
+    "width:auto!important}" +
+    W + "#toolbarContainer .toolbarButton::before{inset-inline-start:50%!important;" +
+    "top:50%!important;transform:translate(-50%,-50%)}" +
+    W + "#pageNumber{height:40px;width:56px;font-size:16px;text-align:center}" +
+    W + "#numPages{font-size:14px;white-space:nowrap}" +
+    W + "#scaleSelectContainer{display:flex!important}" +
+    W + "#scaleSelect{height:44px;font-size:15px}" +
+    // one Text tool: the edit bar's (it changes the PDF's own words);
+    // PDF.js's add-a-text-box "T" was a second, different Text
+    W + "#editorFreeText," + W + "#editorModeSeparator{display:none!important}" +
+    W + "#qsWebOpen," + W + "#qsWebEdit," + W + "#qsWebSavePdf," + W + "#qsTakeoffBtn," +
+    W + "#qsWebEstimate," + W + "#qsWebService," + W + "#qsWebBid{display:inline-block!important;" +
+    "height:44px!important;min-width:44px;padding:0 12px!important;margin:0!important;" +
+    "font:600 15px system-ui,sans-serif!important;border-radius:8px!important;flex:none}" +
+    W + "#qsWebSavePdf{display:inline-block!important}" +
+    W + "#editorModeButtons{gap:2px}" +
+    W + "#qsEditBar{gap:6px!important;padding:6px!important}" +
+    W + "#qsEditBar select," + W + "#qsEditBar input{height:44px!important;font-size:16px!important}" +
+    W + "#qsEditBar input[type=color]{width:52px}" +
+    // takeoff column: below the toolbar, scale first
+    W + "#qsTakeoffPanel:not(.qsLow){width:340px!important;display:flex;flex-wrap:wrap;" +
+    "align-content:flex-start;align-items:center}" +
+    W + "#qsTakeoffPanel:not(.qsLow)[hidden]{display:none!important}" +
+    "html.qsApp body:not(.qsPhone):not(.qsEditing) #qsTakeoffPanel:not(.qsLow){top:96px!important}" +
+    W + "#qsTakeoffPanel:not(.qsLow)>*{flex:0 0 100%;box-sizing:border-box}" +
+    W + "#qsTakeoffPanel:not(.qsLow)>div:first-child{order:-10;font-size:15px}" +
+    W + "#qsTakeoffPanel:not(.qsLow)>#qsScaleNow{order:-9}" +
+    W + "#qsTakeoffPanel:not(.qsLow)>#qsSaid{order:-8}" +
+    W + "#qsTakeoffPanel:not(.qsLow)>#qsPreset{order:-7;flex:0 0 auto;max-width:none!important}" +
+    W + "#qsTakeoffPanel:not(.qsLow)>button[data-tool=calibrate]{order:-7;flex:0 0 auto}" +
+    W + "#qsTakeoffPanel:not(.qsLow)>label:has(#qsEvery){order:-7}" +
+    W + "#qsTakeoffPanel:not(.qsLow)>#qsCal{order:-6}" +
+    W + "#qsTakeoffPanel:not(.qsLow)>#qsTools{order:-5}" +
+    W + "#qsTakeoffPanel:not(.qsLow)>#qsNameRow{order:-4}" +
+    W + "#qsTakeoffPanel label{display:inline-flex!important;align-items:center;gap:8px;min-height:44px}" +
+    W + "#qsTakeoffPanel input[type=checkbox]{width:24px;height:24px}" +
+    W + "#qsTakeoffPanel input:not([type=checkbox]):not([type=radio])," + W + "#qsTakeoffPanel select" +
+    "{min-height:44px!important;font-size:16px!important;box-sizing:border-box}" +
+    // Estimate, Service and Bid Tools are on the toolbar: not twice
+    W + "#qsWebEstimate2," + W + "#qsWebService2," + W + "#qsWebBid2{display:none!important}" +
+    "}";
+
   function addZoomButtons() {
     if (LEGACY || document.getElementById("qsZoom") || !document.body) return;
     const app = window.PDFViewerApplication;
@@ -135,7 +200,7 @@
       "#qsTakeoffPanel input[type=checkbox]{width:22px;height:22px;min-height:0;vertical-align:middle}" +
       "#qsTakeoffPanel label{padding:4px 0}" +
       "#qsEditBar button,#qsEditBar select{min-height:44px!important;min-width:44px}" +
-      TOUCH_CSS);
+      TOUCH_CSS + WIDE_CSS);
     parent.appendChild(style);
   }
 
@@ -171,10 +236,16 @@
     windowsNames();
   }, { once: true });
 
+  // html.qsApp: rules that apply only inside the app (WIDE_CSS)
+  function markApp() {
+    if (!LEGACY && document.documentElement) document.documentElement.classList.add("qsApp");
+  }
+  markApp();
   enableViewportFitCover();
   applyTouchViewport();
   installChromeCss();
   document.addEventListener("DOMContentLoaded", () => {
+    markApp();
     enableViewportFitCover();
     applyTouchViewport();
     installChromeCss();

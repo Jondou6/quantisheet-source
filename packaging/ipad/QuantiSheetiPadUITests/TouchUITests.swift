@@ -212,27 +212,33 @@ final class TouchUITests: XCTestCase {
         fingerTap("Takeoff")
         shot("takeoff-closed")
 
-        // Edit may start on (web 1.1.60-w6c) or off (w6a): the edit bar's
-        // Done means it is on.
-        if !button("Edit").exists && button("Done").exists {
-            note("Edit was already on")
-            fingerTap("Done")
-        }
+        // Edit may start on (web 1.1.60-w6c) or off (w6a). iPhone: the
+        // edit bar's Done means it is on. iPad (Windows-style toolbar):
+        // the Edit toggle's value is 1.
+        let phoneEditing = !button("Edit").exists && button("Done").exists
+        let edit0 = button("Edit")
+        let padEditing = edit0.exists && edit0.elementType == .toggle && "\(edit0.value ?? "")" == "1"
+        if phoneEditing { note("Edit was already on (iPhone)"); fingerTap("Done") }
+        if padEditing { note("Edit was already on (iPad)"); fingerTap("Edit") }
         XCTAssertTrue(fingerTap("Edit"), "tap on Edit did not reach the page")
         shot("after-tap-edit")
-        for label in ["Done", "Select", "Text", "White-out", "Delete", "Save PDF"] {
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        let editTools = phone ? ["Done", "Select", "Text", "White-out", "Delete", "Save PDF"]
+                              : ["Select", "Text", "White-out", "Delete", "Save Job"]
+        for label in editTools {
             XCTAssertTrue(onScreen(label), "\(label) is not fully on screen in Edit")
         }
         checkTouchTargets("Edit on")
-        XCTAssertTrue(fingerTap("Done"), "tap on Done (leave Edit) did not reach the page")
-        shot("after-edit-done")
+        XCTAssertTrue(fingerTap(phone ? "Done" : "Edit"), "tap to leave Edit did not reach the page")
+        shot("after-edit-off")
         for label in ["More", "⋯"] {
             if button(label).exists { fingerTap(label); shot("after-tap-more"); checkTouchTargets("More sheet"); break }
         }
     }
 
-    /// Turned on its side: still the big-button layout (the web view zooms
-    /// a page wider than 699 CSS px), Takeoff's tools still reachable.
+    /// Turned on its side: iPhone keeps the big-button layout (the web view
+    /// zooms the page), iPad its Windows-style toolbar; Takeoff's scale
+    /// and Length still in reach, every button 44 pt.
     func test3Landscape() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }

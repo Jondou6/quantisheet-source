@@ -38,8 +38,11 @@ final class WebViewController: NSObject, ObservableObject {
                 WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         let touch = TouchWebView(frame: .zero, configuration: config)
+        // iPhone only: the iPad keeps the wide page and its Windows-style
+        // toolbar (Roger, Dec 7), made finger-sized by native-bridge.js
+        touch.touchLayout = UIDevice.current.userInterfaceIdiom == .phone
         #if DEBUG
-        touch.touchLayout = !TestHooks.legacy
+        if TestHooks.legacy { touch.touchLayout = false }
         #endif
         webView = touch
         super.init()
@@ -155,11 +158,11 @@ extension WebViewController: WKUIDelegate {
 }
 
 /// The web app uses its finger layout (44 pt bars, big labelled buttons)
-/// when the page is under 700 CSS px wide. On a wider view (an iPad, a
-/// phone on its side) the page is zoomed so it is 699 CSS px wide: the
-/// same layout, every button bigger, instead of the desktop toolbar's
+/// when the page is under 700 CSS px wide. An iPhone on its side is wider
+/// than that: there the page is zoomed so it is 699 CSS px wide, the same
+/// layout with every button bigger, instead of the desktop toolbar's
 /// 28 pt buttons. (Build 1.1.60 (6) set a width=699 viewport from the
-/// page instead; run B on Dec 7 showed iPad ignored it.)
+/// page instead; run B on Dec 7 showed it was ignored.) Off on iPad.
 final class TouchWebView: WKWebView {
     static let touchWidth: CGFloat = 699
     var touchLayout = true
