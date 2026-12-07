@@ -59,7 +59,8 @@ jobs:
         # cancelled at 90 minutes; no .app or DMG was built. The earlier
         # Mac pass (run 47369062759) finished tests in about 33 minutes.
         timeout-minutes: 40
-        continue-on-error: true
+        # A failed test fails the build (Dec 7): with continue-on-error a
+        # green run did not prove the tests passed.
         env:
           QUANTISHEET_FAKE_KEYCHAIN: "1"
           PYTHONUNBUFFERED: "1"
