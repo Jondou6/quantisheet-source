@@ -106,7 +106,9 @@
   //   row 2: thumbnails, find, previous / next, page, zoom
   // The edit bar sits under it (web-edit.js measures the toolbar), and
   // the takeoff column down the right starts with Set Scale / Calibrate.
-  const W = "html.qsApp body:not(.qsPhone) ";
+  // Web 1.1.60-w6d brings its own iPad layout (body.qsTablet, Dec 7); then
+  // these rules stand aside and the web build's toolbar is used.
+  const W = "html.qsApp body:not(.qsPhone):not(.qsTablet) ";
   const WIDE_CSS =
     "@media (min-width: 700px){" +
     W + "{--toolbar-height:96px}" +
@@ -143,7 +145,7 @@
     W + "#qsTakeoffPanel:not(.qsLow){width:340px!important;display:flex;flex-wrap:wrap;" +
     "align-content:flex-start;align-items:center}" +
     W + "#qsTakeoffPanel:not(.qsLow)[hidden]{display:none!important}" +
-    "html.qsApp body:not(.qsPhone):not(.qsEditing) #qsTakeoffPanel:not(.qsLow){top:96px!important}" +
+    "html.qsApp body:not(.qsPhone):not(.qsTablet):not(.qsEditing) #qsTakeoffPanel:not(.qsLow){top:96px!important}" +
     W + "#qsTakeoffPanel:not(.qsLow)>*{flex:0 0 100%;box-sizing:border-box}" +
     W + "#qsTakeoffPanel:not(.qsLow)>div:first-child{order:-10;font-size:15px}" +
     W + "#qsTakeoffPanel:not(.qsLow)>#qsScaleNow{order:-9}" +
