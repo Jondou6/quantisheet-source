@@ -54,5 +54,6 @@ for m in pre:
         __import__(m)
     print("imported", m, flush=True)
 print(sys.version, ssl.OPENSSL_VERSION, "pre:", pre, flush=True)
-ok = sum(once(i, "https") for i in range(3)) + sum(once_http(i) for i in range(3))
-print("RESULT pre=%s ok %d of 6" % (pre, ok), flush=True)
+N = int(os.environ.get("QS_DIAG_N", "3"))
+ok = sum(once(i, "https") for i in range(N)) + sum(once_http(i) for i in range(N))
+print("RESULT close=%s pre=%s ok %d of %d" % (os.environ.get("QS_DIAG_CLOSE", "win"), pre, ok, 2 * N), flush=True)

@@ -26,12 +26,15 @@ jobs:
           pip install -r requirements.txt
           pip install pytest pytest-qt pytest-timeout
           python tools/install_modulor.py
-      - name: one run, with the sockets cancel() sees
+      - name: close the handle (as now) vs shutdown only on macOS, 12 + 12 each
         continue-on-error: true
         run: |
           source .venv/bin/activate
-          python -c "import sys; print(sys.flags, sys.path)"
-          ls .venv/lib/python3.12/site-packages/*.pth || true
-          perl -e 'alarm shift; exec @ARGV' 120 python -u tools/diag/cancel_diag.py 2>&1 | grep -E "DIAG|RESULT|got=" | head -20
-          echo "--- same, python -S (no site .pth files), site-packages on PYTHONPATH"
-          PYTHONPATH=.venv/lib/python3.12/site-packages perl -e 'alarm shift; exec @ARGV' 120 python -S -u tools/diag/cancel_diag.py 2>&1 | grep -E "DIAG|RESULT|got=|Error" | head -20
+          for mode in always win always win; do
+            QS_DIAG_N=12 QS_DIAG_CLOSE=$mode perl -e 'alarm shift; exec @ARGV' 600 python -u tools/diag/cancel_diag.py 2>&1 | grep -E "RESULT" || echo "TIMEOUT $mode"
+          done
+      - name: pytest, shutdown only on macOS
+        continue-on-error: true
+        run: |
+          source .venv/bin/activate
+          for i in 1 2 3; do python -m pytest -q -p no:cacheprovider -rf tests/test_polish_nov9.py -k "cancel" 2>&1 | tail -1; done

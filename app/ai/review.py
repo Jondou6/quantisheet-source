@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import socket
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -115,6 +116,8 @@ class Cancel:
             # first so nothing closes that number again later. A TLS
             # socket the reader already closed raises ValueError, not
             # OSError (Venice, Nov 9 - P4-2)
+            if os.environ.get("QS_DIAG_CLOSE", "win") == "win" and sys.platform != "win32":
+                continue
             try:
                 fd = sk.detach()
                 if fd is not None and fd >= 0:
