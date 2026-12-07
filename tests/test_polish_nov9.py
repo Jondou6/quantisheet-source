@@ -422,6 +422,11 @@ def _run_and_cancel(host, after=0.5, received=None):
         time.sleep(after)
     tok.cancel()
     th.join(10)
+    if th.is_alive():
+        # say where the reader is stuck (macOS runs, Dec 4-6: got == {})
+        import faulthandler
+        import sys
+        faulthandler.dump_traceback(file=sys.stderr, all_threads=True)
     return got, tok
 
 

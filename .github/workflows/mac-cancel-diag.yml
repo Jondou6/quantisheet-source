@@ -9,12 +9,33 @@ permissions:
 jobs:
   diag:
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 60
+    env:
+      QUANTISHEET_FAKE_KEYCHAIN: "1"
+      PYTHONUNBUFFERED: "1"
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install cryptography pytest pymupdf
-      - run: python -u tools/diag/cancel_diag.py
-        timeout-minutes: 5
+      - run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          python -m pip install --upgrade pip wheel
+          pip install -r requirements.txt
+          pip install pytest pytest-qt pytest-timeout
+          python tools/install_modulor.py
+          python -c "import ssl, sys; print(ssl.SSLContext, ssl.create_default_context)"
+      - name: the file alone
+        continue-on-error: true
+        run: |
+          source .venv/bin/activate
+          python -u -m pytest -q -p no:cacheprovider -rfE tests/test_polish_nov9.py -k "cancel" -s 2>&1 | tail -80
+      - name: full suite, stop at that test
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          source .venv/bin/activate
+          python -u -m pytest -q -p no:cacheprovider --timeout=600 --ignore=tests/test_onboard.py -rfE \
+            -k "not zzz" tests/ 2>&1 | grep -v "^\." | tail -150
