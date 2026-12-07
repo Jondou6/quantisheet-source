@@ -1,5 +1,5 @@
-# Throwaway (Dec 7): why test_cancel_ends_a_waiting_https_request fails on
-# every macOS run. Runs only on this branch; no secrets, nothing uploaded.
+# Throwaway (Dec 7): why the cancel tests fail on macOS with the full
+# requirements installed. Runs only on this branch; no secrets.
 name: Mac cancel diag
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   diag:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 40
     env:
       QUANTISHEET_FAKE_KEYCHAIN: "1"
       PYTHONUNBUFFERED: "1"
@@ -26,16 +26,17 @@ jobs:
           pip install -r requirements.txt
           pip install pytest pytest-qt pytest-timeout
           python tools/install_modulor.py
-          python -c "import ssl, sys; print(ssl.SSLContext, ssl.create_default_context)"
-      - name: the file alone
+      - name: bisect
         continue-on-error: true
         run: |
           source .venv/bin/activate
-          python -u -m pytest -q -p no:cacheprovider -rfE tests/test_polish_nov9.py -k "cancel" -s 2>&1 | tail -80
-      - name: full suite, stop at that test
+          for pre in "" "app" "conftest" "PySide6.QtWidgets" "qapp" "conftest qapp"; do
+            timeout 120 python -u tools/diag/cancel_diag.py $pre 2>&1 | grep -E "RESULT|got=\{\}|File " | head -30 || echo "TIMEOUT pre=$pre"
+          done
+      - name: pytest variants
         continue-on-error: true
-        timeout-minutes: 45
         run: |
           source .venv/bin/activate
-          python -u -m pytest -q -p no:cacheprovider --timeout=600 --ignore=tests/test_onboard.py -rfE \
-            -k "not zzz" tests/ 2>&1 | grep -v "^\." | tail -150
+          python -m pytest -q -p no:cacheprovider -rf tests/test_polish_nov9.py -k "cancel_ends_a_waiting" 2>&1 | tail -5
+          python -m pytest -q -p no:cacheprovider -p no:pytestqt -rf tests/test_polish_nov9.py -k "cancel_ends_a_waiting" 2>&1 | tail -5
+          python -m pytest -q -p no:cacheprovider -p no:timeout -rf tests/test_polish_nov9.py -k "cancel_ends_a_waiting" 2>&1 | tail -5

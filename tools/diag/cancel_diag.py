@@ -34,6 +34,25 @@ def once(i, variant):
     finally:
         srv.shutdown(); srv.server_close()
 
-print(sys.version, ssl.OPENSSL_VERSION, flush=True)
-ok = sum(once(i, "as is") for i in range(3))
-print("as is: ok", ok, "of 3", flush=True)
+def once_http(i):
+    srv = T._slow_server()
+    got, tok = T._run_and_cancel(f"http://127.0.0.1:{srv.server_port}", after=0.5)
+    print(f"http run {i} got={got}", flush=True)
+    if not got:
+        faulthandler.dump_traceback(all_threads=True)
+    srv.shutdown(); srv.server_close()
+    return bool(got) and got.get("t", 99) < 3
+
+pre = sys.argv[1:]
+for m in pre:
+    if m == "qapp":
+        from PySide6.QtWidgets import QApplication
+        _qa = QApplication.instance() or QApplication([])
+    elif m == "conftest":
+        import conftest  # noqa
+    else:
+        __import__(m)
+    print("imported", m, flush=True)
+print(sys.version, ssl.OPENSSL_VERSION, "pre:", pre, flush=True)
+ok = sum(once(i, "https") for i in range(3)) + sum(once_http(i) for i in range(3))
+print("RESULT pre=%s ok %d of 6" % (pre, ok), flush=True)
