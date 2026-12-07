@@ -65,6 +65,12 @@ enum TestHooks {
         let url: URL
         if args.contains("-QSOpenSamplePDF") {
             url = FileManager.default.temporaryDirectory.appendingPathComponent("Sample Plan A101.pdf")
+        } else if args.contains("-QSOpenInPlacePDF") {
+            // stands in for a file another app or iCloud Drive shares in
+            // place (the simulator test can't put one outside the app)
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("InPlace", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            url = dir.appendingPathComponent("Plan In Place P301.pdf")
         } else if args.contains("-QSOpenInboxPDF") {
             let inbox = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("Inbox", isDirectory: true)
@@ -103,7 +109,7 @@ enum TestHooks {
         }
         do {
             try data.write(to: url, options: .atomic)
-            model.receive(url)
+            model.receive(url, inPlace: args.contains("-QSOpenInPlacePDF") ? true : nil)
         } catch {
             model.alertMessage = "Sample PDF failed: \(error.localizedDescription)"
         }

@@ -43,9 +43,10 @@ final class TouchUITests: XCTestCase {
         return q.exists ? q.label : "(no tap probe label)"
     }
 
-    private func launch(_ extra: [String] = []) {
+    private func launch(_ extra: [String] = [], env: [String: String] = [:]) {
         app = XCUIApplication()
         app.launchArguments = ["-QSTapProbe"] + extra
+        app.launchEnvironment = env
         app.launch()
         XCTAssertTrue(web.waitForExistence(timeout: 30), "web view did not appear")
     }
@@ -381,6 +382,14 @@ final class TouchUITests: XCTestCase {
             }
         }
         XCTAssertTrue(fingerTap("Save PDF", settle: 4), "tap on Save PDF did not reach the page")
+        // a copy from Mail can't be saved over: the app says so and offers Save to Files
+        let box = app.alerts.firstMatch
+        let said = box.waitForExistence(timeout: 20)
+        note("box after Save PDF of a copy: \(said ? box.label : "none") / " +
+             box.staticTexts.allElementsBoundByIndex.map { $0.label }.joined(separator: " | "))
+        shot("inbox-pdf-save-copy-box")
+        XCTAssertTrue(said && box.label.contains("copy"), "Save PDF of a Mail copy did not explain it was a copy")
+        if box.buttons["Save to Files…"].exists { box.buttons["Save to Files…"].tap() }
         let sheet = app.otherElements["ActivityListView"].waitForExistence(timeout: 20)
             || app.buttons["Save to Files"].exists
             || app.cells["Save to Files"].exists
@@ -392,5 +401,58 @@ final class TouchUITests: XCTestCase {
             let b = app.buttons[name].firstMatch
             if b.exists && b.isHittable { b.tap(); break }
         }
+    }
+
+    /// Opened in place (Files "Always Open With", or an app that shares the
+    /// original): add text, Save PDF, and the original file itself must
+    /// change. The app's Debug-only check reads the file back after saving
+    /// (bytes changed, still a PDF, the typed word in its text).
+    func test6OpenInPlaceEditSaveOverOriginal() throws {
+        launch(["-QSOpenInPlacePDF"], env: ["QS_SAVE_PROBE": "QSPROBE"])
+        let gone = button("Open a PDF").waitForNonExistence(timeout: 45)
+        sleep(4)
+        shot("inplace-pdf-open")
+        XCTAssertTrue(gone, "the in-place PDF did not open")
+
+        // Edit on, Text, a tap on the plan, type a word
+        let e = button("Edit")
+        let on = (e.exists && e.elementType == .toggle && "\(e.value ?? "")" == "1") || button("Done").exists
+        if !on { fingerTap("Edit") }
+        if fingerTap("Text") {
+            let wf = web.frame
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: wf.minX + wf.width * 0.45, dy: wf.minY + wf.height * 0.22)).tap()
+            sleep(2)
+            if app.keyboards.firstMatch.waitForExistence(timeout: 5) {
+                app.typeText("QSPROBE")
+            } else {
+                note("no keyboard after tapping the plan with Text; nothing typed")
+            }
+            sleep(1)
+            // click off the box so it is committed
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: wf.minX + wf.width * 0.8, dy: wf.minY + wf.height * 0.12)).tap()
+            sleep(1)
+        } else {
+            note("Text tool not found; saving without a typed word")
+        }
+        shot("inplace-after-text")
+        if !button("Save PDF").exists {
+            for label in ["Tools", "More", "»", ">>", "⋯"] where button(label).exists {
+                fingerTap(label); break
+            }
+        }
+        XCTAssertTrue(fingerTap("Save PDF", settle: 4), "tap on Save PDF did not reach the page")
+        let box = app.alerts.firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 25), "no box after Save PDF")
+        let texts = box.staticTexts.allElementsBoundByIndex.map { $0.label }.joined(separator: " | ")
+        note("box after Save PDF in place: \(box.label) / \(texts)")
+        shot("inplace-saved-box")
+        XCTAssertEqual(box.label, "Saved", "Save PDF did not save over the original: \(texts)")
+        XCTAssertTrue(texts.contains("changed=true"), "the original file did not change: \(texts)")
+        XCTAssertTrue(texts.contains("pdf=true"), "the original is no longer a PDF: \(texts)")
+        note("typed word in the saved file: \(texts.contains("QSPROBE=true"))")
+        XCTAssertTrue(box.buttons["Share a Copy…"].exists, "no Share a Copy choice after saving")
+        box.buttons["OK"].tap()
     }
 }

@@ -51,6 +51,22 @@ struct ContentView: View {
             .sheet(item: $model.exported) { file in
                 ShareSheet(items: [file.url])
             }
+            .background(
+                // Save PDF's result (saved over the original, or only a copy)
+                Color.clear.alert(model.saveNotice?.title ?? "", isPresented: Binding(
+                    get: { model.saveNotice != nil },
+                    set: { if !$0 { model.saveNotice = nil } }), presenting: model.saveNotice) { notice in
+                    Button(notice.offerLabel) {
+                        model.saveNotice = nil
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            model.exported = ExportedFile(url: notice.copy)
+                        }
+                    }
+                    Button("OK", role: .cancel) { model.saveNotice = nil }
+                } message: { notice in
+                    Text(notice.message)
+                }
+            )
             .alert("QuantiSheet", isPresented: Binding(
                 get: { model.alertMessage != nil },
                 set: { if !$0 { model.alertMessage = nil } })) {

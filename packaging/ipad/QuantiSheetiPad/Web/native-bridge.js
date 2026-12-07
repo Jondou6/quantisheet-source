@@ -305,6 +305,17 @@
 
   let chunks = [];
   let pendingName = "";
+  // A PDF the web app opened by itself (Recent jobs, its own file input) is
+  // not the file iOS handed over, so Save PDF must not write over that file.
+  let nativeOpening = false;
+  let watchingDocs = false;
+  function watchDocs(app) {
+    if (watchingDocs || !app || !app.eventBus) return;
+    watchingDocs = true;
+    app.eventBus.on("documentloaded", () => {
+      if (!nativeOpening) post({ type: "foreignDoc" });
+    });
+  }
 
   const bridge = {
     version: 1,
@@ -329,11 +340,16 @@
       const name = pendingName;
       try {
         const app = await viewerReady();
+        watchDocs(app);
         if (window.QSWeb && window.QSWeb.setName) window.QSWeb.setName(name);
+        nativeOpening = true;
         await app.open({ data: bytes, originalUrl: name });
+        await new Promise((r) => setTimeout(r, 1500));
+        nativeOpening = false;
         post({ type: "opened", name: name, size: size });
         return true;
       } catch (e) {
+        nativeOpening = false;
         post({ type: "openError", name: name, message: String(e && e.message || e) });
         return false;
       }
@@ -341,7 +357,8 @@
 
     // tell native about the page (used by the launch test)
     reportReady() {
-      viewerReady().then(() => {
+      viewerReady().then((readyApp) => {
+        watchDocs(readyApp);
         // Whether Edit starts on or off is the web build's rule, the
         // same in the app as on the website (Dec 7: on everywhere).
         addZoomButtons();

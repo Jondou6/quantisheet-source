@@ -1,6 +1,10 @@
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
+#if DEBUG
+import PDFKit
+import CryptoKit
+#endif
 
 /// A file the web app asked to save (Save PDF, CSV, Excel, job...).
 struct ExportedFile: Identifiable {
@@ -8,11 +12,37 @@ struct ExportedFile: Identifiable {
     let url: URL
 }
 
+/// The PDF iOS handed to QuantiSheet. Opened in place (Files "Always Open
+/// With", Open in from an app that shares the original), Save PDF writes
+/// over it, as Save does on Windows. Handed over as a copy (most Mail and
+/// AirDrop paths put a copy in Documents/Inbox), the original can't be
+/// reached, so Save PDF says so and offers Save to Files.
+struct OpenedFile {
+    let name: String
+    let url: URL
+    let inPlace: Bool
+    let bookmark: Data?
+}
+
+/// What Save PDF did, shown in a box with a "Share a Copy" choice.
+struct SaveNotice: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let copy: URL          // a copy of what was saved, for Share / Save to Files
+    let offerLabel: String
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     @Published var exported: ExportedFile?
     @Published var alertMessage: String?
     @Published var showImporter = false
+    @Published var saveNotice: SaveNotice?
+
+    /// The PDF iOS handed over most recently (nil after the web app opens
+    /// another PDF by itself, e.g. from Recent jobs).
+    private(set) var current: OpenedFile?
 
     /// PDFs received before the web view finished loading.
     private(set) var pendingPDFs: [(name: String, data: Data)] = []
@@ -25,7 +55,10 @@ final class AppModel: ObservableObject {
         flushPending()
     }
 
-    func receive(_ url: URL) {
+    /// inPlace nil: decided by where the file is. A file inside the app's
+    /// own container (Documents/Inbox, tmp) is a copy; anywhere else (another
+    /// app's folder, iCloud Drive, a file provider) is the original.
+    func receive(_ url: URL, inPlace: Bool? = nil) {
         guard url.isFileURL else { return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -57,6 +90,13 @@ final class AppModel: ObservableObject {
             alertMessage = "\(url.lastPathComponent) isn't a PDF, so QuantiSheet can't open it."
             return
         }
+        let original = inPlace ?? !Self.isInsideAppContainer(url)
+        let bookmark = original ? (try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil,
+                                                          relativeTo: nil)) : nil
+        current = OpenedFile(name: url.lastPathComponent, url: url, inPlace: original, bookmark: bookmark)
+        #if DEBUG
+        Self.debugOpenedHash = Self.digest(bytes)
+        #endif
         pendingPDFs.append((name: url.lastPathComponent, data: bytes))
         // "Open in place": the system may hand us the original. We only read it.
         flushPending()
@@ -69,6 +109,15 @@ final class AppModel: ObservableObject {
         for item in items {
             web.openPDF(name: item.name, data: item.data)
         }
+    }
+
+    static func isInsideAppContainer(_ url: URL) -> Bool {
+        func real(_ path: String) -> String {
+            URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+        }
+        let home = real(NSHomeDirectory())
+        let path = real(url.path)
+        return path == home || path.hasPrefix(home + "/")
     }
 
     static func looksLikePDF(_ data: Data) -> Bool {
@@ -89,6 +138,10 @@ final class AppModel: ObservableObject {
             flushPending()
         case "opened":
             break
+        case "foreignDoc":
+            // the web app opened a PDF by itself: Save PDF no longer means
+            // the file iOS handed over
+            current = nil
         case "pickPDF":
             // The web app's Open / Open a PDF: the Files picker (PDFs only)
             showImporter = true
@@ -119,6 +172,18 @@ final class AppModel: ObservableObject {
     }
 
     private func saveExport(name: String, data: Data) {
+        // Save PDF of the file iOS handed over: the web app names the
+        // download after the open file. Other downloads (CSV, Excel, job,
+        // reports) keep going to the share sheet.
+        if let cur = current, name == cur.name, Self.looksLikePDF(data) {
+            saveOriginal(cur, data: data)
+            return
+        }
+        guard let url = writeTemp(name: name, data: data) else { return }
+        exported = ExportedFile(url: url)
+    }
+
+    private func writeTemp(name: String, data: Data) -> URL? {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("Exports", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -126,11 +191,76 @@ final class AppModel: ObservableObject {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let url = dir.appendingPathComponent(name)
             try data.write(to: url, options: .atomic)
-            exported = ExportedFile(url: url)
+            return url
         } catch {
             alertMessage = "The file couldn't be saved. \(error.localizedDescription)"
+            return nil
         }
     }
+
+    /// Write Save PDF's bytes over the original (a coordinated write, inside
+    /// the security scope iOS gave with the file), or say why not.
+    private func saveOriginal(_ cur: OpenedFile, data: Data) {
+        guard let copy = writeTemp(name: cur.name, data: data) else { return }
+        guard cur.inPlace else {
+            saveNotice = SaveNotice(
+                title: "Saved as a copy",
+                message: "\(cur.name) came to QuantiSheet as a copy (from Mail or AirDrop), " +
+                    "so the original can't be changed. Save it to Files or send it on instead.",
+                copy: copy, offerLabel: "Save to Files…")
+            return
+        }
+        var url = cur.url
+        if let bm = cur.bookmark {
+            var stale = false
+            if let resolved = try? URL(resolvingBookmarkData: bm, options: [], relativeTo: nil,
+                                       bookmarkDataIsStale: &stale) {
+                url = resolved
+            }
+        }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        var coordError: NSError?
+        var writeError: Error?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordError) { target in
+            do {
+                // Not .atomic: the grant covers the file, not its folder,
+                // so a temporary file beside it may be refused.
+                try data.write(to: target)
+            } catch {
+                writeError = error
+            }
+        }
+        if let err = writeError ?? coordError {
+            saveNotice = SaveNotice(
+                title: "Couldn't save over \(cur.name)",
+                message: "\(err.localizedDescription)\nSave it to Files or send it on instead.",
+                copy: copy, offerLabel: "Save to Files…")
+            return
+        }
+        var message = "Your changes are in \(cur.name)."
+        #if DEBUG
+        message += " " + Self.debugCheck(url)
+        #endif
+        saveNotice = SaveNotice(title: "Saved", message: message, copy: copy, offerLabel: "Share a Copy…")
+    }
+
+    #if DEBUG
+    static var debugOpenedHash = ""
+    static func digest(_ d: Data) -> String { SHA256.hash(data: d).description }
+
+    /// For the simulator test: what the original file holds now.
+    static func debugCheck(_ url: URL) -> String {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let data = (try? Data(contentsOf: url)) ?? Data()
+        let text = PDFDocument(url: url)?.string ?? ""
+        let probe = ProcessInfo.processInfo.environment["QS_SAVE_PROBE"] ?? "QSPROBE"
+        return "[check: \(data.count) bytes, changed=\(digest(data) != debugOpenedHash), " +
+            "pdf=\(looksLikePDF(data)), " +
+            "text has \(probe)=\(text.contains(probe))]"
+    }
+    #endif
 
     static func safeFileName(_ raw: String) -> String {
         var name = raw.replacingOccurrences(of: "/", with: "-")
