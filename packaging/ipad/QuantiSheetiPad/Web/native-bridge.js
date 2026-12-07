@@ -40,6 +40,79 @@
     }
   }
 
+  // The finger layout (body.qsPhone, a page under 700 CSS px; on an iPad
+  // the native view zooms the page so it is one too). Run B (Dec 7) found
+  // Calibrate below the bottom of the screen on iPhone, half the bottom
+  // bar and most of the edit bar scrolled out of sight, and a 36 px
+  // "Service tools". Here:
+  //   * the takeoff strip starts like the Windows Takeoff tab: Set Scale
+  //     and Calibrate first, then Length, Area, Count..., then the name
+  //   * the bottom bar shows every tool, four to a row (as web 1.1.60-w6b)
+  //   * the edit bar wraps onto rows instead of scrolling sideways
+  //   * zoom out / in buttons on the page (added below if the web build
+  //     has none)
+  // (html:root outranks web-phone.js's own "html body.qsPhone" rules)
+  const P = "html:root body.qsPhone ";
+  const TOUCH_CSS =
+    "#qsWebOpenBig,#qsWebServiceBig{min-height:44px!important}" +
+    // bottom bar: all in view
+    "html:root body.qsPhone:not(.qsEditing) #qsBottomBar{display:grid!important;" +
+    "grid-template-columns:repeat(4,minmax(0,1fr));gap:6px!important;overflow:visible!important;" +
+    "-webkit-mask-image:none!important;mask-image:none!important}" +
+    P + "#qsBottomBar>button{width:100%;padding:0 2px!important;font-size:14px!important;" +
+    "overflow:hidden;text-overflow:ellipsis}" +
+    // edit bar: rows, nothing out of sight
+    P + "#qsEditBar{flex-wrap:wrap!important;overflow:visible!important;row-gap:6px!important;" +
+    "-webkit-mask-image:none!important;mask-image:none!important}" +
+    P + "#qsEditBar>*{flex:1 0 auto!important}" +
+    P + "#qsEditBar .qsSep{display:none!important}" +
+    // takeoff strip: scale first, the Windows order
+    P + "#qsTakeoffPanel.qsLow{flex-direction:row!important;flex-wrap:wrap!important;" +
+    "align-content:flex-start;align-items:center;padding-top:6px!important}" +
+    P + "#qsTakeoffPanel.qsLow>*{flex:0 0 100%;box-sizing:border-box}" +
+    // a short screen (iPhone SE: 647 pt under the status bar): a taller
+    // strip so Length, Area and Count show under the scale row
+    "@media (max-height: 700px){" + P + "#qsTakeoffPanel.qsLow{height:46vh!important}}" +
+    P + "#qsTakeoffPanel.qsLow>div:first-child{display:none}" +
+    P + "#qsTakeoffPanel.qsLow>#qsScaleNow{order:-9;margin:0 0 2px!important}" +
+    P + "#qsTakeoffPanel.qsLow>#qsSaid{order:-8}" +
+    P + "#qsTakeoffPanel.qsLow>#qsPreset{order:-7;flex:0 0 auto;max-width:none!important}" +
+    P + "#qsTakeoffPanel.qsLow>button[data-tool=calibrate]{order:-7;flex:0 0 auto}" +
+    P + "#qsTakeoffPanel.qsLow>label:has(#qsEvery){order:-7;flex:0 0 auto}" +
+    P + "#qsTakeoffPanel.qsLow>#qsCal{order:-6}" +
+    P + "#qsTakeoffPanel.qsLow>#qsTools{order:-5;margin-top:2px!important}" +
+    P + "#qsTakeoffPanel.qsLow>#qsNameRow{order:-4}" +
+    P + "#qsTakeoffPanel input:not([type=checkbox]):not([type=radio])," + P + "#qsTakeoffPanel select" +
+    "{min-height:44px!important;font-size:16px!important;box-sizing:border-box}" +
+    // Estimate, Service and Bid Tools are on the bottom bar: not twice
+    P + "#qsWebEstimate2," + P + "#qsWebService2," + P + "#qsWebBid2{display:none!important}" +
+    P + "#qsTakeoffPanel label{display:inline-flex!important;align-items:center;gap:6px;" +
+    "min-height:44px;margin:0 8px 0 0!important}" +
+    // zoom out / in on the page's lower right (as web 1.1.60-w6b)
+    "#qsZoom{display:none}" +
+    P + "#qsZoom{display:flex;flex-direction:column;gap:8px;position:fixed;right:10px;" +
+    "bottom:calc(var(--qsViewB,56px) + 12px);z-index:99999}" +
+    "html:root body.qsPhone.qsNoDoc #qsZoom{display:none}" +
+    P + "#qsZoom button{width:44px;height:44px;border-radius:22px;border:1px solid #9fb3b0;" +
+    "background:rgba(255,255,255,.92);color:#0e6a60;font:600 24px/1 system-ui,sans-serif;" +
+    "box-shadow:0 1px 4px rgba(0,0,0,.25);padding:0;cursor:pointer}";
+
+  function addZoomButtons() {
+    if (LEGACY || document.getElementById("qsZoom") || !document.body) return;
+    const app = window.PDFViewerApplication;
+    const box = document.createElement("div");
+    box.id = "qsZoom";
+    for (const [id, text, title, fn] of [["qsZoomIn", "+", "Zoom in", "zoomIn"],
+                                         ["qsZoomOut", "\u2212", "Zoom out", "zoomOut"]]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.id = id; b.textContent = text; b.title = title;
+      b.setAttribute("aria-label", title);
+      b.addEventListener("click", () => { if (app && app.pdfDocument) app[fn](); });
+      box.appendChild(b);
+    }
+    document.body.appendChild(box);
+  }
+
   // No iOS text-selection / callout menu on chrome. Inputs, the PDF text
   // layer and annotation editors still allow the usual callout.
   function installChromeCss() {
@@ -61,32 +134,23 @@
       "#qsTakeoffPanel input{min-height:36px;font-size:16px}" +
       "#qsTakeoffPanel input[type=checkbox]{width:22px;height:22px;min-height:0;vertical-align:middle}" +
       "#qsTakeoffPanel label{padding:4px 0}" +
-      "#qsEditBar button,#qsEditBar select{min-height:44px!important;min-width:44px}");
+      "#qsEditBar button,#qsEditBar select{min-height:44px!important;min-width:44px}" +
+      TOUCH_CSS);
     parent.appendChild(style);
   }
 
   // One touch layout everywhere in the app. The web app switches to its
-  // finger layout (44 px top bar, big labelled buttons along the bottom)
-  // when the page is under 700 CSS px wide. A phone held upright already
-  // is; an iPad, or a phone on its side, would get the desktop toolbar with
-  // 28 px buttons. There the page is laid out 699 px wide and scaled up to
-  // the screen, so every button gets bigger instead of smaller.
-  const TOUCH_WIDTH = 699;
-  function wideScreen() {
-    const s = window.screen || {};
-    const short = Math.min(s.width || 0, s.height || 0);
-    const long = Math.max(s.width || 0, s.height || 0);
-    const landscape = window.matchMedia &&
-      window.matchMedia("(orientation: landscape)").matches;
-    return short > TOUCH_WIDTH || (landscape && long > TOUCH_WIDTH);
-  }
+  // finger layout when the page is under 700 CSS px wide. On a screen
+  // wider than that (an iPad, a phone on its side) the native web view
+  // zooms the page (WKWebView.pageZoom, TouchWebView in
+  // WebViewController.swift) so it is 699 CSS px wide and every button
+  // gets bigger. Build 1.1.60 (6)'s way, a width=699 viewport, was
+  // ignored on iPad (run B: Takeoff stayed 62x28 pt in the desktop bar).
   function applyTouchViewport() {
     if (LEGACY) return;
     const meta = document.querySelector('meta[name="viewport"]');
     if (!meta) return;
-    const want = wideScreen()
-      ? "width=" + TOUCH_WIDTH + ", user-scalable=no, viewport-fit=cover"
-      : "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover";
+    const want = "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover";
     if (meta.getAttribute("content") !== want) meta.setAttribute("content", want);
   }
 
@@ -200,21 +264,9 @@
     // tell native about the page (used by the launch test)
     reportReady() {
       viewerReady().then(() => {
-        // The touch layout starts with Edit off, the same on iPhone and
-        // iPad (the wide desktop layout starts with it on). web-qs.js
-        // decides one step after PDF.js is ready, so check a moment later.
-        setTimeout(() => {
-          const touch = window.matchMedia &&
-            window.matchMedia("(max-width: 699px)").matches;
-          const app = window.PDFViewerApplication;
-          const edit = document.getElementById("qsWebEdit");
-          if (!LEGACY && touch && document.body.classList.contains("qsEditing") &&
-              !(app && app.pdfDocument)) {
-            // what web-qs.js setEditing(app, false) does with no PDF open
-            document.body.classList.remove("qsEditing");
-            if (edit) edit.setAttribute("aria-pressed", "false");
-          }
-        }, 600);
+        // Whether Edit starts on or off is the web build's rule, the
+        // same in the app as on the website (Dec 7: on everywhere).
+        addZoomButtons();
         post({
           type: "ready",
           href: location.href,

@@ -37,7 +37,11 @@ final class WebViewController: NSObject, ObservableObject {
             config.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        webView = WKWebView(frame: .zero, configuration: config)
+        let touch = TouchWebView(frame: .zero, configuration: config)
+        #if DEBUG
+        touch.touchLayout = !TestHooks.legacy
+        #endif
+        webView = touch
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -147,6 +151,26 @@ extension WebViewController: WKUIDelegate {
             UIApplication.shared.open(url)
         }
         return nil
+    }
+}
+
+/// The web app uses its finger layout (44 pt bars, big labelled buttons)
+/// when the page is under 700 CSS px wide. On a wider view (an iPad, a
+/// phone on its side) the page is zoomed so it is 699 CSS px wide: the
+/// same layout, every button bigger, instead of the desktop toolbar's
+/// 28 pt buttons. (Build 1.1.60 (6) set a width=699 viewport from the
+/// page instead; run B on Dec 7 showed iPad ignored it.)
+final class TouchWebView: WKWebView {
+    static let touchWidth: CGFloat = 699
+    var touchLayout = true
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard touchLayout else { return }
+        let width = bounds.width
+        guard width > 0 else { return }
+        let zoom = width > Self.touchWidth ? width / Self.touchWidth : 1
+        if abs(pageZoom - zoom) > 0.001 { pageZoom = zoom }
     }
 }
 

@@ -53,11 +53,56 @@ final class TouchUITests: XCTestCase {
     /// A web button by its visible text (first match that is on screen).
     /// (Web buttons with a title= expose "Text title..." or the title as
     /// their label, so a label that starts with the text also counts.)
+    /// A button with aria-pressed (the web app's Edit) is a toggle to
+    /// XCUITest, not a button: run B (Dec 7) reported "MISSING button
+    /// 'Edit'" on all three devices because only buttons were searched.
     private func button(_ label: String) -> XCUIElement {
-        let exact = web.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
-        if exact.exists { return exact }
-        return web.buttons.matching(NSPredicate(
-            format: "label == %@ OR label BEGINSWITH %@", label, label + " ")).firstMatch
+        let queries = [web.buttons, web.descendants(matching: .toggle)]
+        for q in queries {
+            let exact = q.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            if exact.exists { return exact }
+        }
+        for q in queries {
+            let near = q.matching(NSPredicate(format: "label BEGINSWITH %@", label + " ")).firstMatch
+            if near.exists { return near }
+        }
+        return web.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    private var screenFrame: CGRect { app.windows.firstMatch.frame }
+
+    /// Fully on screen and tappable (not scrolled away, not covered).
+    @discardableResult
+    private func onScreen(_ label: String) -> Bool {
+        let b = button(label)
+        guard b.exists else { note("on screen? '\(label)': MISSING"); return false }
+        let f = b.frame
+        let inside = screenFrame.insetBy(dx: -0.5, dy: -0.5).contains(f)
+        let ok = inside && b.isHittable && f.width >= 43.5 && f.height >= 43.5
+        note("on screen? '\(label)' frame=\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height)) inside=\(inside) hittable=\(b.isHittable) -> \(ok ? "OK" : "NOT OK")")
+        return ok
+    }
+
+    /// Every web button and toggle that is on screen is at least 44 x 44 pt
+    /// (Apple's minimum). Ones scrolled out of view are skipped here; the
+    /// tools that must be in view are checked by name with onScreen().
+    private func checkTouchTargets(_ place: String) {
+        let screen = screenFrame
+        var bad: [String] = []
+        var count = 0
+        for q in [web.buttons, web.descendants(matching: .toggle)] {
+            for e in q.allElementsBoundByIndex {
+                let f = e.frame
+                if f.isEmpty || !screen.contains(f) { continue }
+                count += 1
+                if f.width < 43.5 || f.height < 43.5 {
+                    bad.append("'\(e.label.prefix(24))' \(Int(f.width))x\(Int(f.height)) at \(Int(f.minX)),\(Int(f.minY))")
+                }
+            }
+        }
+        note("touch targets [\(place)]: \(count) on screen, " +
+             (bad.isEmpty ? "all 44 pt or more" : "\(bad.count) under 44 pt: " + bad.joined(separator: "; ")))
+        XCTAssertTrue(bad.isEmpty, "buttons under 44 pt on \(place): \(bad.joined(separator: "; "))")
     }
 
     /// Tap like a finger: at the centre of the element's frame on screen.
@@ -111,6 +156,7 @@ final class TouchUITests: XCTestCase {
         sleep(3)
         note("device: \(UIDevice.current.name) screen=\(XCUIScreen.main.screenshot().image.size)")
         shot("start-screen")
+        checkTouchTargets("start screen")
 
         XCTAssertTrue(fingerTap("Service tools"), "tap on Service tools did not reach the page")
         shot("after-tap-service-tools")
@@ -139,29 +185,69 @@ final class TouchUITests: XCTestCase {
         shot("sample-pdf-open")
         XCTAssertTrue(gone, "sample PDF did not open")
 
+        checkTouchTargets("PDF open")
+
         XCTAssertTrue(fingerTap("Takeoff"), "tap on Takeoff did not reach the page")
         shot("after-tap-takeoff")
-        if button("Calibrate").exists {
-            fingerTap("Calibrate")
-            shot("after-tap-calibrate")
+        // the Windows Takeoff tab's tools, all in view without scrolling
+        for label in ["Calibrate", "Length", "Area", "Count"] {
+            XCTAssertTrue(onScreen(label), "\(label) is not fully on screen after Takeoff")
         }
+        checkTouchTargets("Takeoff open")
+        XCTAssertTrue(fingerTap("Calibrate"), "tap on Calibrate did not reach the page")
+        shot("after-tap-calibrate")
         if fingerTap("Length") {
             // two finger taps on the plan: a length line between them
             let wf = web.frame
-            for (x, y) in [(0.30, 0.45), (0.70, 0.45)] {
+            for (x, y) in [(0.30, 0.30), (0.70, 0.30)] {
                 app.coordinate(withNormalizedOffset: .zero)
                     .withOffset(CGVector(dx: wf.minX + wf.width * x, dy: wf.minY + wf.height * y)).tap()
                 sleep(1)
             }
             note("after Length taps: \(probe())")
             shot("after-length-two-taps")
+        } else {
+            XCTFail("tap on Length did not reach the page")
         }
         fingerTap("Takeoff")
+        shot("takeoff-closed")
+
+        // Edit may start on (web 1.1.60-w6c) or off (w6a): the edit bar's
+        // Done means it is on.
+        if !button("Edit").exists && button("Done").exists {
+            note("Edit was already on")
+            fingerTap("Done")
+        }
         XCTAssertTrue(fingerTap("Edit"), "tap on Edit did not reach the page")
         shot("after-tap-edit")
-        fingerTap("Edit")
-        for label in ["More", "⋯"] {
-            if button(label).exists { fingerTap(label); shot("after-tap-more"); break }
+        for label in ["Done", "Select", "Text", "White-out", "Delete", "Save PDF"] {
+            XCTAssertTrue(onScreen(label), "\(label) is not fully on screen in Edit")
         }
+        checkTouchTargets("Edit on")
+        XCTAssertTrue(fingerTap("Done"), "tap on Done (leave Edit) did not reach the page")
+        shot("after-edit-done")
+        for label in ["More", "⋯"] {
+            if button(label).exists { fingerTap(label); shot("after-tap-more"); checkTouchTargets("More sheet"); break }
+        }
+    }
+
+    /// Turned on its side: still the big-button layout (the web view zooms
+    /// a page wider than 699 CSS px), Takeoff's tools still reachable.
+    func test3Landscape() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        launch(["-QSOpenSamplePDF"])
+        let gone = button("Open a PDF").waitForNonExistence(timeout: 45)
+        sleep(4)
+        note("landscape screen=\(screenFrame.size) web=\(web.frame)")
+        shot("landscape-pdf-open")
+        XCTAssertTrue(gone, "sample PDF did not open")
+        checkTouchTargets("landscape, PDF open")
+        XCTAssertTrue(fingerTap("Takeoff"), "tap on Takeoff did not reach the page")
+        shot("landscape-takeoff")
+        for label in ["Calibrate", "Length"] {
+            XCTAssertTrue(onScreen(label), "\(label) is not fully on screen in landscape")
+        }
+        checkTouchTargets("landscape, Takeoff open")
     }
 }

@@ -136,6 +136,26 @@ jobs:
           done
           ls -R shots | head -100
           echo "overall=$status" | tee -a shots/summary.txt
+          # Red means red: a failed touch test fails this job (run B on
+          # Dec 7 recorded overall=1 and still showed green).
+          if [ "$status" -ne 0 ]; then
+            echo "::error::touch tests failed on at least one device (see summary above)"
+            exit 1
+          fi
+
+      - name: Small copies of the screenshots in the log
+        if: always()
+        working-directory: packaging/ipad
+        run: |
+          # For reviewers who can read the log but not download the
+          # artifact: each screenshot as a small JPEG, base64, one line
+          # each ("QSSHOT <device>/<file> <base64>").
+          mkdir -p /tmp/small
+          find shots -name "*.png" | sort | while read -r f; do
+            out="/tmp/small/$(echo "$f" | tr '/' '_').jpg"
+            sips -Z 420 -s format jpeg -s formatOptions 45 "$f" --out "$out" >/dev/null 2>&1 || continue
+            echo "QSSHOT ${f#shots/} $(base64 -i "$out" | tr -d '\n')"
+          done
 
       - name: Save screenshots
         if: always()
