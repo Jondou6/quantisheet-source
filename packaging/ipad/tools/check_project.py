@@ -165,6 +165,12 @@ def check_info_plist(errors):
     utis = [u for t in types for u in (t.get("LSItemContentTypes") or [])]
     if "com.adobe.pdf" not in utis:
         errors.append("Info.plist must declare com.adobe.pdf so Mail/Files can Open in QuantiSheet")
+    pdf = [t for t in types if "com.adobe.pdf" in (t.get("LSItemContentTypes") or [])]
+    # Editor + Default (Dec 7): Roger wants PDFs to open in QuantiSheet by
+    # default, as they do in Acrobat today. iOS 26 Files "Always Open With"
+    # and the Mac Finder "Change All" list apps that declare the type.
+    if pdf and (pdf[0].get("CFBundleTypeRole") != "Editor" or pdf[0].get("LSHandlerRank") != "Default"):
+        errors.append("the PDF document type should be role Editor, rank Default")
     if not info.get("LSSupportsOpeningDocumentsInPlace"):
         errors.append("LSSupportsOpeningDocumentsInPlace should be true")
     phone = info.get("UISupportedInterfaceOrientations") or []

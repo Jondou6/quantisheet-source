@@ -49,6 +49,10 @@ final class BridgeTests: XCTestCase {
             as? [[String: Any]]) ?? types ?? []
         let utis = appTypes.flatMap { ($0["LSItemContentTypes"] as? [String]) ?? [] }
         XCTAssertTrue(utis.contains("com.adobe.pdf"), "PDF document type missing: \(utis)")
+        // An editor of PDFs, offered as a default opener (Files "Always Open With")
+        let pdf = appTypes.first { (($0["LSItemContentTypes"] as? [String]) ?? []).contains("com.adobe.pdf") }
+        XCTAssertEqual(pdf?["CFBundleTypeRole"] as? String, "Editor")
+        XCTAssertEqual(pdf?["LSHandlerRank"] as? String, "Default")
     }
 
     func testInfoPlistSupportsIPhoneAndIPadOrientations() throws {

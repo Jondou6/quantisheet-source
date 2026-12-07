@@ -32,8 +32,10 @@ bridge adds `viewport-fit=cover` so the web UI can use
 `env(safe-area-inset-*)` for the notch and the home indicator.
 
 ## Opening a PDF from Mail
-- `Info.plist`: `CFBundleDocumentTypes` with `com.adobe.pdf`, role Viewer,
-  `LSHandlerRank` Alternate; `LSSupportsOpeningDocumentsInPlace` true;
+- `Info.plist`: `CFBundleDocumentTypes` with `com.adobe.pdf`, role Editor,
+  `LSHandlerRank` Default (so QuantiSheet can be picked as the app PDFs
+  always open in: iOS/iPadOS 26 Files > Get Info > Always Open With);
+  `LSSupportsOpeningDocumentsInPlace` true;
   `UISupportsDocumentBrowser` false. These keys apply on iPhone and iPad.
 - SwiftUI `.onOpenURL` > `AppModel.receive`: security-scoped read with
   `NSFileCoordinator`, PDF header check, queued until the page is ready.

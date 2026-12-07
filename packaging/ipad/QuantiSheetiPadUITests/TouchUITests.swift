@@ -341,4 +341,45 @@ final class TouchUITests: XCTestCase {
         }
         checkTouchTargets("iPad >> menu open")
     }
+
+    /// A PDF handed over by another app (Mail's "Open in QuantiSheet", Files
+    /// "Always Open With"): iOS gives the app a copy in Documents/Inbox and
+    /// a file URL. The PDF must open in the viewer, and Save PDF must hand
+    /// the saved file back out through the system share sheet.
+    func test5OpenFromAnotherAppAndSaveBack() throws {
+        launch(["-QSOpenInboxPDF"])
+        let gone = button("Open a PDF").waitForNonExistence(timeout: 45)
+        note("welcome closed after the handed-over PDF opened: \(gone)")
+        sleep(4)
+        shot("inbox-pdf-open")
+        XCTAssertTrue(gone, "the PDF handed over from another app did not open")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "an error box appeared: \(app.alerts.firstMatch.label)")
+        let named = web.staticTexts.matching(NSPredicate(format: "label CONTAINS 'M201'")).firstMatch.exists
+            || app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'M201'")).firstMatch.exists
+        note("file name 'Plan From Mail M201' visible: \(named)")
+
+        // Save PDF, straight away or from Edit (iPhone keeps it in the edit bar)
+        if !button("Save PDF").exists {
+            let e = button("Edit")
+            let on = e.exists && e.elementType == .toggle && "\(e.value ?? "")" == "1"
+            if !on && !button("Done").exists { fingerTap("Edit") }
+        }
+        if !button("Save PDF").exists {
+            for label in ["Tools", "More", "»", ">>", "⋯"] where button(label).exists {
+                fingerTap(label); break
+            }
+        }
+        XCTAssertTrue(fingerTap("Save PDF", settle: 4), "tap on Save PDF did not reach the page")
+        let sheet = app.otherElements["ActivityListView"].waitForExistence(timeout: 20)
+            || app.buttons["Save to Files"].exists
+            || app.cells["Save to Files"].exists
+            || app.staticTexts["Save to Files"].exists
+        note("share sheet after Save PDF: \(sheet)")
+        shot("inbox-pdf-save-share-sheet")
+        XCTAssertTrue(sheet, "Save PDF did not bring up the share sheet (Save to Files, Mail...)")
+        for name in ["Close", "Cancel"] {
+            let b = app.buttons[name].firstMatch
+            if b.exists && b.isHittable { b.tap(); break }
+        }
+    }
 }

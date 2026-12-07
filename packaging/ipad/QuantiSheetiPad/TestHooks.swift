@@ -56,10 +56,23 @@ enum TestHooks {
 
     /// "-QSOpenSamplePDF": draw a one-page sample floor plan and open it the
     /// same way a PDF from Files or Mail is opened.
+    ///
+    /// "-QSOpenInboxPDF": the same plan, saved where iOS puts a copy of a
+    /// Mail attachment or a file another app hands over (Documents/Inbox),
+    /// then opened through the same path as an "Open in QuantiSheet" URL.
     @MainActor
     static func openSampleIfAsked(_ model: AppModel) {
-        guard args.contains("-QSOpenSamplePDF") else { return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sample Plan A101.pdf")
+        let url: URL
+        if args.contains("-QSOpenSamplePDF") {
+            url = FileManager.default.temporaryDirectory.appendingPathComponent("Sample Plan A101.pdf")
+        } else if args.contains("-QSOpenInboxPDF") {
+            let inbox = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("Inbox", isDirectory: true)
+            try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+            url = inbox.appendingPathComponent("Plan From Mail M201.pdf")
+        } else {
+            return
+        }
         let page = CGRect(x: 0, y: 0, width: 1224, height: 792)   // 17 x 11 in
         let data = UIGraphicsPDFRenderer(bounds: page).pdfData { ctx in
             ctx.beginPage()
