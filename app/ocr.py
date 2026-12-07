@@ -11,12 +11,26 @@ SCALE = 2          # render at 2x (144 dpi) for better recognition
 
 
 class OCRUnavailable(RuntimeError):
-    pass
+    def __str__(self):
+        try:            # the Mac App Store copy runs nothing outside itself
+            from . import macstore
+            if macstore.is_store_build():
+                return "Reading text (OCR) " + macstore.STORE_NOTE[5:]
+        except Exception:                                 # noqa: BLE001
+            pass
+        return super().__str__()
 
 
 def find_tesseract():
     """Installed Tesseract first (Program Files), then PATH - never a copy
-    in the current folder (threat model T-017)."""
+    in the current folder (threat model T-017). The Mac App Store copy
+    never runs a program from outside its bundle: None."""
+    try:
+        from . import macstore
+        if macstore.is_store_build():
+            return None
+    except Exception:                                     # noqa: BLE001
+        pass
     if sys.platform.startswith("win"):
         for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),
                      os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),

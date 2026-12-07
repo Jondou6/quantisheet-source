@@ -67,6 +67,12 @@ class MacApplication(QApplication):
     def event(self, event):
         if event.type() == QEvent.Type.FileOpen:
             target = event_target(event)
+            if target and not target.lower().startswith("quantisheet:"):
+                try:            # App Store copy: reopen it after a restart
+                    from . import macstore
+                    macstore.remember([target])
+                except Exception:                         # noqa: BLE001
+                    pass
             if target:
                 if self._handler is not None:
                     self._deliver([target])

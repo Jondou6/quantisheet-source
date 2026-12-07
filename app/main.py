@@ -182,6 +182,12 @@ def run(argv=None):
     app.setApplicationName("QuantiSheet")
     _set_icon(app)
     _mark("icon")
+    try:                    # Mac App Store copy: files picked earlier
+        from . import macstore
+        macstore.restore()
+    except Exception:                                     # noqa: BLE001
+        logging.getLogger("quantisheet").warning(
+            "remembered files not restored", exc_info=True)
     from . import filedialogs
     filedialogs.install()
     from . import betalicense
@@ -484,6 +490,13 @@ def _smoke(app, out_path):
                                use_ai=False)
         return f"{r['pages']} sheets, Modulor {r['modulor']}"
     step("generate set", generate_set)
+    try:
+        from . import macstore
+        if macstore.is_store_build():
+            _smoke_sandbox(step, holder)
+    except Exception:                                     # noqa: BLE001
+        res["checks"]["mac app store checks"] = {
+            "ok": False, "error": traceback.format_exc()[-800:]}
     res["ok"] = all(c["ok"] for c in res["checks"].values())
     import atexit
     atexit.register(_remove_smoke_dirs)
@@ -497,6 +510,104 @@ def _smoke(app, out_path):
     return 0 if res["ok"] else 1
 
 
+
+
+def _smoke_sandbox(step, holder):
+    """Mac App Store build check (macos-appstore.yml): it really runs in
+    the App Sandbox, and what QuantiSheet needs still works there."""
+    import socket
+    import tempfile
+    from . import macstore, safeio, settings
+
+    def sandbox_on():
+        if not macstore.in_sandbox():
+            raise RuntimeError("not running in the App Sandbox")
+        return os.environ.get("APP_SANDBOX_CONTAINER_ID")
+    step("sandbox: on", sandbox_on)
+
+    def outside_blocked():
+        """The sandbox is enforced: the person's own Desktop can't be
+        listed without them picking it."""
+        d = os.path.join(macstore.real_home(), "Desktop")
+        try:
+            os.listdir(d)
+        except PermissionError:
+            return "blocked, as it should be"
+        raise RuntimeError(f"{d} was readable: sandbox not enforced")
+    step("sandbox: enforced", outside_blocked)
+
+    def settings_write():
+        settings.set("smoke_sandbox", 1)
+        p = os.path.join(settings.DIR, "smoke-sandbox.txt")
+        safeio.atomic_write(p, "ok")
+        with open(p, encoding="utf-8") as f:
+            return [settings.DIR, f.read()]
+    step("sandbox: settings and atomic write", settings_write)
+
+    def safe_save():
+        import fitz
+        d = tempfile.mkdtemp(prefix="quantisheet-smoke-")
+        _SMOKE_DIRS.append(d)
+        out = os.path.join(d, "saved.pdf")
+        doc = fitz.open()
+        doc.new_page()
+        safeio.atomic_save(doc, out)
+        safeio.atomic_save(doc, out)          # replace an existing file
+        bak = safeio.backup_once(out)
+        return [os.path.getsize(out), bool(bak and os.path.isfile(bak))]
+    step("sandbox: safe save", safe_save)
+
+    def bookmark():
+        d = tempfile.mkdtemp(prefix="quantisheet-smoke-")
+        _SMOKE_DIRS.append(d)
+        p = os.path.join(d, "picked.pdf")
+        with open(p, "wb") as f:
+            f.write(b"%PDF-1.4\n")
+        raw = macstore.make_bookmark(p)
+        if not raw:
+            raise RuntimeError("no bookmark made")
+        url, path, _stale = macstore.resolve_bookmark(raw)
+        if url is None:
+            raise RuntimeError("bookmark didn't resolve")
+        return [len(raw), os.path.realpath(path) == os.path.realpath(p)]
+    step("sandbox: file bookmarks", bookmark)
+
+    def local_server():
+        s = socket.socket()
+        try:
+            s.bind(("0.0.0.0", 0))
+            s.listen(1)
+            port = s.getsockname()[1]
+            c = socket.create_connection(("127.0.0.1", port), timeout=5)
+            c.close()
+            return port
+        finally:
+            s.close()
+    step("sandbox: local network server", local_server)
+
+    def outgoing():
+        import urllib.request
+        try:
+            with urllib.request.urlopen("https://www.apple.com/",
+                                        timeout=15) as r:
+                return r.status
+        except Exception as e:                            # noqa: BLE001
+            # only a sandbox refusal is a failure; the runner's own
+            # network may be down
+            if isinstance(e, PermissionError) or "Operation not " \
+                    "permitted" in str(e):
+                raise
+            return f"no answer ({e.__class__.__name__}), not the sandbox"
+    step("sandbox: outgoing HTTPS", outgoing)
+
+    def no_outside_tools():
+        from . import ocr, pdfa, updatecheck
+        if ocr.find_tesseract() or pdfa.ghostscript():
+            raise RuntimeError("an outside program would be run")
+        if updatecheck.team_build():
+            raise RuntimeError("own update check is on")
+        return "none"
+    step("store: no outside programs, no own updates", no_outside_tools)
 
 
 def splash_version_text():

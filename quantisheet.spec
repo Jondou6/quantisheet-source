@@ -22,6 +22,8 @@ hidden += collect_submodules("pptx")       # PowerPoint export
 hidden += collect_submodules("modulor")    # Generate Set drawing kernel
 hidden += collect_submodules("shapely")    # envelope / site takeoff geometry
 hidden += ["manifold3d"]
+if sys.platform == "darwin":        # app/macstore.py imports it lazily
+    hidden += ["Foundation", "objc"]
 # app/latedrop.py needs win32com.shell and win32com.server: the build
 # finds them through app's own imports (checked in the 1.1.46 build)
 hidden += ["PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
@@ -152,6 +154,15 @@ if sys.platform == "darwin":
     _mac = os.path.join(ROOT, "packaging", "macos")
     _mac_icon = os.path.join(_mac, "QuantiSheet.icns")
     _entitlements = os.path.join(_mac, "entitlements.plist")
+    # Mac App Store build (QS_MAC_STORE=1, .github/workflows/
+    # macos-appstore.yml): sandbox entitlements, a build number App Store
+    # Connect accepts (QS_BUNDLE_VERSION, rising with every upload) and
+    # the export-compliance answer. Signing happens after the build
+    # (packaging/macos/appstore/sign_appstore.py).
+    _mas = os.environ.get("QS_MAC_STORE") == "1"
+    if _mas:
+        _entitlements = os.path.join(_mac, "appstore",
+                                     "QuantiSheet.entitlements")
     # Developer ID signing happens after the build (codesign --deep, or
     # inside-out in CI); PyInstaller signs ad hoc unless an identity is
     # given here through QS_CODESIGN_IDENTITY.
@@ -173,11 +184,15 @@ if sys.platform == "darwin":
             "CFBundleName": "QuantiSheet",
             "CFBundleDisplayName": "QuantiSheet",
             "CFBundleShortVersionString": _qs_version,
-            "CFBundleVersion": _qs_version,
+            "CFBundleVersion": (os.environ.get("QS_BUNDLE_VERSION") or
+                                _qs_version) if _mas else _qs_version,
             "LSMinimumSystemVersion": "14.0",
             "LSApplicationCategoryType": "public.app-category.productivity",
             "NSHighResolutionCapable": True,
             "NSRequiresAquaSystemAppearance": False,
+            # HTTPS, signatures and PDF passwords only: standard,
+            # exempt encryption (App Store Connect export compliance)
+            "ITSAppUsesNonExemptEncryption": False,
             "CFBundleDocumentTypes": [
                 {
                     # Editor, rank Default (Dec 7): Roger wants PDFs to

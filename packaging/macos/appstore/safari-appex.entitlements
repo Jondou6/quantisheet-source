@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Safari Web Extension in the Mac App Store copy. Needs its own
+         Mac App Store provisioning profile (com.quantisheet.app.safari). -->
+    <key>com.apple.application-identifier</key>
+    <string>U92FU2PF24.com.quantisheet.app.safari</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>U92FU2PF24</string>
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>U92FU2PF24.com.quantisheet</string>
+    </array>
+</dict>
+</plist>

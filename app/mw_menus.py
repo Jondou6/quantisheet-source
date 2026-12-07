@@ -822,7 +822,8 @@ class MenusMixin:
                                               exc_info=True)
         from . import betalicense as _bl
         store = _bl.is_store()      # the Store copy: no printer, no key
-        if not store:
+        # (a Windows printer: not on the Mac)
+        if not store and not _bl.sys.platform == "darwin":
             self._act(h, "Add the QuantiSheet Printer…", None,
                       self.add_printer, False)
         h.addSeparator()

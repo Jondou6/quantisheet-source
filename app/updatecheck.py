@@ -150,6 +150,9 @@ def team_build():
             return False
         if betalicense.is_store():
             return False
+        from . import macstore          # the Mac App Store updates it
+        if macstore.is_store_build():
+            return False
         return betalicense.edition() == "tester"
     except Exception:                                     # noqa: BLE001
         return False

@@ -48,6 +48,20 @@ def _remember_saved(result):
     return result
 
 
+def _bookmark(result):
+    """Mac App Store copy: keep access to what was picked after a
+    restart (app/macstore.py). Elsewhere nothing happens."""
+    try:
+        from . import macstore
+        if not macstore.is_store_build():
+            return
+        first = result[0] if isinstance(result, tuple) else result
+        paths = first if isinstance(first, list) else [first]
+        macstore.remember([p for p in paths if isinstance(p, str) and p])
+    except Exception:                                     # noqa: BLE001
+        pass
+
+
 def recent_saves():
     """Files saved through a Save box this session that still exist."""
     return [p for p in SAVED if os.path.isfile(p)]
@@ -70,6 +84,7 @@ def _wrap(fn, dir_pos, saving=False):
                 head.append("")
         head[dir_pos] = _start_dir(head[dir_pos])
         out = _remember(fn(*head, *args[3:], **kw))
+        _bookmark(out)
         return _remember_saved(out) if saving else out
     call._quantisheet = True
     return call

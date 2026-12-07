@@ -76,7 +76,9 @@ def _pub():
 def _no_contact():
     """Where to ask when no support contact is set (Chief's r46 retest:
     the pages pointed at a contact Help > About didn't show)."""
-    from . import betalicense
+    from . import betalicense, macstore
+    if macstore.is_store_build():
+        return "the support contact on QuantiSheet's Mac App Store page"
     if betalicense.is_store():
         return "the support contact on QuantiSheet's Microsoft Store page"
     return "the person or company who gave you QuantiSheet"
@@ -344,7 +346,11 @@ delete.</p>
 
 def _updates_html():
     """The update paragraph: what this copy does about updates."""
-    from . import betalicense, updatecheck
+    from . import betalicense, macstore, updatecheck
+    if macstore.is_store_build():
+        return ("<p><b>Updates</b>: this copy is updated by the Mac App "
+                "Store - QuantiSheet never downloads or installs updates "
+                "itself and doesn't check for them.</p>")
     if betalicense.is_store():
         return ("<p><b>Updates</b>: this copy is updated by the Microsoft "
                 "Store - QuantiSheet never downloads or installs updates "
@@ -421,6 +427,8 @@ THIRD_PARTY = [
     ("manifold3d", "Apache 2.0", "Geometry used by Modulor"),
     ("websockets", "BSD 3-Clause", "Live collaboration and the relay"),
     ("pywin32 (Windows)", "PSF license", "Outlook email"),
+    ("PyObjC (macOS)", "MIT", "Keeping access to picked files in the "
+     "Mac App Store copy"),
     ("Tesseract OCR (optional)", "Apache 2.0", "Making scans searchable"),
     ("Ghostscript (optional)", "GNU AGPL v3", "PDF/A conversion"),
     ("Ollama and Llama 3.2 (optional)", "MIT; Llama 3.2 Community "
