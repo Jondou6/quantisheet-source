@@ -136,7 +136,7 @@ _STOP_LABEL = re.compile(r"^(?:SHEET(?:\s+(?:NO\.?|NUMBER))?|SCALE|DATE|"
                          r"\s*:?$", re.I)
 
 
-def title_from_lines(page, number=""):
+def title_from_lines(page, number="", textpage=None):
     """The sheet title from a title block whose text lines sideways or
     under a label: a "DRAWING:" / "SHEET NAME" / "SHEET TITLE" label in
     the right-hand strip or bottom band, then the bigger lines that follow
@@ -149,7 +149,7 @@ def title_from_lines(page, number=""):
     rot = fitz.Matrix(m.a, m.b, m.c, m.d, 0, 0)
     lines = []
     try:
-        d = page.get_text("dict")
+        d = page.get_text("dict", textpage=textpage)
     except Exception:                                    # noqa: BLE001
         return ""
     for b in d.get("blocks", []):
@@ -275,6 +275,16 @@ def page_lines(page, textpage=None):
     return out
 
 
+def _textpage(page):
+    """One text page for words, lines and the title, or None (each then
+    reads the text itself). Images are left out: none of them use it."""
+    import fitz
+    try:
+        return page.get_textpage(flags=fitz.TEXTFLAGS_WORDS)
+    except Exception:                                     # noqa: BLE001
+        return None
+
+
 def scan(doc, pages=None, numbers=True, keep_words=False, textpages=None):
     """For each page: {page, number, title, label, scale, scales, odd}
     where scale is the sheet's main scale (label, points per unit, unit)
@@ -291,11 +301,14 @@ def scan(doc, pages=None, numbers=True, keep_words=False, textpages=None):
         # a text page belongs to the page object it was read from
         page = getattr(tp, "parent", None) if tp is not None else None
         if page is None:
-            page, tp = doc[i], None
+            page = doc[i]
+            # read the page's text once and share it (item 8, Dec 4:
+            # building it three times was most of the time on big sets)
+            tp = _textpage(page)
         words = page_words(page, textpage=tp)
         number, title = sheet_info(words, page.rect.width, page.rect.height)
         if not title:
-            title = title_from_lines(page, number)
+            title = title_from_lines(page, number, textpage=tp)
         text = "\n".join(page_lines(page, textpage=tp))
         main = takeoff.main_scale(text)
         odd = None

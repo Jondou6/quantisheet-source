@@ -266,7 +266,7 @@ class PdfView(QWidget):
                                       settings.get("undo_limit", 200))
         self._snap_modes = snap_indicator.load_modes()
         self.measure_bar = None          # set by MainWindow (status bar)
-        self._job_total = (None, 0.0)
+        self._job_total = (None, (0.0, None))
         # interaction state (screen coordinates)
         self._drag = None               # (start, current)
         self._click_line = False        # first click of click-click line
@@ -529,6 +529,18 @@ class PdfView(QWidget):
     def wheelEvent(self, e):
         """Ctrl + wheel zooms at the cursor; plain wheel scrolls (the
         scroll area does that)."""
+        win = self.window()
+        if hasattr(win, "_zoom_at") and getattr(win, "_view", None) is self:
+            # the window decides (Ctrl held even when the driver leaves it
+            # off part of the burst; no page turn right after a zoom)
+            from . import zoombox
+            vp = win._scroll.viewport()
+            if zoombox.wheel_zoom(win, e,
+                                  self.mapTo(vp, e.position().toPoint())):
+                e.accept()
+                return
+            e.ignore()
+            return
         if e.modifiers() & Qt.ControlModifier:
             dy = e.angleDelta().y()
             if dy:
@@ -585,16 +597,23 @@ class PdfView(QWidget):
         pts = self._bar_points()
         ppts = [annotate.to_page(self.pg, q) for q in pts]
         cal, unit = self._bar_cal(ppts)
-        key = (id(self.doc), self._gen, mode, unit)
+        group = getattr(self, "count_group", None) if mode == "count" \
+            else None
+        key = (id(self.doc), self._gen, mode, unit, group)
         if self._job_total[0] != key:
             try:
                 tot = measure_bar.job_total(self.doc, mode, None)
+                # a count is placed with each click, so nothing is "in
+                # progress": show what this count has (it read "Count: 0
+                # ea" after placing 3, stress test Dec 5)
+                mine = measure_bar.job_total(self.doc, mode, None, group) \
+                    if group else None
             except Exception:
-                tot = None
-            self._job_total = (key, tot)
-        tot = self._job_total[1]
+                tot = mine = None
+            self._job_total = (key, (tot, mine))
+        tot, mine = self._job_total[1] or (None, None)
         if mode == "count":
-            val = len(ppts)
+            val = mine if mine is not None else len(ppts)
         else:
             val = measure_bar.live(ppts, cal, mode)
         bar.set_live(mode, val, unit or "ft", tot)
@@ -627,6 +646,9 @@ class PdfView(QWidget):
             self._mouse = end
         self.update()
         self.update_measure_bar()
+        # keys back to the drawing: Esc stayed in the bar, so leaving the
+        # tool took two presses (stress test, Dec 5)
+        self.setFocus()
         return True
 
     def bar_add(self):
@@ -640,8 +662,14 @@ class PdfView(QWidget):
         self.update()
 
     def bar_cancel(self):
+        """Esc in the measure bar: what Esc on the drawing does - drop
+        what is being drawn, or with nothing drawn, leave the tool."""
+        busy = bool(self._pts or self._drag or self._stroke)
         self._pts, self._drag, self._stroke = [], None, []
         self._click_line = False
+        if not busy and self.tool is not None:
+            self.set_tool(None)
+            self.uncounted = None
         self.update()
         self.setFocus()
 
@@ -761,7 +789,10 @@ class PdfView(QWidget):
             pix_w, pix_h = round(pw / dpr), round(ph / dpr)
             self._preview = (pz, self.rendered) if self.rendered is not None \
                 else None
-            self._pf_timer.start(120)
+            # the sheet is up: draw the next one ahead now (Dec 5 - the
+            # 120 ms wait kept the app busy ~240 ms after a jump); still
+            # blank: once it comes (its reply redraws), or in 0.4 s
+            self._pf_timer.start(0 if self.rendered is not None else 400)
         self._content = (key, self._gen)
         self._size = (W, H) if not self._full else (pix_w, pix_h)
         self.setFixedSize(*self._size)
@@ -784,7 +815,14 @@ class PdfView(QWidget):
             rot = 0
         return (id(self.doc), page, rot, round(pz, 5), self._edits)
 
+    PREFETCH_BOTH_AFTER = 1.5      # s after a page turn
+
     def _pf_store(self, key, val):
+        try:                     # the thumbnail comes free from this (Dec 5)
+            from .panels import page_drawn
+            page_drawn(self.doc, key[1], val[0])
+        except Exception:                                 # noqa: BLE001
+            pass
         self._prefetched[key] = val
         self._prefetched.move_to_end(key)
         while len(self._prefetched) > self.PREFETCH_KEEP:
@@ -878,10 +916,13 @@ class PdfView(QWidget):
         except Exception:
             return False
         p = self.page
-        rid = drawer.render(self._path, p, pz, None,
-                            render_opts.STATE["thin_lines"], sig,
-                            lambda m, k=key, p=p, pz=pz, d=dpr:
-                                self._pf_reply(m, k, p, pz, d))
+        # the sheet on screen is drawn in bands by every drawing process
+        # at once (Dec 5: jumps on a 1,000-sheet set)
+        rid = render_worker.render_split(
+            self._path, p, pz, tuple(self.pg.rect),
+            render_opts.STATE["thin_lines"], sig,
+            lambda m, k=key, p=p, pz=pz, d=dpr:
+                self._pf_reply(m, k, p, pz, d))
         if rid is None:
             return False
         self._pf_pending[key] = rid
@@ -929,7 +970,15 @@ class PdfView(QWidget):
             return
         dpr = self._dpr()
         drawer = self._drawer()
-        for p in (self.page + 1, self.page - 1):
+        # Dec 5: right after a page turn only the sheet the way you're
+        # going is drawn ahead; the other side once you've stopped
+        import time as _t
+        way, when = getattr(self, "_jump", (1, 0.0))
+        order = (self.page + way, self.page - way)
+        if _t.monotonic() - when < self.PREFETCH_BOTH_AFTER:
+            order = order[:1]
+            self._pf_timer.start(int(self.PREFETCH_BOTH_AFTER * 1000))
+        for p in order:
             if not 0 <= p < self.doc.page_count:
                 continue
             pg = self.doc[p]
@@ -944,8 +993,8 @@ class PdfView(QWidget):
                     sig = render_worker.page_sig(self.doc, p)
                 except Exception:
                     sig = None
-                rid = drawer.render(
-                    self._path, p, pz, None,
+                rid = render_worker.render_split(   # the pool, in bands
+                    self._path, p, pz, tuple(pg.rect),
                     render_opts.STATE["thin_lines"], sig,
                     lambda m, k=key, p=p, pz=pz, d=dpr:
                         self._pf_reply(m, k, p, pz, d))
@@ -1801,6 +1850,14 @@ class PdfView(QWidget):
                                                  Qt.ControlModifier))
             elif getattr(self, "arc_mode", False) and self._pts:
                 self.arc_click(pt)
+            elif self._second_press(e) and \
+                    len(self._pts) >= self.KEEP_ON_SWITCH.get(self.tool, 2):
+                # a double-click that arrived as two plain presses (no
+                # double-click event): finish, as a double-click does. An
+                # Assembly area didn't close on double-click on Windows
+                # (stress test, Dec 5); Enter did
+                self._finish_points()
+                return
             else:
                 self._pts.append(pt)
             if self.tool == "measure_angle" and len(self._pts) >= 3:
@@ -1954,6 +2011,7 @@ class PdfView(QWidget):
             self.commit_click(self.tool, pt)
 
     def mouseDoubleClickEvent(self, e):
+        self._last_press = None
         pt = self._sp(e.position())
         kind = TOOLS.get(self.tool, ("", "select"))[1]
         if kind == "points":
@@ -2011,13 +2069,22 @@ class PdfView(QWidget):
             if self._vdrag is not None or self._band is not None:
                 self._vdrag = self._band = None
                 self.update()
+            elif self._pts or self._drag or self._stroke:
+                self._pts, self._drag, self._stroke = [], None, []
+                self.update()
+            elif self.tool is not None:
+                # one Esc leaves Length or Count (it took two when a
+                # highlight was on, stress test Dec 5); the uncounted
+                # highlight belongs to counting and goes with it, a Show
+                # Only This Item filter stays for the next Esc
+                if self.uncounted is not None:
+                    self.clear_uncounted()
+                self.set_tool(None)
+                self.select(None)
             elif self.uncounted is not None:
                 self.clear_uncounted()
             elif self.isolate is not None:
                 self.set_isolate(None)
-            elif self._pts or self._drag or self._stroke:
-                self._pts, self._drag, self._stroke = [], None, []
-                self.update()
             else:
                 self.set_tool(None)
                 self.select(None)
@@ -2043,15 +2110,34 @@ class PdfView(QWidget):
                 else:
                     self._selected_op(status=sts[n])
                 self.status.emit(f"Status: {sts[n] or 'None'}")
-        elif Qt.Key_1 <= k <= Qt.Key_9 and not (e.modifiers() &
+        elif Qt.Key_0 <= k <= Qt.Key_9 and not (e.modifiers() &
                                                 ~Qt.KeypadModifier) and \
                 not self._pts and not self._drag:
-            self.number_key.emit(k - Qt.Key_0)       # Tool Chest tool n
+            # Tool Chest tool n; 0 only counts as part of a typed number
+            self.number_key.emit(k - Qt.Key_0)
         elif k == Qt.Key_Space and not e.modifiers() and not self._pts and \
                 not self._drag and self.tool is None:
             self.repeat_tool.emit()                  # takeoff list #13
         else:
             super().keyPressEvent(e)
+
+    def _second_press(self, e):
+        """True when this press is the second of a double-click: within
+        the system's double-click time and a few pixels of the last one."""
+        import time
+        now = time.monotonic()
+        pos = e.position()
+        last, self._last_press = getattr(self, "_last_press", None), \
+            (now, pos.x(), pos.y())
+        if last is None:
+            return False
+        from PySide6.QtWidgets import QApplication
+        gap = QApplication.doubleClickInterval() / 1000.0
+        if now - last[0] > gap or abs(pos.x() - last[1]) + \
+                abs(pos.y() - last[2]) > 6:
+            return False
+        self._last_press = None          # a third click starts afresh
+        return True
 
     def _finish_points(self):
         pts, self._pts = self._pts, []
@@ -5022,6 +5108,13 @@ class PdfView(QWidget):
             # pages left behind: don't keep drawing them (Grok M10); the
             # new page and its neighbours stay on order
             self._drop_pending(keep=lambda k: abs(k[1] - page) <= 1)
+            from .panels import mark_busy
+            # thumbnails wait until the jumping stops: the sheet comes
+            # first (Dec 5: drawing the ones a jump scrolled into view
+            # kept the app busy ~300 ms after every jump)
+            mark_busy(1.2)
+            import time as _t
+            self._jump = (1 if page > self.page else -1, _t.monotonic())
             self.page = page
             self.selected = None
             self.multi = []

@@ -54,7 +54,7 @@ function wsUrl(){
   // Nov 6 security fix: the socket address comes only from the page's own
   // host. A "ws" value in the link is ignored - it could send logins,
   // signatures or bids to someone else's server.
-  if (location.port === "8766") return `ws://${location.hostname}:8765`;
+  if (location.port === "8766") return `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:8765`;
   return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/`;
 }
 function call(op, args){

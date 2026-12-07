@@ -303,7 +303,7 @@ itself goes only if you tick "Attach this drawing".</li>
 <p><b>Crash and freeze records</b> are written to your own data folder so
 the next start can offer a report. They are never sent by themselves.</p>
 <p><b>Backups</b> made with Tools &gt; Back Up My QuantiSheet Data (and the
-weekly copy in Documents\\QuantiSheet Backups) hold your settings,
+daily copy in Documents\\QuantiSheet Backups) hold your settings,
 signing key, carrier keys and Back Office data. They stay where they are
 saved; keep them somewhere private.</p>
 {_updates_html()}

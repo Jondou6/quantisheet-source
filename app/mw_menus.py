@@ -27,8 +27,11 @@ class MenusMixin:
         self._act(f, "Open Bid Download (.zip) as a Job…", None,
                   lambda: self.open_bid_zip(), False)
         self._act(f, "Open Project Folder…", None, self._choose_project, False)
-        self._act(f, "Close Tab", QKeySequence.Close,
-                  lambda: self.close_tab(self.tabs.currentIndex()))
+        close = self._act(f, "Close Tab", QKeySequence.Close,
+                          lambda: self.close_tab(self.tabs.currentIndex()))
+        # setShortcut() keeps only the first standard key (Ctrl+F4 on
+        # Windows): Ctrl+W, which most programs use, did nothing (Dec 5)
+        close.setShortcuts([QKeySequence("Ctrl+W"), QKeySequence("Ctrl+F4")])
         f.addSeparator()
         self._act(f, "Save", QKeySequence.Save, self.save_file)
         self._act(f, "Save As…", QKeySequence.SaveAs, self.save_as)
@@ -1059,12 +1062,17 @@ class MenusMixin:
             ("Restore QuantiSheet Data From a Backup", "Restore", "history"),
             ("Time Log", "Time Log", "calendar"),
         ))
-        missing += self._ribbon_put("Help", "About", (
-            ("Support Bundle for IT", "Support Bundle", "package"),
-            ("Recent Problems (Log)", "Problems", "history"),
-            ("Add the QuantiSheet Printer", "Printer", "print"),
-            ("Enter License Key", "License", "lock"),
-        ))
+        about = [("Support Bundle for IT", "Support Bundle", "package"),
+                 ("Recent Problems (Log)", "Problems", "history")]
+        try:
+            from . import betalicense as _bl2
+            store_copy = _bl2.is_store()
+        except Exception:                                 # noqa: BLE001
+            store_copy = False
+        if not store_copy:      # the Store copy has no printer and no key
+            about += [("Add the QuantiSheet Printer", "Printer", "print"),
+                      ("Enter License Key", "License", "lock")]
+        missing += self._ribbon_put("Help", "About", tuple(about))
         missing += self._ribbon_put("Project", "Manage", (
             ("Bid Invites Send As", "Bid Invites", "mail"),
         ))

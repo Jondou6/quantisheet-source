@@ -288,3 +288,38 @@ def test_store_error_offers_the_store_page(monkeypatch):
     assert opened == [1] and "Open QuantiSheet's page" in texts[0]
     ui._show_store(None, "error", "x", False)       # automatic: silent
     assert opened == [1]
+
+
+def test_store_copy_doesnt_ask_the_store_from_a_child_program(store_copy,
+                                                              _cfg,
+                                                              monkeypatch):
+    """Dec 4: Windows gives the package's identity to the program, not to
+    a PowerShell it starts, so that check never had an answer. The Store
+    copy no longer runs it; Check for Updates Now opens the Store's page."""
+    from app import updatecheck_ui as ui
+    ran = []
+    monkeypatch.setattr(storeupdate, "_run_ps",
+                        lambda *a, **k: ran.append(1) or "")
+    assert storeupdate.check(manual=True) == ("ask_store", None)
+    assert ran == []
+    opened, boxes = [], []
+    monkeypatch.setattr(storeupdate, "open_store",
+                        lambda *a, **k: opened.append(1))
+
+    class Box:
+        Information = Open = 1
+        Close = 2
+
+        def __init__(self, *a):
+            boxes.append(self)
+
+        def setWindowTitle(self, t): pass
+        def setIcon(self, i): pass
+        def setText(self, t): self.text = t
+        def setStandardButtons(self, b): pass
+        def exec(self): return Box.Open
+    monkeypatch.setattr(ui, "QMessageBox", Box)
+    ui._show_store(None, "ask_store", None, True)
+    assert opened == [1] and "keeps this copy" in boxes[0].text
+    ui._show_store(None, "ask_store", None, False)      # automatic: silent
+    assert len(boxes) == 1 and opened == [1]

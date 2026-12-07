@@ -607,21 +607,66 @@ def _replace_block(doc, page, r, p, color):
 
 # ---- drawing helpers ---------------------------------------------------------
 
+def _rot(page):
+    try:
+        return int(page.rotation) % 360
+    except Exception:                                     # noqa: BLE001
+        return 0
+
+
+def _upright(page, r):
+    """(rect, extra add_freetext_annot keywords) so text placed in `r`
+    (laid out as the reader sees it, around its centre) reads upright on a
+    rotated sheet. Without it a label on a /Rotate 90 or 270 sheet was
+    drawn sideways (stress test, Dec 5: every sheet of the Metro set)."""
+    rot = _rot(page)
+    if not rot:
+        return r, {}
+    r = fitz.Rect(r)
+    if rot in (90, 270):
+        c = fitz.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
+        hw, hh = r.width / 2, r.height / 2
+        r = fitz.Rect(c.x - hh, c.y - hw, c.x + hh, c.y + hw)
+    return r, {"rotate": rot}
+
+
+def _label_anchor(page, r):
+    """Where a label with rect `r` was placed from (the `pt` _label was
+    given), so a label rebuilt from an old one lands in the same spot."""
+    if not _rot(page):
+        return fitz.Point(r.x0, r.y1 - 3)
+    vr = fitz.Rect(r) * page.rotation_matrix
+    return fitz.Point(vr.x0, vr.y1 - 3) * page.derotation_matrix
+
+
 def _label(page, pt, text, size, color, boxed):
     width = max(size + 6, fitz.get_text_length(text, fontsize=size) + 8)
-    r = fitz.Rect(pt.x, pt.y - size - 3, pt.x + width, pt.y + 3)
+    kw = {}
+    if _rot(page):
+        # laid out on the sheet as the reader sees it, then turned back
+        # into the page's own (unrotated) space; the text is turned too
+        vp = fitz.Point(pt) * page.rotation_matrix
+        r = fitz.Rect(vp.x, vp.y - size - 3, vp.x + width, vp.y + 3) * \
+            page.derotation_matrix
+        kw["rotate"] = _rot(page)
+    else:
+        r = fitz.Rect(pt.x, pt.y - size - 3, pt.x + width, pt.y + 3)
     # Appearance is generated here; FreeText annots don't get a later
     # update() call, which could reset their colours. (PyMuPDF only allows
     # border_color on rich-text FreeText, so boxed labels get a light fill.)
     return page.add_freetext_annot(r, text, fontsize=size, text_color=color,
                                    fill_color=(1, 1, 0.85) if boxed else None,
-                                   border_width=1 if boxed else 0)
+                                   border_width=1 if boxed else 0, **kw)
 
 
 def _measure_label(page, pts, text, color):
     """A small label beside a measurement (centre of its points)."""
     cx = sum(p.x for p in pts) / len(pts)
     cy = sum(p.y for p in pts) / len(pts)
+    if _rot(page):            # beside it as the reader sees the sheet
+        vc = fitz.Point(cx, cy) * page.rotation_matrix
+        pt = fitz.Point(vc.x + 4, vc.y - 4) * page.derotation_matrix
+        return _label(page, pt, text, 8, color, True)
     return _label(page, fitz.Point(cx + 4, cy - 4), text, 8, color, True)
 
 
@@ -656,10 +701,11 @@ def _count_marker(page, pt, text, color, r=7.0, dashes=None):
     dot.set_opacity(0.6)
     dot.update()
     w = max(2 * r, fitz.get_text_length(text, fontsize=8) + 4)
+    tr, kw = _upright(page, fitz.Rect(pt.x - w / 2, pt.y - 5.5,
+                                      pt.x + w / 2, pt.y + 5.5))
     a = page.add_freetext_annot(
-        fitz.Rect(pt.x - w / 2, pt.y - 5.5, pt.x + w / 2, pt.y + 5.5), text,
-        fontsize=8, text_color=(0, 0, 0), align=fitz.TEXT_ALIGN_CENTER,
-        border_width=0)
+        tr, text, fontsize=8, text_color=(0, 0, 0),
+        align=fitz.TEXT_ALIGN_CENTER, border_width=0, **kw)
     page.parent.xref_set_key(a.xref, "PSColor", "[" + " ".join(
         f"{c:g}" for c in color) + "]")
     return a, dot
@@ -1051,10 +1097,13 @@ def _add(doc, page, kind, p, oid):
         s = p.get("stamp", 0)
         a = page.add_stamp_annot(r, stamp=s if isinstance(s, int) else 0)
     elif kind == "add_textbox":
+        # the box was drawn as the reader sees the sheet: on a rotated
+        # sheet only the text is turned, the box already fits
         a = page.add_freetext_annot(
             r, str(p.get("text", "")), fontsize=_size(p, 12),
             text_color=color, border_width=_width(p, 1.5)
-            if p.get("border") else 0)
+            if p.get("border") else 0,
+            **({"rotate": _rot(page)} if _rot(page) else {}))
     elif kind == "add_callout":
         tip = _point(p, "tip") or fitz.Point(r.x0 - 40, r.y1 + 30)
         knee = fitz.Point(r.x0 if tip.x < r.x0 else r.x1,
@@ -1062,7 +1111,8 @@ def _add(doc, page, kind, p, oid):
         a = page.add_freetext_annot(
             r, str(p.get("text", "")), fontsize=_size(p, 11),
             text_color=color, border_width=1, callout=[tip, knee],
-            line_end=fitz.PDF_ANNOT_LE_OPEN_ARROW)
+            line_end=fitz.PDF_ANNOT_LE_OPEN_ARROW,
+            **({"rotate": _rot(page)} if _rot(page) else {}))
     elif kind == "add_count":
         if p.get("look", LOOK) == "takeoff":
             a, dot = _count_marker(page, pt, str(p.get("n", "")), color,
@@ -1360,9 +1410,10 @@ def _add_badge(doc, page, pts, rect, oid):
     r = _badge_at(page, pts, rect)
     if r is None:
         return None
+    r, kw = _upright(page, r)
     b = page.add_freetext_annot(r, BADGE_TEXT, fontsize=BADGE_SIZE,
                                 text_color=BADGE_RGB, fill_color=BADGE_FILL,
-                                border_width=0.6, align=1)
+                                border_width=0.6, align=1, **kw)
     _tag(doc, b, oid)
     doc.xref_set_key(b.xref, "PSBadge", "true")
     return b
@@ -1802,7 +1853,7 @@ def _set_captions(page, p):
             continue
         r = fitz.Rect(lab.rect)
         page.delete_annot(lab)
-        new = _label(page, fitz.Point(r.x0, r.y1 - 3), want, 8, color, True)
+        new = _label(page, _label_anchor(page, r), want, 8, color, True)
         _tag(doc, new, t)
         doc.xref_set_key(new.xref, "PSLabel", "true")
         if mode != "both":
@@ -1836,7 +1887,7 @@ def _relabel_shape(page, shape, mtype, value, unit, group):
                 and doc.xref_get_key(x.xref, "PSLabel")[1] == "true"]:
         r = fitz.Rect(lab.rect)
         page.delete_annot(lab)
-        new = _label(page, fitz.Point(r.x0, r.y1 - 3), text, 8, color, True)
+        new = _label(page, _label_anchor(page, r), text, 8, color, True)
         _tag(doc, new, tag)
         doc.xref_set_key(new.xref, "PSLabel", "true")
     if m and m != 1:
@@ -2238,6 +2289,20 @@ def totals_items(doc, include_cutouts=False):
             if not it.get("pending")]
 
 
+def pages_of(doc):
+    """(number, page) for every page that can be read. A truncated or
+    damaged file can list pages MuPDF can't find ("cannot find page 27"):
+    those are left out, once logged, instead of stopping the panels (stress
+    test, Dec 5)."""
+    for pno in range(doc.page_count):
+        try:
+            page = doc.load_page(pno)
+        except Exception as e:                            # noqa: BLE001
+            log.warning("page %d can't be read: %s", pno + 1, e)
+            continue
+        yield pno, page
+
+
 def _takeoff_items(doc, include_cutouts=False):
     """All measurements in the document, for the quantities panel.
 
@@ -2249,7 +2314,7 @@ def _takeoff_items(doc, include_cutouts=False):
     scales = vports = None
     out, cutouts, roofs = [], [], {}
     verts = {}                       # id(item) -> outline (for cutouts)
-    for pno, page in enumerate(doc):
+    for pno, page in pages_of(doc):
         for a in iter_annots(page):
             if not maybe_takeoff(doc, a):
                 continue                 # (most markups: no .info needed)
@@ -2506,7 +2571,7 @@ def _relabel_multiplier(page, tag, m, color):
             continue
         r = fitz.Rect(lab.rect)
         page.delete_annot(lab)
-        new = _label(page, fitz.Point(r.x0, r.y1 - 3), want, 8, color, True)
+        new = _label(page, _label_anchor(page, r), want, 8, color, True)
         _tag(doc, new, tag)
         doc.xref_set_key(new.xref, "PSLabel", "true")
 
@@ -2572,7 +2637,7 @@ def refresh_area_labels(doc, pno):
             color = (shape[0].colors.get("stroke") if shape else None) \
                 or (1, 0, 0)
             page.delete_annot(lab)
-            new = _label(page, fitz.Point(r.x0, r.y1 - 3), want, 8,
+            new = _label(page, _label_anchor(page, r), want, 8,
                          color, True)
             _tag(doc, new, it["tag"])
             doc.xref_set_key(new.xref, "PSLabel", "true")
@@ -2728,6 +2793,44 @@ def _legend_icon(page, kind, box):
     return out
 
 
+class _SeenPage:
+    """A rotated sheet as the reader sees it: rects and points given to
+    the add_*_annot calls are in seen (rotated) space and are turned back
+    into the page's own space; text is turned to read upright. Lets the
+    legend lay itself out once for every rotation (stress test, Dec 5:
+    legends were sideways on /Rotate 270 sheets)."""
+
+    def __init__(self, page):
+        self._p = page
+        self._back = page.derotation_matrix
+        self.rect = page.rect              # already the seen size
+        self.parent = page.parent
+
+    def __getattr__(self, name):
+        return getattr(self._p, name)
+
+    def _r(self, r):
+        return fitz.Rect(r) * self._back
+
+    def add_rect_annot(self, r):
+        return self._p.add_rect_annot(self._r(r))
+
+    def add_circle_annot(self, r):
+        return self._p.add_circle_annot(self._r(r))
+
+    def add_polyline_annot(self, pts):
+        return self._p.add_polyline_annot([fitz.Point(q) * self._back
+                                           for q in pts])
+
+    def add_polygon_annot(self, pts):
+        return self._p.add_polygon_annot([fitz.Point(q) * self._back
+                                          for q in pts])
+
+    def add_freetext_annot(self, r, text, **kw):
+        kw.setdefault("rotate", _rot(self._p))
+        return self._p.add_freetext_annot(self._r(r), text, **kw)
+
+
 def _add_legend(doc, page, p, oid):
     """A markup legend: a framed table of swatch, description and quantity,
     one row per kind of markup. All its parts share the op's tag.
@@ -2739,6 +2842,9 @@ def _add_legend(doc, page, p, oid):
     rows = [x for x in p.get("rows") or [] if isinstance(x, dict)][:60]
     if r is None:
         return False
+    if _rot(page):                 # laid out as the reader sees the sheet
+        r = fitz.Rect(r) * page.rotation_matrix
+        page = _SeenPage(page)
     style = p.get("style") if p.get("style") in legend.STYLES else "classic"
     title = str(p.get("title") or "Legend")[:60]
     take = style == "takeoff"
@@ -2919,6 +3025,9 @@ def serialize_annot(doc, a):
                 except ValueError:
                     pass
         d["fontsize"] = size
+        rt, rv = doc.xref_get_key(a.xref, "Rotate")
+        if rt == "int" and int(rv) % 360:
+            d["rotate"] = int(rv) % 360       # upright on a rotated sheet
     return d
 
 
@@ -2975,7 +3084,9 @@ def _draw_imported(page, d):
             r, info.get("content", ""), fontsize=d.get("fontsize", 10),
             text_color=stroke if c.get("stroke") else (0, 0, 0),
             fill_color=tuple(fill) if fill else None,
-            border_width=1 if fill else 0)
+            border_width=1 if fill else 0,
+            **({"rotate": d["rotate"]} if d.get("rotate") in (90, 180, 270)
+               else {}))
         a.set_info(title=info.get("title", ""),
                    subject=info.get("subject", ""))
         return a

@@ -630,7 +630,9 @@ def _add_pages():
          "Copy</b>, <b>Overwrite</b> or Cancel.",
          "Tools > <b>Back Up My QuantiSheet Data</b> and Tools > "
          "<b>Restore QuantiSheet Data From a Backup</b>. A backup also "
-         "runs once a week on its own.",
+         "runs once a day on its own, in Documents\\QuantiSheet Backups. "
+         "If QuantiSheet's settings are ever emptied, it offers the last "
+         "backup back when it starts.",
          "Takeoff > <b>Export to Sage 300 Job Cost (CSV)</b> shows a "
          "preview first. It writes the import file and a reversal file "
          "next to it.",
@@ -638,7 +640,7 @@ def _add_pages():
          "before it runs."],
         ["If the redaction check fails, the redaction is undone and you "
          "are told.",
-         "The weekly backup goes to Documents\\QuantiSheet Backups, and the "
+         "The daily backup goes to Documents\\QuantiSheet Backups, and the "
          "last four are kept. A backup holds your signing key and Back "
          "Office data, so keep it private.",
          "The Sage export preview shows the number of lines, the job and "

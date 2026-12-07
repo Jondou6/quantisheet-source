@@ -55,15 +55,17 @@
 
 <section id="join">
   <h1>QuantiSheet</h1>
-  <p>Join a collaboration room hosted from the desktop app.</p>
-  <label for="wsUrl">Relay address</label>
-  <input id="wsUrl" autocomplete="off" autocapitalize="off" spellcheck="false">
-  <label for="room">Room</label>
-  <input id="room" value="default" autocapitalize="off">
-  <label for="pw">Password</label>
-  <input id="pw" type="password">
-  <button class="go" id="joinBtn">Join</button>
+  <p id="joinHelp">To join, scan the QR code on the PC that is sharing, or open the link they sent you.</p>
   <div id="joinErr"></div>
+  <button class="go" id="retryBtn" hidden>Try again</button>
+  <details id="byHand">
+    <summary>Connect by hand (company relay)</summary>
+    <label for="wsUrl">Relay address</label>
+    <input id="wsUrl" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label for="room">Room</label>
+    <input id="room" value="default" autocapitalize="off">
+    <button class="go" id="joinBtn">Join</button>
+  </details>
 </section>
 
 <section id="app">
@@ -147,10 +149,28 @@ const r2 = n => Math.round(n * 100) / 100;   // keep numbers simple and stable
 // State
 // ---------------------------------------------------------------------------
 const $ = id => document.getElementById(id);
+// Dec 5: an invite link carries everything (collab/invite.py):
+// #t=<relay token>&r=<room>&k=<room key>&c=<certificate>[&w=<ws port>].
+// Read it BEFORE it is taken out of the address bar below. It is kept for
+// this tab only (sessionStorage), so a reload rejoins without the link.
+const INVITE = (() => {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const q = new URLSearchParams(location.search);
+  const inv = { t: h.get("t") || q.get("t") || "", r: h.get("r") || "",
+                k: h.get("k") || "", w: h.get("w") || "" };
+  try {
+    if (inv.r && inv.k) sessionStorage.setItem("quantisheet.invite", JSON.stringify(inv));
+    else {
+      const old = JSON.parse(sessionStorage.getItem("quantisheet.invite") || "null");
+      if (old && old.r && old.k && !inv.t) return old;
+    }
+  } catch (e) {}
+  return inv;
+})();
 // keep the relay token out of the address bar, history and screenshots
 try {
   const u = new URL(location.href);
-  if (u.searchParams.has("t") || /(^|[#&])t=/.test(u.hash)) {
+  if (u.searchParams.has("t") || /(^|[#&])[trk]=/.test(u.hash)) {
     u.searchParams.delete("t");
     u.hash = "";
     history.replaceState(null, "", u.pathname + u.search);
@@ -164,8 +184,7 @@ const S = {
   ws: null, room: "", password: "", url: "", stopped: false, retry: 1000,
   // the relay token, from the invite link (#t=..., or ?t=... from older
   // versions); taken out of the address bar right away (see below)
-  token: new URLSearchParams(location.hash.slice(1)).get("t") ||
-         new URLSearchParams(location.search).get("t") || "",
+  token: INVITE.t,
   clientId: Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join(""),
   seq: 0, clock: 0,
   ops: new Map(),            // id -> op
@@ -218,17 +237,27 @@ function connect() {
   };
 }
 
+// what a person who opened an invite link needs to know, in plain words
+function plainError(msg) {
+  msg = String(msg || "");
+  if (/too many/i.test(msg)) return msg;
+  if (/password|token/i.test(msg))
+    return "This invite has ended. Ask the person sharing for a new link or QR code.";
+  return msg || "The shared document refused the connection.";
+}
+
 function fail(msg) {
   S.stopped = true;
   if (S.ws) S.ws.close();
   $("app").style.display = "none";
   $("join").style.display = "block";
   $("joinErr").textContent = msg;
+  $("joinHelp").hidden = false;
 }
 
 function onMessage(m) {
   switch (m.type) {
-    case "error": return fail(m.msg || "The relay refused the connection.");
+    case "error": return fail(plainError(m.msg));
     case "peer_join": case "peer_leave": case "peer_list": {
       const prev = S.peers; S.peers = m.count | 0;
       setStatus(`connected — ${S.peers} in room`, true);
@@ -491,27 +520,46 @@ window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer
 setInterval(drawOverlay, 3000);   // let stale remote cursors fade out
 
 const params = new URLSearchParams(location.search);
-$("wsUrl").value = params.get("ws") || store.get("quantisheet.ws",
-  `ws://${location.hostname || "localhost"}:8765`);
+function defaultWs() {
+  if (INVITE.w) return `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:${INVITE.w}`;
+  return location.protocol === "https:" && location.port !== "8766"
+    ? `wss://${location.host}`        // served by the relay itself (Dec 4)
+    : `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname || "localhost"}:8765`;
+}
+$("wsUrl").value = params.get("ws") || store.get("quantisheet.ws", defaultWs());
 $("room").value = params.get("room") || store.get("quantisheet.room", "default");
 
-$("joinBtn").onclick = () => {
+function start(url, room, password) {
   if (typeof pdfjsLib === "undefined") {
-    $("joinErr").textContent = "Couldn't load the PDF viewer (needs an internet connection the first time).";
+    $("joinErr").textContent = "Couldn't load the PDF viewer. This phone needs an internet connection the first time.";
+    $("retryBtn").hidden = false;
     return;
   }
   pdfjsLib.GlobalWorkerOptions.workerSrc =
     "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-  S.url = $("wsUrl").value.trim();
-  S.room = $("room").value.trim() || "default";
-  S.password = $("pw").value;
-  store.set("quantisheet.ws", S.url); store.set("quantisheet.room", S.room);
+  S.url = url; S.room = room; S.password = password;
   $("joinErr").textContent = "";
+  $("retryBtn").hidden = true;
   S.stopped = false;
   $("join").style.display = "none";
   $("app").style.display = "flex";
   connect();
+}
+
+$("joinBtn").onclick = () => {
+  const url = $("wsUrl").value.trim(), room = $("room").value.trim() || "default";
+  store.set("quantisheet.ws", url); store.set("quantisheet.room", room);
+  start(url, room, "");
 };
+
+// opened from an invite link or QR code: join straight away, nothing to type
+const joinInvite = () => start(defaultWs(), INVITE.r, INVITE.k);
+$("retryBtn").onclick = joinInvite;
+if (INVITE.r && INVITE.k) {
+  $("joinHelp").textContent = "Joining…";
+  $("byHand").hidden = true;
+  joinInvite();
+}
 
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -666,7 +666,44 @@ def chest_tools(win):
     return out
 
 
-def number_key(win, n):
+TYPED_GAP = 1.0      # seconds: a second digit this soon is a typed number
+
+
+def number_key(win, n, now=None):
+    """Key n (0-9) on the drawing. One digit picks Tool Chest tool n. A
+    second digit right after it means a number is being typed (750 typed
+    beside the page box armed the Doors count, stress test Dec 5): the
+    tool picked by the first digit is put back as it was, and the number
+    goes to the page box. Returns the tool, "typed", "" or None (no tool
+    n)."""
+    import time
+    v = getattr(win, "_view", None)
+    now = time.monotonic() if now is None else now
+    last = getattr(win, "_digit_seq", None)
+    if last and now - last["at"] < TYPED_GAP:
+        last["digits"] += str(n)
+        last["at"] = now
+        if not last.get("undone") and v is not None:
+            last["undone"] = True
+            before = last["before"]
+            v.count_group = before["count_group"]
+            win.set_tool(before["tool"], ask=False)
+            v.style = before["style"]
+            win._update_status()
+        box = getattr(getattr(win, "page_nav", None), "page_box", None)
+        if box is not None:
+            box.setFocus()
+            box.setText(last["digits"])
+        win._flash(f"Typed {last['digits']}: it's in the page box (Enter "
+                   "goes to that page). Keys 1-9 one at a time pick Tool "
+                   "Chest tools.", 6000)
+        return "typed"
+    win._digit_seq = {"at": now, "digits": str(n), "before": {
+        "tool": getattr(v, "tool", None),
+        "style": dict(getattr(v, "style", None) or {}),
+        "count_group": getattr(v, "count_group", None)}}
+    if n == 0:
+        return ""
     tools = chest_tools(win)
     if 1 <= n <= min(9, len(tools)):
         win.use_chest_tool(tools[n - 1])
@@ -1670,6 +1707,25 @@ def apply_scale_rows(win, view, rows):
     return n
 
 
+def sheet_label(v, i):
+    """'A-101 - FLOOR PLAN' for page `i` of view `v` (kept with the Ctrl+K
+    names), else the PDF's own page label, else '' (Find's list, Dec 5)."""
+    from . import sheets
+    cache = getattr(v, "_palette_labels", None)
+    if cache is None or cache[0] is not v.doc:
+        cache = (v.doc, {})
+        v._palette_labels = cache
+    pg = v.doc[i]
+    key = (pg.xref, tuple(pg.get_contents()))
+    lab = cache[1].get(key)
+    if lab is None:
+        try:
+            lab = cache[1][key] = sheets.label_for(pg) or ""
+        except Exception:                                 # noqa: BLE001
+            lab = ""
+    return lab or (pg.get_label() or "")
+
+
 LABELS_AHEAD = 12          # sets of this many pages get Ctrl+K names read
 
 
@@ -1685,12 +1741,26 @@ def labels_on_open(view, path):
     doc = view.doc
 
     def done(found):
+        try:
+            if getattr(doc, "is_closed", False):
+                return
+        except Exception:                                 # noqa: BLE001
+            return
         cache = getattr(view, "_palette_labels", None)
         if cache is None or cache[0] is not doc:
             cache = (doc, {})
             view._palette_labels = cache
         for k, lab in found.items():
             cache[1].setdefault(k, lab)
+    # Dec 5: read across the drawing processes, which have the set open
+    # already - a separate reader opened the file again (3.8 s on an
+    # 80 MB set) and read 600 sheets alone
+    try:
+        from . import render_worker
+        if render_worker.labels(path, range(n), done):
+            return True
+    except Exception:                                     # noqa: BLE001
+        log.debug("sheet names in the drawing processes", exc_info=True)
     return bg.run(lambda: scale_proc.sheet_labels(path, range(n)), done,
                   lambda e: log.info("sheet names on open: %s", e), view)
 

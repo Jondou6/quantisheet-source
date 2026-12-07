@@ -217,6 +217,8 @@ const srv = http.createServer((q, r) => {
   const before = await page.evaluate(() => window.QSTakeoff.count());
   await page.click('#qsEditPages');
   await page.waitForSelector('#qsPages .pg', { timeout: 10000 });
+  // (the pages come up one after another as their pictures are drawn)
+  await page.waitForFunction(() => document.querySelectorAll('#qsPages .pg').length === 2, null, { timeout: 10000 }).catch(() => {});
   say(await page.locator('#qsPages .pg').count() === 2, 'Pages shows each page');
   // rotate page 1 right, insert a blank after it, move page 2 first, delete the blank
   await page.locator('#qsPages .pg').nth(0).locator('button[data-op="Rotate right"]').click();

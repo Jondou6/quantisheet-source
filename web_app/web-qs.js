@@ -80,11 +80,9 @@
     // (one step later than takeoff.js's own start, so its column exists)
     app.initializedPromise.then(() => null).then(() => {
       addButtons(app);
-      // a wide screen starts with the editing tools showing (as before);
-      // Edit then hides and shows them. A phone starts with them hidden.
-      if (!(window.matchMedia && matchMedia("(max-width: 699px)").matches)) {
-        setEditing(app, true);
-      }
+      // one rule on every screen (Dec 7, 1.1.60-w6c): Edit starts on, the
+      // editing tools showing; Edit (Done on a phone) hides them
+      setEditing(app, true);
       welcome(app, true);
       app.eventBus.on("documentloaded", () => opened(app));
     }).catch((e) => console.error("web:", e));
@@ -258,8 +256,20 @@
       "justify-content:center;gap:14px;padding:24px;text-align:center;" +
       "background:#f6f8f7;color:#1d2b29;font:15px system-ui,sans-serif";
     const h = document.createElement("div");
-    h.textContent = "QuantiSheet";
+    // "QuantiSheet Web" and the build's version (Roger, Dec 7: so the
+    // build that is live can be told at a glance). The build stamps the
+    // version on each script's address (?v=...), so it is right on every
+    // build and nothing is fetched for it
+    h.id = "qsWelcomeTitle";
+    h.textContent = "QuantiSheet Web";
     h.style.cssText = "font:700 26px system-ui,sans-serif;color:#0e6a60";
+    const ver = document.createElement("span");
+    ver.id = "qsWebVersion";
+    ver.style.cssText = "display:block;margin-top:4px;font:500 15px system-ui,sans-serif;color:#4d5f5c";
+    h.appendChild(ver);
+    const me = document.querySelector("script[src*='web-qs.js']");
+    const v = me ? new URL(me.src, document.baseURI).searchParams.get("v") : "";
+    if (v) ver.textContent = "Version " + v;
     const p = document.createElement("div");
     p.textContent = "Open a plan, set its scale and measure lengths, " +
       "areas and counts - or add text, drawing and pictures and save " +
@@ -339,7 +349,9 @@
   }
 
   // for web-edit.js and web-jobs.js
+  // (web-phone.js: Done stops editing even before a PDF is open)
   window.QSWeb = { tell: (t) => tell(t), name: () => fileName,
+                   stopEditing: () => setEditing(window.PDFViewerApplication, false),
                    setName: (n) => { nextName = n; } };
 
   function tell(text) {
@@ -354,7 +366,8 @@
       document.body.appendChild(t);
     }
     t.textContent = text;
-    t.hidden = false;
+    // an empty message clears the last one (never an empty dark blob)
+    t.hidden = !text;
     clearTimeout(tell.timer);
     tell.timer = setTimeout(() => { t.hidden = true; }, 6000);
   }

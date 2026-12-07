@@ -12,6 +12,11 @@ OUT_DIR (default web_app/dist) gets:
     web-qs.js            this web version's own page script
     web-edit.js          full PDF editing (text, white-out, redact, shapes,
                          pages), with pdf-lib.min.js (pdf-lib 1.17.1, MIT)
+    web-sign.js          Fill & Sign: signature, initials, text, check
+                         marks and the date, placed with a finger
+    web-phone.js         the phone layout (under 700 px): the same tools in
+                         touch-sized bars along the top and bottom
+    web-tablet.js        the iPad layout: the desktop's, sized for fingers
 and release/web/quantisheet-web-<version>.zip beside it.
 
 Nothing in it talks to a server: the PDF is opened from the device and
@@ -32,7 +37,7 @@ OLD_LINES = ('  <script src="../../core.js"></script>\n'
              '  <script src="../../takeoff.js"></script>\n')
 SCRIPTS = ("pdf-lib.min.js", "web-qs.js", "takeoff.js", "web-edit.js",
            "web-jobs.js", "web-py.js", "web-estimate.js", "web-bid.js",
-           "web-calc.js")
+           "web-calc.js", "web-sign.js", "web-phone.js", "web-tablet.js")
 
 # Web stage W3: the desktop's own estimating code, run in the browser by
 # Pyodide 0.29.5 (Python 3.13, WebAssembly) with PyMuPDF 1.26.3. The
@@ -89,9 +94,11 @@ INDEX = """<!doctype html>
 
 
 # The web stage (Jon's order, Dec 1: W1 editing, W2 jobs, W3 estimate, W4
-# bid tools, W5 the rest). Part of the web version's own number, so each
-# stage is a new number even when the desktop's hasn't moved.
-WEB_STAGE = "w5l"
+# bid tools, W5 the rest; W6 the phone and iPad layouts, web-phone.js and
+# web-tablet.js). Part of the
+# web version's own number, so each stage is a new number even when the
+# desktop's hasn't moved.
+WEB_STAGE = "w6h"
 
 
 def web_version():
@@ -116,6 +123,12 @@ def viewer_page(text):
         "<!-- Open in QuantiSheet: the only change to Mozilla's viewer page -->",
         "<!-- QuantiSheet on the web: the only change to Mozilla's viewer "
         "page -->")
+    # the page reaches under an iPhone's home bar and notch; the toolbar
+    # and the bottom bars pad themselves by the safe area (env(...))
+    vp = 'content="width=device-width, initial-scale=1, maximum-scale=1"'
+    if vp not in text:
+        raise SystemExit("viewer.html: the viewport line moved; update build_web_app.py")
+    text = text.replace(vp, vp[:-1] + ', viewport-fit=cover"')
     if "<title>" in text:
         start = text.index("<title>")
         end = text.index("</title>", start)
@@ -135,7 +148,9 @@ def build(out):
         f.write(text)
     shutil.copy2(os.path.join(EXT, "takeoff.js"), out)
     for name in ("web-qs.js", "web-edit.js", "web-jobs.js", "web-py.js",
-                 "web-estimate.js", "web-bid.js", "web-calc.js", "pdf-lib.min.js",
+                 "web-estimate.js", "web-bid.js", "web-calc.js", "web-sign.js",
+                 "web-phone.js", "web-tablet.js",
+                 "pdf-lib.min.js",
                  "pdf-lib.LICENSE.md"):
         shutil.copy2(os.path.join(ROOT, "web_app", name), out)
     has_py = py_files(out)

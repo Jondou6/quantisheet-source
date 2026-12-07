@@ -15,7 +15,7 @@ dependencies = [
     "pyhanko>=0.25",
     "pyhanko-certvalidator>=0.26",
     "cryptography>=42",
-    "websockets>=12",
+    "websockets>=13",
     "PySide6==6.12.0",
     "pillow>=10",
     "ezdxf>=1.1",

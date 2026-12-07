@@ -86,6 +86,43 @@ def build(path, n):
     doc.close()
 
 
+QUIET_S = 0.3          # nothing to do this long (past the 120 ms
+                       # wait before the next sheet is drawn ahead)
+
+
+def type_sheet_number(app, win, page):
+    """The real path (Chief, Dec 5): type the sheet number in the page box
+    and press Enter, then wait for the sheet at full quality and the app
+    gone idle - nothing waiting on the drawing processes for this view and
+    the window thread with nothing to do for QUIET_S. Returns (seconds
+    until the sharp sheet was painted, seconds until idle)."""
+    v = win._view
+    box = win.page_nav.page_box
+    t = time.perf_counter()
+    box.setText(str(page + 1))
+    box.returnPressed.emit()
+    drawn = None
+    quiet_from = None
+    while time.perf_counter() - t < 15:
+        a = time.perf_counter()
+        app.processEvents()
+        worked = time.perf_counter() - a > 0.001
+        now = time.perf_counter()
+        sharp = v.page == page and v.rendered is not None and \
+            (v._full or not v._tile_pending)
+        if drawn is None and sharp:
+            v.repaint()
+            drawn = time.perf_counter() - t
+        if not sharp or worked or v._pf_pending or v._tile_pending:
+            quiet_from = None
+        elif quiet_from is None:
+            quiet_from = now
+        elif now - quiet_from >= QUIET_S:
+            return drawn, quiet_from - t
+        time.sleep(0.0005)
+    return drawn or 15.0, 15.0
+
+
 def timed(label, fn, rows, unit="s", n=1):
     t = time.perf_counter()
     out = fn()
@@ -167,6 +204,44 @@ def main(argv):
         app.processEvents()
     timed("go to a sheet and paint it, average", flip, rows, "ms",
           len(picks))
+
+    # Dec 5: a jump measured to the sheet actually drawn (the line above
+    # stops at the blank sheet when the drawing processes draw it), and
+    # Find in the app (every hit listed with its sheet), as Revu was timed
+    for i in range(min(pages, 4)):           # let the processes open it
+        v.go_to(i)
+    end = time.perf_counter() + 6
+    while time.perf_counter() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    js, busy = [], []
+    for i in picks[:12]:
+        if i == v.page:
+            continue
+        drawn, idle = type_sheet_number(app, win, i)
+        js.append(drawn)
+        busy.append(idle)
+    if js:
+        for label, vals in (("jump to a sheet until drawn, median", js),
+                            ("type a sheet number until sharp and idle, "
+                             "median", busy)):
+            rows.append((label, statistics.median(vals)))
+            print(f"  {label:<46} {statistics.median(vals) * 1000:9.1f} ms"
+                  f"  (max {max(vals) * 1000:.0f})")
+    win.find()
+    bar = win.search
+
+    def find():
+        bar.edit.setText("PROJECT")
+        bar.step(1)
+        while bar.searching():
+            app.processEvents()
+            time.sleep(0.002)
+        return len(bar.hits)
+    timed(f"Find one word on all {pages} sheets (app, listed)", find, rows)
+    print(f"     {len(bar.hits)} hits, e.g. "
+          f"{bar.results.item(0).text() if bar.results.count() else '-'}")
+    bar.close_bar()
 
     def zoom_pan():
         v.set_zoom(6.0)

@@ -38,8 +38,11 @@ def check_url(url):
     from urllib.parse import urlparse
     from .. import policy, settings
     u = urlparse(url or "")
-    if u.scheme != "ws" or is_loopback(u.hostname or "") or \
-            settings.get("collab_allow_plain_lan"):
+    if u.scheme != "ws" or is_loopback(u.hostname or ""):
+        return
+    from .relaycert import forget_old_plain_optin
+    forget_old_plain_optin()        # Dec 4: an old silent Yes is cleared
+    if settings.get("collab_allow_plain_lan"):
         return
     # the relay the IT department set up (Group Policy RelayURL) is
     # trusted as it is (Fable review M3)
@@ -147,13 +150,16 @@ class CollabClient:
         delay = 1
         while not self._stop.is_set():
             try:
-                async with ws_connect(self.url,
-                                      **self._connect_kwargs()) as ws:
+                # the pinned certificate is checked here, before the
+                # handshake that carries the token (pin.context probes it)
+                kw = await asyncio.get_running_loop().run_in_executor(
+                    None, self._connect_kwargs)
+                async with ws_connect(self.url, **kw) as ws:
                     self._ws = ws
                     from . import pin
-                    if pin.context(self.url) is not None:  # before anything
+                    if kw.get("ssl") is not None:  # and again, to be sure
                         sslobj = ws.transport.get_extra_info("ssl_object")
-                        pin.check_socket(sslobj)
+                        pin.check_socket(sslobj, self.url)
                     await ws.send(json.dumps({
                         "type": "hello", "room": self.room,
                         "token": self.token, "password": self.password,

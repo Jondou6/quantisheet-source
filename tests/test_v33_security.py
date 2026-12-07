@@ -105,8 +105,8 @@ def test_client_url_check():
     with pytest.raises(client.InsecureRelay) as e:
         client.check_url("ws://192.168.1.20:8765")
     assert "in-house" in str(e.value).lower()
-    settings.set("collab_allow_plain_lan", True)
-    client.check_url("ws://192.168.1.20:8765")
+    settings.set("collab_allow_plain_lan", True)      # ticked on purpose,
+    client.check_url("ws://192.168.1.20:8765")        # after the reset
 
 
 def test_hubclient_refuses_plain_lan_without_opt_in():
@@ -229,18 +229,57 @@ def test_collab_client_sends_bearer_header(monkeypatch):
         [("Authorization", "Bearer t0k")]
 
 
-def test_start_relay_asks_before_plain_lan(qapp, win, monkeypatch):
-    from app.collab import relay
+def test_start_relay_is_encrypted_without_asking(qapp, win, monkeypatch):
+    """Dec 4: Start Relay makes its own certificate and runs wss://; it no
+    longer offers to run unencrypted (that is the in-house switch only)."""
+    from app.collab import pin, relay
     from PySide6.QtWidgets import QMessageBox
-    asked = []
+    asked, shown = [], []
     monkeypatch.setattr(QMessageBox, "question", staticmethod(
         lambda *a, **k: asked.append(a[2]) or QMessageBox.No))
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(
+        lambda *a, **k: shown.append(a[2])))
     started = []
-    monkeypatch.setattr(relay, "start_background",
-                        lambda **k: started.append(k))
+
+    def fake_start(**k):
+        started.append(k)
+        return relay.RelayHandle("0.0.0.0", 8765, 8766, k.get("token"),
+                                 k.get("ssl_ctx") is not None)
+    monkeypatch.setattr(relay, "start_background", fake_start)
+    win._relay = None
     win.start_relay()
-    assert asked and "unencrypted" in asked[0].lower()
-    assert started == [] and not settings.get("collab_allow_plain_lan")
+    assert asked == []
+    assert started and started[0]["ssl_ctx"] is not None
+    assert not settings.get("collab_allow_plain_lan")
+    assert settings.get("relay_local_url") == "wss://127.0.0.1:8765"
+    assert pin.pinned("wss://localhost:8765") == \
+        win._relay_fp.replace(":", "")
+    assert "encrypted" in shown[0] and win._relay_fp in shown[0]
+    # phones join the same encrypted port (pages and wss:// together)
+    assert "Phones/tablets open: https://" in shown[0]
+    assert ":8765/#t=" in shown[0]
+
+
+def test_start_relay_plain_only_with_in_house_switch(qapp, win, monkeypatch):
+    from app.collab import relay
+    from PySide6.QtWidgets import QMessageBox
+    shown = []
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(
+        lambda *a, **k: shown.append(a[2])))
+    started = []
+
+    def fake_start(**k):
+        started.append(k)
+        return relay.RelayHandle("0.0.0.0", 8765, 8766, k.get("token"),
+                                 k.get("ssl_ctx") is not None)
+    monkeypatch.setattr(relay, "start_background", fake_start)
+    settings.set("collab_plain_reset_dec4", True)   # ticked after Dec 4
+    settings.set("collab_allow_plain_lan", True)
+    win._relay = None
+    win.start_relay()
+    assert started[0]["ssl_ctx"] is None
+    assert settings.get("relay_local_url") == "ws://127.0.0.1:8765"
+    assert "NOT encrypted" in shown[0] and "Phones/tablets open" in shown[0]
 
 
 # ---- H3: DPAPI secrets ------------------------------------------------------

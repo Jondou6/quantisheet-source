@@ -176,6 +176,80 @@ def test_the_calculators_ship_and_send_nothing(tmp_path):
     assert "Calculators…" in _read("web_app", "web-estimate.js")
 
 
+def test_the_phone_layout_ships_and_sends_nothing(tmp_path):
+    """Web stage W6: on a phone the website's tools, in the website's
+    order, sit in touch-sized bars (web-phone.js); nothing in it talks to a
+    server, and the web version's number says W6."""
+    tool = _tool()
+    assert "web-phone.js" in tool.SCRIPTS
+    assert tool.WEB_STAGE.startswith("w6")
+    out = tool.build(str(tmp_path / "dist"))
+    assert os.path.isfile(os.path.join(out, "web-phone.js"))
+    with open(os.path.join(out, "pdfjs", "web", "viewer.html"), encoding="utf-8") as f:
+        assert "web-phone.js?v=" in f.read()
+    js = _read("web_app", "web-phone.js")
+    for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket",
+                 "http://", "https://"):
+        assert word not in js, word
+    order = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
+             "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebCalc"]
+    assert '"' + '", "'.join(order[:5]) + '",' in js
+    assert "max-width: 699px" in js
+    # the iPad layout, and the page reaching under the home bar
+    assert "web-tablet.js" in tool.SCRIPTS
+    tab = _read("web_app", "web-tablet.js")
+    for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "http://", "https://"):
+        assert word not in tab, word
+    with open(os.path.join(out, "pdfjs", "web", "viewer.html"), encoding="utf-8") as f:
+        assert "viewport-fit=cover" in f.read()
+
+
+def test_a_phone_picks_words_with_handles_before_typing():
+    """Chief's iPhone list, item 11 (Dec 6): changing the PDF's own words
+    on a phone. A tap picks the words (a finger's width of reach), with a
+    box, a handle at each corner, and Edit / Delete; the box drags the
+    words, a corner sizes them, a tap on it types in a 16 px+ box focused
+    in the tap (an iPhone opens its keyboard only then). One finger still
+    scrolls with Text on. Played for real by tools/web_test/
+    phone_words_run.js; the website (a wide screen) is as before."""
+    js = _read("web_app", "web-edit.js")
+    for word in ("function phoneTap", "function pickBox", "qsWordSel", "qsWordMenu",
+                 '["nw", "ne", "sw", "se"]', '"manipulation"', "16 / fs",
+                 'box.addEventListener("click"'):
+        assert word in js, word
+    for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket"):
+        assert word not in js, word
+    run = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "tools", "web_test", "phone_words_run.js")
+    assert os.path.isfile(run)
+
+
+def test_fill_and_sign_ships_with_the_desktop_tools_and_sends_nothing(tmp_path):
+    """Fill & Sign on the web (web-sign.js): the desktop's Fill & Sign tools
+    in the desktop's order; the drawn signature stays in this browser
+    (nothing in it talks to a server); Save PDF writes the ink in."""
+    tool = _tool()
+    assert "web-sign.js" in tool.SCRIPTS
+    assert tool.SCRIPTS.index("web-sign.js") < tool.SCRIPTS.index("web-phone.js")
+    out = tool.build(str(tmp_path / "dist"))
+    assert os.path.isfile(os.path.join(out, "web-sign.js"))
+    with open(os.path.join(out, "pdfjs", "web", "viewer.html"), encoding="utf-8") as f:
+        assert "web-sign.js?v=" in f.read()
+    js = _read("web_app", "web-sign.js")
+    for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket",
+                 "http://", "https://"):
+        assert word not in js, word
+    labels = ['"Signature"', '"Initials"', '"Fill Text"', '"Check Mark"', '"Date"']
+    at = [js.index(x) for x in labels]
+    assert at == sorted(at)
+    # the same names and order as the desktop's Fill & Sign tools
+    mw = _read("app", "main_window.py")
+    desk = [mw.index('("Fill & Sign", ' + x) for x in labels]
+    assert desk == sorted(desk)
+    edit = _read("web_app", "web-edit.js")
+    assert 'kind === "ink"' in edit and "inkOps(page, s)" in edit
+
+
 def test_the_web_engine_is_only_the_listed_modules_compiled(tmp_path):
     """Jon, Dec 2 (via Chief): py/app.zip is public, so it must not hold the
     desktop's source - only the modules the web needs (tools/
