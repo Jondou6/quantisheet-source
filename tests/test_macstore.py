@@ -235,3 +235,37 @@ def test_app_store_workflow_never_uploads_unless_asked():
     assert "upload_to_app_store_connect" in wf
     assert "inputs.upload_to_app_store_connect == true" in wf
     assert "mac_store.txt" in wf
+
+
+def test_helper_sits_beside_the_program():
+    assert macstore.helper_executable(
+        "/Applications/QuantiSheet.app/Contents/MacOS/QuantiSheet") == \
+        "/Applications/QuantiSheet.app/Contents/MacOS/QuantiSheet Helper"
+
+
+def test_setup_processes_only_in_the_sandboxed_store_copy(
+        store, monkeypatch, tmp_path):
+    import multiprocessing
+    import sys
+    monkeypatch.setattr(macstore, "in_sandbox", lambda: False)
+    assert macstore.setup_processes() == []
+    exe = tmp_path / "QuantiSheet"
+    exe.write_bytes(b"")
+    (tmp_path / macstore.HELPER_NAME).write_bytes(b"")
+    monkeypatch.setattr(macstore, "in_sandbox", lambda: True)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(exe))
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    got = []
+    monkeypatch.setattr(multiprocessing, "set_executable", got.append)
+    done = macstore.setup_processes()
+    assert got == [str(tmp_path / macstore.HELPER_NAME)]
+    assert "helper" in done
+    if "certifi" in done:
+        assert os.environ["SSL_CERT_FILE"].endswith(".pem")
+
+
+def test_spec_makes_the_helper_for_the_store_build():
+    spec = open(os.path.join(ROOT, "quantisheet.spec"),
+                encoding="utf-8").read()
+    assert '"QuantiSheet Helper"' in spec

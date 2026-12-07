@@ -75,6 +75,47 @@ def real_home():
         return os.path.expanduser("~")
 
 
+HELPER_NAME = "QuantiSheet Helper"
+
+
+def helper_executable(exe=None):
+    """Contents/MacOS/QuantiSheet Helper: a copy of the program signed
+    with only the sandbox + "inherit" entitlements. Inside the sandbox a
+    child process can't be the app's own program again (macOS stops a
+    process that is already sandboxed from taking on a new sandbox), so
+    the separate drawing / reading processes start this copy instead."""
+    exe = exe or sys.executable
+    return os.path.join(os.path.dirname(os.path.abspath(exe)), HELPER_NAME)
+
+
+def setup_processes():
+    """Before any second process starts (app/main.py): in the sandboxed
+    App Store copy, multiprocessing starts the helper, and Python checks
+    web certificates against its own bundled list (the system OpenSSL
+    path it was built with, e.g. /opt/homebrew, is outside the sandbox).
+    Returns what it changed."""
+    done = []
+    if not (is_store_build() and in_sandbox()):
+        return done
+    if getattr(sys, "frozen", False):
+        helper = helper_executable()
+        if os.path.isfile(helper):
+            import multiprocessing
+            multiprocessing.set_executable(helper)
+            done.append("helper")
+        else:
+            log.warning("App Store copy without %s: separate drawing "
+                        "processes won't start", HELPER_NAME)
+    if not os.environ.get("SSL_CERT_FILE"):
+        try:
+            import certifi
+            os.environ["SSL_CERT_FILE"] = certifi.where()
+            done.append("certifi")
+        except Exception:                                 # noqa: BLE001
+            log.debug("certifi not available", exc_info=True)
+    return done
+
+
 # ---- security-scoped bookmarks -------------------------------------------
 def _store_path():
     from . import settings

@@ -16,6 +16,7 @@ openpyxl>=3.1
 pywin32>=306; sys_platform == "win32"
 # Mac App Store copy: security-scoped bookmarks (app/macstore.py), MIT
 pyobjc-framework-Cocoa>=10.3; sys_platform == "darwin"
+certifi; sys_platform == "darwin"   # web certificates inside the sandbox
 manifold3d>=3.5
 shapely>=2.0,<3  # roof, wall-area and site takeoff (envelope.py, sitework.py)
 # Generate Set kernel: Modulor 1.0.0rc3 (MIT, commit 40f6c2a). It isn't on

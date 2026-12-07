@@ -23,7 +23,7 @@ hidden += collect_submodules("modulor")    # Generate Set drawing kernel
 hidden += collect_submodules("shapely")    # envelope / site takeoff geometry
 hidden += ["manifold3d"]
 if sys.platform == "darwin":        # app/macstore.py imports it lazily
-    hidden += ["Foundation", "objc"]
+    hidden += ["Foundation", "objc", "certifi"]
 # app/latedrop.py needs win32com.shell and win32com.server: the build
 # finds them through app's own imports (checked in the 1.1.46 build)
 hidden += ["PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
@@ -229,3 +229,11 @@ if sys.platform == "darwin":
             ],
         },
     )
+    if _mas:
+        # the sandbox's helper copy (app/macstore.py helper_executable);
+        # signed with packaging/macos/appstore/inherit.entitlements
+        import shutil as _sh
+        _macos_dir = os.path.join(DISTPATH, "QuantiSheet.app", "Contents",
+                                  "MacOS")
+        _sh.copy2(os.path.join(_macos_dir, "QuantiSheet"),
+                  os.path.join(_macos_dir, "QuantiSheet Helper"))

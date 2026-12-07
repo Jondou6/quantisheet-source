@@ -184,6 +184,7 @@ def run(argv=None):
     _mark("icon")
     try:                    # Mac App Store copy: files picked earlier
         from . import macstore
+        macstore.setup_processes()
         macstore.restore()
     except Exception:                                     # noqa: BLE001
         logging.getLogger("quantisheet").warning(
@@ -592,13 +593,23 @@ def _smoke_sandbox(step, holder):
                                         timeout=15) as r:
                 return r.status
         except Exception as e:                            # noqa: BLE001
-            # only a sandbox refusal is a failure; the runner's own
-            # network may be down
-            if isinstance(e, PermissionError) or "Operation not " \
+            # only a sandbox refusal or a certificate problem is a
+            # failure; the runner's own network may be down
+            import ssl
+            if isinstance(e, (PermissionError, ssl.SSLError)) or \
+                    "CERTIFICATE" in str(e) or "Operation not " \
                     "permitted" in str(e):
                 raise
             return f"no answer ({e.__class__.__name__}), not the sandbox"
     step("sandbox: outgoing HTTPS", outgoing)
+
+    def helper():
+        import multiprocessing.spawn as sp
+        exe = sp.get_executable()
+        if os.path.basename(exe) != macstore.HELPER_NAME:
+            raise RuntimeError(f"second processes start {exe}")
+        return exe
+    step("sandbox: second processes use the helper", helper)
 
     def no_outside_tools():
         from . import ocr, pdfa, updatecheck
