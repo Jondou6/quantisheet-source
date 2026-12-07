@@ -25,6 +25,10 @@ on:
         description: "Upload the signed .pkg to App Store Connect (does NOT submit for review)"
         type: boolean
         default: false
+      upload_run_id:
+        description: "Upload the .pkg an EARLIER run already built and validated (its run id); builds nothing"
+        type: string
+        default: ""
       runner:
         description: "GitHub-hosted macOS runner (both Apple silicon)"
         type: choice
@@ -38,7 +42,38 @@ env:
   PYTHON_VERSION: "3.12"
 
 jobs:
+  upload-earlier:
+    # Upload exactly the build an earlier run made (same build number and
+    # source tag), e.g. after it was validated and the tag was pushed.
+    if: github.event_name == 'workflow_dispatch' && inputs.upload_run_id != ''
+    runs-on: macos-15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: QuantiSheet-macappstore-pkg
+          run-id: ${{ inputs.upload_run_id }}
+          github-token: ${{ github.token }}
+          path: pkg
+      - name: Upload to App Store Connect (does NOT submit for review)
+        env:
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 || secrets.NOTARY_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.NOTARY_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.NOTARY_ISSUER_ID }}
+        run: |
+          PKG=$(ls pkg/*.pkg | head -n 1)
+          [ -n "$PKG" ] || { echo "no .pkg in run ${{ inputs.upload_run_id }}"; exit 1; }
+          ls -lh "$PKG"
+          pkgutil --check-signature "$PKG"
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$ASC_KEY_P8_BASE64" | base64 --decode > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+          xcrun altool --upload-app -f "$PKG" -t macos \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format normal
+
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.upload_run_id == ''
     runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
     timeout-minutes: 90
     steps:
