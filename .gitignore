@@ -37,3 +37,4 @@ FOR_CLAUDE_*
 .work/
 outlook_addin_proof/manifest.xml
 web_app/dist/
+app/data/build_tag.txt

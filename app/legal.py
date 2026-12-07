@@ -30,13 +30,33 @@ SOURCE_URL = "https://github.com/Jondou6/quantisheet-source"
 SOURCE_PUBLISHED = True
 
 
+def source_tag():
+    """The public tag holding this build's source. A CI build writes its
+    own tag name to app/data/build_tag.txt (the Mac build: v<version>-mac.
+    <run number>, Dec 7, since its source is not the v<version> release);
+    otherwise the release tag v<version>."""
+    import os
+    from . import __version__
+    here = os.path.dirname(os.path.abspath(__file__))
+    for base in (here, getattr(sys, "_MEIPASS", "") and os.path.join(sys._MEIPASS, "app")):
+        if not base:
+            continue
+        try:
+            with open(os.path.join(base, "data", "build_tag.txt"), encoding="utf-8") as fh:
+                tag = fh.read().strip()
+            if tag and all(c.isalnum() or c in ".-_" for c in tag):
+                return tag
+        except OSError:
+            pass
+    return f"v{__version__}"
+
+
 def source_line():
     """The About line pointing at this release's source, or "" while the
     public repo doesn't exist yet."""
     if not SOURCE_PUBLISHED:
         return ""
-    from . import __version__
-    url = f"{SOURCE_URL}/tree/v{__version__}"
+    url = f"{SOURCE_URL}/tree/{source_tag()}"
     return (f"<p>Source code (GNU AGPL): <a href='{url}'>{url}</a></p>")
 
 

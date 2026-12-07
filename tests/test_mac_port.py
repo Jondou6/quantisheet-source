@@ -314,3 +314,22 @@ def test_mac_bundle_offers_quantisheet_as_pdf_editor():
     assert block, "no PDF document type in quantisheet.spec"
     assert '"CFBundleTypeRole": "Editor"' in block.group(0)
     assert '"LSHandlerRank": "Default"' in block.group(0)
+
+
+def test_source_tag_from_build_file(tmp_path, monkeypatch):
+    """A CI build's own source tag (app/data/build_tag.txt, the Mac build's
+    v<version>-mac.<run>) wins over the release tag in About (Dec 7)."""
+    import importlib
+    legal = importlib.import_module("app.legal")
+    from app import __version__
+    data = tmp_path / "app" / "data"
+    data.mkdir(parents=True)
+    monkeypatch.setattr(legal.sys, "_MEIPASS", str(tmp_path), raising=False)
+    real_dir = os.path.dirname(legal.__file__)
+    if not os.path.exists(os.path.join(real_dir, "data", "build_tag.txt")):
+        assert legal.source_tag() == f"v{__version__}"
+        (data / "build_tag.txt").write_text("v1.1.58-mac.15\n", encoding="utf-8")
+        assert legal.source_tag() == "v1.1.58-mac.15"
+        assert "/tree/v1.1.58-mac.15" in legal.source_line()
+        (data / "build_tag.txt").write_text("bad tag; rm -rf\n", encoding="utf-8")
+        assert legal.source_tag() == f"v{__version__}"

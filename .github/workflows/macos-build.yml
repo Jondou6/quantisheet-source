@@ -76,6 +76,11 @@ jobs:
       - name: Build QuantiSheet.app
         run: |
           source .venv/bin/activate
+          # this build's public source tag (AGPL-3.0), shown in About
+          VER=$(python -c "import re;print(re.search(r'__version__ = \"([^\"]+)\"', open('app/__init__.py').read()).group(1))")
+          TAG="v${VER}-mac.${GITHUB_RUN_NUMBER}"
+          echo "$TAG" > app/data/build_tag.txt
+          echo "SOURCE_TAG=$TAG" >> "$GITHUB_ENV"
           pyinstaller --clean --noconfirm quantisheet.spec
           ls -la dist/
           ls -la dist/QuantiSheet.app/Contents/
@@ -299,3 +304,15 @@ jobs:
             smoke-mac.json
             smoke-stdout.txt
           if-no-files-found: ignore
+
+      - name: Source tag to publish (AGPL-3.0)
+        if: always()
+        run: |
+          {
+            echo "### Source tag for this build"
+            echo "The app's About links to ${SOURCE_TAG:-?}. Publish it (from a clone with push rights):"
+            echo '```'
+            echo "git fetch origin $GITHUB_SHA && git tag -a ${SOURCE_TAG} $GITHUB_SHA -m \"Corresponding source (GNU AGPL-3.0) for QuantiSheet build ${SOURCE_TAG}\" && git push origin ${SOURCE_TAG}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "SOURCE TAG: ${SOURCE_TAG} -> $GITHUB_SHA"
