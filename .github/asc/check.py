@@ -52,8 +52,8 @@ if not app_id:
     sys.exit(0)
 
 sect("Builds of the app (newest first)")
-j = get(f"/v1/apps/{app_id}/builds", limit=15, sort="-uploadedDate",
-        include="preReleaseVersion,buildBetaDetail")
+j = get("/v1/builds", **{"filter[app]": app_id, "limit": 15, "sort": "-uploadedDate",
+        "include": "preReleaseVersion,buildBetaDetail"})
 inc = {(i["type"], i["id"]): i for i in (j or {}).get("included", [])}
 build_ids = []
 for b in (j or {}).get("data", []):
@@ -107,4 +107,24 @@ j = get("/v1/betaTesters", **{"filter[apps]": app_id, "limit": 200})
 for t in (j or {}).get("data", []):
     a = t["attributes"]
     print(f"  {mask(a.get('email'))} state={a.get('state')} invite={a.get('inviteType')}")
+
+sect("App Store Connect users on the team (masked) and roles")
+j = get("/v1/users", limit=100)
+for u in (j or {}).get("data", []):
+    a = u["attributes"]
+    print(f"  user id={u['id']} {mask(a.get('username'))} roles={a.get('roles')} allApps={a.get('allAppsVisible')} provisioning={a.get('provisioningAllowed')}")
+j = get("/v1/userInvitations", limit=50)
+for u in (j or {}).get("data", []):
+    a = u["attributes"]
+    print(f"  pending invitation {mask(a.get('email'))} roles={a.get('roles')}")
+
+sect("Each tester: id, groups, builds")
+j = get("/v1/betaTesters", **{"filter[apps]": app_id, "limit": 200})
+for t in (j or {}).get("data", []):
+    a = t["attributes"]
+    print(f"- tester id={t['id']} {mask(a.get('email'))} state={a.get('state')}")
+    g = get(f"/v1/betaTesters/{t['id']}/betaGroups")
+    print("   groups:", [x["attributes"].get("name") for x in (g or {}).get("data", [])])
+    b = get(f"/v1/betaTesters/{t['id']}/builds")
+    print("   direct builds:", [x["attributes"].get("version") for x in (b or {}).get("data", [])])
 print("\nDONE")
