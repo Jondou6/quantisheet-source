@@ -114,10 +114,14 @@ jobs:
             # a fresh install every time
             xcrun simctl uninstall "$udid" com.quantisheet.app 2>/dev/null || true
             set +e
-            xcodebuild test-without-building \
+            # hard cap of 20 minutes per device (perl alarm; macOS has no timeout)
+            perl -e 'alarm shift; exec @ARGV' 1200 xcodebuild test-without-building \
               -project QuantiSheetiPad.xcodeproj -scheme QuantiSheetiPad \
               -destination "id=$udid" -derivedDataPath build/dd \
               -only-testing:QuantiSheetiPadUITests/TouchUITests \
+              -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance 300 \
+              -maximum-test-execution-time-allowance 420 \
               -resultBundlePath "build/touch-$key.xcresult" \
               CODE_SIGNING_ALLOWED=NO > "shots/xcodebuild-$key.log" 2>&1
             rc=$?

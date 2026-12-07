@@ -8,10 +8,19 @@ import WebKit
 enum TestHooks {
     static var args: [String] { ProcessInfo.processInfo.arguments }
 
+    /// "-QSLegacyLayout": the build-6 layout (web view under the status bar,
+    /// none of the bridge's touch changes), for before/after screenshots.
+    static var legacy: Bool { args.contains("-QSLegacyLayout") }
+
     /// "-QSTapProbe": a small red label in the page counts the clicks the
     /// web page receives and names the last element clicked, so a UI test
     /// screenshot proves a finger tap reached the web app.
     static func install(into config: WKWebViewConfiguration) {
+        if legacy {
+            config.userContentController.addUserScript(WKUserScript(
+                source: "window.__qsLegacyLayout = true;",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         guard args.contains("-QSTapProbe") else { return }
         let js = """
         (function () {
@@ -38,7 +47,7 @@ enum TestHooks {
             badge();
           }, true);
           document.addEventListener("DOMContentLoaded", badge);
-          setInterval(badge, 1000);
+          window.addEventListener("load", badge);
         })();
         """
         config.userContentController.addUserScript(

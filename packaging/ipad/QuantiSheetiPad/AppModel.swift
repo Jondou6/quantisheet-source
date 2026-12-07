@@ -89,6 +89,9 @@ final class AppModel: ObservableObject {
             flushPending()
         case "opened":
             break
+        case "pickPDF":
+            // The web app's Open / Open a PDF: the Files picker (PDFs only)
+            showImporter = true
         case "openError":
             let name = dict["name"] as? String ?? "The PDF"
             let message = dict["message"] as? String ?? ""

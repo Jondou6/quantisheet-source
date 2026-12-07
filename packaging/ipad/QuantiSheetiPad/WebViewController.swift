@@ -21,19 +21,22 @@ final class WebViewController: NSObject, ObservableObject {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()          // keep Recent jobs between launches
         config.allowsInlineMediaPlayback = true
+        // Mobile pages on iPad too (iPadOS otherwise asks for the desktop
+        // site, which ignores the touch layout's viewport).
+        config.defaultWebpagePreferences.preferredContentMode = .mobile
         if bundled {
             config.setURLSchemeHandler(
                 BundledWebSchemeHandler(root: BundledWebSchemeHandler.bundledWebRoot()),
                 forURLScheme: BundledWebSchemeHandler.scheme)
         }
+        #if DEBUG
+        TestHooks.install(into: config)
+        #endif
         if let bridgeURL = Bundle.main.url(forResource: "native-bridge", withExtension: "js"),
            let source = try? String(contentsOf: bridgeURL, encoding: .utf8) {
             config.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        #if DEBUG
-        TestHooks.install(into: config)
-        #endif
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         webView.navigationDelegate = self

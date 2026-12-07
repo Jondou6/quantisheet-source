@@ -7,12 +7,32 @@ struct ContentView: View {
     @StateObject private var web = WebViewController()
 
     var body: some View {
+        #if DEBUG
+        if TestHooks.legacy {
+            content(WebViewRepresentable(controller: web).ignoresSafeArea())
+        } else {
+            content(placedWebView)
+        }
+        #else
+        content(placedWebView)
+        #endif
+    }
+
+    private var placedWebView: some View {
         WebViewRepresentable(controller: web)
-            // Edge to edge: no native bars around the web UI. The web page
-            // is given viewport-fit=cover so it can use safe-area insets
-            // (notch, Dynamic Island, home indicator) itself.
-            .ignoresSafeArea()
-            .background(Color(red: 246/255, green: 248/255, blue: 247/255))
+            // Build 6 (Dec 6 2026) ran the web view under the status bar and
+            // Dynamic Island: the toolbar was drawn there and could not be
+            // tapped. The web view now starts below the status bar (and
+            // stays inside the left/right safe area in landscape). Only the
+            // bottom runs to the screen edge; the web page pads its bottom
+            // bar with env(safe-area-inset-bottom) for the home indicator.
+            .ignoresSafeArea(.container, edges: .bottom)
+            .ignoresSafeArea(.keyboard)
+            .background(Color(red: 246/255, green: 248/255, blue: 247/255).ignoresSafeArea())
+    }
+
+    private func content<V: View>(_ webView: V) -> some View {
+        webView
             .onAppear {
                 web.model = model
                 model.attach(web)

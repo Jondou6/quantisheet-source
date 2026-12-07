@@ -14,6 +14,9 @@
 (function () {
   "use strict";
   if (window.QSNativeBridge) return;
+  // Debug builds only: -QSLegacyLayout shows build 6's page for
+  // before/after test screenshots (none of the touch changes below).
+  const LEGACY = !!window.__qsLegacyLayout;
 
   // The native shell is edge-to-edge. viewport-fit=cover makes
   // env(safe-area-inset-*) non-zero so the web UI can clear the notch
@@ -48,16 +51,76 @@
     style.textContent =
       "html,body{overscroll-behavior:none;-webkit-touch-callout:none}" +
       "input,textarea,[contenteditable],.textLayer,.annotationLayer," +
-      ".annotationEditorLayer,.canvasWrapper{-webkit-touch-callout:default}";
+      ".annotationEditorLayer,.canvasWrapper{-webkit-touch-callout:default}" +
+      (LEGACY ? "" :
+      // fingers, not a mouse: the takeoff tools (Set Scale, Calibrate,
+      // Length, Area, Count...) and the edit bar get 44 px buttons
+      "#qsTakeoffPanel button,#qsTakeoffPanel select{min-height:44px!important;" +
+      "min-width:44px;font-size:15px!important;padding:0 14px!important;" +
+      "margin:3px 4px 3px 0!important;border-radius:8px!important}" +
+      "#qsTakeoffPanel input{min-height:36px;font-size:16px}" +
+      "#qsTakeoffPanel input[type=checkbox]{width:22px;height:22px;min-height:0;vertical-align:middle}" +
+      "#qsTakeoffPanel label{padding:4px 0}" +
+      "#qsEditBar button,#qsEditBar select{min-height:44px!important;min-width:44px}");
     parent.appendChild(style);
   }
 
+  // One touch layout everywhere in the app. The web app switches to its
+  // finger layout (44 px top bar, big labelled buttons along the bottom)
+  // when the page is under 700 CSS px wide. A phone held upright already
+  // is; an iPad, or a phone on its side, would get the desktop toolbar with
+  // 28 px buttons. There the page is laid out 699 px wide and scaled up to
+  // the screen, so every button gets bigger instead of smaller.
+  const TOUCH_WIDTH = 699;
+  function wideScreen() {
+    const s = window.screen || {};
+    const short = Math.min(s.width || 0, s.height || 0);
+    const long = Math.max(s.width || 0, s.height || 0);
+    const landscape = window.matchMedia &&
+      window.matchMedia("(orientation: landscape)").matches;
+    return short > TOUCH_WIDTH || (landscape && long > TOUCH_WIDTH);
+  }
+  function applyTouchViewport() {
+    if (LEGACY) return;
+    const meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) return;
+    const want = wideScreen()
+      ? "width=" + TOUCH_WIDTH + ", user-scalable=no, viewport-fit=cover"
+      : "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover";
+    if (meta.getAttribute("content") !== want) meta.setAttribute("content", want);
+  }
+
+  // The Windows app's names for the scale tools: "Set Scale" and
+  // "Calibrate" (the web panel says "Set scale..." and "By two points").
+  function windowsNames() {
+    const panel = document.getElementById("qsTakeoffPanel");
+    if (LEGACY || !panel || panel.dataset.qsNames) return;
+    panel.dataset.qsNames = "1";
+    const cal = panel.querySelector("button[data-tool=calibrate]");
+    if (cal) cal.textContent = "Calibrate";
+    const first = panel.querySelector("#qsPreset option[value='']");
+    if (first) first.textContent = "Set Scale\u2026";
+  }
+  document.addEventListener("DOMContentLoaded", () => {
+    if (!document.body || !window.MutationObserver) return;
+    new MutationObserver(windowsNames).observe(document.body, { childList: true });
+    windowsNames();
+  }, { once: true });
+
   enableViewportFitCover();
+  applyTouchViewport();
   installChromeCss();
   document.addEventListener("DOMContentLoaded", () => {
     enableViewportFitCover();
+    applyTouchViewport();
     installChromeCss();
   }, { once: true });
+  if (window.matchMedia) {
+    const mq = window.matchMedia("(orientation: landscape)");
+    const on = () => setTimeout(applyTouchViewport, 0);
+    if (mq.addEventListener) mq.addEventListener("change", on);
+    else if (mq.addListener) mq.addListener(on);
+  }
 
   function post(msg) {
     try {
@@ -137,6 +200,21 @@
     // tell native about the page (used by the launch test)
     reportReady() {
       viewerReady().then(() => {
+        // The touch layout starts with Edit off, the same on iPhone and
+        // iPad (the wide desktop layout starts with it on). web-qs.js
+        // decides one step after PDF.js is ready, so check a moment later.
+        setTimeout(() => {
+          const touch = window.matchMedia &&
+            window.matchMedia("(max-width: 699px)").matches;
+          const app = window.PDFViewerApplication;
+          const edit = document.getElementById("qsWebEdit");
+          if (!LEGACY && touch && document.body.classList.contains("qsEditing") &&
+              !(app && app.pdfDocument)) {
+            // what web-qs.js setEditing(app, false) does with no PDF open
+            document.body.classList.remove("qsEditing");
+            if (edit) edit.setAttribute("aria-pressed", "false");
+          }
+        }, 600);
         post({
           type: "ready",
           href: location.href,
@@ -147,6 +225,23 @@
     }
   };
   window.QSNativeBridge = bridge;
+
+  // ---- Open a PDF --------------------------------------------------------
+  // The web app's Open buttons click PDF.js's hidden <input id="fileInput">.
+  // In the app that goes to the native Files picker (PDFs only) instead of
+  // WebKit's upload menu; the PDF comes back through openBegin/openEnd.
+  function inNativeShell() {
+    return !!(window.webkit && window.webkit.messageHandlers &&
+              window.webkit.messageHandlers.qs);
+  }
+  const origInputClick = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () {
+    if (!LEGACY && this.type === "file" && this.id === "fileInput" && inNativeShell()) {
+      post({ type: "pickPDF" });
+      return undefined;
+    }
+    return origInputClick.apply(this, arguments);
+  };
 
   // ---- exports -----------------------------------------------------------
   function blobBytes(blob) {

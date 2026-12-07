@@ -51,8 +51,13 @@ final class TouchUITests: XCTestCase {
     }
 
     /// A web button by its visible text (first match that is on screen).
+    /// (Web buttons with a title= expose "Text title..." or the title as
+    /// their label, so a label that starts with the text also counts.)
     private func button(_ label: String) -> XCUIElement {
-        web.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        let exact = web.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        if exact.exists { return exact }
+        return web.buttons.matching(NSPredicate(
+            format: "label == %@ OR label BEGINSWITH %@", label, label + " ")).firstMatch
     }
 
     /// Tap like a finger: at the centre of the element's frame on screen.
@@ -85,10 +90,24 @@ final class TouchUITests: XCTestCase {
         }
     }
 
+    /// Build 6's layout (Debug-only -QSLegacyLayout), for the "before" shots.
+    func test0LegacyLayoutBefore() throws {
+        launch(["-QSLegacyLayout"])
+        XCTAssertTrue(button("Open a PDF").waitForExistence(timeout: 45), "start screen did not appear")
+        sleep(3)
+        shot("BEFORE-build6-layout-start")
+        for label in ["Takeoff", "Open", "Service tools"] {
+            if button(label).exists {
+                fingerTap(label)
+                shot("BEFORE-after-tap-\(label.lowercased().replacingOccurrences(of: " ", with: "-"))")
+            }
+        }
+    }
+
     func test1StartScreen() throws {
         launch()
         let open = button("Open a PDF")
-        XCTAssertTrue(open.waitForExistence(timeout: 60), "start screen did not appear")
+        XCTAssertTrue(open.waitForExistence(timeout: 45), "start screen did not appear")
         sleep(3)
         note("device: \(UIDevice.current.name) screen=\(XCUIScreen.main.screenshot().image.size)")
         shot("start-screen")
@@ -97,11 +116,14 @@ final class TouchUITests: XCTestCase {
         shot("after-tap-service-tools")
 
         app.terminate(); launch()
-        XCTAssertTrue(button("Open a PDF").waitForExistence(timeout: 60))
+        XCTAssertTrue(button("Open a PDF").waitForExistence(timeout: 45))
         sleep(2)
         XCTAssertTrue(fingerTap("Open a PDF", settle: 3), "tap on Open a PDF did not reach the page")
-        let picker = app.navigationBars.firstMatch.waitForExistence(timeout: 5)
-            || app.buttons["Cancel"].firstMatch.exists
+        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8)
+            || app.navigationBars.firstMatch.exists
+            || app.buttons["Browse"].firstMatch.exists
+            || app.staticTexts["Recents"].firstMatch.exists
+            || app.buttons["Choose File"].firstMatch.exists
         note("file picker shown after Open a PDF: \(picker)")
         shot("after-tap-open-a-pdf")
         XCTAssertTrue(picker, "no file picker after tapping Open a PDF")
@@ -119,12 +141,20 @@ final class TouchUITests: XCTestCase {
 
         XCTAssertTrue(fingerTap("Takeoff"), "tap on Takeoff did not reach the page")
         shot("after-tap-takeoff")
-        for label in ["Set Scale", "Calibrate", "Length"] {
-            if button(label).exists {
-                fingerTap(label)
-                shot("after-tap-\(label.lowercased().replacingOccurrences(of: " ", with: "-"))")
-                break
+        if button("Calibrate").exists {
+            fingerTap("Calibrate")
+            shot("after-tap-calibrate")
+        }
+        if fingerTap("Length") {
+            // two finger taps on the plan: a length line between them
+            let wf = web.frame
+            for (x, y) in [(0.30, 0.45), (0.70, 0.45)] {
+                app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: wf.minX + wf.width * x, dy: wf.minY + wf.height * y)).tap()
+                sleep(1)
             }
+            note("after Length taps: \(probe())")
+            shot("after-length-two-taps")
         }
         fingerTap("Takeoff")
         XCTAssertTrue(fingerTap("Edit"), "tap on Edit did not reach the page")
