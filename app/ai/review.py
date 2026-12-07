@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import socket
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -110,11 +111,18 @@ class Cancel:
                 pass
             # keep the shutdown: with the response still holding the
             # socket (makefile), close() alone would wait and never wake
-            # the reader. Then the handle itself is closed: on Windows a
-            # shutdown doesn't wake a thread waiting in recv. detach()
+            # the reader. On Windows the handle itself is then closed: there
+            # a shutdown doesn't wake a thread waiting in recv. detach()
             # first so nothing closes that number again later. A TLS
             # socket the reader already closed raises ValueError, not
             # OSError (Venice, Nov 9 - P4-2)
+            # Not on macOS/Linux: the shutdown already wakes the reader, and
+            # closing the number under it could leave it waiting for good
+            # (Dec 7, macOS runner: closing too failed 9 of 48 cancels,
+            # shutdown alone 0 of 48; test_cancel_ends_a_waiting_https_request
+            # had failed on every Mac run since Dec 4).
+            if sys.platform != "win32":
+                continue
             try:
                 fd = sk.detach()
                 if fd is not None and fd >= 0:
