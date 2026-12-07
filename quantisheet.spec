@@ -180,9 +180,13 @@ if sys.platform == "darwin":
             "NSRequiresAquaSystemAppearance": False,
             "CFBundleDocumentTypes": [
                 {
+                    # Editor, rank Default (Dec 7): Roger wants PDFs to
+                    # open in QuantiSheet instead of Acrobat. Finder > Get
+                    # Info > Open with > Change All lists apps that declare
+                    # the type; QuantiSheet edits and saves PDFs.
                     "CFBundleTypeName": "PDF Document",
-                    "CFBundleTypeRole": "Viewer",
-                    "LSHandlerRank": "Alternate",
+                    "CFBundleTypeRole": "Editor",
+                    "LSHandlerRank": "Default",
                     "LSItemContentTypes": ["com.adobe.pdf"],
                 },
                 {

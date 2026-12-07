@@ -301,3 +301,16 @@ def test_bidform_open_with_system_non_windows(monkeypatch, tmp_path):
     f.write_bytes(b"x")
     bidform_xl_ui.open_with_system(str(f))
     assert seen and os.path.basename(seen[0]) == "bid.xlsx"
+
+
+def test_mac_bundle_offers_quantisheet_as_pdf_editor():
+    """The Mac app declares PDFs as an Editor with rank Default, so it can
+    be chosen in Finder's Get Info > Open with > Change All (Dec 7)."""
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "quantisheet.spec"), encoding="utf-8") as f:
+        spec = f.read()
+    block = re.search(r'\{[^{}]*"com\.adobe\.pdf"[^{}]*\}', spec)
+    assert block, "no PDF document type in quantisheet.spec"
+    assert '"CFBundleTypeRole": "Editor"' in block.group(0)
+    assert '"LSHandlerRank": "Default"' in block.group(0)
