@@ -72,6 +72,10 @@ def main(argv=None):
     ap.add_argument("--source", help="local folder with the web build")
     ap.add_argument("--base-url", default=BASE_URL)
     ap.add_argument("--dest", default=DEST)
+    ap.add_argument("--test-live", action="store_true",
+                    help="simulator tests only: take whatever is live now and "
+                         "report, not fail on, files that differ from the pin "
+                         "(the pin itself is unchanged; never for a release)")
     args = ap.parse_args(argv)
 
     entries = read_manifest(MANIFEST)
@@ -111,6 +115,9 @@ def main(argv=None):
         print("SHA-256 mismatch (live site changed? update web-manifest.sha256 on purpose):")
         for rel in bad:
             print("  " + rel)
+        if args.test_live:
+            print("--test-live: continuing with the live files (NOT the pinned build)")
+            return 0
         return 1
     return 0
 

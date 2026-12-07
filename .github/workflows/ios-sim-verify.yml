@@ -12,6 +12,12 @@ on:
       - "packaging/ipad/**"
       - ".github/workflows/ios-sim-verify.yml"
   workflow_dispatch:
+    inputs:
+      web:
+        description: "Web build to test: pinned (web-manifest.sha256) or live (whatever quantisheet.com/app serves now; test only)"
+        type: choice
+        options: [pinned, live]
+        default: pinned
 
 permissions:
   contents: read
@@ -38,7 +44,11 @@ jobs:
 
       - name: Bundle the pinned web build
         run: |
-          python3 packaging/ipad/tools/fetch_web_bundle.py
+          if [ "${{ github.event.inputs.web }}" = "live" ]; then
+            python3 packaging/ipad/tools/fetch_web_bundle.py --test-live
+          else
+            python3 packaging/ipad/tools/fetch_web_bundle.py
+          fi
           cat packaging/ipad/WebContent/version.json
 
       - name: Generate Xcode project
