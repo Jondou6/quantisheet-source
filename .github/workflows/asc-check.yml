@@ -1,0 +1,24 @@
+# Read-only App Store Connect / TestFlight status check (ipad branch only).
+# Runs on Linux (free), never prints keys, issuer id, JWTs, tester emails or names.
+name: ASC TestFlight check
+on:
+  push:
+    branches: [ipad]
+    paths:
+      - ".github/workflows/asc-check.yml"
+      - ".github/asc/check.py"
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pyjwt cryptography requests
+      - name: Query App Store Connect (read-only)
+        env:
+          NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: python .github/asc/check.py
