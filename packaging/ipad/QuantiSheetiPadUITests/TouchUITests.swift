@@ -66,7 +66,26 @@ final class TouchUITests: XCTestCase {
             let near = q.matching(NSPredicate(format: "label BEGINSWITH %@", label + " ")).firstMatch
             if near.exists { return near }
         }
+        // any other element type with that label (run C, Dec 7: the
+        // web app's Edit was on screen but neither a button nor a toggle)
+        let notText = XCUIElement.ElementType.staticText.rawValue
+        let any = web.descendants(matching: .any).matching(NSPredicate(
+            format: "(label == %@ OR label BEGINSWITH %@) AND elementType != %d",
+            label, label + " ", notText)).firstMatch
+        if any.exists { return any }
         return web.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    /// What XCUITest sees along the bottom of the screen, for a MISSING button.
+    private func dumpBottom() {
+        let limit = screenFrame.maxY - 140
+        var seen: [String] = []
+        for e in web.descendants(matching: .any).allElementsBoundByIndex.prefix(400) {
+            let f = e.frame
+            if f.isEmpty || f.minY < limit || f.height > 140 { continue }
+            seen.append("type=\(e.elementType.rawValue) label='\(e.label.prefix(30))' id='\(e.identifier)' value='\(e.value ?? "")' \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
+        }
+        note("bottom of screen: " + seen.joined(separator: " | "))
     }
 
     private var screenFrame: CGRect { app.windows.firstMatch.frame }
@@ -111,6 +130,7 @@ final class TouchUITests: XCTestCase {
         let b = button(label)
         guard b.waitForExistence(timeout: wait) else {
             note("MISSING button '\(label)'")
+            dumpBottom()
             return false
         }
         let f = b.frame
