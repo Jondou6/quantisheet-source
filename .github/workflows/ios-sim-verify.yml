@@ -18,16 +18,22 @@ on:
         type: choice
         options: [pinned, live]
         default: pinned
+      mode:
+        description: "touch: the touch tests on three devices; store: App Store screenshots (6.9-inch iPhone, 13-inch iPad)"
+        type: choice
+        options: [touch, store]
+        default: touch
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-sim-verify-${{ github.ref }}
+  group: ios-sim-verify-${{ github.ref }}-${{ github.event.inputs.mode || 'touch' }}
   cancel-in-progress: true
 
 jobs:
   sim:
+    if: github.event.inputs.mode != 'store'
     runs-on: macos-26
     timeout-minutes: 80
     steps:
@@ -174,3 +180,112 @@ jobs:
           name: ios-touch-shots
           path: packaging/ipad/shots
           if-no-files-found: warn
+
+  shots:
+    if: github.event.inputs.mode == 'store'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Bundle the web build
+        run: |
+          if [ "${{ github.event.inputs.web }}" = "live" ]; then
+            python3 packaging/ipad/tools/fetch_web_bundle.py --test-live
+          else
+            python3 packaging/ipad/tools/fetch_web_bundle.py
+          fi
+          cat packaging/ipad/WebContent/version.json
+
+      - name: Generate Xcode project
+        working-directory: packaging/ipad
+        run: xcodegen generate
+
+      - name: Build for testing
+        working-directory: packaging/ipad
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project QuantiSheetiPad.xcodeproj -scheme QuantiSheetiPad \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO | tail -n 20
+
+      - name: Screenshots
+        working-directory: packaging/ipad
+        run: |
+          python3 - <<'PY' > /tmp/sims.txt
+          import json, subprocess
+          def j(*a): return json.loads(subprocess.check_output(["xcrun", "simctl", "list", *a, "-j"]))
+          types = j("devicetypes")["devicetypes"]
+          rts = [r for r in j("runtimes")["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
+          rts.sort(key=lambda r: [int(x) for x in r["version"].split(".")]); rt = rts[-1]
+          sup = {d["identifier"] for d in rt.get("supportedDeviceTypes", [])}
+          def find(prefs):
+              for p in prefs:
+                  for t in types:
+                      if t["name"].startswith(p) and (not sup or t["identifier"] in sup): return t
+          for key, prefs in {"iphone69": ["iPhone 17 Pro Max", "iPhone 16 Pro Max", "iPhone Air"],
+                             "ipad13": ["iPad Pro 13-inch (M5)", "iPad Pro 13-inch (M4)", "iPad Air 13-inch"]}.items():
+              t = find(prefs)
+              if t:
+                  u = subprocess.check_output(["xcrun", "simctl", "create", "QS-" + key, t["identifier"], rt["identifier"]]).decode().strip()
+                  print(key, u, t["name"].replace(" ", "_"))
+          PY
+          cat /tmp/sims.txt
+          mkdir -p store
+          while read -r key udid name; do
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active \
+              --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+            set +e
+            perl -e 'alarm shift; exec @ARGV' 900 xcodebuild test-without-building \
+              -project QuantiSheetiPad.xcodeproj -scheme QuantiSheetiPad -destination "id=$udid" \
+              -derivedDataPath build/dd -only-testing:QuantiSheetiPadUITests/StoreShotsUITests \
+              -resultBundlePath "build/store-$key.xcresult" CODE_SIGNING_ALLOWED=NO > "store/xcodebuild-$key.log" 2>&1
+            echo "$key ($name): rc=$?"
+            set -e
+            grep -E "Test Case|error:" "store/xcodebuild-$key.log" || true
+            mkdir -p "store/$key"
+            xcrun xcresulttool export attachments --path "build/store-$key.xcresult" --output-path "store/$key" || true
+            # name the files after the attachment names
+            if [ -f "store/$key/manifest.json" ]; then
+              python3 - "store/$key" <<'PY'
+          import json, os, sys
+          d = sys.argv[1]
+          for test in json.load(open(os.path.join(d, "manifest.json"))):
+              for a in test.get("attachments", []):
+                  src = os.path.join(d, a["exportedFileName"])
+                  name = a.get("suggestedHumanReadableName", a["exportedFileName"])
+                  if os.path.exists(src) and name.startswith("store-"):
+                      os.rename(src, os.path.join(d, name.split("_")[0] + ".png"))
+          PY
+            fi
+            ls -la "store/$key"
+            xcrun simctl shutdown "$udid" || true
+          done < /tmp/sims.txt
+
+      - name: Screenshots in the log
+        if: always()
+        working-directory: packaging/ipad
+        run: |
+          find store -name "store-*.png" | sort | while read -r f; do
+            sips -g pixelWidth -g pixelHeight "$f" | tail -2 | tr '\n' ' '; echo " $f"
+            base64 -i "$f" | tr -d '\n' | fold -w 60000 > /tmp/chunks.txt
+            n=$(wc -l < /tmp/chunks.txt | tr -d ' '); i=0
+            while read -r c; do i=$((i+1)); echo "QSSTORE ${f#store/} $i/$n $c"; done < /tmp/chunks.txt
+          done
+
+      - name: Save screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-shots
+          path: packaging/ipad/store
