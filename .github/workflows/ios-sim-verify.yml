@@ -1,0 +1,142 @@
+# QuantiSheet iPhone/iPad: simulator touch check with screenshots.
+# Builds the Debug app for the simulator (no signing, nothing uploaded to
+# Apple), installs it fresh on an iPhone 16 Pro, an iPhone SE and an
+# iPad Air 11-inch, runs TouchUITests (real XCUITest finger taps) and saves
+# every screenshot plus a text report as the "ios-touch-shots" artifact.
+name: iOS simulator touch check
+
+on:
+  push:
+    branches: [ipad]
+    paths:
+      - "packaging/ipad/**"
+      - ".github/workflows/ios-sim-verify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-sim-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sim:
+    runs-on: macos-26
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Bundle the pinned web build
+        run: |
+          python3 packaging/ipad/tools/fetch_web_bundle.py
+          cat packaging/ipad/WebContent/version.json
+
+      - name: Generate Xcode project
+        working-directory: packaging/ipad
+        run: xcodegen generate
+
+      - name: Build for testing (simulator, Debug)
+        working-directory: packaging/ipad
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project QuantiSheetiPad.xcodeproj -scheme QuantiSheetiPad \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
+            | tail -n 40
+
+      - name: Create fresh simulators
+        id: sims
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          def j(*a):
+              return json.loads(subprocess.check_output(["xcrun", "simctl", "list", *a, "-j"]))
+          types = j("devicetypes")["devicetypes"]
+          runtimes = [r for r in j("runtimes")["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
+          runtimes.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
+          rt = runtimes[-1]
+          supported = {d["identifier"] for d in rt.get("supportedDeviceTypes", [])} or None
+          names = [t["name"] for t in types if supported is None or t["identifier"] in supported]
+          print("runtime", rt["name"]); print("device types:", ", ".join(names))
+          def find(prefs):
+              for p in prefs:
+                  for t in types:
+                      if t["name"] == p and (supported is None or t["identifier"] in supported):
+                          return t
+              for p in prefs:
+                  for t in types:
+                      if t["name"].startswith(p.split(" (")[0]) and (supported is None or t["identifier"] in supported):
+                          return t
+              return None
+          want = {
+              "iphone16pro": ["iPhone 16 Pro", "iPhone 17 Pro", "iPhone 15 Pro"],
+              "iphonese": ["iPhone SE (3rd generation)", "iPhone SE (2nd generation)", "iPhone 16e"],
+              "ipadair11": ["iPad Air 11-inch (M3)", "iPad Air 11-inch (M2)", "iPad Air (5th generation)", "iPad (A16)"],
+          }
+          out = open(os.environ["GITHUB_OUTPUT"], "a")
+          for key, prefs in want.items():
+              t = find(prefs)
+              if not t:
+                  print("::warning::no device type for", key); continue
+              udid = subprocess.check_output(["xcrun", "simctl", "create", "QS-" + key,
+                                              t["identifier"], rt["identifier"]]).decode().strip()
+              print(key, "=>", t["name"], udid)
+              out.write(f"{key}={udid}\n")
+              out.write(f"{key}_name={t['name']}\n")
+          PY
+
+      - name: Touch tests with screenshots
+        working-directory: packaging/ipad
+        env:
+          SIM_IPHONE16PRO: ${{ steps.sims.outputs.iphone16pro }}
+          SIM_IPHONESE: ${{ steps.sims.outputs.iphonese }}
+          SIM_IPADAIR11: ${{ steps.sims.outputs.ipadair11 }}
+        run: |
+          mkdir -p shots
+          status=0
+          for key in iphone16pro iphonese ipadair11; do
+            var="SIM_$(echo $key | tr a-z A-Z)"
+            udid="${!var}"
+            [ -z "$udid" ] && { echo "skip $key"; continue; }
+            xcrun simctl boot "$udid" || true
+            xcrun simctl bootstatus "$udid" -b
+            # a fresh install every time
+            xcrun simctl uninstall "$udid" com.quantisheet.app 2>/dev/null || true
+            set +e
+            xcodebuild test-without-building \
+              -project QuantiSheetiPad.xcodeproj -scheme QuantiSheetiPad \
+              -destination "id=$udid" -derivedDataPath build/dd \
+              -only-testing:QuantiSheetiPadUITests/TouchUITests \
+              -resultBundlePath "build/touch-$key.xcresult" \
+              CODE_SIGNING_ALLOWED=NO > "shots/xcodebuild-$key.log" 2>&1
+            rc=$?
+            set -e
+            echo "$key: xcodebuild test rc=$rc" | tee -a shots/summary.txt
+            grep -E "\[touch\]|Test Case .*(passed|failed)|error:" "shots/xcodebuild-$key.log" | tee -a shots/summary.txt || true
+            [ $rc -ne 0 ] && status=1
+            mkdir -p "shots/$key"
+            xcrun xcresulttool export attachments --path "build/touch-$key.xcresult" \
+              --output-path "shots/$key" || echo "attachment export failed for $key"
+            xcrun simctl shutdown "$udid" || true
+          done
+          ls -R shots | head -100
+          echo "overall=$status" | tee -a shots/summary.txt
+
+      - name: Save screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-touch-shots
+          path: packaging/ipad/shots
+          if-no-files-found: warn

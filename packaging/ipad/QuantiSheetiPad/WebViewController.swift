@@ -31,6 +31,9 @@ final class WebViewController: NSObject, ObservableObject {
             config.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        #if DEBUG
+        TestHooks.install(into: config)
+        #endif
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         webView.navigationDelegate = self

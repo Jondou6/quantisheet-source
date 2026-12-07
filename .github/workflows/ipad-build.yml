@@ -8,12 +8,10 @@
 # Never runs on main.
 name: iOS build
 
+# Dec 6 2026: no push trigger. A TestFlight upload only happens when someone
+# starts this workflow by hand with upload_testflight ticked, after the
+# simulator touch check (ios-sim-verify.yml) has passed.
 on:
-  push:
-    branches: [ipad]
-    paths:
-      - "packaging/ipad/**"
-      - ".github/workflows/ipad-build.yml"
   workflow_dispatch:
     inputs:
       runner:
@@ -24,7 +22,7 @@ on:
       upload_testflight:
         description: "Upload to TestFlight if the signing secrets exist"
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -177,8 +175,9 @@ jobs:
                    NOTARY_KEY_P8_BASE64 NOTARY_KEY_ID NOTARY_ISSUER_ID; do
             if [ -z "${!v}" ]; then echo "missing secret: $v"; missing=1; fi
           done
-          if [ "${{ github.event.inputs.upload_testflight }}" = "false" ]; then
-            echo "upload turned off for this manual run"
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || \
+             [ "${{ github.event.inputs.upload_testflight }}" != "true" ]; then
+            echo "upload not requested for this run"
             missing=1
           fi
           if [ "$missing" = "0" ]; then

@@ -17,6 +17,9 @@ struct ContentView: View {
                 web.model = model
                 model.attach(web)
                 web.load()
+                #if DEBUG
+                TestHooks.openSampleIfAsked(model)
+                #endif
             }
             .fileImporter(isPresented: $model.showImporter,
                           allowedContentTypes: [.pdf],
