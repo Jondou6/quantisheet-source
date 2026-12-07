@@ -51,8 +51,11 @@ const srv = http.createServer((q, r) => {
 }).listen(0);
 let bad = 0;
 const say = (ok, what) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + what); };
-const WEBSITE = ['Open', 'Edit', 'Save PDF', 'Fill & Sign', 'Takeoff', 'Estimate', 'Service', 'Bid Tools', 'Calculators'];
-const EDIT = ['Done', 'Select', 'Text', 'White-out', 'Redact', '▭', '◯', '╱', '↗', 'Draw', 'Highlight',
+// the iPad's layout brought down to a phone (1.1.60-w6j): the website's
+// first five tools and More tools along the bottom, the rest in its sheet
+const WEBSITE = ['Open', 'Edit', 'Save PDF', 'Fill & Sign', 'Takeoff', 'More tools'];
+const MORE_TOOLS = ['Estimate', 'Service', 'Bid Tools', 'Calculators'];
+const EDIT = ['Done', 'Select', 'Text', 'White-out', 'Redact', 'Shapes', 'Draw', 'Highlight',
   'Image', 'Delete', 'Save Job', 'Save PDF', 'Pages'];
 
 // the bar's buttons that show, in order, with their size
@@ -93,7 +96,24 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   const rowsWhole = await page.evaluate(() => { const bs = [...document.querySelectorAll('#qsBottomBar button')].filter((x) => x.offsetParent);
     return { rows: new Set(bs.map((x) => Math.round(x.getBoundingClientRect().top))).size,
       cut: bs.filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent) }; });
-  say(rowsWhole.rows <= 2 && !rowsWhole.cut.length, 'bottom bar: at most two rows, every label whole ' + JSON.stringify(rowsWhole));
+  say(rowsWhole.rows === 1 && !rowsWhole.cut.length, 'bottom bar: one slim row, every label whole ' + JSON.stringify(rowsWhole));
+  const icons = await page.evaluate(() => [...document.querySelectorAll('#qsBottomBar>button')].filter((x) => x.offsetParent)
+    .map((x) => !!x.querySelector('svg') && getComputedStyle(x).borderTopWidth === '0px'));
+  say(icons.length === 6 && icons.every(Boolean), 'bottom bar: each an icon over its name, no boxes (as on the iPad)');
+  // More tools: Estimate, Service, Bid Tools, Calculators in a sheet
+  await page.tap('#qsMoreTools');
+  await page.waitForTimeout(300);
+  const mt = await page.evaluate(() => [...document.querySelectorAll('#qsToolSheet .list>button')].filter((x) => x.offsetParent)
+    .map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent.trim(), w: r.width, h: r.height, icon: !!x.querySelector('svg') }; }));
+  say(JSON.stringify(mt.map((x) => x.t)) === JSON.stringify(MORE_TOOLS) && mt.every((x) => x.h >= 44 && x.w >= 300 && x.icon),
+      'More tools: ' + mt.map((x) => x.t).join(', ') + ', full-width rows');
+  await page.screenshot({ path: WORK + '/1b-more-tools.png' });
+  await page.tap('#qsWebCalc');
+  await page.waitForTimeout(600);
+  say(await page.evaluate(() => document.getElementById('qsToolSheet').hidden && !!document.querySelector('#qsCalc')),
+      'a tool picked in More tools opens, and the sheet closes');
+  await page.evaluate(() => { const x = document.querySelector('#qsCalc [data-x=close]'); if (x) x.click(); });
+  await page.waitForTimeout(300);
   await page.screenshot({ path: WORK + '/1-welcome.png' });
 
   await page.setInputFiles('#fileInput', PLAN);
@@ -111,10 +131,11 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   const vc = await page.evaluate(() => { const r = document.getElementById('viewerContainer').getBoundingClientRect();
     const bb = document.getElementById('qsBottomBar').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, bar: bb.top }; });
   say(vc.top === 44 && Math.abs(vc.bottom - vc.bar) < 1, 'the page sits between the bars ' + JSON.stringify(vc));
-  const zb = await page.evaluate(() => [...document.querySelectorAll('#qsZoom button')].map((x) => {
+  const zb = await page.evaluate(() => ['qsZoomOut', 'qsZoomIn'].map((id) => {
+    const x = document.getElementById(id);
     const r = x.getBoundingClientRect(); const v = document.getElementById('viewerContainer').getBoundingClientRect();
-    return { w: r.width, h: r.height, onPage: r.bottom <= v.bottom && r.right <= innerWidth }; }));
-  say(zb.length === 2 && zb.every((x) => x.w >= 44 && x.h >= 44 && x.onPage), 'zoom in and out on the page, 44 x 44 ' + JSON.stringify(zb));
+    return { id, in: !!x.closest('#qsZoom'), w: r.width, h: r.height, onPage: r.bottom <= v.bottom && r.right <= innerWidth && r.left >= 0 }; }));
+  say(zb.every((x) => x.in && x.onPage && x.h >= 44 && x.w >= 44), 'zoom out and in, in a pill on the page, 44 x 44 ' + JSON.stringify(zb));
   const scale = await page.evaluate(() => window.PDFViewerApplication.pdfViewer.currentScaleValue);
   say(scale === 'page-width', 'a new file opens at the page\'s width (' + scale + ')');
   await page.screenshot({ path: WORK + '/2-open.png' });
@@ -126,6 +147,8 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   say(b && JSON.stringify(b.btns.map((x) => x.t)) === JSON.stringify(EDIT),
       'edit bar: ' + (b && b.btns.map((x) => x.t).join(', ')));
   say(b && big(b.btns), 'every edit bar button at least 44 x 44');
+  say(await page.evaluate(() => [...document.querySelectorAll('#qsEditBar>button')].filter((x) => x.offsetParent).every((x) => !!x.querySelector('svg'))),
+      'edit bar: each tool an icon over its name, as on the iPad\'s rail');
   const eb = await page.evaluate(() => [...document.querySelectorAll('#qsEditBar button')].filter((x) => x.offsetParent)
     .map((x) => { const r = x.getBoundingClientRect(); return { t: x.textContent.trim(), in: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
       whole: x.scrollWidth <= x.clientWidth }; }));
@@ -161,6 +184,23 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   say(dr.mode === 15 && dr.inStrip && dr.vis && dr.within && dr.qsHidden && dr.on,
       'Draw: PDF.js drawing on, its options in the strip, not a pop-up ' + JSON.stringify(dr));
   await page.screenshot({ path: WORK + '/3-draw.png' });
+  // Shapes: the four shapes in the strip, as on the iPad
+  await page.tap('#qsPj15');
+  await page.waitForTimeout(300);
+  await page.tap('#qsPhShapes');
+  await page.waitForTimeout(300);
+  let sh = await page.evaluate(() => ({ tool: window.QSEdit.tool(), on: document.getElementById('qsPhShapes').classList.contains('on'),
+    shapes: [...document.querySelectorAll('#qsOptStrip [data-edit]')].filter((x) => x.offsetParent).map((x) => { const r = x.getBoundingClientRect();
+      return { e: x.dataset.edit, on: x.classList.contains('on'), w: r.width, h: r.height }; }) }));
+  say(sh.tool === 'rect' && sh.on && sh.shapes.map((x) => x.e).join(',') === 'rect,ellipse,line,arrow' && sh.shapes[0].on &&
+      sh.shapes.every((x) => x.w >= 44 && x.h >= 44), 'Shapes: rectangle picked, the four shapes in the strip ' + JSON.stringify(sh));
+  await page.tap('#qsOptStrip [data-edit=arrow]');
+  await page.waitForTimeout(300);
+  say(await page.evaluate(() => window.QSEdit.tool() === 'arrow' && document.querySelector('#qsOptStrip [data-edit=arrow]').classList.contains('on')),
+      'a shape tapped in the strip is picked');
+  await page.tap('#qsPhShapes');
+  await page.waitForTimeout(300);
+  say(await page.evaluate(() => !window.QSEdit.tool()), 'Shapes tapped again puts the shape down');
   await page.tap('#qsPj9');                     // Highlight: its colours and Show all
   await page.waitForTimeout(400);
   const hl = await page.evaluate(() => [...document.querySelectorAll('#editorHighlightParamsToolbar button')].filter((x) => x.offsetParent)
@@ -186,6 +226,9 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   say(['Pages', 'Save Job', 'Print', 'Page width'].every((t) => more.includes(t)) &&
       !more.some((t) => /Spread|Wrapped|Horizontal/.test(t)), 'More: QuantiSheet\'s tools, no PDF.js spreads: ' + more.join(', '));
   await page.screenshot({ path: WORK + '/4-more.png' });
+  const ms = await page.evaluate(() => { const a = document.getElementById('qsMoreSource'); const q = a && a.getBoundingClientRect();
+    return a && { shown: !!a.offsetParent, h: Math.round(q.height), text: a.textContent, tag: /quantisheet-source\/tree\/v\d/.test(a.href), t: a.target }; });
+  say(ms && ms.shown && ms.h >= 44 && ms.text === 'Source code (AGPL-3.0)' && ms.tag && ms.t === '_blank', 'More ends with Source code (AGPL-3.0), linking to this build\'s tag ' + JSON.stringify(ms));
   await page.tap('#qsMore button[title="Zoom in"]');
   await page.waitForTimeout(500);
   const kept = await page.evaluate(() => window.PDFViewerApplication.pdfViewer.currentScale);
@@ -215,6 +258,11 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
       return { t: (x.textContent || '').trim().slice(0, 14), w: Math.round(r.width), h: Math.round(r.height) }; })
     .filter((x) => x.w < 44 || x.h < 44));
   say(small.length === 0, 'takeoff strip buttons at least 44 x 44' + (small.length ? ': ' + JSON.stringify(small.slice(0, 5)) : ''));
+  const boxes = await page.evaluate((() => { const pn = document.getElementById('qsTakeoffPanel'); const top0 = pn.scrollTop; const out = ['qsEvery', 'qsSnap'].map((id) => { const b = document.getElementById(id); const l = b.closest('label'); l.scrollIntoView({ block: 'nearest' });
+      const r = l.getBoundingClientRect(); const br = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(br.left + br.width / 2, Math.min(r.bottom - 2, br.top + br.height / 2 + 18));
+      return { id, h: Math.round(r.height), w: Math.round(r.width), box: Math.round(br.height), hits: !!hit && l.contains(hit) }; }); pn.scrollTop = top0; return out; }));
+  say(boxes.every((x) => x.h >= 44 && x.w >= 44 && x.hits), 'takeoff checkboxes: 44 pt tap area round each small box ' + JSON.stringify(boxes));
   // the scale comes first: the scale picker and By two points in view
   // without scrolling the strip (chief, Dec 6)
   const sc = await page.evaluate(() => { const p = document.getElementById('qsTakeoffPanel'); const pr = p.getBoundingClientRect();
@@ -275,7 +323,8 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   await page.setViewportSize({ width: 390, height: 664 });
   await page.waitForTimeout(600);
   b = await bar(page, 'qsBottomBar');
-  say(b && JSON.stringify(b.btns.map((x) => x.t)) === JSON.stringify(WEBSITE), 'upright again: the phone bars again');
+  say(b && JSON.stringify(b.btns.map((x) => x.t)) === JSON.stringify(WEBSITE) &&
+      await page.evaluate(() => [...document.querySelectorAll('#qsToolSheet .list>button')].length >= 3), 'upright again: the phone bars again');
   say(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   console.log('pictures in', WORK);
   await browser.close();

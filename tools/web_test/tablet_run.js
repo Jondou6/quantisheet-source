@@ -218,6 +218,11 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     say(near(to.right, w) && near(to.top, to.tb) && near(to.vRight, w - to.w), name + ': takeoff column on the right, under the top row, the page beside it ' +
         JSON.stringify({ top: to.top, tb: to.tb, w: to.w }));
     say(to.pressed && to.ctlRight <= to.left - 8, name + ': Takeoff shows as picked; the page controls stay beside the column');
+    const boxes = await page.evaluate((() => { const pn = document.getElementById('qsTakeoffPanel'); const top0 = pn.scrollTop; const out = ['qsEvery', 'qsSnap'].map((id) => { const b = document.getElementById(id); const l = b.closest('label'); l.scrollIntoView({ block: 'nearest' });
+      const r = l.getBoundingClientRect(); const br = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(br.left + br.width / 2, Math.min(r.bottom - 2, br.top + br.height / 2 + 18));
+      return { id, h: Math.round(r.height), w: Math.round(r.width), box: Math.round(br.height), hits: !!hit && l.contains(hit) }; }); pn.scrollTop = top0; return out; }));
+    say(boxes.every((x) => x.h >= 44 && x.w >= 44 && x.hits), name + ': takeoff checkboxes: 44 pt tap area round each small box ' + JSON.stringify(boxes));
     say(!to.small.length, name + ': takeoff column controls at least 44 px' + (to.small.length ? ': ' + JSON.stringify(to.small.slice(0, 5)) : ''));
     say(await page.evaluate(() => !document.getElementById('qsWebEstimate2') || getComputedStyle(document.getElementById('qsWebEstimate2')).display === 'none'),
         name + ': no second Estimate / Service / Bid Tools in the takeoff column');
@@ -236,6 +241,10 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     say(menu.every((x) => x.w >= 240 && x.h >= 44 && !x.cut && x.r <= w), name + ': >> rows full width, finger-sized, names on one line, on screen' +
         (menu.some((x) => x.w < 240 || x.h < 44 || x.cut) ? ': ' + JSON.stringify(menu) : ''));
     await page.screenshot({ path: WORK + '/' + w + '-4more.png' });
+    const sm = await page.evaluate(() => { const a = document.getElementById('qsSourceMenu'); const q = a.getBoundingClientRect();
+      return { shown: !!a.offsetParent, h: Math.round(q.height), w: Math.round(q.width), r: Math.round(q.right), cut: a.querySelector('span').getBoundingClientRect().right > q.right + 0.5,
+               tag: /quantisheet-source\/tree\/v\d/.test(a.href) }; });
+    say(sm.shown && sm.h >= 44 && sm.w >= 240 && !sm.cut && sm.r <= w && sm.tag, name + ': >> ends with Source code (AGPL-3.0), finger-sized, linking to this build\'s tag ' + JSON.stringify(sm));
     await page.tap('#secondaryToolbarToggleButton');
 
     // ---- Fill & Sign: its bar under the top row, the page under it

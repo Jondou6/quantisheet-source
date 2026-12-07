@@ -98,7 +98,7 @@ INDEX = """<!doctype html>
 # web-tablet.js). Part of the
 # web version's own number, so each stage is a new number even when the
 # desktop's hasn't moved.
-WEB_STAGE = "w6h"
+WEB_STAGE = "w6l"
 
 
 def web_version():

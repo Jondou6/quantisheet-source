@@ -36,12 +36,17 @@ def say(ok, what):
     print(("ok   " if ok else "FAIL ") + what, flush=True)
 
 
-def plan(path):
-    s = b"BT /F1 12 Tf 72 700 Td (MADE-UP PLAN A-101) Tj ET\n2 w 100 400 m 388 400 l S\n"
-    objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
-            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 792 612]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
-            b"<</Length %d>>stream\n" % len(s) + s + b"\nendstream",
+def plan(path, pages=1):
+    # one page: a plan; more: MADE-UP SHEET 1..n, one to a page
+    n = pages
+    objs = [b"<</Type/Catalog/Pages 2 0 R>>",
+            b"<</Type/Pages/Kids[" + b" ".join(b"%d 0 R" % (4 + 2 * i) for i in range(n)) + b"]/Count %d>>" % n,
             b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    for i in range(n):
+        s = (b"BT /F1 24 Tf 72 500 Td (MADE-UP SHEET %d) Tj ET\n" % (i + 1) if n > 1 else
+             b"BT /F1 12 Tf 72 700 Td (MADE-UP PLAN A-101) Tj ET\n2 w 100 400 m 388 400 l S\n")
+        objs.append(b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 792 612]/Contents %d 0 R/Resources<</Font<</F1 3 0 R>>>>>>" % (5 + 2 * i))
+        objs.append(b"<</Length %d>>stream\n" % len(s) + s + b"\nendstream")
     out, offs = b"%PDF-1.4\n", []
     for i, o in enumerate(objs):
         offs.append(len(out))
@@ -90,6 +95,20 @@ def main():
                        " ['qsBottomBar', 'qsEditBar'].some((i) => getComputedStyle(document.getElementById(i)).display !== 'none'),"
                        " document.documentElement.scrollWidth <= innerWidth]")
                 say(st[0] and st[1] and st[2], name + ": the phone layout and its bar along the bottom, nothing off the side " + str(st))
+                # the iPad's look on a phone (w6j): Done, then one row of icon tabs, More tools
+                d.find_element(By.ID, "qsEditDone").click()
+                time.sleep(0.5)
+                tabs = J("""return [...document.querySelectorAll('#qsBottomBar>button')].filter((x) => x.offsetParent).map((x) => {
+                           const r = x.getBoundingClientRect(); return [x.textContent.trim(), Math.round(r.top), r.width >= 44 && r.height >= 44,
+                           !!x.querySelector('svg'), r.right <= innerWidth]; })""")
+                say([t[0] for t in tabs] == ["Open", "Edit", "Save PDF", "Fill & Sign", "Takeoff", "More tools"] and
+                    len(set(t[1] for t in tabs)) == 1 and all(t[2] and t[3] and t[4] for t in tabs),
+                    name + ": one row of icon tabs, More tools last " + str([t[0] for t in tabs]))
+                d.find_element(By.ID, "qsMoreTools").click()
+                time.sleep(0.5)
+                rows = J("return [...document.querySelectorAll('#qsToolSheet .list>button')].filter((x) => x.offsetParent).map((x) => x.textContent.trim())")
+                say(len(rows) >= 3 and rows[:3] == ["Estimate", "Service", "Bid Tools"], name + ": More tools: " + ", ".join(rows))
+                d.save_screenshot("/tmp/qs-webkit-%d-tools.png" % w)
                 d.save_screenshot("/tmp/qs-webkit-%d.png" % w)
                 continue
             row = J("""const ids = ['sidebarToggleButton','qsWebOpen','qsWebEdit','qsWebSavePdf','qsWebSign','qsTakeoffBtn',
@@ -140,6 +159,40 @@ def main():
             say(st[0] == "text" and st[1] != "none", name + ": a rail tool picks, its options show " + str(st))
         finally:
             d.quit()
+    # dragging a thumbnail moves the page (Roger, Dec 7), with a finger
+    from selenium.webdriver.common.actions.action_builder import ActionBuilder
+    from selenium.webdriver.common.actions.pointer_input import PointerInput
+    from selenium.webdriver.common.actions import interaction
+    sheets = os.path.join("/tmp", "qs-webkit-sheets.pdf")
+    plan(sheets, 5)
+    order_js = """const done = arguments[arguments.length - 1]; (async () => { const app = window.PDFViewerApplication; let s = '';
+      for (let i = 1; i <= app.pdfDocument.numPages; i++) { const t = await (await app.pdfDocument.getPage(i)).getTextContent();
+      s += (t.items.map((x) => x.str).join(' ').match(/SHEET (\\d)/) || [, '?'])[1]; } done(s); })()"""
+    d = webdriver.WebKitGTK(options=Options(), service=Service("/usr/bin/WebKitWebDriver"))
+    try:
+        d.set_window_rect(0, 0, 1194, 800)
+        d.get(url)
+        time.sleep(3)
+        d.find_element(By.ID, "fileInput").send_keys(sheets)
+        time.sleep(3)
+        d.find_element(By.ID, "sidebarToggleButton").click()
+        time.sleep(1.5)
+        before = d.execute_async_script(order_js)
+        at = lambda k, fy: d.execute_script("const r = document.querySelectorAll('#thumbnailView .thumbnail')[arguments[0]].getBoundingClientRect();"
+                                            " return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height * arguments[1])]", k, fy)
+        a, b = at(0, 0.5), at(2, 0.8)
+        ab = ActionBuilder(d, mouse=PointerInput(interaction.POINTER_TOUCH, "finger"))
+        ab.pointer_action.move_to_location(*a).pointer_down().pause(0.5)
+        for i in range(1, 11):
+            ab.pointer_action.move_to_location(int(a[0] + (b[0] - a[0]) * i / 10), int(a[1] + (b[1] - a[1]) * i / 10))
+        ab.pointer_action.pause(0.2).pointer_up()
+        ab.perform()
+        time.sleep(4)
+        after = d.execute_async_script(order_js)
+        say(before == "12345" and after == "23145", "a finger holds thumbnail 1 and drops it below 3: the page moves (%s -> %s)" % (before, after))
+        d.save_screenshot("/tmp/qs-webkit-thumb-drag.png")
+    finally:
+        d.quit()
     srv.shutdown()
     print("pictures in /tmp/qs-webkit-*.png")
     sys.exit(1 if bad else 0)

@@ -55,6 +55,13 @@ const say = (ok, what) => console.log((ok ? 'ok   ' : 'FAIL ') + what);
   const want = JSON.parse(fs.readFileSync(path.join(DIR, 'version.json'), 'utf8')).version;
   say(title === 'QuantiSheet Web Version ' + want, 'first screen says QuantiSheet Web and this build\'s version: ' + title);
   await page.screenshot({ path: WORK + '/1-welcome.png' });
+  // the source code of this build (AGPL-3.0) on the first screen (the menus: phone_run, tablet_run, thumbs_run)
+  const srcWant = 'https://github.com/Jondou6/quantisheet-source/tree/v' + want;
+  const src = await page.evaluate(() => { const a = document.getElementById('qsWelcomeSource'); const m = document.getElementById('qsSourceMenu');
+    return { a: a && a.href, shown: !!a && !!a.offsetParent, h: a ? Math.round(a.getBoundingClientRect().height) : 0, text: a && a.textContent,
+             m: m && m.href, mt: m && m.target }; });
+  say(src.a === srcWant && src.shown && src.h >= 44 && src.text === 'Source code (AGPL-3.0)',
+      'first screen: Source code (AGPL-3.0) links to this build\'s tag ' + JSON.stringify(src));
   await page.setInputFiles('#fileInput', PLAN);
   await page.waitForFunction(() => window.PDFViewerApplication && window.PDFViewerApplication.pagesCount === 1 &&
     document.querySelector('.page canvas'), null, { timeout: 20000 });

@@ -80,6 +80,7 @@
     // (one step later than takeoff.js's own start, so its column exists)
     app.initializedPromise.then(() => null).then(() => {
       addButtons(app);
+      sourceMenu();
       // one rule on every screen (Dec 7, 1.1.60-w6c): Edit starts on, the
       // editing tools showing; Edit (Done on a phone) hides them
       setEditing(app, true);
@@ -267,8 +268,7 @@
     ver.id = "qsWebVersion";
     ver.style.cssText = "display:block;margin-top:4px;font:500 15px system-ui,sans-serif;color:#4d5f5c";
     h.appendChild(ver);
-    const me = document.querySelector("script[src*='web-qs.js']");
-    const v = me ? new URL(me.src, document.baseURI).searchParams.get("v") : "";
+    const v = buildVersion();
     if (v) ver.textContent = "Version " + v;
     const p = document.createElement("div");
     p.textContent = "Open a plan, set its scale and measure lengths, " +
@@ -289,10 +289,50 @@
                        () => window.QSCalc && window.QSCalc.openService());
     svc.style.height = "36px";
     svc.style.padding = "0 16px";
-    box.append(h, p, b, svc, note);
+    const src = sourceLink("qsWelcomeSource");
+    src.style.cssText = "display:inline-flex;align-items:center;min-height:44px;padding:0 10px;" +
+      "color:#0e6a60;font-size:13px";
+    box.append(h, p, b, svc, note, src);
     document.body.appendChild(box);
     // this browser's recent jobs (web-jobs.js), when there are any
     if (window.QSJobs && window.QSJobs.fillRecent) window.QSJobs.fillRecent();
+  }
+
+  // ---- the source code (AGPL-3.0) -----------------------------------------
+  // The web app runs PyMuPDF (GNU AGPL) in the browser, so each build points
+  // at its own source: the public repository's tag v<version>, as the
+  // desktop's Help > About does (app/legal.py). The build stamps its version
+  // on each script's address (?v=...); without one (a copy not made by the
+  // build) the link goes to the repository itself.
+  const SOURCE_URL = "https://github.com/Jondou6/quantisheet-source";
+  function buildVersion() {
+    const me = document.querySelector("script[src*='web-qs.js']");
+    return me ? new URL(me.src, document.baseURI).searchParams.get("v") || "" : "";
+  }
+  function sourceUrl() {
+    const v = buildVersion();
+    return v ? SOURCE_URL + "/tree/v" + v : SOURCE_URL;
+  }
+  function sourceLink(id, cls) {
+    const a = document.createElement("a");
+    a.id = id;
+    if (cls) a.className = cls;
+    a.href = sourceUrl();
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.title = "QuantiSheet is free software under the GNU AGPL-3.0: the source code of this version";
+    const t = document.createElement("span");
+    t.textContent = "Source code (AGPL-3.0)";
+    a.appendChild(t);
+    return a;
+  }
+  // the last row of the menu at the right (>> on a computer and an iPad)
+  function sourceMenu() {
+    const menu = document.getElementById("secondaryToolbarButtonContainer");
+    if (!menu || document.getElementById("qsSourceMenu")) return;
+    const a = sourceLink("qsSourceMenu", "toolbarButton labeled");
+    a.style.textDecoration = "none";
+    menu.appendChild(a);
   }
 
   function download(name, text, type) {
@@ -352,7 +392,8 @@
   // (web-phone.js: Done stops editing even before a PDF is open)
   window.QSWeb = { tell: (t) => tell(t), name: () => fileName,
                    stopEditing: () => setEditing(window.PDFViewerApplication, false),
-                   setName: (n) => { nextName = n; } };
+                   setName: (n) => { nextName = n; },
+                   sourceUrl: () => sourceUrl() };
 
   function tell(text) {
     let t = document.getElementById("qsWebTell");

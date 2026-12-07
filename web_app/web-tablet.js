@@ -36,23 +36,8 @@
                  ["editorHighlightButton", "Highlight", 9, "editorHighlightParamsToolbar",
                   "Highlight words or draw a highlight"],
                  ["editorStampButton", "Image", 13, "editorStampParamsToolbar", "Add a picture"]];
-  const SVG = (d, fill) => "<svg viewBox='0 0 24 24' width='24' height='24' aria-hidden='true' fill='" +
-    (fill ? "currentColor" : "none") + "' stroke='currentColor' stroke-width='1.8' " +
-    "stroke-linecap='round' stroke-linejoin='round'>" + d + "</svg>";
-  const ICON = {
-    select: SVG("<path d='M6 3l12 9-5.5 1L10 19z'/>"),
-    text: SVG("<path d='M5 5h14M12 5v14M9 19h6'/>"),
-    whiteout: SVG("<path d='M4 18l6-6 5 5-2 2H5zM10 12l5-5 5 5-5 5'/><path d='M13 21h8'/>"),
-    redact: SVG("<rect x='3' y='8' width='18' height='8' rx='1' fill='currentColor'/>"),
-    shapes: SVG("<rect x='3' y='12' width='9' height='9' rx='1'/><circle cx='16' cy='8' r='5'/>"),
-    15: SVG("<path d='M4 20l4-1 11-11-3-3L5 16zM14 7l3 3'/>"),
-    9: SVG("<path d='M14 4l6 6-8 8H8v-4zM8 14l-4 4v2h4'/><path d='M3 22h18'/>"),
-    13: SVG("<rect x='3' y='4' width='18' height='16' rx='2'/><circle cx='9' cy='9' r='1.8'/>" +
-            "<path d='M3 17l5-5 4 4 3-3 6 6'/>"),
-    qsEditDelete: SVG("<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'/>"),
-    qsEditJob: SVG("<path d='M12 3v11M7 9l5 5 5-5M4 19h16'/>"),
-    qsEditPages: SVG("<path d='M8 3h11v14H8zM5 7v14h11'/>")
-  };
+  // the icons are the phone layout's (web-phone.js), so both match
+  let ICON = {};
   let app = null, on = false, moved = [], made = [], rail = null, strip = null, ctl = null,
     tool = null, lastShape = "rect", mode = 0;
 
@@ -223,7 +208,9 @@
       "padding:0 12px!important;margin:3px 4px 3px 0!important;box-sizing:border-box}" +
       T + "#qsTakeoffPanel select," + T + "#qsTakeoffPanel input:not([type=checkbox]):not([type=radio])" +
       "{min-height:44px!important;font-size:16px!important;box-sizing:border-box;max-width:100%}" +
-      T + "#qsTakeoffPanel input[type=checkbox]," + T + "#qsTakeoffPanel input[type=radio]{width:24px;height:24px}" +
+      T + "#qsTakeoffPanel input[type=checkbox]," + T + "#qsTakeoffPanel input[type=radio]{width:24px;height:24px;flex:none;margin:0}" +
+      T + "#qsTakeoffPanel label:has(>input[type=checkbox])," + T + "#qsTakeoffPanel label:has(>input[type=radio])" +
+      "{display:flex!important;align-items:center;gap:8px;min-height:44px;margin:0!important;cursor:pointer}" +
       T + "#qsTakeoffPanel{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}" +
       // Fill & Sign's bar under the top row (web-sign.js places it)
       T + "#qsSignBar{padding:4px 10px!important}" +
@@ -430,6 +417,7 @@
 
   function start() {
     app = window.PDFViewerApplication;
+    ICON = window.QSIcons || {};
     css();
     document.addEventListener("click", needDoc, true);
     strip = el("div", "qsTabOpts");

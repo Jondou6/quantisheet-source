@@ -13,6 +13,13 @@ const { chromium, devices } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const DIR = path.resolve(process.argv[2] || 'web_app/dist');
 const PHONE = process.argv[3] === 'phone';
+// The phone has had its own layout since w6j (Text, Shapes and Image one tap
+// away, a tap rather than a click); its editing is tried by phone_words_run.js
+// and phone_run.js. This file's old phone mode drove the phone like a desktop.
+if (PHONE) {
+  console.log('the phone mode here is retired: run phone_words_run.js and phone_run.js for the phone');
+  process.exit(0);
+}
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-edit-test-'));
 const E = require(path.join(__dirname, '..', '..', 'web_app', 'web-edit.js'));
 const PDFLib = E.PDFLib;

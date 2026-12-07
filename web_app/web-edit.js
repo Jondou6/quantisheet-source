@@ -2027,9 +2027,214 @@
   }
   QSEdit.openPages = openPages;
 
+  // ---- one page moved: a thumbnail dragged in the side panel ------------
+  // (Roger, Dec 7, on his iPad: drag a thumbnail to reorder, as in Adobe.)
+  // The same as Pages' Apply with that one move: the edits are baked in,
+  // the takeoff follows its pages, and Save PDF writes the new order.
+  let moving = false;
+  async function movePage(from, to) {
+    if (!app.pdfDocument || moving) return false;
+    const n = app.pdfDocument.numPages;
+    if (from === to || from < 0 || to < 0 || from >= n || to >= n) return false;
+    moving = true;
+    closeEditor(true);
+    try {
+      const plan = [];
+      for (let i = 0; i < n; i++) plan.push({ from: i, rotate: 0 });
+      const [p] = plan.splice(from, 1);
+      plan.splice(to, 0, p);
+      const { bytes } = await bake();
+      const out = await applyPages(bytes, plan, null);
+      if (window.QSTakeoff && typeof window.QSTakeoff.remapPages === "function") {
+        window.QSTakeoff.remapPages(plan.map((q) => q.from));
+      }
+      await reload(out);
+      app.page = to + 1;
+      say("Page " + (from + 1) + " moved to " + (to + 1) + ". Save PDF keeps the new order.");
+      if (window.QSWeb) window.QSWeb.tell("Page " + (from + 1) + " moved to " + (to + 1) + ".");
+      return true;
+    } catch (e) {
+      console.error("move page:", e);
+      say("The page couldn't be moved: " + (e && e.message));
+      return false;
+    } finally {
+      moving = false;
+    }
+  }
+  QSEdit.movePage = movePage;
+
+  // A mouse drags a thumbnail once it has moved a little; a finger after it
+  // has rested on it for a moment (a plain swipe still scrolls the list).
+  // The browser's own drag-and-drop doesn't start from a touch on an iPad,
+  // and a long press on a link there opens Safari's preview, so both are
+  // turned off on the thumbnails.
+  function thumbDrag() {
+    const view = document.getElementById("thumbnailView");
+    const host = document.getElementById("sidebarContent") || view;
+    if (!view) return;
+    // the box that really scrolls the page list (PDF.js has changed which
+    // one it is between versions): the first one, from the list outwards,
+    // that is taller inside than out and allowed to scroll
+    const listBox = () => {
+      for (let el = view; el && el !== document.body; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+      }
+      return view;
+    };
+    const css = document.createElement("style");
+    css.textContent = "#thumbnailView a,#thumbnailView .thumbnail,#thumbnailView img{-webkit-touch-callout:none;" +
+      "-webkit-user-select:none;user-select:none;-webkit-user-drag:none}" +
+      "#qsThumbGhost{position:fixed;z-index:200001;pointer-events:none;opacity:.85;transform:translate(-50%,-50%) scale(1.05);" +
+      "box-shadow:0 6px 18px rgba(0,0,0,.3);background:#fff;border-radius:4px}" +
+      "#qsThumbGhost img,#qsThumbGhost canvas{display:block;max-width:110px;max-height:140px}" +
+      "#thumbnailView .thumbnail.qsLift{opacity:.35}" +
+      "#thumbnailView .thumbnail.qsDropB{box-shadow:0 -4px 0 #0e6a60}" +
+      "#thumbnailView .thumbnail.qsDropA{box-shadow:0 4px 0 #0e6a60}";
+    document.head.appendChild(css);
+    const HOLD_MS = 320, SLOP = 8;
+    let d = null, ended = 0;
+    const thumbOf = (el) => el && el.closest ? el.closest("#thumbnailView .thumbnail[data-page-number]") : null;
+    const clear = () => { for (const t of view.querySelectorAll(".qsDropA,.qsDropB")) t.classList.remove("qsDropA", "qsDropB"); };
+    function down(e) {
+      const t = thumbOf(e.target);
+      if (!t || d || e.button > 0 || !app.pdfDocument || app.pdfDocument.numPages < 2) return;
+      d = { t, k: parseInt(t.dataset.pageNumber, 10) - 1, id: e.pointerId, x0: e.clientX, y0: e.clientY,
+            x: e.clientX, y: e.clientY, on: false, touch: e.pointerType !== "mouse", timer: 0, raf: 0, sc: null, ghost: null, dest: null };
+      if (d.touch) d.timer = setTimeout(() => { if (d && !d.on) lift(); }, HOLD_MS);
+      window.addEventListener("pointermove", move, true);
+      window.addEventListener("pointerup", up, true);
+      window.addEventListener("pointercancel", cancel, true);
+    }
+    function lift() {
+      d.on = true;
+      d.t.classList.add("qsLift");
+      const g = document.createElement("div");
+      g.id = "qsThumbGhost";
+      const src = d.t.querySelector("img, canvas");
+      if (src && src.tagName === "IMG") g.appendChild(src.cloneNode());
+      else if (src) {
+        const c = document.createElement("canvas");
+        c.width = src.width; c.height = src.height;
+        c.getContext("2d").drawImage(src, 0, 0);
+        g.appendChild(c);
+      }
+      document.body.appendChild(g);
+      d.ghost = g;
+      d.sc = listBox();
+      show();
+      d.raf = requestAnimationFrame(edge);
+    }
+    // held near the top or bottom of the list, or past it: the list scrolls,
+    // faster the nearer the edge, every frame, whether the finger moves or not
+    function edge() {
+      if (!d || !d.on) return;
+      const sc = d.sc, r = sc.getBoundingClientRect();
+      const zone = Math.min(64, r.height / 4);
+      let v = 0;
+      if (d.y < r.top + zone) v = -Math.min(1, (r.top + zone - d.y) / zone);
+      else if (d.y > r.bottom - zone) v = Math.min(1, (d.y - (r.bottom - zone)) / zone);
+      if (v) {
+        const before = sc.scrollTop;
+        sc.scrollTop += Math.round(v * (3 + 21 * Math.abs(v)));
+        if (sc.scrollTop !== before) show();
+      }
+      d.raf = requestAnimationFrame(edge);
+    }
+    function show() {
+      d.ghost.style.left = d.x + "px";
+      d.ghost.style.top = d.y + "px";
+      clear();
+      d.dest = null;
+      let over = null, best = 1e9;
+      for (const t of view.querySelectorAll(".thumbnail[data-page-number]")) {
+        const r = t.getBoundingClientRect();
+        const far = Math.max(r.top - d.y, 0, d.y - r.bottom) * 3 + Math.max(r.left - d.x, 0, d.x - r.right);
+        if (far < best) { best = far; over = t; }
+      }
+      if (!over) return;
+      const r = over.getBoundingClientRect();
+      const after = d.y > r.top + r.height / 2;
+      const k = parseInt(over.dataset.pageNumber, 10) - 1;
+      const pos = k + (after ? 1 : 0);
+      const dest = pos > d.k ? pos - 1 : pos;
+      if (dest === d.k) return;
+      over.classList.add(after ? "qsDropA" : "qsDropB");
+      d.dest = dest;
+    }
+    function move(e) {
+      if (!d || e.pointerId !== d.id) return;
+      d.x = e.clientX; d.y = e.clientY;
+      const far = Math.hypot(d.x - d.x0, d.y - d.y0) > SLOP;
+      if (!d.on) {
+        if (d.touch) { if (far) cancel(e); return; }
+        if (!far) return;
+        lift();
+      }
+      e.preventDefault();
+      show();
+    }
+    function done() {
+      const x = d;
+      d = null;
+      clearTimeout(x.timer);
+      cancelAnimationFrame(x.raf);
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", cancel, true);
+      if (x.ghost) x.ghost.remove();
+      x.t.classList.remove("qsLift");
+      clear();
+      return x;
+    }
+    function drop(x) {
+      ended = Date.now();
+      if (x.dest !== null) movePage(x.k, x.dest);
+    }
+    function up(e) {
+      if (!d || e.pointerId !== d.id) return;
+      const x = done();
+      if (x.on) drop(x);
+    }
+    function cancel(e) {
+      if (!d || (e && e.pointerId !== undefined && e.pointerId !== d.id)) return;
+      // a finger already carrying a page: Safari may end the pointer here
+      // and go on with touch events, which finish the drag (below)
+      if (e && e.type === "pointercancel" && d.on && d.touch) return;
+      const x = done();
+      if (x.on) ended = Date.now();
+    }
+    view.addEventListener("pointerdown", down);
+    view.addEventListener("dragstart", (e) => { if (thumbOf(e.target)) e.preventDefault(); });
+    view.addEventListener("contextmenu", (e) => { if (thumbOf(e.target) && (d || e.pointerType === "touch")) e.preventDefault(); });
+    // the end of a drag is not a click on the thumbnail (no jump to it)
+    view.addEventListener("click", (e) => {
+      if (Date.now() - ended < 400 && thumbOf(e.target)) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    // while a page is held the list must not scroll under the finger; the
+    // finger's own events also carry the drag where the pointer stops
+    host.addEventListener("touchstart", () => {}, { passive: true });
+    host.addEventListener("touchmove", (e) => {
+      if (!d || !d.on) return;
+      e.preventDefault();
+      const t = e.touches[0];
+      if (t) { d.x = t.clientX; d.y = t.clientY; show(); }
+    }, { passive: false });
+    host.addEventListener("touchend", () => {
+      if (!d || !d.touch) return;
+      const x = done();
+      if (x.on) drop(x);
+    });
+    host.addEventListener("touchcancel", () => {
+      if (!d || !d.touch) return;
+      const x = done();
+      if (x.on) ended = Date.now();
+    });
+  }
+
   function start() {
     app = window.PDFViewerApplication;
     makeBar();
+    thumbDrag();
     app.eventBus.on("pagerendered", (e) => {
       draw(e.pageNumber - 1);
       if (tool === "text") words(e.pageNumber - 1).catch(() => null);

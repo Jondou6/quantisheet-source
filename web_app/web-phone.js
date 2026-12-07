@@ -1,16 +1,19 @@
 // QuantiSheet on the web - the phone layout (a screen under 700 px wide).
 //
-// The same tools as the website, with the same names and in the same
-// order, laid out for fingers:
-//   * a 44 px bar on top: thumbnails, find, previous, page, next, Fit, More
-//   * a bar along the bottom: Open, Edit, Save PDF, Fill & Sign, Takeoff,
-//     Estimate, Service, Bid Tools, Calculators, four to a row (three to a
-//     row when all nine are there, so no row holds one button), all in view
-//   * zoom out / in buttons on the page's lower right (and pinch, and a
-//     double tap)
-//   * Edit on: the edit bar takes the bottom bar's place (Done, Select,
-//     Text, White-out, Redact, the shapes, Draw, Highlight, Image, Delete,
-//     Save Job, Save PDF, Pages), and the picked tool's options (font,
+// The iPad's layout (web-tablet.js, Adobe Acrobat's arrangement) brought
+// down to a phone, with the same tools, names, order and icons (Roger,
+// Dec 7: "Do the phone that way. We need consistency"):
+//   * a 44 px bar on top: thumbnails, find, page up / page / page down,
+//     Fit and More
+//   * one slim row of icon tabs along the bottom: Open, Edit, Save PDF,
+//     Fill & Sign, Takeoff and More tools (Estimate, Service, Bid Tools
+//     and Calculators, in a sheet - as Acrobat's own "More tools")
+//   * zoom out / in in a small pill on the page's lower right, styled as
+//     the iPad's (and pinch, and a double tap)
+//   * Edit on: the iPad's tool rail, laid along the bottom in the tabs'
+//     place (Done, Select, Text, White-out, Redact, Shapes, Draw,
+//     Highlight, Image, Delete, Save Job, Save PDF, Pages), each an icon
+//     over its name; the picked tool's options (the four shapes, font,
 //     size, colour; or PDF.js's colour and thickness) sit in one strip
 //     just above it, never over the tools
 //   * More: the rest (zoom, print, pages, rotate...) in a sheet from the
@@ -25,9 +28,43 @@
 (function () {
   "use strict";
   const PHONE = "(max-width: 699px)";
-  // the bottom bar, in the website's toolbar order
+  // the website's toolbar order: the first five on the bottom row, the
+  // rest in More tools
   const VIEW = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
                 "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebCalc"];
+  const MAIN = 5;
+  const SHAPES = ["rect", "ellipse", "line", "arrow"];
+  // the icons, shared with the iPad's layout (web-tablet.js)
+  const SVG = (d) => "<svg viewBox='0 0 24 24' width='24' height='24' aria-hidden='true' fill='none' " +
+    "stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + d + "</svg>";
+  const ICON = {
+    select: SVG("<path d='M6 3l12 9-5.5 1L10 19z'/>"),
+    text: SVG("<path d='M5 5h14M12 5v14M9 19h6'/>"),
+    whiteout: SVG("<path d='M4 18l6-6 5 5-2 2H5zM10 12l5-5 5 5-5 5'/><path d='M13 21h8'/>"),
+    redact: SVG("<rect x='3' y='8' width='18' height='8' rx='1' fill='currentColor'/>"),
+    shapes: SVG("<rect x='3' y='12' width='9' height='9' rx='1'/><circle cx='16' cy='8' r='5'/>"),
+    15: SVG("<path d='M4 20l4-1 11-11-3-3L5 16zM14 7l3 3'/>"),
+    9: SVG("<path d='M14 4l6 6-8 8H8v-4zM8 14l-4 4v2h4'/><path d='M3 22h18'/>"),
+    13: SVG("<rect x='3' y='4' width='18' height='16' rx='2'/><circle cx='9' cy='9' r='1.8'/>" +
+            "<path d='M3 17l5-5 4 4 3-3 6 6'/>"),
+    qsEditDelete: SVG("<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'/>"),
+    qsEditJob: SVG("<path d='M12 3v11M7 9l5 5 5-5M4 19h16'/>"),
+    qsEditPages: SVG("<path d='M8 3h11v14H8zM5 7v14h11'/>"),
+    qsEditDone: SVG("<path d='M5 12l5 5 9-10'/>"),
+    qsEditSavePdf: SVG("<path d='M6 3h9l4 4v14H6z'/><path d='M12 10v7M9 14l3 3 3-3'/>"),
+    qsWebOpen: SVG("<path d='M3 7V5h7l2 2h9v12H3z'/><path d='M3 10h18'/>"),
+    qsWebEdit: SVG("<path d='M4 20l4-1 11-11-3-3L5 16z'/><path d='M14 7l3 3'/>"),
+    qsWebSavePdf: SVG("<path d='M6 3h9l4 4v14H6z'/><path d='M12 10v7M9 14l3 3 3-3'/>"),
+    qsWebSign: SVG("<path d='M3 18c3-6 5-9 6-9 2 0-2 8 0 8s3-4 5-4 1 3 3 3 2-1 4-1'/><path d='M3 21h18'/>"),
+    qsTakeoffBtn: SVG("<path d='M3 16L16 3l5 5L8 21z'/><path d='M7 12l2 2M10 9l2 2M13 6l2 2'/>"),
+    qsMoreTools: SVG("<circle cx='6' cy='12' r='1.6' fill='currentColor'/><circle cx='12' cy='12' r='1.6' fill='currentColor'/>" +
+                     "<circle cx='18' cy='12' r='1.6' fill='currentColor'/>"),
+    qsWebEstimate: SVG("<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v4'/>"),
+    qsWebService: SVG("<path d='M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 0-2-2z'/>"),
+    qsWebBid: SVG("<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4V3h6v1M8 10h8M8 14h8M8 18h5'/>"),
+    qsWebCalc: SVG("<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M8 6h8v4H8zM8 14h1M12 14h1M16 14h0M8 18h1M12 18h1'/>")
+  };
+  if (typeof window !== "undefined") window.QSIcons = ICON;
   // PDF.js's own tools that the edit bar carries (its Text is QuantiSheet's)
   const PDFJS = [["editorInkButton", "Draw", 15, "editorInkParamsToolbar",
                   "Draw with a finger"],
@@ -36,7 +73,8 @@
                  ["editorStampButton", "Image", 13, "editorStampParamsToolbar",
                   "Add a picture"]];
   let app = null, on = false, moved = [], bottom = null, strip = null,
-    more = null, sheet = null, fitBtn = null, mode = 0;
+    more = null, sheet = null, fitBtn = null, mode = 0, tools = null, toolsBtn = null,
+    tool = null, lastShape = "rect";
 
   // ---- looks -----------------------------------------------------------
   function css() {
@@ -55,12 +93,14 @@
       B + "#toolbarViewerLeft{flex:1 1 auto!important;min-width:0;gap:0}" +
       B + "#toolbarViewerLeft .hiddenSmallView{display:flex!important}" +
       B + "#previous," + B + "#next{display:flex!important}" +
+      B + "#toolbarViewerLeft>.toolbarHorizontalGroup:has(#previous){margin-left:auto}" +
       B + "#toolbarContainer .toolbarButton{height:44px;min-width:44px}" +
       B + "#pageNumber{height:34px;width:46px;font-size:16px;text-align:center}" +
       B + "#numPages{font-size:14px;white-space:nowrap}" +
+      B + "#qsFitBtn{margin-left:auto}" +
       B + "#qsFitBtn," + B + "#qsMoreBtn{height:44px;min-width:44px;padding:0 8px;" +
       "border:0;background:none;color:#0e6a60;font:600 15px system-ui,sans-serif;cursor:pointer}" +
-      B + "#qsFitBtn{margin-left:auto}" +
+
       B + "#qsMoreBtn{font-size:22px;line-height:1;letter-spacing:1px}" +
       // the page between the bars (and above the takeoff strip, when open)
       B + "#viewerContainer{top:var(--qsTopH)!important;bottom:var(--qsViewB,56px)!important}" +
@@ -83,66 +123,75 @@
       "mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent)}" +
       B + "#qsBottomBar.end," + B + "#qsEditBar.end{-webkit-mask-image:none;mask-image:none}" +
       B + "#qsBottomBar>*{flex:none}" +
-      B + "#qsBottomBar>button," + B + "#qsEditBar button{height:44px!important;min-width:44px;" +
-      "margin:0!important;padding:0 12px!important;font:600 15px system-ui,sans-serif!important;" +
-      "border-radius:8px!important;white-space:nowrap;flex:none}" +
-      B + "#qsEditBar button[data-edit=rect]," + B + "#qsEditBar button[data-edit=ellipse]," +
-      B + "#qsEditBar button[data-edit=line]," + B + "#qsEditBar button[data-edit=arrow]" +
-      "{padding:0!important;width:44px;font-size:20px!important}" +
-      B + "#qsEditBar .qsSep{flex:none;height:28px}" +
-      // the edit bar: all its tools on screen at once, no sideways scroll
-      "html body.qsPhone.qsEditing #qsEditBar{display:grid!important;" +
-      "grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:4px!important;overflow:visible;" +
-      "-webkit-mask-image:none;mask-image:none}" +
-      B + "#qsEditBar .qsSep{display:none}" +
-      "html body.qsPhone #qsEditBar button{width:100%;padding:0 1px!important;font-size:12px!important;" +
-      "white-space:normal!important;line-height:1.1;word-break:normal;" +
-      "overflow:hidden;text-overflow:ellipsis}" +
-      "html body.qsPhone #qsEditBar button[data-edit]:is([data-edit=rect],[data-edit=ellipse],[data-edit=line],[data-edit=arrow])" +
-      "{width:100%;font-size:20px!important}" +
-      B + "#qsEditBar button.qsPj.on{background:#0e6a60;color:#fff;border-color:#0e6a60}" +
+      // the tabs and the tools: an icon over its name, plain (no boxes),
+      // the picked one in QuantiSheet's green, as on the iPad
+      B + "#qsBottomBar>button," + B + "#qsEditBar>button{display:flex!important;flex-direction:column;" +
+      "align-items:center;justify-content:center;gap:2px;width:100%;min-width:44px;min-height:50px;" +
+      "height:auto!important;margin:0!important;padding:3px 1px!important;border:0!important;" +
+      "border-radius:10px!important;background:transparent!important;color:#1d2b29!important;" +
+      "font:500 11px/1.1 system-ui,-apple-system,sans-serif!important;white-space:nowrap;letter-spacing:-.1px;" +
+      "text-align:center;overflow:hidden}" +
+      B + "#qsBottomBar>button svg," + B + "#qsEditBar>button svg{display:block;flex:none}" +
+      // a narrow phone (an iPhone SE): a long name takes two lines
+      "@media (max-width: 374px){" + B + "#qsBottomBar>button," + B + "#qsEditBar>button" +
+      "{white-space:normal!important;font-size:10px!important;line-height:1.05!important;letter-spacing:-.2px}}" +
+      B + "#qsBottomBar>button:is([aria-pressed=true],.qsOn)," + B + "#qsEditBar>button.on" +
+      "{background:#e2f0ee!important;color:#0e6a60!important;font-weight:600!important}" +
+      B + "#qsEditBar>button.on{background:#0e6a60!important;color:#fff!important}" +
+      B + "#qsEditBar #qsEditDone{color:#0e6a60!important;font-weight:700!important}" +
+      B + "#qsEditBar .qsSep{display:none!important}" +
       "#qsEditBar .qsPhoneOnly{display:none}" +
-      B + "#qsEditBar .qsPhoneOnly{display:inline-block}" +
-      B + "#qsEditBar #qsEditDone{background:#0e6a60!important;color:#fff!important;border-color:#0e6a60!important}" +
-      // the buttons the website hides on a narrow screen are all here
-      B + "#qsBottomBar #qsWebSavePdf," + B + "#qsBottomBar #qsWebEstimate," +
-      B + "#qsBottomBar #qsWebService," + B + "#qsBottomBar #qsWebBid," +
-      B + "#qsBottomBar #qsWebCalc{display:inline-block!important}" +
-      "#qsWebCalc{display:none}" +
+      B + "#qsEditBar .qsPhoneOnly{display:flex}" +
+      // the tabs: one row, the website's first five and More tools
       "html body.qsPhone.qsEditing #qsBottomBar,html body.qsPhone.qsSigning #qsBottomBar{display:none}" +
-      // every tool in view at once: four to a row (two rows when Estimate,
-      // Service, Bid Tools and Calculators are in the build), no scrolling
       "html body.qsPhone:not(.qsEditing):not(.qsSigning) #qsBottomBar{display:grid!important;" +
-      "grid-template-columns:repeat(4,minmax(0,1fr));gap:6px!important;overflow:visible;" +
-      "-webkit-mask-image:none;mask-image:none}" +
-      // nine tools (Fill & Sign with the estimating build): two rows, five
-      // and four, in smaller type, so takeoff's strip still leaves room
-      // for the page
-      "html body.qsPhone:not(.qsEditing):not(.qsSigning) #qsBottomBar:has(>button:nth-of-type(9))" +
-      "{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px!important}" +
-      "html body.qsPhone #qsBottomBar:has(>button:nth-of-type(9))>button{font-size:12px!important;" +
-      "letter-spacing:-.2px;padding:0 1px!important}" +
-      B + "#qsBottomBar>button{width:100%;padding:0 2px!important;font-size:14px!important;" +
-      "overflow:hidden;text-overflow:ellipsis}" +
-      "@media (max-width: 374px){" + B + "#qsBottomBar>button{font-size:13px!important}}" +
+      "grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:2px!important;overflow:visible;" +
+      "-webkit-mask-image:none;mask-image:none;padding:3px 4px calc(3px + env(safe-area-inset-bottom))!important}" +
+      B + "#qsBottomBar #qsWebSavePdf{display:flex!important}" +
+      "#qsWebCalc{display:none}" +
+      // the tools while editing: seven to a row, all in view, no scrolling
+      "html body.qsPhone.qsEditing #qsEditBar{display:grid!important;" +
+      "grid-template-columns:repeat(7,minmax(0,1fr));gap:2px!important;overflow:visible;" +
+      "-webkit-mask-image:none;mask-image:none;padding:3px 4px calc(3px + env(safe-area-inset-bottom))!important}" +
+      // More tools: Estimate, Service, Bid Tools, Calculators in a sheet
+      "#qsToolSheet{position:fixed;inset:0;z-index:200000;background:rgba(20,30,28,.45);" +
+      "display:flex;align-items:flex-end}" +
+      "#qsToolSheet[hidden]{display:none}" +
+      "#qsToolSheet .sheet{width:100%;max-height:80vh;overflow:auto;background:#fff;" +
+      "border-radius:14px 14px 0 0;padding:8px 0 calc(8px + env(safe-area-inset-bottom));" +
+      "font:16px system-ui,sans-serif;color:#1d2b29}" +
+      "#qsToolSheet .head{padding:6px 18px 10px;font:600 13px system-ui,sans-serif;color:#4d5f5c}" +
+      "#qsToolSheet .list>button{display:flex!important;align-items:center;gap:14px;width:100%;min-height:52px;" +
+      "height:auto!important;margin:0!important;padding:0 18px!important;border:0!important;" +
+      "border-top:1px solid #eef2f1!important;border-radius:0!important;background:none!important;" +
+      "color:#1d2b29!important;font:16px system-ui,-apple-system,sans-serif!important;text-align:left}" +
+      "#qsToolSheet .list>button svg{color:#0e6a60;flex:none}" +
       // the takeoff strip's own buttons, boxes and lists: finger-sized
       B + "#qsTakeoffPanel button{min-height:44px!important;min-width:44px;font-size:15px!important;" +
       "padding:0 12px!important;margin:3px 4px 3px 0!important;box-sizing:border-box}" +
       B + "#qsTakeoffPanel select," + B + "#qsTakeoffPanel input:not([type=checkbox]):not([type=radio])" +
       "{min-height:44px!important;font-size:16px!important;box-sizing:border-box}" +
       B + "#qsTakeoffPanel input[type=checkbox]," + B + "#qsTakeoffPanel input[type=radio]" +
-      "{width:24px;height:24px}" +
-      // Estimate, Service and Bid Tools are on the bottom bar: not again
+      "{width:24px;height:24px;flex:none;margin:0}" + B + "#qsTakeoffPanel label:has(>input[type=checkbox])," + B + "#qsTakeoffPanel label:has(>input[type=radio])" +
+      "{display:flex!important;align-items:center;gap:8px;min-height:44px;margin:0!important;cursor:pointer}" +
+      // Estimate, Service and Bid Tools are in More tools: not again
       // in the takeoff strip
       B + "#qsWebEstimate2," + B + "#qsWebService2," + B + "#qsWebBid2{display:none!important}" +
       // zoom out / in on the page's lower right, always in reach
       "#qsZoom{display:none}" +
-      B + "#qsZoom{display:flex;flex-direction:column;gap:8px;position:fixed;right:10px;" +
-      "bottom:calc(var(--qsViewB,56px) + 12px);z-index:99999}" +
+      B + "#qsZoom{display:flex;align-items:center;gap:0;position:fixed;right:10px;" +
+      "bottom:calc(var(--qsViewB,56px) + 10px);z-index:99999;padding:2px 4px;border:1px solid #d5dedc;" +
+      "border-radius:12px;background:rgba(255,255,255,.96);box-shadow:0 2px 10px rgba(0,0,0,.12);" +
+      "font:15px system-ui,-apple-system,sans-serif;color:#1d2b29}" +
       "html body.qsPhone.qsNoDoc #qsZoom{display:none}" +
-      B + "#qsZoom button{width:44px;height:44px;border-radius:22px;border:1px solid #9fb3b0;" +
-      "background:rgba(255,255,255,.92);color:#0e6a60;font:600 24px/1 system-ui,sans-serif;" +
-      "box-shadow:0 1px 4px rgba(0,0,0,.25);padding:0;cursor:pointer}" +
+      B + "#qsZoom>button{width:44px;height:44px;border:0;background:none;color:#0e6a60;" +
+      "font:600 22px/1 system-ui,sans-serif;padding:0;cursor:pointer}" +
+      B + "#qsZoom .qsSep{width:1px;height:26px;background:#d5dedc;margin:0 2px}" +
+      B + "#qsZoom .qsNav{display:flex;align-items:center}" +
+      B + "#qsZoom .toolbarButton{display:flex!important;height:44px!important;width:44px;min-width:44px}" +
+      B + "#qsZoom .loadingInput{display:inline-flex}" +
+      B + "#qsZoom #pageNumber{height:40px;width:46px;font-size:16px;text-align:center;box-sizing:border-box}" +
+      B + "#qsZoom #numPages{font-size:14px;padding:0 4px;white-space:nowrap}" +
       // the picked tool's options: one strip right above the bottom bar
       "#qsOptStrip{display:none}" +
       B + "#qsOptStrip.show{display:flex}" +
@@ -157,6 +206,12 @@
       B + "#qsOptStrip #qsEditNote{flex-basis:100%;margin:0!important;font-size:13px!important}" +
       B + "#qsOptStrip #qsEditNote:empty{display:none}" +
       B + "#qsOptStrip .qsQsOpts{display:contents}" +
+      B + "#qsOptStrip .qsShapes{display:none;gap:6px}" +
+      B + "#qsOptStrip.shapes .qsShapes{display:flex}" +
+      B + "#qsOptStrip .qsShapes button{width:52px;height:44px!important;padding:0!important;" +
+      "border:1px solid #9fb3b0!important;border-radius:8px!important;background:#fff!important;" +
+      "color:#1d2b29!important;font:20px system-ui,sans-serif!important}" +
+      B + "#qsOptStrip .qsShapes button.on{background:#0e6a60!important;color:#fff!important;border-color:#0e6a60!important}" +
       B + "#qsOptStrip.pj .qsQsOpts{display:none}" +
       // PDF.js's own options (colour, thickness...), laid flat in the strip
       B + "#qsOptStrip .editorParamsToolbar{position:static!important;inset:auto!important;" +
@@ -201,6 +256,7 @@
       "#qsMore .item{display:block;width:100%;min-height:48px;padding:0 18px;text-align:left;" +
       "border:0;border-top:1px solid #eef2f1;background:none;color:#1d2b29;font:16px system-ui,sans-serif}" +
       "#qsMore .item:disabled{color:#a4b0ae}" +
+      "#qsMore a.item{display:flex;align-items:center;box-sizing:border-box;color:#0e6a60;text-decoration:none}" +
       "#qsMore .head{padding:6px 18px 10px;font:600 13px system-ui,sans-serif;color:#4d5f5c}";
     document.head.appendChild(s);
   }
@@ -240,7 +296,7 @@
     for (const id of VIEW) {
       const b = document.getElementById(id);
       if (!b) continue;
-      if (right && b.parentNode === bottom && id !== "qsWebCalc") {
+      if (right && (b.parentNode === bottom || (tools && b.parentNode === tools)) && id !== "qsWebCalc") {
         if (prev && prev.parentNode === right) prev.after(b);
         else right.insertBefore(b, right.firstChild);
       }
@@ -253,14 +309,46 @@
   function fillBottom() {
     if (!on) return;
     calcButton();
-    let at = null;
-    for (let i = VIEW.length - 1; i >= 0; i--) {
+    // the first five on the row, then More tools; the rest in its sheet
+    let at = toolsBtn;
+    if (toolsBtn.parentNode !== bottom) bottom.appendChild(toolsBtn);
+    for (let i = MAIN - 1; i >= 0; i--) {
       const b = document.getElementById(VIEW[i]);
       if (!b) continue;
       if (b.parentNode !== bottom || b.nextSibling !== at) move(b, bottom, at);
+      label(b, ICON[VIEW[i]]);
       at = b;
     }
+    at = null;
+    for (let i = VIEW.length - 1; i >= MAIN; i--) {
+      const b = document.getElementById(VIEW[i]);
+      if (!b) continue;
+      if (b.parentNode !== tools || b.nextSibling !== at) move(b, tools, at);
+      label(b, ICON[VIEW[i]]);
+      at = b;
+    }
+    toolsBtn.hidden = !tools.children.length;
     edge(bottom);
+  }
+
+  // an icon over the button's own name (the name is put back on leave)
+  function label(b, icon) {
+    // (a button copied from a labelled one - Bid Tools is made from
+    // Estimate - carries its marks but not its name)
+    if (!b || !icon || (b.dataset.qsLabel !== undefined && b.dataset.qsLabelId === b.id)) return;
+    b.dataset.qsLabel = b.textContent;
+    b.dataset.qsLabelId = b.id;
+    b.innerHTML = icon + "<span>" + b.dataset.qsLabel.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])) + "</span>";
+  }
+
+  function openTools() {
+    const s = document.getElementById("qsToolSheet");
+    if (s) s.hidden = false;
+  }
+
+  function closeTools() {
+    const s = document.getElementById("qsToolSheet");
+    if (s) s.hidden = true;
   }
 
   // Calculators on the phone's bar (on a wider screen they are in
@@ -272,7 +360,7 @@
                  "rebar, steel, earthwork, drywall, paint and the other calculators",
                  () => window.QSCalc.open(0));
     b.style.cssText = "border:1px solid #0e6a60;background:#fff;color:#0e6a60;cursor:pointer";
-    bottom.appendChild(b);
+    tools.appendChild(b);
   }
 
   // the fade at the right edge says "more this way"; gone at the end
@@ -304,6 +392,14 @@
       b.dataset.mode = String(m);
       bar.insertBefore(b, at);
     }
+    // Shapes (its four shapes in the options strip), as on the iPad
+    const shapes = el("button", "qsPhShapes", "Shapes", "Rectangle, ellipse, line, arrow", () => {
+      const now = SHAPES.includes(tool) ? tool : lastShape;
+      const s = document.querySelector("[data-edit=" + now + "]");
+      if (s) s.click();
+    });
+    shapes.className = "qsPhoneOnly";
+    bar.insertBefore(shapes, bar.querySelector(".qsPj"));
     // Save PDF beside Save Job (on the website it is always on the toolbar)
     const job = document.getElementById("qsEditJob");
     const save = el("button", "qsEditSavePdf", "Save PDF", "Download the PDF with your edits in it",
@@ -311,6 +407,16 @@
     save.className = "qsPhoneOnly";
     if (job) job.after(save);
     bar.addEventListener("scroll", () => edge(bar), { passive: true });
+  }
+
+  // the icons on the edit bar's tools (names put back on leave)
+  function labelEdit() {
+    const bar = document.getElementById("qsEditBar");
+    if (!bar) return;
+    for (const id of ["select", "text", "whiteout", "redact"]) label(bar.querySelector("[data-edit=" + id + "]"), ICON[id]);
+    for (const id of ["qsEditDone", "qsEditDelete", "qsEditJob", "qsEditSavePdf", "qsEditPages"]) label(document.getElementById(id), ICON[id]);
+    label(document.getElementById("qsPhShapes"), ICON.shapes);
+    for (const m of [15, 9, 13]) label(document.getElementById("qsPj" + m), ICON[m]);
   }
 
   function pdfjsTool(id, m) {
@@ -329,6 +435,11 @@
   // the options strip: QuantiSheet's font/size/colour (and the tool's hint),
   // or the PDF.js tool's own options
   function fillStrip() {
+    const sh = strip.querySelector(".qsShapes");
+    for (const id of SHAPES) {
+      const b = document.querySelector("#qsEditBar [data-edit=" + id + "]");
+      if (b) move(b, sh);
+    }
     const qs = strip.querySelector(".qsQsOpts");
     for (const id of ["qsEditFont", "qsEditSize", "qsEditColor", "qsEditNote"]) {
       const n = document.getElementById(id);
@@ -343,12 +454,18 @@
   function updateStrip() {
     if (!strip) return;
     const editing = document.body.classList.contains("qsEditing");
-    const qsTool = document.querySelector("#qsEditBar [data-edit].on");
     const note = document.getElementById("qsEditNote");
     const pj = mode === 9 || mode === 13 || mode === 15;
-    const show = on && editing && (pj || !!qsTool || !!(note && note.textContent));
+    const show = on && editing && (pj || !!tool || !!(note && note.textContent));
     strip.classList.toggle("show", show);
     strip.classList.toggle("pj", pj);
+    strip.classList.toggle("shapes", !pj && SHAPES.includes(tool));
+    for (const b of strip.querySelectorAll("[data-edit]")) b.classList.toggle("on", b.dataset.edit === tool);
+    const shb = document.getElementById("qsPhShapes");
+    if (shb) shb.classList.toggle("on", SHAPES.includes(tool));
+    const panel = document.getElementById("qsTakeoffPanel");
+    const take = document.getElementById("qsTakeoffBtn");
+    if (take) take.classList.toggle("qsOn", on && !!panel && !panel.hidden);
     for (const b of document.querySelectorAll("#qsEditBar .qsPj")) {
       b.classList.toggle("on", Number(b.dataset.mode) === mode);
     }
@@ -428,6 +545,16 @@
       b.className = "item";
       if (needPdf) b.dataset.pdf = "1";
       box.appendChild(b);
+    }
+    // the source code of this build (AGPL-3.0; web-qs.js has the address)
+    if (window.QSWeb && window.QSWeb.sourceUrl) {
+      const src = el("a", "qsMoreSource", "Source code (AGPL-3.0)", "The source code of this version (GNU AGPL-3.0)");
+      src.className = "item";
+      src.href = window.QSWeb.sourceUrl();
+      src.target = "_blank";
+      src.rel = "noopener";
+      src.addEventListener("click", () => closeMore());
+      box.appendChild(src);
     }
     sheet.appendChild(box);
     document.body.appendChild(sheet);
@@ -526,6 +653,7 @@
     if (left) left.append(fitBtn, more);
     fillBottom();
     fillEdit();
+    labelEdit();
     fillStrip();
     scaleRow();
     updateStrip();
@@ -538,7 +666,15 @@
     if (!on) return;
     on = false;
     closeMore();
+    closeTools();
     putBack();
+    for (const b of document.querySelectorAll("[data-qs-label]")) {
+      b.textContent = b.dataset.qsLabel;
+      delete b.dataset.qsLabel;
+      delete b.dataset.qsLabelId;
+    }
+    const take = document.getElementById("qsTakeoffBtn");
+    if (take) take.classList.remove("qsOn");
     const row = document.getElementById("qsScaleRow");
     if (row) row.remove();
     if (fitBtn) fitBtn.remove();
@@ -554,13 +690,42 @@
     bottom.setAttribute("role", "toolbar");
     bottom.addEventListener("scroll", () => edge(bottom), { passive: true });
     const zoom = el("div", "qsZoom");
-    zoom.append(el("button", "qsZoomIn", "+", "Zoom in", () => app.pdfDocument && app.zoomIn()),
-                el("button", "qsZoomOut", "−", "Zoom out", () => app.pdfDocument && app.zoomOut()));
+    zoom.setAttribute("role", "toolbar");
+    zoom.setAttribute("aria-label", "Zoom and pages");
+    // (on a phone the page's place stays on the top bar: a wider pill
+    // covered too much of the drawing and took its taps)
+    zoom.append(el("button", "qsZoomOut", "−", "Zoom out", () => app.pdfDocument && app.zoomOut()),
+                el("button", "qsZoomIn", "+", "Zoom in", () => app.pdfDocument && app.zoomIn()));
     document.body.appendChild(zoom);
+    // More tools: the website's tools after the first five, in a sheet
+    toolsBtn = el("button", "qsMoreTools", "More tools", "Estimate, Service, Bid Tools, Calculators", openTools);
+    label(toolsBtn, ICON.qsMoreTools);
+    const ts = el("div", "qsToolSheet");
+    ts.hidden = true;
+    const tbox = el("div");
+    tbox.className = "sheet";
+    const thead = el("div", null, "More tools");
+    thead.className = "head";
+    tools = el("div");
+    tools.className = "list";
+    tbox.append(thead, tools);
+    ts.appendChild(tbox);
+    // a tool picked (its own click runs) or a tap outside: the sheet closes
+    ts.addEventListener("click", (e) => {
+      if (e.target === ts || (e.target.closest && e.target.closest(".list>button"))) setTimeout(closeTools, 0);
+    });
+    document.body.appendChild(ts);
     strip = el("div", "qsOptStrip");
+    const shg = el("div");
+    shg.className = "qsShapes";
     const qs = el("div");
     qs.className = "qsQsOpts";
-    strip.appendChild(qs);
+    strip.append(shg, qs);
+    document.addEventListener("qsedittool", (e) => {
+      tool = (e.detail && e.detail.tool) || null;
+      if (SHAPES.includes(tool)) lastShape = tool;
+      updateStrip();
+    });
     document.body.append(strip, bottom);
     const mq = window.matchMedia(PHONE);
     // the iPad layout lets go of the buttons first (a window narrowed)
@@ -575,11 +740,14 @@
       if (!on) return;
       fillBottom();
       if (!document.getElementById("qsEditDone")) fillEdit();
+      labelEdit();
       fillStrip();
       scaleRow();
     });
     const right = document.getElementById("toolbarViewerRight");
     if (right) watch.observe(right, { childList: true });
+    watch.observe(bottom, { childList: true });
+    watch.observe(tools, { childList: true });     // Bid Tools is born beside Estimate
     watch.observe(document.body, { childList: true });
     // what the strip and the page's room depend on
     new MutationObserver(updateStrip).observe(document.body, { attributes: true, attributeFilter: ["class"] });
@@ -602,7 +770,7 @@
       if (!p || p.dataset.watched) return;
       p.dataset.watched = "1";
       ro.observe(p);
-      new MutationObserver(layout).observe(p, { attributes: true, attributeFilter: ["hidden", "class"] });
+      new MutationObserver(updateStrip).observe(p, { attributes: true, attributeFilter: ["hidden", "class"] });
     };
     const seeSign = () => {
       const b = document.getElementById("qsSignBar");

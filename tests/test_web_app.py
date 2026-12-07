@@ -68,6 +68,11 @@ def test_the_add_on_viewer_still_has_the_lines_the_build_replaces():
 
 def test_the_web_page_sends_nothing_anywhere():
     js = _read("web_app", "web-qs.js")
+    # the one address in it: the source code link (AGPL-3.0, w6l), a link
+    # the person taps, never fetched
+    src = 'const SOURCE_URL = "https://github.com/Jondou6/quantisheet-source";'
+    assert js.count(src) == 1
+    js = js.replace(src, "")
     for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket",
                  "chrome.runtime", "http://", "https://"):
         assert word not in js, word
