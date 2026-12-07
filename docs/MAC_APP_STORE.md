@@ -21,8 +21,8 @@ DMG) is unchanged.
 
 Entitlements: `packaging/macos/appstore/QuantiSheet.entitlements`
 (sandbox, outgoing and incoming network, user-picked files read/write,
-app-scoped bookmarks, Downloads read/write, printing, the
-`U92FU2PF24.com.quantisheet` App Group). No temporary exceptions.
+app-scoped bookmarks, Downloads read/write, printing). No App Group until
+the Safari extension is added. No temporary exceptions.
 
 Info.plist: `ITSAppUsesNonExemptEncryption = NO` (HTTPS, digital
 signatures and PDF passwords only, all standard encryption), build number

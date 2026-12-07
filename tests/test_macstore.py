@@ -203,8 +203,8 @@ def test_app_store_entitlements():
               "files.user-selected.read-write", "files.bookmarks.app-scope",
               "files.downloads.read-write", "print"):
         assert e["com.apple.security." + k] is True, k
-    assert e["com.apple.security.application-groups"] == [
-        "U92FU2PF24.com.quantisheet"]
+    # no App Group until the Safari extension joins the store copy
+    assert "com.apple.security.application-groups" not in e
     # no temporary exceptions: App Review asks about every one
     assert not [k for k in e if "temporary-exception" in k]
 
@@ -213,8 +213,7 @@ def test_adhoc_entitlements_are_the_same_sandbox_without_the_team():
     full, adhoc = _plist("QuantiSheet.entitlements"), \
         _plist("QuantiSheet-adhoc.entitlements")
     team = {"com.apple.application-identifier",
-            "com.apple.developer.team-identifier",
-            "com.apple.security.application-groups"}
+            "com.apple.developer.team-identifier"}
     assert set(adhoc) == set(full) - team
     inherit = _plist("inherit.entitlements")
     assert inherit == {"com.apple.security.app-sandbox": True,
