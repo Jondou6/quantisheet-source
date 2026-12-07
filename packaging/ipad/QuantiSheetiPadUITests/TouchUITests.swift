@@ -340,14 +340,22 @@ final class TouchUITests: XCTestCase {
             .withOffset(CGVector(dx: left.value.midX, dy: left.value.midY)).tap()
         sleep(2)
         shot("pad-after-far-left")
+        // Open (w6h and later) brings up the Files picker, a native sheet
+        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 4)
+            || app.buttons["Browse"].firstMatch.exists || app.staticTexts["Recents"].firstMatch.exists
         let after = buttonSet()
         let changed = Set(after.keys).symmetricDifference(Set(before.keys))
-        note("far-left tap changed \(changed.count) buttons: \(changed.prefix(8).joined(separator: " | "))")
-        XCTAssertFalse(changed.isEmpty, "tapping the far-left top-row button changed nothing on screen")
-        // put it back (a second tap)
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: left.value.midX, dy: left.value.midY)).tap()
-        sleep(2)
+        note("far-left tap changed \(changed.count) buttons: \(changed.prefix(8).joined(separator: " | ")); file picker: \(picker)")
+        XCTAssertTrue(picker || !changed.isEmpty, "tapping the far-left top-row button changed nothing on screen")
+        if picker {
+            dismissPickerIfAny()
+            sleep(2)
+        } else {
+            // put it back (a second tap)
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: left.value.midX, dy: left.value.midY)).tap()
+            sleep(2)
+        }
 
         // the ">>" menu
         let menuLabels = ["Tools", "More", "»", ">>", "⋯"]
