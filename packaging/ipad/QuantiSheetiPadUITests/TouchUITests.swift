@@ -155,6 +155,15 @@ final class TouchUITests: XCTestCase {
         }
     }
 
+    /// Web builds from w6c open a PDF with Edit on; on iPhone (w6j) the edit
+    /// bar then replaces the bottom row, so Takeoff is hidden until Done.
+    private func leaveEditIfOn() {
+        if !button("Takeoff").exists && button("Done").exists {
+            note("Edit was on after opening; tapping Done")
+            fingerTap("Done")
+        }
+    }
+
     /// Build 6's layout (Debug-only -QSLegacyLayout), for the "before" shots.
     func test0LegacyLayoutBefore() throws {
         launch(["-QSLegacyLayout"])
@@ -206,6 +215,7 @@ final class TouchUITests: XCTestCase {
         XCTAssertTrue(gone, "sample PDF did not open")
 
         checkTouchTargets("PDF open")
+        leaveEditIfOn()
 
         XCTAssertTrue(fingerTap("Takeoff"), "tap on Takeoff did not reach the page")
         shot("after-tap-takeoff")
@@ -269,6 +279,7 @@ final class TouchUITests: XCTestCase {
         shot("landscape-pdf-open")
         XCTAssertTrue(gone, "sample PDF did not open")
         checkTouchTargets("landscape, PDF open")
+        leaveEditIfOn()
         XCTAssertTrue(fingerTap("Takeoff"), "tap on Takeoff did not reach the page")
         shot("landscape-takeoff")
         for label in ["Calibrate", "Length"] {

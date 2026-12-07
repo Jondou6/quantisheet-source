@@ -52,11 +52,16 @@
   //   * zoom out / in buttons on the page (added below if the web build
   //     has none)
   // (html:root outranks web-phone.js's own "html body.qsPhone" rules)
-  const P = "html:root body.qsPhone ";
+  // Web 1.1.60-w6j and later bring their own phone layout (one slim
+  // bottom row with "More tools", the iPad's Adobe-style layout), marked by
+  // #qsMoreTools. These rules stand aside for it, as the iPad rules stand
+  // aside for body.qsTablet; a local check (Dec 7) showed them cramping
+  // w6j's bottom row and pushing Set Scale / Calibrate off an iPhone SE.
+  const P = "html:root body.qsPhone:not(:has(#qsMoreTools)) ";
   const TOUCH_CSS =
     "#qsWebOpenBig,#qsWebServiceBig{min-height:44px!important}" +
     // bottom bar: all in view
-    "html:root body.qsPhone:not(.qsEditing) #qsBottomBar{display:grid!important;" +
+    "html:root body.qsPhone:not(:has(#qsMoreTools)):not(.qsEditing) #qsBottomBar{display:grid!important;" +
     "grid-template-columns:repeat(4,minmax(0,1fr));gap:6px!important;overflow:visible!important;" +
     "-webkit-mask-image:none!important;mask-image:none!important}" +
     P + "#qsBottomBar>button{width:100%;padding:0 2px!important;font-size:14px!important;" +
@@ -89,10 +94,10 @@
     P + "#qsTakeoffPanel label{display:inline-flex!important;align-items:center;gap:6px;" +
     "min-height:44px;margin:0 8px 0 0!important}" +
     // zoom out / in on the page's lower right (as web 1.1.60-w6b)
-    "#qsZoom{display:none}" +
+    "html:root body:not(:has(#qsMoreTools)) #qsZoom{display:none}" +
     P + "#qsZoom{display:flex;flex-direction:column;gap:8px;position:fixed;right:10px;" +
     "bottom:calc(var(--qsViewB,56px) + 12px);z-index:99999}" +
-    "html:root body.qsPhone.qsNoDoc #qsZoom{display:none}" +
+    "html:root body.qsPhone:not(:has(#qsMoreTools)).qsNoDoc #qsZoom{display:none}" +
     P + "#qsZoom button{width:44px;height:44px;border-radius:22px;border:1px solid #9fb3b0;" +
     "background:rgba(255,255,255,.92);color:#0e6a60;font:600 24px/1 system-ui,sans-serif;" +
     "box-shadow:0 1px 4px rgba(0,0,0,.25);padding:0;cursor:pointer}";
