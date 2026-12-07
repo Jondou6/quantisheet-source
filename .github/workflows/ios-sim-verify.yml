@@ -278,9 +278,10 @@ jobs:
         run: |
           find store -name "store-*.png" | sort | while read -r f; do
             sips -g pixelWidth -g pixelHeight "$f" | tail -2 | tr '\n' ' '; echo " $f"
-            base64 -i "$f" | tr -d '\n' | fold -w 60000 > /tmp/chunks.txt
-            n=$(wc -l < /tmp/chunks.txt | tr -d ' '); i=0
-            while read -r c; do i=$((i+1)); echo "QSSTORE ${f#store/} $i/$n $c"; done < /tmp/chunks.txt
+            # fold's last line has no newline: add one so wc and read see it
+            { base64 -i "$f" | tr -d '\n' | fold -w 60000; echo; } > /tmp/chunks.txt
+            n=$(grep -c . /tmp/chunks.txt); i=0
+            while read -r c; do [ -z "$c" ] && continue; i=$((i+1)); echo "QSSTORE ${f#store/} $i/$n $c"; done < /tmp/chunks.txt
           done
 
       - name: Save screenshots
