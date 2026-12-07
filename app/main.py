@@ -591,7 +591,7 @@ def _smoke_sandbox(step, holder):
         try:
             with urllib.request.urlopen("https://www.apple.com/",
                                         timeout=15) as r:
-                return r.status
+                return [r.status, os.environ.get("SSL_CERT_FILE", "")]
         except Exception as e:                            # noqa: BLE001
             # only a sandbox refusal or a certificate problem is a
             # failure; the runner's own network may be down
@@ -605,7 +605,7 @@ def _smoke_sandbox(step, holder):
 
     def helper():
         import multiprocessing.spawn as sp
-        exe = sp.get_executable()
+        exe = os.fsdecode(sp.get_executable())
         if os.path.basename(exe) != macstore.HELPER_NAME:
             raise RuntimeError(f"second processes start {exe}")
         return exe

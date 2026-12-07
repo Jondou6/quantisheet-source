@@ -119,7 +119,8 @@ jobs:
           bad = 0
           for k, v in r.get("checks", {}).items():
               print(("OK   " if v.get("ok") else "FAIL ") + k,
-                    "" if v.get("ok") else v.get("error", "")[-400:])
+                    str(v.get("value", ""))[:160] if v.get("ok")
+                    else v.get("error", "")[-400:])
               bad += not v.get("ok")
           print("overall ok:", r.get("ok"))
           sys.exit(1 if bad or not r.get("ok") else 0)
