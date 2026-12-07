@@ -276,4 +276,69 @@ final class TouchUITests: XCTestCase {
         }
         checkTouchTargets("landscape, Takeoff open")
     }
+
+    /// Hittable web buttons as "label@x,y,w,h" (for before/after checks).
+    private func buttonSet() -> [String: CGRect] {
+        var out: [String: CGRect] = [:]
+        let screen = screenFrame
+        for q in [web.buttons, web.descendants(matching: .toggle)] {
+            for e in q.allElementsBoundByIndex {
+                let f = e.frame
+                if f.isEmpty || !screen.intersects(f) { continue }
+                out["\(e.label)@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))"] = f
+            }
+        }
+        return out
+    }
+
+    /// iPad toolbar (Roger, Dec 7, on a real iPad with web w6f): the ">>"
+    /// menu opened as a sliver and the far-left top-row button seemed to do
+    /// nothing. Both are tapped here and must visibly do something.
+    func test4PadToolbarMenuAndFarLeft() throws {
+        if UIDevice.current.userInterfaceIdiom != .pad {
+            throw XCTSkip("iPad toolbar only")
+        }
+        launch(["-QSOpenSamplePDF"])
+        XCTAssertTrue(button("Open a PDF").waitForNonExistence(timeout: 45), "sample PDF did not open")
+        sleep(4)
+        shot("pad-toolbar-before")
+        // the far-left button in the top row
+        let top = buttonSet().filter { $0.value.minY < screenFrame.minY + 110 }
+        guard let left = top.min(by: { $0.value.minX < $1.value.minX }) else {
+            XCTFail("no buttons in the top row"); return
+        }
+        note("far-left top-row button: \(left.key)")
+        let before = buttonSet()
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: left.value.midX, dy: left.value.midY)).tap()
+        sleep(2)
+        shot("pad-after-far-left")
+        let after = buttonSet()
+        let changed = Set(after.keys).symmetricDifference(Set(before.keys))
+        note("far-left tap changed \(changed.count) buttons: \(changed.prefix(8).joined(separator: " | "))")
+        XCTAssertFalse(changed.isEmpty, "tapping the far-left top-row button changed nothing on screen")
+        // put it back (a second tap)
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: left.value.midX, dy: left.value.midY)).tap()
+        sleep(2)
+
+        // the ">>" menu
+        let menuLabels = ["Tools", "More", "»", ">>", "⋯"]
+        guard let label = menuLabels.first(where: { button($0).exists }) else {
+            dumpBottom(); XCTFail("no >> menu button found"); return
+        }
+        let before2 = buttonSet()
+        XCTAssertTrue(fingerTap(label), "tap on the >> menu did not reach the page")
+        shot("pad-after-menu")
+        let after2 = buttonSet()
+        let opened = after2.filter { before2[$0.key] == nil }
+        let widths = opened.values.map { $0.width }.sorted()
+        note("menu opened \(opened.count) new buttons, widths \(widths.map { Int($0) })")
+        XCTAssertGreaterThanOrEqual(opened.count, 3, "the >> menu showed fewer than 3 items")
+        if !widths.isEmpty {
+            let median = widths[widths.count / 2]
+            XCTAssertGreaterThanOrEqual(median, 120, "the >> menu items are a sliver (median width \(Int(median)) pt)")
+        }
+        checkTouchTargets("iPad >> menu open")
+    }
 }
