@@ -16,6 +16,9 @@ struct QuantiSheetiPadApp: App {
         }
         // iPadOS menu bar / hardware keyboard: Cmd-O opens a PDF from Files.
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About QuantiSheet and Source Code") { model.showAbout = true }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Open PDF…") { model.showImporter = true }
                     .keyboardShortcut("o", modifiers: .command)

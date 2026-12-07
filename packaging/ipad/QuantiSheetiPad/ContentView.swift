@@ -48,6 +48,7 @@ struct ContentView: View {
                     model.receive(url)
                 }
             }
+            .sheet(isPresented: $model.showAbout) { AboutView() }
             .sheet(item: $model.exported) { file in
                 ShareSheet(items: [file.url])
             }

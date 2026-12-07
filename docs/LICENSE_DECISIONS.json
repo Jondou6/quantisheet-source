@@ -3,10 +3,12 @@
  "accepted": {
   "pymupdf": {
    "flag": "AGPL",
-   "for": "in-house testers only",
+   "for": "every build people get (testers, TestFlight, the web app, desktop and Mac); App Store release still open",
    "note": "Under the AGPL every person who gets a build (testers included) must be able to get the exact corresponding source. Each build's source zip (tools/zip_source) is to be offered with the installer; where it is hosted is Jon's call. Widening 'for' beyond in-house testers needs Jon's go.",
-   "recorded": "2026-11-04",
-   "decision": "AGPL (free license) - Jon, Nov 4 2026, 5:24 PM ET. Not buying a commercial license."
+   "recorded": "2026-11-04; updated 2026-12-07",
+   "decision": "AGPL (free license) - Jon, Nov 4 2026, 5:24 PM ET. Not buying a commercial license.",
+   "dec7": "Roger (Jon), Dec 7 2026: stays on the free AGPL-3.0 licence, no Artifex commercial licence; the source of every build people get is published as a public tag on Jondou6/quantisheet-source named v + the build's version (web v1.1.60-w6h, iOS v1.1.60-ios.<build>, Mac v<version>-mac.<run>), and the apps link to it (desktop About, web app, iPhone/iPad About). App Store release: open; before submitting he decides whether to accept the risk or get a quote or a lawyer.",
+   "pin": "Keep PyMuPDF < 2: the pin comment says 2.0 loses takeoff items on save."
   }
  }
 }

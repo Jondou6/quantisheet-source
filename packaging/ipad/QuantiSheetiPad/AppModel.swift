@@ -39,6 +39,7 @@ final class AppModel: ObservableObject {
     @Published var alertMessage: String?
     @Published var showImporter = false
     @Published var saveNotice: SaveNotice?
+    @Published var showAbout = false
 
     /// The PDF iOS handed over most recently (nil after the web app opens
     /// another PDF by itself, e.g. from Recent jobs).
@@ -142,6 +143,9 @@ final class AppModel: ObservableObject {
             // the web app opened a PDF by itself: Save PDF no longer means
             // the file iOS handed over
             current = nil
+        case "about":
+            // the web page's "Source code (AGPL-3.0)" link inside the app
+            showAbout = true
         case "pickPDF":
             // The web app's Open / Open a PDF: the Files picker (PDFs only)
             showImporter = true

@@ -451,6 +451,63 @@
     }
   }, true);
 
+  // ---- source code (AGPL-3.0) -------------------------------------------
+  // PyMuPDF is AGPL-3.0, so the app offers its source. The native About
+  // sheet has the links to this build's public tags (app and web build).
+  // A link to the public source repo inside the page (web w6l and later)
+  // opens that sheet too; until then the bridge adds one to the welcome
+  // screen and to the >> / More menu.
+  document.addEventListener("click", (evt) => {
+    const t = evt.target && evt.target.closest ?
+      evt.target.closest("#qsAppSource, #qsAppSourceBtn, a[href*='github.com/Jondou6/quantisheet-source' i]") : null;
+    if (!t) return;
+    evt.preventDefault();
+    evt.stopPropagation();
+    post({ type: "about" });
+  }, true);
+
+  function addSourceLinks() {
+    if (LEGACY || !document.body) return;
+    const hasOwn = document.querySelector("a[href*='github.com/Jondou6/quantisheet-source' i]");
+    const title = document.getElementById("qsWelcomeTitle");
+    if (title && title.parentElement && !hasOwn && !document.getElementById("qsAppSource")) {
+      const a = document.createElement("a");
+      a.id = "qsAppSource";
+      a.href = "#";
+      a.textContent = "Source code (AGPL-3.0) and licences";
+      a.style.cssText = "display:inline-flex;align-items:center;min-height:44px;padding:0 12px;" +
+        "color:#0e6a60;font:500 14px system-ui,sans-serif;text-decoration:underline";
+      title.parentElement.appendChild(a);
+    }
+    const menu = document.getElementById("secondaryToolbarButtonContainer");
+    if (menu && !document.getElementById("qsAppSourceBtn")) {
+      const b = document.createElement("button");
+      b.id = "qsAppSourceBtn";
+      b.type = "button";
+      b.className = "toolbarButton labeled";
+      b.title = "Source code (AGPL-3.0) and licences";
+      const span = document.createElement("span");
+      span.textContent = "Source code (AGPL-3.0)";
+      b.appendChild(span);
+      menu.appendChild(b);
+    }
+  }
+  let sourceTimer = 0;
+  function watchForSourceLinks() {
+    addSourceLinks();
+    if (!document.body || window.__qsSourceObserver) return;
+    window.__qsSourceObserver = new MutationObserver(() => {
+      if (sourceTimer) return;
+      sourceTimer = setTimeout(() => { sourceTimer = 0; addSourceLinks(); }, 300);
+    });
+    window.__qsSourceObserver.observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", watchForSourceLinks, { once: true });
+  } else {
+    watchForSourceLinks();
+  }
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => bridge.reportReady(), { once: true });
   } else {
