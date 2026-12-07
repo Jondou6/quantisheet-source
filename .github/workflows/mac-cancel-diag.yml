@@ -1,0 +1,20 @@
+# Throwaway (Dec 7): why test_cancel_ends_a_waiting_https_request fails on
+# every macOS run. Runs only on this branch; no secrets, nothing uploaded.
+name: Mac cancel diag
+on:
+  push:
+    branches: [claude/mac-cancel-diag]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography pytest pymupdf
+      - run: python -u tools/diag/cancel_diag.py
+        timeout-minutes: 5
