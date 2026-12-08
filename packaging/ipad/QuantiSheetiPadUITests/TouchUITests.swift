@@ -494,4 +494,40 @@ final class TouchUITests: XCTestCase {
         XCTAssertTrue(box.buttons["Share a Copy…"].exists, "no Share a Copy choice after saving")
         box.buttons["OK"].tap()
     }
+
+    /// Fill Bid Form from Excel (web 1.1.60-w6q): Bid Tools opens (on a
+    /// phone from the bottom bar or More tools), the Bid Form from Excel
+    /// tab's buttons are in reach, and Spreadsheet… brings up the Files
+    /// picker (where an iPhone user picks the .xlsx each time).
+    func test7BidFormFromExcel() throws {
+        launch(["-QSOpenSamplePDF"])
+        XCTAssertTrue(button("Open a PDF").waitForNonExistence(timeout: 45), "sample PDF did not open")
+        sleep(4)
+        leaveEditIfOn()
+        if !button("Bid Tools").exists || !button("Bid Tools").isHittable {
+            for more in ["More tools", "More", "\u{22EF}"] where button(more).exists {
+                fingerTap(more); sleep(1); break
+            }
+        }
+        shot("bid-before-open")
+        XCTAssertTrue(fingerTap("Bid Tools"), "tap on Bid Tools did not reach the page")
+        sleep(1)
+        shot("bid-tools-open")
+        XCTAssertTrue(fingerTap("Bid Form from Excel"), "tap on the Bid Form from Excel tab did not reach the page")
+        sleep(1)
+        shot("bid-form-tab")
+        for label in ["Spreadsheet\u{2026}", "Find Bid Form", "Fill & Check"] {
+            XCTAssertTrue(onScreen(label), "\(label) is not fully on screen in Bid Form from Excel")
+        }
+        checkTouchTargets("Bid Form from Excel")
+        XCTAssertTrue(fingerTap("Spreadsheet\u{2026}", settle: 3), "tap on Spreadsheet… did not reach the page")
+        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8)
+            || app.buttons["Browse"].firstMatch.exists
+            || app.staticTexts["Recents"].firstMatch.exists
+            || app.buttons["Choose File"].firstMatch.exists
+        note("file picker shown after Spreadsheet…: \(picker)")
+        shot("bid-spreadsheet-picker")
+        XCTAssertTrue(picker, "no file picker after tapping Spreadsheet…")
+        dismissPickerIfAny()
+    }
 }

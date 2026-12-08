@@ -4,7 +4,7 @@
 The web build (PDF.js + Pyodide, about 52 MB, 286 files) is not kept in
 git. This downloads each file listed in web-manifest.sha256 from the live
 site and checks its SHA-256, so the iPad app always bundles exactly the
-pinned build (1.1.60-w6p). A local copy can be used instead with
+pinned build (1.1.60-w6q). A local copy can be used instead with
 --source DIR (for example /workspace/qs-web/srcw5m).
 
     python3 packaging/ipad/tools/fetch_web_bundle.py [--source DIR]
@@ -71,6 +71,8 @@ def sha256(path):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", help="local folder with the web build")
+    # files of the pinned build that the live site does not serve yet
+    OVERLAY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web-overlay")
     ap.add_argument("--base-url", default=BASE_URL)
     ap.add_argument("--dest", default=DEST)
     ap.add_argument("--test-live", action="store_true",
@@ -88,8 +90,12 @@ def main(argv=None):
             reused += 1
             continue
         os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+        overlay = os.path.join(OVERLAY, rel)
         if args.source:
             shutil.copyfile(os.path.join(args.source, rel), out)
+        elif os.path.isfile(overlay):
+            # a file of a web build that is not live yet (web-overlay/README.md)
+            shutil.copyfile(overlay, out)
         else:
             url = args.base_url + urllib.request.quote(rel)
             req = urllib.request.Request(url, headers={"User-Agent": "quantisheet-ipad-build"})
