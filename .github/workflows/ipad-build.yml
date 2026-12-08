@@ -342,3 +342,27 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "SOURCE TAG: ${TAG} -> $GITHUB_SHA"
+
+  # Internal testers only see builds added to the internal TestFlight group
+  # (Dec 8: builds 8 and 13 were uploaded but never added). Waits for Apple's
+  # processing on a cheap Linux runner, then adds this build.
+  testflight-group:
+    needs: build
+    if: github.event.inputs.upload_testflight == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add this build to the internal TestFlight group
+        env:
+          NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          pip install --quiet "pyjwt[crypto]"
+          BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+          if [ "${GITHUB_RUN_ATTEMPT}" != "1" ]; then BUILD_NUMBER="${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"; fi
+          python3 packaging/ipad/tools/asc_add_build.py --version "$BUILD_NUMBER" --wait 60 | tee -a "$GITHUB_STEP_SUMMARY"
