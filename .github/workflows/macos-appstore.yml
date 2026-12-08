@@ -31,9 +31,9 @@ on:
         type: string
         default: ""
       runner:
-        description: "GitHub-hosted macOS runner (both Apple silicon)"
+        description: "GitHub-hosted macOS runner (Apple silicon; macos-14 is retired)"
         type: choice
-        options: [macos-15, macos-14]
+        options: [macos-15, macos-26]
         default: macos-15
 
 permissions:
