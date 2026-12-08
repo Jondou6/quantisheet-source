@@ -21,7 +21,7 @@ on:
       mode:
         description: "touch: the touch tests on three devices; store: App Store screenshots (6.9-inch iPhone, 13-inch iPad)"
         type: choice
-        options: [touch, store]
+        options: [touch, store, asc-read]
         default: touch
 
 permissions:
@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   sim:
-    if: github.event.inputs.mode != 'store'
+    if: github.event.inputs.mode != 'store' && github.event.inputs.mode != 'asc-read'
     runs-on: macos-26
     timeout-minutes: 110
     steps:
@@ -293,3 +293,20 @@ jobs:
         with:
           name: store-shots
           path: packaging/ipad/store
+
+  # Read-only App Store Connect report (GET requests only, no changes):
+  # what is filled in and what is still missing before submission.
+  asc:
+    if: github.event.inputs.mode == 'asc-read'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: App Store Connect status (read-only)
+        env:
+          NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          pip install --quiet "pyjwt[crypto]"
+          python3 packaging/ipad/tools/asc_status.py
