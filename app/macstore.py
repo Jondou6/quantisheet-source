@@ -1,0 +1,276 @@
+"""The Mac App Store copy of QuantiSheet (Dec 7).
+
+The Mac App Store build is the same program as the direct-download Mac
+app, built with the marker file app/data/mac_store.txt (the App Store
+workflow, .github/workflows/macos-appstore.yml, writes it) and signed
+with the App Sandbox turned on. Inside the sandbox:
+
+  * QuantiSheet only reaches files and folders the person picked in an
+    Open / Save box, dropped on it, or opened from the Finder. To open
+    them again after QuantiSheet restarts (recent files, a linked Excel
+    sheet, a project folder) it keeps a "security-scoped bookmark" for
+    each one and turns them back on at start-up (remember() / restore()).
+  * It can't make a temp file beside the file it saves, so safe saves
+    go through a temp file in its own container (app/safeio.py).
+  * The App Store does the updates: QuantiSheet's own update check is
+    off, and nothing outside the app bundle (Homebrew's Tesseract or
+    Ghostscript) is run.
+
+Everything here is a no-op off macOS, and in the direct-download Mac
+app apart from is_store_build() / in_sandbox() answering False.
+"""
+import base64
+import json
+import logging
+import os
+import sys
+import threading
+
+log = logging.getLogger("quantisheet")
+
+MARKER = "mac_store.txt"
+BOOKMARKS_NAME = "mac_bookmarks.json"
+MAX_BOOKMARKS = 400
+
+# NSURLBookmarkCreationWithSecurityScope / ResolutionWithSecurityScope
+_CREATE_SCOPE = 1 << 11
+_RESOLVE_SCOPE = 1 << 10
+_RESOLVE_NO_UI = 1 << 8
+
+STORE_NOTE = ("This isn't part of the Mac App Store version of "
+              "QuantiSheet, which can only use what is inside the app. "
+              "The direct-download Mac version has it.")
+
+_lock = threading.Lock()
+_active = {}          # path -> NSURL we called startAccessing... on
+
+
+def _data_dir():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+
+
+def is_store_build():
+    """True in the Mac App Store copy (macOS, with the build's marker).
+    QUANTISHEET_MAC_STORE=1 forces it, for tests."""
+    if os.environ.get("QUANTISHEET_MAC_STORE") == "1":
+        return True
+    if sys.platform != "darwin":
+        return False
+    return os.path.isfile(os.path.join(_data_dir(), MARKER))
+
+
+def in_sandbox():
+    """True when macOS runs this process in the App Sandbox."""
+    return sys.platform == "darwin" and \
+        bool(os.environ.get("APP_SANDBOX_CONTAINER_ID"))
+
+
+def real_home():
+    """The person's own home folder, also inside the sandbox (where ~ is
+    the app's container, ~/Library/Containers/com.quantisheet.app/Data)."""
+    try:
+        import pwd
+        return pwd.getpwuid(os.getuid()).pw_dir
+    except Exception:                                     # noqa: BLE001
+        return os.path.expanduser("~")
+
+
+HELPER_NAME = "QuantiSheet Helper"
+
+
+def helper_executable(exe=None):
+    """Contents/MacOS/QuantiSheet Helper: a copy of the program signed
+    with only the sandbox + "inherit" entitlements. Inside the sandbox a
+    child process can't be the app's own program again (macOS stops a
+    process that is already sandboxed from taking on a new sandbox), so
+    the separate drawing / reading processes start this copy instead."""
+    exe = exe or sys.executable
+    return os.path.join(os.path.dirname(os.path.abspath(exe)), HELPER_NAME)
+
+
+def setup_processes():
+    """Before any second process starts (app/main.py): in the sandboxed
+    App Store copy, multiprocessing starts the helper, and Python checks
+    web certificates against its own bundled list (the system OpenSSL
+    path it was built with, e.g. /opt/homebrew, is outside the sandbox).
+    Returns what it changed."""
+    done = []
+    if not (is_store_build() and in_sandbox()):
+        return done
+    if getattr(sys, "frozen", False):
+        helper = helper_executable()
+        if os.path.isfile(helper):
+            import multiprocessing
+            multiprocessing.set_executable(helper)
+            done.append("helper")
+        else:
+            log.warning("App Store copy without %s: separate drawing "
+                        "processes won't start", HELPER_NAME)
+    if not os.environ.get("SSL_CERT_FILE"):
+        try:
+            import certifi
+            os.environ["SSL_CERT_FILE"] = certifi.where()
+            done.append("certifi")
+        except Exception:                                 # noqa: BLE001
+            log.debug("certifi not available", exc_info=True)
+    return done
+
+
+# ---- security-scoped bookmarks -------------------------------------------
+def _store_path():
+    from . import settings
+    return os.path.join(settings.DIR, BOOKMARKS_NAME)
+
+
+def _load():
+    try:
+        with open(_store_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save(data):
+    from . import safeio
+    path = _store_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    safeio.atomic_write(path, json.dumps(data, indent=0))
+
+
+def _foundation():
+    from Foundation import NSURL  # pyobjc-framework-Cocoa (macOS only)
+    return NSURL
+
+
+def make_bookmark(path):
+    """Security-scoped bookmark bytes for `path`, or None."""
+    NSURL = _foundation()
+    url = NSURL.fileURLWithPath_(os.path.abspath(path))
+    data, err = url.bookmarkDataWithOptions_includingResourceValuesForKeys_relativeToURL_error_(  # noqa: E501
+        _CREATE_SCOPE, None, None, None)
+    if data is None:
+        log.debug("no bookmark for %s: %s", path, err)
+        return None
+    return bytes(data)
+
+
+def resolve_bookmark(raw):
+    """(NSURL, path, stale) for bookmark bytes, or (None, None, False)."""
+    NSURL = _foundation()
+    from Foundation import NSData
+    nd = NSData.dataWithBytes_length_(raw, len(raw))
+    url, stale, err = NSURL.URLByResolvingBookmarkData_options_relativeToURL_bookmarkDataIsStale_error_(  # noqa: E501
+        nd, _RESOLVE_SCOPE | _RESOLVE_NO_UI, None, None, None)
+    if url is None:
+        log.debug("bookmark didn't resolve: %s", err)
+        return None, None, False
+    return url, str(url.path()), bool(stale)
+
+
+def _start(url, path):
+    if path in _active:
+        return True
+    try:
+        ok = bool(url.startAccessingSecurityScopedResource())
+    except Exception:                                     # noqa: BLE001
+        ok = False
+    if ok:
+        _active[path] = url
+    return ok
+
+
+def active_paths():
+    return sorted(_active)
+
+
+def remember(paths, retry=True):
+    """Keep a bookmark for each picked file or folder, so the sandboxed
+    copy can open it again after a restart. Paths that don't exist yet
+    (a Save box's new file) are tried again a little later."""
+    if not (is_store_build() and sys.platform == "darwin"):
+        return 0
+    if isinstance(paths, str):
+        paths = [paths]
+    done, later = 0, []
+    with _lock:
+        data = _load()
+        for p in paths:
+            if not isinstance(p, str) or not os.path.isabs(p):
+                continue                # links and relative names: no
+            p = os.path.abspath(p)
+            if not os.path.exists(p):
+                later.append(p)
+                continue
+            try:
+                raw = make_bookmark(p)
+            except Exception:                             # noqa: BLE001
+                log.debug("bookmark failed for %s", p, exc_info=True)
+                raw = None
+            if not raw:
+                continue
+            data.pop(p, None)
+            data[p] = base64.b64encode(raw).decode("ascii")
+            done += 1
+        if done:
+            while len(data) > MAX_BOOKMARKS:          # oldest first out
+                data.pop(next(iter(data)))
+            try:
+                _save(data)
+            except Exception:                             # noqa: BLE001
+                log.warning("couldn't keep file bookmarks", exc_info=True)
+    if later and retry:
+        t = threading.Timer(4.0, lambda: remember(later, retry=False))
+        t.daemon = True
+        t.start()
+    return done
+
+
+def restore():
+    """At start-up: turn back on access to every file and folder kept in
+    a bookmark. Stale bookmarks are renewed; ones that no longer resolve
+    are dropped. Returns the number of places reachable again."""
+    if not (is_store_build() and sys.platform == "darwin"):
+        return 0
+    n, changed = 0, False
+    with _lock:
+        data = _load()
+        for p, b64 in list(data.items()):
+            try:
+                url, path, stale = resolve_bookmark(base64.b64decode(b64))
+            except Exception:                             # noqa: BLE001
+                log.debug("bookmark for %s unreadable", p, exc_info=True)
+                url = path = None
+                stale = False
+            if url is None:
+                data.pop(p, None)
+                changed = True
+                continue
+            if _start(url, path):
+                n += 1
+            if stale or path != p:
+                try:
+                    raw = make_bookmark(path)
+                    if raw:
+                        data.pop(p, None)
+                        data[path] = base64.b64encode(raw).decode("ascii")
+                        changed = True
+                except Exception:                         # noqa: BLE001
+                    log.debug("renewing bookmark failed", exc_info=True)
+        if changed:
+            try:
+                _save(data)
+            except Exception:                             # noqa: BLE001
+                log.debug("couldn't save bookmarks", exc_info=True)
+    log.info("App Store copy: %d remembered file(s)/folder(s) reachable", n)
+    return n
+
+
+def forget_all():
+    with _lock:
+        for url in _active.values():
+            try:
+                url.stopAccessingSecurityScopedResource()
+            except Exception:                             # noqa: BLE001
+                pass
+        _active.clear()

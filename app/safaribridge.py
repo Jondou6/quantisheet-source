@@ -43,7 +43,11 @@ _stop = threading.Event()
 
 
 def container_dir(home=None):
-    return os.path.join(home or os.path.expanduser("~"), "Library",
+    if home is None:     # in the App Sandbox ~ is the app's own container
+        from . import macstore
+        home = macstore.real_home() if macstore.in_sandbox() else \
+            os.path.expanduser("~")
+    return os.path.join(home, "Library",
                         "Group Containers", APP_GROUP)
 
 

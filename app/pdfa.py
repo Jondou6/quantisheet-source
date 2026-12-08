@@ -32,7 +32,14 @@ PART, CONF = 3, "B"
 def ghostscript():
     """Ghostscript: the installed copy under Program Files first; else
     one on PATH - never one in the current folder (Windows' which()
-    looks there first; threat model T-017)."""
+    looks there first; threat model T-017). Never in the Mac App Store
+    copy, which runs nothing from outside its bundle."""
+    try:
+        from . import macstore
+        if macstore.is_store_build():
+            return None
+    except Exception:                                     # noqa: BLE001
+        pass
     for base in (os.environ.get("ProgramW6432") or r"C:\Program Files",
                  os.environ.get("ProgramFiles(x86)") or
                  r"C:\Program Files (x86)"):

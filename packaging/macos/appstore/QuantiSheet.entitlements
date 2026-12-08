@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Mac App Store signing (Apple Distribution certificate + the Mac
+         App Store provisioning profile for com.quantisheet.app). -->
+    <key>com.apple.application-identifier</key>
+    <string>U92FU2PF24.com.quantisheet.app</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>U92FU2PF24</string>
+    <!-- App Sandbox: required for the Mac App Store. -->
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <!-- Live collaboration relay, AI (local Ollama), web links (HTTPS). -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+    <!-- The phone web app / relay listens on the local network. -->
+    <key>com.apple.security.network.server</key>
+    <true/>
+    <!-- Files the person picks in Open / Save boxes, drops or opens
+         from the Finder. -->
+    <key>com.apple.security.files.user-selected.read-write</key>
+    <true/>
+    <!-- Reopen those after a restart (app/macstore.py bookmarks). -->
+    <key>com.apple.security.files.bookmarks.app-scope</key>
+    <true/>
+    <!-- PDFs from the browser add-on go to Downloads/QuantiSheet. -->
+    <key>com.apple.security.files.downloads.read-write</key>
+    <true/>
+    <!-- Print. -->
+    <key>com.apple.security.print</key>
+    <true/>
+    <!-- No App Group: the store copy has no Safari extension yet, and the
+         App ID / profile don't carry App Groups. Add it back (and turn on
+         App Groups for com.quantisheet.app) together with the extension. -->
+</dict>
+</plist>

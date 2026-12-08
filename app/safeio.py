@@ -16,8 +16,39 @@ log = logging.getLogger(__name__)
 _BACKED_UP = set()
 
 
+def _sandboxed():
+    """The Mac App Store copy runs in the App Sandbox, which won't let it
+    make a new file beside one the person picked (app/macstore.py)."""
+    try:
+        from . import macstore
+        return macstore.in_sandbox()
+    except Exception:                                     # noqa: BLE001
+        return False
+
+
 def _tmp(path):
+    if _sandboxed():
+        import tempfile
+        return os.path.join(tempfile.gettempdir(), "{}.{}.tmp".format(
+            os.path.basename(os.fspath(path)), os.getpid()))
     return f"{path}.{os.getpid()}.tmp"
+
+
+def _swap(tmp, path):
+    """os.replace(tmp, path). In the sandbox the temp file is in the
+    app's container: the rename works on the same disk; across disks
+    (or if the sandbox refuses it) the bytes are copied over the file."""
+    try:
+        os.replace(tmp, path)
+    except OSError:
+        if not _sandboxed() or os.path.dirname(os.path.abspath(tmp)) == \
+                os.path.dirname(os.path.abspath(path)):
+            raise
+        shutil.copyfile(tmp, path)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
 
 
 def _fsync(path):
@@ -57,7 +88,7 @@ def atomic_save(doc, path, **kw):
         doc.save(tmp, **kw)
         _fsync(tmp)
         try:
-            os.replace(tmp, path)
+            _swap(tmp, path)
         except PermissionError as e:
             raise FileInUseError(
                 f"{os.path.basename(path)} is open (in QuantiSheet or another "
@@ -85,7 +116,7 @@ def atomic_write(path, data, encoding="utf-8"):
                 os.fsync(f.fileno())
             except OSError:
                 pass
-        os.replace(tmp, path)
+        _swap(tmp, path)
     except BaseException:
         try:
             os.remove(tmp)
@@ -103,6 +134,13 @@ def backup_once(path):
     if key in _BACKED_UP or not os.path.isfile(path):
         return None
     bak = path + ".bak"
+    if _sandboxed():          # can't write beside it: keep it in the app
+        import hashlib
+        from . import settings
+        folder = os.path.join(settings.DIR, "backups")
+        os.makedirs(folder, exist_ok=True)
+        bak = os.path.join(folder, hashlib.sha1(key.encode()).hexdigest()[
+            :10] + "-" + os.path.basename(path) + ".bak")
     try:
         tmp = _tmp(bak)
         shutil.copy2(path, tmp)
@@ -198,7 +236,7 @@ def atomic_save_keeping_encryption(doc, path, fallback=None, **kw):
         how = save_keeping_encryption(doc, tmp, fallback, **kw)
         _fsync(tmp)
         try:
-            os.replace(tmp, path)
+            _swap(tmp, path)
         except PermissionError as e:
             raise FileInUseError(
                 f"{os.path.basename(path)} is open (in QuantiSheet or another "
