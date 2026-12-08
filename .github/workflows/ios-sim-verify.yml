@@ -21,7 +21,7 @@ on:
       mode:
         description: "touch: the touch tests on three devices; store: App Store screenshots (6.9-inch iPhone, 13-inch iPad)"
         type: choice
-        options: [touch, store, asc-read, asc-listing]
+        options: [touch, store, asc-read, asc-listing, asc-testflight]
         default: touch
 
 permissions:
@@ -314,6 +314,10 @@ jobs:
           pip install --quiet "pyjwt[crypto]"
           # asc-listing: fill in the listing from packaging/ipad/store/listing.json
           # (editable fields only; never attaches a build or submits)
+          if [ "${{ github.event.inputs.mode }}" = "asc-testflight" ]; then
+            python3 packaging/ipad/tools/asc_add_build.py
+            echo "---- after ----"
+          fi
           if [ "${{ github.event.inputs.mode }}" = "asc-listing" ]; then
             python3 packaging/ipad/tools/asc_metadata.py
             echo "---- after ----"
