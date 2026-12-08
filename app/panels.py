@@ -25,6 +25,42 @@ def page_pixmap(page, width):
     return QPixmap.fromImage(img)
 
 
+def with_markups(pg, base, z):
+    """`base` (a sheet's drawing at zoom `z`, no markups) with the page's
+    markups and form fields drawn on a copy (as PdfView._with_markups)."""
+    mu = fitz.mupdf
+    out = fitz.Pixmap(base, 0)
+    dev = mu.fz_new_draw_device(mu.FzMatrix(), out.this)
+    try:
+        ctm = mu.FzMatrix(z, 0, 0, z, 0, 0)
+        fzpage = pg.this if isinstance(pg.this, mu.FzPage) else \
+            mu.FzPage(pg.this)
+        mu.fz_run_page_annots(fzpage, dev, ctm, mu.FzCookie())
+        mu.fz_run_page_widgets(fzpage, dev, ctm, mu.FzCookie())
+    finally:
+        mu.fz_close_device(dev)
+    return out
+
+
+_lists = []                      # ThumbLists alive (weak references)
+
+
+def page_drawn(doc, page, qpixmap):
+    """A sheet the viewer drew (on screen or ahead): its thumbnail is that
+    picture made small, so no thumbnail panel draws it again."""
+    import weakref
+    for ref in list(_lists):
+        t = ref()
+        if t is None:
+            _lists.remove(ref)
+            continue
+        try:
+            t.take_picture(doc, page, qpixmap)
+        except RuntimeError:                  # the panel is gone
+            _lists.remove(ref)
+    del weakref
+
+
 _busy_until = [0.0]
 
 
@@ -63,10 +99,15 @@ class ThumbList(QListWidget):
         self.customContextMenuRequested.connect(self._menu)
         self.itemClicked.connect(lambda it: self.page_clicked.emit(self.row(it)))
         self.model().rowsMoved.connect(self._moved)
+        import weakref
+        _lists.append(weakref.ref(self))
         self._pending = []
+        self._flying = {}            # page -> request to the drawing process
+        self._here = set()           # pages the process couldn't draw
         self._timer = QTimer(self)
         self._timer.setInterval(0)
         self._timer.timeout.connect(self._render_some)
+        self.verticalScrollBar().valueChanged.connect(self._wake)
         self._quiet = False
 
     def set_doc(self, doc, current=0):
@@ -80,18 +121,51 @@ class ThumbList(QListWidget):
             it.setTextAlignment(Qt.AlignHCenter)
             self.addItem(it)
         self._pending = list(range(doc.page_count))
+        self._forget_flying()
         self._timer.start()
         self._quiet = False
         self.set_current(current)
 
     def _visible_rows(self):
         vp = self.viewport().rect()
-        first = self.indexAt(vp.topLeft() + QPoint(4, 4)).row()
-        last = self.indexAt(vp.bottomLeft() + QPoint(4, -4)).row()
+        # probe down the middle: the thumbnails are centred, and a point
+        # at the left edge (or in the gap between two) hits no row
+        cx = vp.center().x()
+        first = last = -1
+        for y in range(vp.top() + 2, vp.bottom(), 6):
+            first = self.indexAt(QPoint(cx, y)).row()
+            if first >= 0:
+                break
+        for y in range(vp.bottom() - 2, vp.top(), -6):
+            last = self.indexAt(QPoint(cx, y)).row()
+            if last >= 0:
+                break
         if first < 0:
             return set()
         last = last if last >= 0 else min(self.count() - 1, first + 8)
         return set(range(max(0, first - 1), min(self.count(), last + 2)))
+
+    # rows past the bottom of the panel drawn ahead, so a short scroll
+    # finds them ready
+    AHEAD = 6
+
+    def _wanted(self):
+        """Pending rows worth drawing now: the ones on screen, then a few
+        just past it. The rest wait until scrolled to (Dec 5): drawing all
+        1,000 thumbnails of a big set kept a quarter of a core busy for a
+        minute after opening, on the window's own thread."""
+        if not self.isVisible():
+            return []                     # the panel is closed: nothing
+        vis = self._visible_rows()
+        if not vis:
+            # not laid out yet: the current sheet and the next few
+            cur = max(0, self.currentRow())
+            vis = set(range(max(0, cur - 1),
+                            min(self.count(), cur + 1 + self.AHEAD)))
+        lo, hi = min(vis), max(vis) + self.AHEAD
+        on = [i for i in self._pending if i in vis]
+        near = [i for i in self._pending if lo <= i <= hi and i not in vis]
+        return on + sorted(near)
 
     def _render_some(self):
         """One thumbnail per tick, the ones on screen first, and none while
@@ -103,13 +177,124 @@ class ThumbList(QListWidget):
         if not self._pending or self.doc is None:
             self._timer.stop()
             return
-        vis = self._visible_rows()
-        k = next((n for n, i in enumerate(self._pending) if i in vis), 0)
-        i = self._pending.pop(k)
-        if i < self.count() and i < self.doc.page_count:
+        want = self._wanted()
+        if not want:
+            self._timer.stop()            # scrolling or resizing wakes it
+            return
+        flying = self._flying
+        for i in want:
+            if len(flying) >= self.IN_FLIGHT:
+                return                    # a reply starts the timer again
+            if i in flying:
+                continue
+            self._pending.remove(i)
+            if i >= self.count() or i >= self.doc.page_count:
+                continue
+            if i not in self._here and self._ask_process(i):
+                continue
+            # no drawing process, or the sheet changed since it was saved
+            self._here.discard(i)
             self.item(i).setIcon(QIcon(page_pixmap(self.doc[i], THUMB_W)))
-        self._timer.start(10 if any(p in vis for p in self._pending)
-                          else 40)
+            break
+        self._timer.start(10 if len(want) > 1 else 40)
+
+    # Dec 5: thumbnails come from the drawing process. Drawn here, the 7 or
+    # so that scroll into view after each jump kept the window busy for
+    # ~300 ms on a 1,000-sheet set (Revu's whole jump is ~210 ms)
+    IN_FLIGHT = 2
+
+    def _ask_process(self, i):
+        import os
+        doc = self.doc
+        path = getattr(doc, "name", "") or ""
+        if not path or not os.path.isfile(path):
+            return False
+        try:
+            from . import render_worker
+            if not render_worker.ENABLED:
+                return False
+            w = render_worker.get()
+            if not w.start():
+                return False
+            pg = doc[i]
+            # unchanged since opened or saved: the file is the page (the
+            # sig reads every content stream, ~2 ms a sheet)
+            sig = render_worker.page_sig(doc, i) if \
+                getattr(doc, "is_dirty", True) else ()
+            zoom = THUMB_W / max(1, pg.rect.width)
+            rid = w._ask(("thumb", None, i, zoom, sig, path),
+                         lambda m, i=i, d=doc, z=zoom:
+                             self._thumb_reply(m, i, d, z))
+        except Exception:                                 # noqa: BLE001
+            return False
+        if rid is None:
+            return False
+        self._flying[i] = rid
+        return True
+
+    def _thumb_reply(self, msg, i, doc, zoom):
+        try:
+            self._flying.pop(i, None)
+        except RuntimeError:              # the panel is gone
+            return
+        if doc is not self.doc or getattr(doc, "is_closed", False):
+            return
+        ok = msg is not None and msg[0] == "img" and msg[5] and \
+            msg[7] == msg[5] * 3
+        # (a sheet that differs from the file comes back empty: the
+        # process compares the sig it was given)
+        if not ok:
+            self._here.add(i)             # draw this one here
+            if i not in self._pending:
+                self._pending.insert(0, i)
+            self._wake()
+            return
+        try:
+            base = fitz.Pixmap(fitz.csRGB, msg[5], msg[6], msg[8], 0)
+            base.set_origin(msg[3], msg[4])
+            pix = with_markups(doc[i], base, zoom)
+            img = QImage(pix.samples, pix.width, pix.height, pix.stride,
+                         QImage.Format_RGB888).copy()
+            if i < self.count():
+                self.item(i).setIcon(QIcon(QPixmap.fromImage(img)))
+        except Exception:                                 # noqa: BLE001
+            self._here.add(i)
+            if i not in self._pending:
+                self._pending.insert(0, i)
+        self._wake()
+
+    def take_picture(self, doc, page, qpixmap):
+        if doc is not self.doc or page not in self._pending or \
+                page >= self.count() or qpixmap is None or qpixmap.isNull():
+            return
+        self._pending.remove(page)
+        small = qpixmap.scaledToWidth(THUMB_W, Qt.SmoothTransformation)
+        small.setDevicePixelRatio(1.0)
+        self.item(page).setIcon(QIcon(small))
+
+    def _forget_flying(self):
+        flying, self._flying = self._flying, {}
+        self._here = set()
+        if flying:
+            try:
+                from . import render_worker
+                if render_worker._worker is not None:
+                    render_worker._worker.forget_many(list(flying.values()))
+            except Exception:                             # noqa: BLE001
+                pass
+
+    def _wake(self, *_):
+        if self._pending and self.doc is not None and \
+                not self._timer.isActive():
+            self._timer.start(30)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._wake()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._wake()
 
     def refresh_page(self, i):
         if self.doc is not None and 0 <= i < min(self.count(),
@@ -368,10 +553,18 @@ class QuantitiesPanel(QWidget):
         from .reportname import report_file_name
         proj = os.path.splitext(os.path.basename(
             getattr(self.doc, "name", "") or ""))[0]
+        from . import settings
+        # the folder last exported to, else the drawing's (Dec 5: it
+        # started somewhere else every time)
+        folder = settings.get("last_export_dir") or os.path.dirname(
+            getattr(self.doc, "name", "") or "")
+        name = report_file_name("Quantities", proj, ext=".csv")
         path, _ = QFileDialog.getSaveFileName(
             self, "Export Quantities",
-            report_file_name("Quantities", proj, ext=".csv"), "CSV (*.csv)")
+            os.path.join(folder, name) if folder and os.path.isdir(folder)
+            else name, "CSV (*.csv)")
         if path:
+            settings.set("last_export_dir", os.path.dirname(path))
             self.export(path)
 
     def export(self, path):
@@ -389,7 +582,9 @@ class QuantitiesPanel(QWidget):
 
 
 class SearchBar(QWidget):
-    """Find text: Enter for next, Shift+Enter for previous, Esc to close."""
+    """Find text: Enter for next, Shift+Enter for previous, Esc to close.
+    Every hit is listed under the bar with its sheet number and title
+    (Dec 5); click one to go to it."""
 
     show_hit = Signal(int, object, list)     # page, current rect, page hits
     closed = Signal()
@@ -397,10 +592,19 @@ class SearchBar(QWidget):
     def __init__(self):
         super().__init__()
         self.doc = None
+        self.path = None             # the file on disk, for the processes
+        self.label_for = None        # page -> 'A-101 - FLOOR PLAN' or ''
         self.hits = []               # (page, screen rect)
         self.index = -1
-        lay = QHBoxLayout(self)
+        self._info = {}              # (page, rect tuple) -> text around it
+        self._labels = {}            # page -> sheet number - title
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        row = QWidget()
+        lay = QHBoxLayout(row)
         lay.setContentsMargins(6, 2, 6, 2)
+        outer.addWidget(row)
         lay.addWidget(QLabel("Find:"))
         self.edit = QLineEdit()
         self.edit.setPlaceholderText("Search the document")
@@ -419,15 +623,30 @@ class SearchBar(QWidget):
         self.count = QLabel("")
         self.count.setMinimumWidth(80)
         lay.addWidget(self.count)
+        self.list_btn = QToolButton()
+        self.list_btn.setText("List")
+        self.list_btn.setCheckable(True)
+        self.list_btn.setChecked(True)
+        self.list_btn.setToolTip("Show every match with its sheet")
+        self.list_btn.toggled.connect(self._list_toggled)
+        lay.addWidget(self.list_btn)
         close = QToolButton()
         close.setText("✕")
         close.clicked.connect(self.close_bar)
         lay.addWidget(close)
+        self.results = QListWidget()
+        self.results.setMaximumHeight(170)
+        self.results.setUniformItemSizes(True)
+        self.results.itemActivated.connect(self._picked)
+        self.results.itemClicked.connect(self._picked)
+        self.results.hide()
+        outer.addWidget(self.results)
         self._stale = True
         # big sets are searched a few sheets at a time, so the window keeps
         # answering (Find on the 309-sheet plant set froze it for 10 s)
         self._job = None
         self._pending = None
+        self._proc = None            # render_worker.Search, when used
         from PySide6.QtCore import QTimer
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -435,6 +654,7 @@ class SearchBar(QWidget):
 
     ASYNC_PAGES = 30          # bigger documents are searched in the background
     SLICE = 0.03              # seconds of searching between screen updates
+    LIST_MAX = 5000           # rows in the results list at most
 
     def _mark_stale(self):
         self._stale = True
@@ -444,6 +664,9 @@ class SearchBar(QWidget):
         self._job = None
         self._pending = None
         self._timer.stop()
+        if self._proc is not None:
+            self._proc.cancel()
+            self._proc = None
 
     def searching(self):
         return self._job is not None
@@ -454,10 +677,12 @@ class SearchBar(QWidget):
         else:
             super().keyPressEvent(e)
 
-    def open_bar(self, doc):
+    def open_bar(self, doc, path=None, label_for=None):
         if doc is not self.doc:
             self._cancel()
         self.doc = doc
+        self.path = path
+        self.label_for = label_for
         self._stale = True
         self.show()
         self.edit.setFocus()
@@ -467,6 +692,7 @@ class SearchBar(QWidget):
         self._cancel()
         self.hide()
         self.hits, self.index = [], -1
+        self._clear_list()
         self.closed.emit()
 
     def _enter(self):
@@ -488,18 +714,83 @@ class SearchBar(QWidget):
             out.append((pno, r))
         return out
 
+    # ---- the results list ----------------------------------------------------
+    def _clear_list(self):
+        self._info, self._labels = {}, {}
+        self.results.clear()
+        self.results.hide()
+
+    def _list_toggled(self, on):
+        self.results.setVisible(bool(on) and self.results.count() > 0)
+
+    def _label(self, pno):
+        lab = self._labels.get(pno)
+        if lab is None:
+            lab = ""
+            if self.label_for is not None:
+                try:
+                    lab = self.label_for(pno) or ""
+                except Exception:                         # noqa: BLE001
+                    lab = ""
+            self._labels[pno] = lab
+        return lab
+
+    def _row_text(self, pno, r):
+        lab = self._label(pno)
+        where = f"{lab}  (p. {pno + 1})" if lab else f"Page {pno + 1}"
+        info = self._info.get((pno, tuple(r)))
+        if info is None and self.doc is not None:
+            try:
+                from .render_proc import snippet
+                info = snippet(self.doc[pno], fitz.Rect(r))
+            except Exception:                             # noqa: BLE001
+                info = ""
+            self._info[(pno, tuple(r))] = info
+        return f"{where}  —  {info}" if info else where
+
+    def _add(self, new):
+        """Put hits [(page, rect)] in page order, in the list too."""
+        import bisect
+        for h in sorted(new, key=lambda h: h[0]):
+            at = bisect.bisect_right([x[0] for x in self.hits], h[0]) \
+                if self.hits and self.hits[-1][0] > h[0] else len(self.hits)
+            self.hits.insert(at, h)
+            if self.index >= 0 and at <= self.index:
+                self.index += 1
+            if self.results.count() < self.LIST_MAX:
+                it = QListWidgetItem(self._row_text(*h))
+                it.setData(Qt.UserRole, h)
+                self.results.insertItem(min(at, self.results.count()), it)
+        if self.results.count() and self.list_btn.isChecked():
+            self.results.show()
+
+    def _picked(self, it):
+        h = it.data(Qt.UserRole)
+        if h is None:
+            return
+        try:
+            i = self.hits.index(h)
+        except ValueError:
+            return
+        self.index = i - 1
+        self._show(1)
+
+    # ---- searching ------------------------------------------------------------
     def run(self):
         """Search the whole document now (and wait for it)."""
         self._cancel()
         term = self.edit.text()
         self.hits, self.index = [], -1
+        self._clear_list()
         self._stale = False
         if not term or self.doc is None:
             self.count.setText("")
             return
         case = self.case.isChecked()
+        found = []
         for pno in range(self.doc.page_count):
-            self.hits.extend(self._page_hits(pno, term, case))
+            found.extend(self._page_hits(pno, term, case))
+        self._add(found)
         self.count.setText("No matches" if not self.hits else "")
 
     def _start(self, direction):
@@ -507,12 +798,106 @@ class SearchBar(QWidget):
         as soon as it's found."""
         self._cancel()
         self.hits, self.index = [], -1
+        self._clear_list()
         self._stale = False
-        self._job = {"term": self.edit.text(), "case": self.case.isChecked(),
-                     "page": 0, "doc": self.doc}
+        term, case = self.edit.text(), self.case.isChecked()
+        self._job = {"term": term, "case": case, "pages": [],
+                     "next": 0, "doc": self.doc, "total":
+                     self.doc.page_count, "done": 0, "proc": False,
+                     "searched": set()}
         self._pending = direction
         self.count.setText("Searching…")
+        if self._start_in_processes(term, case):
+            return
+        self._job["pages"] = list(range(self.doc.page_count))
         self._timer.start(0)
+
+    def _start_in_processes(self, term, case):
+        """Dec 5: the drawing processes search the file on disk together
+        (Revu: 4.8 s for one word on 1,000 sheets; the window alone took
+        5.7 s and more, a slice at a time). Sheets changed since the
+        last save are searched here."""
+        if not self.path or self.doc is None:
+            return False
+        try:
+            import os
+            from . import render_worker
+            if not render_worker.ENABLED or not os.path.isfile(self.path):
+                return False
+            doc = self.doc
+            sigs = None
+            if getattr(doc, "is_dirty", False):
+                sigs = {}
+                for p in range(doc.page_count):
+                    try:
+                        sigs[p] = render_worker.page_sig(doc, p)
+                    except Exception:                     # noqa: BLE001
+                        sigs[p] = None
+            job = render_worker.Search(
+                self.path, range(doc.page_count), term, case, sigs,
+                self._proc_found, self._proc_done)
+            if not job.start():
+                return False
+        except Exception:                                 # noqa: BLE001
+            return False
+        self._proc = job
+        self._job["proc"] = True
+        return True
+
+    def _proc_found(self, hits, labels, stale, pages=()):
+        job = self._job
+        if job is None or job["doc"] is not self.doc:
+            return
+        gone = set(stale)
+        job["searched"].update(p for p in pages if p not in gone)
+        for p, lab in labels.items():
+            self._labels[p] = lab
+        new = []
+        for h in hits:
+            pno, r = h[0], fitz.Rect(h[1])
+            if len(h) > 2:
+                self._info[(pno, tuple(r))] = h[2]
+            new.append((pno, r))
+        self._add(new)
+        job["done"] += 1
+        if stale:
+            job["pages"].extend(stale)        # changed since saved: here
+            if not self._timer.isActive():
+                self._timer.start(0)
+        self._progress()
+
+    def _proc_done(self):
+        job = self._job
+        if job is None:
+            return
+        job["proc"] = False
+        self._proc = None
+        if not self._timer.isActive():
+            self._tick()
+
+    def _first_ready(self):
+        """The processes answer out of order: the first match is shown
+        only once every sheet before it has been searched, so Find still
+        starts at the first one in the set."""
+        if not self.hits:
+            return False
+        job = self._job
+        if job is None or not job.get("proc"):
+            return True
+        first = self.hits[0][0]
+        done = job["searched"]
+        return all(p in done for p in range(first))
+
+    def _progress(self):
+        job = self._job
+        if job is None:
+            return
+        if self._pending is not None and self._first_ready():
+            d, self._pending = self._pending, None
+            self.index = -1 if d > 0 else 0
+            self._show(d)
+        elif self.index < 0:
+            self.count.setText(f"Searching… {len(self.hits)} found")
 
     def _tick(self):
         import time
@@ -523,27 +908,32 @@ class SearchBar(QWidget):
                                                   False):
             self._cancel()
             return
-        n = self.doc.page_count
+        pages = job["pages"]
         end = time.perf_counter() + self.SLICE
-        while job["page"] < n and time.perf_counter() < end:
+        while job["next"] < len(pages) and time.perf_counter() < end:
             try:
-                self.hits.extend(self._page_hits(job["page"], job["term"],
-                                                 job["case"]))
+                self._add(self._page_hits(pages[job["next"]], job["term"],
+                                          job["case"]))
             except Exception:
                 pass                       # a damaged page: skip it
-            job["page"] += 1
-        if self._pending is not None and self.hits:
+            job["searched"].add(pages[job["next"]])
+            job["next"] += 1
+        if self._pending is not None and self._first_ready():
             d, self._pending = self._pending, None
             self.index = -1 if d > 0 else 0
             self._show(d)
-        if job["page"] < n:
-            if self.index < 0:
-                self.count.setText(f"Searching… {job['page']} of {n} "
-                                   f"sheets, {len(self.hits)} found")
-            else:
-                self.count.setText(f"{self.index + 1} of {len(self.hits)}+ "
-                                   f"(searching {job['page']}/{n})")
-            self._timer.start(0)
+        if job["next"] < len(pages) or job["proc"]:
+            n = job["total"]
+            if not job["proc"]:
+                if self.index < 0:
+                    self.count.setText(f"Searching… {job['next']} of {n} "
+                                       f"sheets, {len(self.hits)} found")
+                else:
+                    self.count.setText(
+                        f"{self.index + 1} of {len(self.hits)}+ "
+                        f"(searching {job['next']}/{n})")
+            if job["next"] < len(pages):
+                self._timer.start(0)
             return
         self._job = None
         if self._pending is not None:              # nothing found at all
@@ -577,4 +967,6 @@ class SearchBar(QWidget):
         pno, r = self.hits[self.index]
         more = "+" if self._job is not None else ""
         self.count.setText(f"{self.index + 1} of {len(self.hits)}{more}")
+        if self.index < self.results.count():
+            self.results.setCurrentRow(self.index)
         self.show_hit.emit(pno, r, [h for p, h in self.hits if p == pno])

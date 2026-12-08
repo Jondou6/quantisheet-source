@@ -109,6 +109,13 @@ class AiCommandsMixin:
         from .ai import models_ui
         return models_ui.open_dialog(self, show=show, fetch=fetch)
 
+    def ai_connection(self, show=True, tester=None):
+        """Review > AI Connection: the local AI (default), Claude
+        (app/ai/cloud.py) or another AI service (app/ai/compat.py), each
+        with the user's own key."""
+        from .ai import cloud_ui
+        return cloud_ui.open_dialog(self, show=show, tester=tester)
+
     def translate_markups(self, language=None, texts_fn=None):
         """Translate markup comments with the local AI model."""
         v = self._view
@@ -167,10 +174,13 @@ class AiCommandsMixin:
         # box that can be hidden or cancelled (Chief's re-test, Nov 7: the
         # program froze for 6 minutes and Windows said Not Responding)
         from PySide6.QtWidgets import QProgressDialog
+
+        from .ai import review as review_mod
         texts = [j[3] for j in jobs]
         busy = QProgressDialog(
             f"Translating {len(texts)} markup comment(s) into {language} "
-            "with the local AI - this can take a few minutes. You can keep "
+            f"with {review_mod.ai_name()} - this can take a few minutes. "
+            f"{review_mod.privacy_note()} You can keep "
             "working; Cancel throws the result away.", "Cancel", 0, 0, self)
         busy.setWindowTitle("Translate Markups")
         busy.setMinimumDuration(0)
@@ -357,8 +367,9 @@ class AiCommandsMixin:
         # a busy box while the model works (Chief's estimator test, Nov 7:
         # nothing showed for a minute, then the answer popped up)
         from PySide6.QtWidgets import QProgressDialog
-        head = ("Asking the local AI for a summary - this can take a "
-                "minute.")
+        from .ai import review as review_mod
+        head = (f"Asking {review_mod.ai_name()} for a summary - this can "
+                f"take a minute. {review_mod.privacy_note()}")
         # while it waits nothing has been reviewed yet: "Reading", and the
         # answer keeps "Reviewed" (hands-on pass, Nov 10)
         reading = note.replace("Reviewed", "Reading", 1)

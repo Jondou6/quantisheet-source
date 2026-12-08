@@ -396,6 +396,18 @@ def _show_store(win, status, info, manual):
         refresh_reminders(win)
     if not manual:
         return
+    if status == "ask_store":
+        box = QMessageBox(win)
+        box.setWindowTitle("QuantiSheet")
+        box.setIcon(QMessageBox.Information)
+        box.setText("The Microsoft Store keeps this copy of QuantiSheet up "
+                    "to date by itself. Open QuantiSheet's page in the "
+                    "Store to check for an update now?")
+        box.setStandardButtons(QMessageBox.Open | QMessageBox.Close)
+        if box.exec() == QMessageBox.Open:
+            from . import storeupdate
+            storeupdate.open_store()
+        return
     if status == "error":
         # The Store gave no answer (Nov 16): offer its page for QuantiSheet,
         # where Update / Get updates works, instead of a dead end.

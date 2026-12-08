@@ -378,6 +378,7 @@ def test_number_keys_pick_tool_chest_tools(win, qapp):
     got = w._number_key(1)
     assert got is tools[0]
     assert w._view.tool == tools[0]["tool"]
+    w._digit_seq = None        # (Dec 5: a digit right after is a number)
     assert w._number_key(99) is None
     first = w.chest.tree.topLevelItem(0).child(0).text(0)
     assert first.startswith("1  ")

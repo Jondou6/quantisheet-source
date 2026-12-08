@@ -26,7 +26,8 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QPainter, QPalette,
                            QTextOption)
 from PySide6.QtWidgets import (QColorDialog, QComboBox, QDoubleSpinBox,
                                QFileDialog, QFrame, QHBoxLayout, QMenu,
-                               QPushButton, QTextEdit, QToolButton, QWidget)
+                               QMessageBox, QPushButton, QTextEdit,
+                               QToolButton, QWidget)
 
 from . import annotate, theme
 from .dmoney import c2 as _c2
@@ -237,6 +238,7 @@ class EditController(QObject):
         self.overlay = _Overlay(self)
         self.overlay.hide()
         self.done_btn = None
+        self.refused = False           # last commit: no room below
 
     # ---------------------------------------------------------- coords
     def q(self, rect):
@@ -273,7 +275,7 @@ class EditController(QObject):
     def deactivate(self):
         if not self.active:
             return
-        self.commit()
+        self.commit(leaving=True)
         self.active = False
         self.view.removeEventFilter(self)
         self.overlay.hide()
@@ -312,6 +314,8 @@ class EditController(QObject):
     def finish(self):
         """Leave edit mode: keep any open edit and go back to Select."""
         self.commit()
+        if self.refused:
+            return                    # no room for it: stay and fix it
         win = self.view.window()
         if hasattr(win, "set_tool") and getattr(win, "_view", None) is \
                 self.view:
@@ -330,7 +334,7 @@ class EditController(QObject):
         elif self.editor is not None and \
                 abs(getattr(self, "_zoom", self.view.zoom) -
                     self.view.zoom) > 1e-6:
-            QTimer.singleShot(0, self.commit)     # zoomed while typing
+            QTimer.singleShot(0, lambda: self.commit(leaving=True))
         self._page_key = (id(self.view.doc), self.view.page)
         self.overlay.setGeometry(0, 0, self.view.width(), self.view.height())
         self.overlay.raise_()
@@ -484,6 +488,8 @@ class EditController(QObject):
         pt = self.view._sp(pos)
         if self.editor is not None:
             self.commit()
+            if self.refused:
+                return True           # the box stays open to be fixed
         if e.button() == Qt.RightButton:
             hit = self._hit(pt)
             if hit and hit["kind"] == "image":
@@ -881,8 +887,45 @@ class EditController(QObject):
         self._close()
         self.view.setFocus()
 
-    def commit(self):
-        """Write the edit into the page (one undoable step)."""
+    NO_ROOM = {
+        "page_end": "the text would run off the bottom of the page",
+        "text": "it would land on other text",
+        "box": "the text under it would come out of the box or table "
+               "cell it sits in",
+        "graphic": "the text under it is next to a line, picture or form "
+                   "field that can't move with it (a signature line, an "
+                   "underline or a field)",
+        "scan": "the page is a scanned picture, so the words under it "
+                "are part of the picture and can't move"}
+
+    def _warn_no_room(self, plan, leaving=False):
+        """Say plainly why the edit wasn't made."""
+        n = plan.get("lines_added") or 1
+        why = self.NO_ROOM.get(plan.get("reason"), "there is no room below")
+        msg = (f"This change makes the paragraph {n} line"
+               f"{'s' if n != 1 else ''} longer, and there's no room to "
+               f"move the text below down: {why}.")
+        if leaving:
+            msg += ("\n\nThe change was not made: the paragraph is as it "
+                    "was. Edit it again with shorter text or a smaller "
+                    "size.")
+        else:
+            msg += ("\n\nNothing has been changed on the page yet. "
+                    "Shorten the text or make the size smaller, then click "
+                    "Done - or press Esc to cancel.")
+        self.view.status.emit("Not changed: no room below for the longer "
+                              "paragraph. Shorten it, or press Esc.")
+        QMessageBox.warning(self.view, "No Room for the Longer Paragraph",
+                            msg)
+        if self.editor is not None:
+            self.editor.setFocus()
+
+    def commit(self, leaving=False):
+        """Write the edit into the page (one undoable step). When there's
+        no room below for a longer paragraph nothing is written: the box
+        stays open (or, when `leaving` edit mode or the zoom, is closed)
+        and a warning says so; self.refused tells the caller."""
+        self.refused = False
         ed = self.editor
         if ed is None:
             return 0
@@ -890,10 +933,11 @@ class EditController(QObject):
         text = ed.toPlainText()
         html = to_html(ed.document(), z, self.family_css)
         blk = self.edit
-        self._close()
         if html == self._start_html:
+            self._close()
             return 0
         if blk.get("new") and not text.strip():
+            self._close()
             return 0
         r = fitz.Rect(blk["rect"])
         payload = {"rect": list(r), "clear": blk.get("clear"),
@@ -903,6 +947,23 @@ class EditController(QObject):
                    "italic": blk.get("italic"), "align": blk.get("align"),
                    "line_height": blk.get("line_height"),
                    "new": bool(blk.get("new"))}
+        # Dec 8 (chief, lien waiver): a paragraph that got longer pushes
+        # the text under it down; when that can't be done the edit is not
+        # made and the box stays open - never a line drawn on top of the
+        # next paragraph (or lost under it) shown as a clean edit
+        try:
+            plan = annotate.html_edit_plan(self.view.doc, self.view.pg, r,
+                                           payload)
+        except Exception:                                 # noqa: BLE001
+            log.exception("checking room for the edit")
+            plan = {"ok": True}
+        if not plan.get("ok"):
+            self.refused = True
+            self._warn_no_room(plan, leaving)
+            if leaving:
+                self._close()
+            return 0
+        self._close()
         n = self.view.apply_marks([(self.view.page, "replace_block",
                                     payload)])
         QTimer.singleShot(0, self.refresh)

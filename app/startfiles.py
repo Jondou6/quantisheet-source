@@ -8,7 +8,7 @@ is loaded.
 """
 import os
 
-ENDINGS = (".pdf", ".qstools", ".zip", ".eml", ".msg")
+ENDINGS = (".pdf", ".qstools", ".btx", ".zip", ".eml", ".msg")
 
 
 def openable(arg):

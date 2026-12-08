@@ -153,7 +153,8 @@ class ProjectAnalysisDialog(QDialog):
         self.hold_btn.clicked.connect(lambda: self.use_hold())
         # Nov 21 (Jon: inside Project Analysis): a scope summary written by
         # the AI on this PC
-        self.ai_btn = bb.addButton("Summarize with Local AI",
+        from .ai import review
+        self.ai_btn = bb.addButton(f"Summarize with {review.short_name()}",
                                    QDialogButtonBox.ActionRole)
         self.ai_btn.clicked.connect(lambda: self.ai_summary())
         # Nov 23 (Jon: both places): a new Bid Board entry from these
@@ -223,13 +224,15 @@ class ProjectAnalysisDialog(QDialog):
         tests (no thread)."""
         from . import bg, projanalysis as pa
         self.ai_btn.setEnabled(False)
-        self.intro.setText("Asking the AI on this PC for a scope summary... "
-                           "(nothing leaves the PC)")
+        from .ai import review
+        self.intro.setText(f"Asking {review.ai_name()} for a scope "
+                           f"summary... {review.privacy_note()}")
 
         def ok(text):
             self.ai_btn.setEnabled(True)
             if not text:
-                self.intro.setText("The local AI gave no summary.")
+                self.intro.setText(f"{review.ai_name(cap=True)} gave "
+                                   "no summary.")
                 return None
             self.rows = pa.with_ai_summary(self.rows, text)
             try:
@@ -237,8 +240,8 @@ class ProjectAnalysisDialog(QDialog):
                 self.win._doc_edited()
             except Exception:                             # noqa: BLE001
                 pass
-            self.intro.setText("Summary added (local AI) - check it against "
-                               "the specs.")
+            self.intro.setText(f"Summary added ({review.short_name()}) - "
+                               "check it against the specs.")
             self.fill()
             return text
 

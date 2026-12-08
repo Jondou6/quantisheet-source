@@ -210,7 +210,9 @@ class OwnerReportWindow(QDialog):
             b.clicked.connect(lambda _c=False, _f=fn: _f())
             h.addWidget(b)
             if text.startswith("AI"):
-                b.setToolTip("The local AI rewrites the week's Daily Log "
+                from ..ai import review
+                b.setToolTip(f"{review.ai_name(cap=True)} rewrites "
+                             "the week's Daily Log "
                              "entries for the owner - only what was "
                              "logged, each line keeps its log number")
                 self.ai_btn = b

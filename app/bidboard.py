@@ -124,8 +124,10 @@ def parse_amount(v):
 def _count(v):
     """'12', '12 bidders' -> '12'; '' when no number."""
     import re as _re
-    m = _re.search(r"\d{1,4}", str(v or ""))
-    return str(int(m.group())) if m else ""
+    m = _re.search(r"(-\s*)?\d{1,4}", str(v or ""))
+    if not m or m.group().startswith("-"):    # "-5" is no count (Dec 5)
+        return ""
+    return str(int(m.group()))
 
 
 def clean(o):
@@ -504,6 +506,7 @@ DEFAULT_WEIGHTS = {"scope": 25, "location": 15, "relationship": 20,
 FEW_BIDDERS, SOME_BIDDERS = 4, 8
 DEFAULT_GO, DEFAULT_MAYBE = 65, 45
 ANSWERS = (("Yes", 1.0), ("Partly", 0.5), ("No", 0.0))
+ENOUGH_ANSWERED = 0.5        # share of the weight answered to recommend
 
 
 def go_settings():
@@ -605,6 +608,10 @@ def go_score(answers, cfg=None):
     score = round(1000.0 * got / pts) / 10.0
     rec = "Go" if score >= cfg["go"] else "Look closer" if \
         score >= cfg["maybe"] else "No-go"
+    # one answer out of seven said "Go" (stress test, Dec 5): no
+    # recommendation until at least half of the weight is answered
+    if pts < ENOUGH_ANSWERED * sum(cfg["weights"].values()):
+        rec = ""
     return {"score": score, "recommendation": rec, "answered": n,
             "of": len(FACTORS)}
 

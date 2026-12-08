@@ -19,6 +19,9 @@ app/data/build.json
 release/
 dist/
 build/
+# ...but PDF.js's own build files are part of the add-on and the web build
+!browser_extension/pdfjs/build/
+browser_extension/pdfjs/build/*.map
 .run/
 # the relay server's data (its secret is made on first start)
 server/data/

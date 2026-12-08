@@ -4,13 +4,16 @@ opencv-python-headless>=4.9
 pyhanko>=0.25
 pyhanko-certvalidator>=0.26
 cryptography>=42
-websockets>=12
+websockets>=13
+anthropic>=2.17,<3  # optional Claude connection with the user's own key (app/ai/cloud.py)
 PySide6==6.12.0
 pillow>=10
+segno>=1.6  # QR code for Live Collaboration invites (pure Python)
 ezdxf>=1.1
 python-pptx>=0.6.21
 openpyxl>=3.1
 pywin32>=306; sys_platform == "win32"
+keyring>=25; sys_platform != "win32"  # Mac/Linux: keys in the Keychain / Secret Service (secretstore.py)
 manifold3d>=3.5
 shapely>=2.0,<3  # roof, wall-area and site takeoff (envelope.py, sitework.py)
 # Generate Set kernel: Modulor 1.0.0rc3 (MIT, commit 40f6c2a). It isn't on

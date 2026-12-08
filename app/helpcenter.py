@@ -368,6 +368,10 @@ tut("toolsets", "Takeoff", "Tool sets, legends and the takeoff standard", 4,
      "double-click the .qstools file (or Open a Tool Set File) and get the "
      "same sets, statuses and Markups List columns. A set of the same name "
      "is replaced, so everyone stays the same.",
+     "Have a <b>.btx</b> tool set file? Open a Tool Set File and pick "
+     "it (or drag it onto QuantiSheet). Its tools arrive as a set with "
+     "their kind, name, colours, line width, opacity and Markups List "
+     "values (as Column 1, Column 2, ...: rename them under Edit).",
      "The <b>Takeoff (Metric)</b> set keeps quantities in m, m\u00b2 and "
      "m\u00b3 even on a sheet scaled in feet.",
      "A tool with a unit cost adds Unit Cost and Total Cost (Value x Unit "
@@ -396,6 +400,25 @@ tut("aisetup", "AI tools", "Set up the local AI (optional)", 3,
     ["When Ollama isn't installed or running, or the model is missing, "
      "QuantiSheet says so in one line and carries on - nothing waits for it.",
      "Your administrator can turn the AI off for everyone (DisableAI)."],
+    practice=False)
+
+tut("aiconnect", "AI tools", "Use Claude, Grok, ChatGPT or another AI "
+    "(optional)", 3,
+    "The AI helpers can run on an online AI service you already pay for "
+    "instead of the AI on this PC. It is off until you turn it on.",
+    ["Click <b>Review</b> > <b>AI Connection</b>.",
+     "Pick <b>Claude</b>, or <b>Another AI service</b> and then the "
+     "service: Grok, ChatGPT, Gemini, OpenRouter, an AI program on this "
+     "PC, or <b>type its address</b> for any other service your company "
+     "uses.",
+     "Paste your key from the service's website, click <b>List "
+     "Models</b>, pick a model, then <b>Test the Key</b> and <b>Save</b>."],
+    ["With an online service on, the AI helpers send the text they read "
+     "from your documents to that service, and it bills your key. "
+     "Drawings themselves aren't sent. Pick <b>Local AI</b> to keep "
+     "everything on this PC again; your keys are kept for next time.",
+     "Your administrator can turn the online services off for everyone "
+     "(DisableCloudAI)."],
     practice=False)
 
 tut("aitakeoff", "AI tools", "AI Takeoff: a whole plan set in one go", 4,
@@ -1217,6 +1240,40 @@ tut("bidworkbook", "Estimating", "Bid form workbook, addenda and builder's "
      "The base bid in the quote request comes from the estimate; change it "
      "before sending if the bid moves."],
     try_=["Bid Form Workbook"], practice=False)
+
+tut("bidformexcel", "Estimating", "Fill a bid form from your spreadsheet", 3,
+    "Put the prices from your finished Excel bid sheet on the owner's bid "
+    "form - typed or scanned - with the math checked.",
+    ["Estimate > <b>Fill Bid Form from Excel</b> (on the web: Bid Tools > "
+     "<b>Bid Form from Excel</b>). The open PDF is used, or pick the bid "
+     "form or the whole spec book, then pick the completed spreadsheet.",
+     "<b>Find</b> shows the pages the bid form is on; change them if they "
+     "aren't right.",
+     "<b>Fill &amp; Check</b> puts each unit price and extended amount on the "
+     "form - in the form's own boxes, or in new boxes in the blank cells of "
+     "a scan - and the total under the last line. Every line is checked "
+     "(quantity x unit price) against the spreadsheet, and the total against "
+     "the sum; anything that doesn't add up is red. Nothing is saved until "
+     "you click <b>Save Filled PDF</b>.",
+     "The filled PDF does its own math: change a unit price in it and the "
+     "extended amount and the total change too.",
+     "<b>Save Bid Form Pages as Own File</b> saves just the bid form pages "
+     "of a spec book as a PDF of their own, ready to fill and send.",
+     "Keep it up to date: with <b>Keep the saved PDF up to date</b> ticked, "
+     "the saved PDF is linked to the spreadsheet. Every time you save the "
+     "spreadsheet (while QuantiSheet is open) the PDF is filled again and "
+     "the math checked: a short note says it's updated, or the mismatches "
+     "are listed. Estimate > <b>Linked Bid Forms</b> shows them (Fill Now, "
+     "Unlink). On iPhone and iPad, open the filled job and tap <b>Fill from "
+     "Linked Excel</b>, then pick the spreadsheet in Files."],
+    ["Amounts the owner already printed on the form (an allowance) are left "
+     "alone and counted in the total.",
+     "If the form and the spreadsheet list different lines, QuantiSheet "
+     "matches them by description. If you tick it, the AI picked in "
+     "Review > AI Connection can help; the box says where the text goes "
+     "(nothing leaves this PC with Local AI). The fill and the math check "
+     "never use AI."],
+    try_=["Fill Bid Form from Excel"], practice=False)
 
 
 # ------------------------------------------------------------- shortcuts

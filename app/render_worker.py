@@ -210,6 +210,24 @@ class RenderWorker:
         rids = [r for r in rids if r is not None]
         if not rids:
             return
+        parts = getattr(self, "_parts", None)
+        if parts:
+            # a sheet drawn in bands by the pool: forget every band
+            mine = []
+            for r in rids:
+                job = parts.pop(r, None)
+                if job is None:
+                    mine.append(r)
+                    continue
+                job.cancelled = True
+                for w, sub in job.subs:
+                    if w is self:
+                        mine.append(sub)
+                    else:
+                        w.forget_many([sub])
+            rids = mine
+            if not rids:
+                return
         with self._lock:
             for rid in rids:
                 self._wait.pop(rid, None)
@@ -295,6 +313,7 @@ def get():
         _worker = RenderWorker()
         import atexit
         atexit.register(_worker.stop)
+        atexit.register(stop_pool)
     return _worker
 
 
@@ -303,13 +322,305 @@ def page_sig(doc, pno):
 
 
 def release(path, wait=0.0):
-    """Close `path` in the drawing process, if there is one running (never
+    """Close `path` in the drawing processes, if any are running (never
     starts one). See RenderWorker.release."""
     if _worker is None:
         return True
+    ok = True
+    for w in [_worker] + _helpers:
+        try:
+            ok = w.release(path, wait) and ok
+        except Exception:                                 # noqa: BLE001
+            log.warning("drawing process didn't release %s", path,
+                        exc_info=True)
+            ok = False
+    return ok
+
+
+# ---- the pool (Dec 5) --------------------------------------------------------
+# A sheet you jump to is drawn in horizontal bands by several drawing
+# processes at once, and Find searches the set across them. One process
+# drew a whole 1,000-sheet set's sheet alone: 330 ms a jump on Roger's PC
+# against Revu's 210 ms. The helpers are the same drawing process; the
+# first one (get()) still does everything else.
+
+def _pool_size():
+    v = os.environ.get("QUANTISHEET_DRAW_POOL", "")
+    if v.strip().isdigit():
+        return max(1, min(8, int(v)))
+    cpus = os.cpu_count() or 2
+    # leave a core for the window; four bands at most (each one also
+    # builds the sheet's display list, so more stop paying)
+    return max(1, min(4, cpus - 1))
+
+
+_helpers = []
+
+
+def pool(start=True):
+    """The drawing processes to share work over: get() first. Helpers
+    that can't start are left out; [] when there is no drawing process."""
+    if not ENABLED:
+        return []
+    main = get()
+    if not (main.start() if start else main.ok) or not main.alive():
+        return []
+    want = _pool_size() - 1
+    while start and len(_helpers) < want:
+        _helpers.append(RenderWorker())
+    out = [main]
+    for h in _helpers[:want]:
+        try:
+            if (h.start() if start else h.ok) and h.alive():
+                out.append(h)
+        except Exception:                                 # noqa: BLE001
+            pass
+    return out
+
+
+def stop_pool():
+    for h in _helpers:
+        try:
+            h.stop()
+        except Exception:                                 # noqa: BLE001
+            pass
+
+
+def warm(path):
+    """Open `path` in every drawing process now, so the first jump or
+    Find doesn't wait for a 3.8 s open."""
+    n = 0
     try:
-        return _worker.release(path, wait)
+        if not path or not ENABLED or not os.path.isfile(path):
+            return 0
+        for w in pool():
+            if w._ask(("open", None, path), lambda m: None) is not None:
+                n += 1
     except Exception:                                     # noqa: BLE001
-        log.warning("drawing process didn't release %s", path,
-                    exc_info=True)
+        log.debug("drawing pool warm-up", exc_info=True)
+    return n
+
+
+class _Split:
+    __slots__ = ("subs", "got", "need", "callback", "cancelled", "failed")
+
+    def __init__(self, callback, need):
+        self.subs, self.got, self.need = [], [], need
+        self.callback, self.cancelled, self.failed = callback, False, False
+
+
+BAND_MIN_PX = 600 * 400          # smaller sheets aren't worth splitting
+
+
+def render_split(path, page, zoom, rect, thin, sig, callback):
+    """Like RenderWorker.render for a whole sheet (no clip), drawn in bands
+    by the pool and handed to `callback` as one ("img", ...) reply, the
+    same as a single process sends. `rect` is the page's rect (fitz
+    Page.rect). Returns the request id (forget it on the first
+    worker), or None when the caller should draw it itself."""
+    workers = pool()
+    if not workers:
+        return None
+    main = workers[0]
+    x0, y0, x1, y1 = rect
+    W = (x1 - x0) * zoom
+    H = (y1 - y0) * zoom
+    n = len(workers)
+    if n < 2 or W * H < BAND_MIN_PX:
+        return main.render(path, page, zoom, None, thin, sig, callback)
+    n = max(1, min(n, int(H // 64) or 1))
+    import math
+    top = math.floor(y0 * zoom + 1e-3)
+    bot = math.ceil(y1 * zoom - 1e-3)
+    rows = max(1, bot - top)
+    cuts = [top + rows * k // n for k in range(n)] + [bot]
+    cid = next(main._ids)
+    job = _Split(callback, n)
+    if not hasattr(main, "_parts"):
+        main._parts = {}
+    main._parts[cid] = job
+
+    def reply(msg, k, cid=cid, job=job):
+        if job.cancelled or job.failed:
+            return
+        ok = msg is not None and msg[0] == "img" and msg[5] and msg[6]
+        if not ok:
+            # one band couldn't (gone, an error, the page changed): pass
+            # that reply on; the viewer then decides as it always has
+            job.failed = True
+            main._parts.pop(cid, None)
+            for w, sub in job.subs:
+                w.forget(sub)
+            fix = msg if msg is None else (msg[0], cid) + tuple(msg[2:])
+            main._call(job.callback, fix)
+            return
+        job.got.append(msg)
+        if len(job.got) < job.need:
+            return
+        main._parts.pop(cid, None)
+        main._call(job.callback, _join(cid, job.got))
+
+    for k in range(n):
+        ya, yb = cuts[k] / zoom, cuts[k + 1] / zoom
+        clip = (x0, ya, x1, yb)
+        w = workers[k]
+        sub = w.render(path, page, zoom, clip, thin, sig,
+                       lambda m, k=k: reply(m, k))
+        if sub is None:                   # that one is gone: do it alone
+            job.cancelled = True
+            main._parts.pop(cid, None)
+            for ww, ss in job.subs:
+                ww.forget(ss)
+            return main.render(path, page, zoom, None, thin, sig, callback)
+        job.subs.append((w, sub))
+    return cid
+
+
+def _join(cid, parts):
+    """The bands' ("img", ...) replies as one: rows copied into place by
+    their origin, so a band rounded a row wider only overlaps."""
+    parts = sorted(parts, key=lambda m: m[4])
+    x = min(m[3] for m in parts)
+    y = min(m[4] for m in parts)
+    x1 = max(m[3] + m[5] for m in parts)
+    y1 = max(m[4] + m[6] for m in parts)
+    w, h = x1 - x, y1 - y
+    stride = w * 3
+    out = bytearray(stride * h)
+    for m in parts:
+        _, _, sig, bx, by, bw, bh, bstride, data = m
+        mv = memoryview(data)
+        off_x = (bx - x) * 3
+        if bx == x and bw == w and bstride == stride:
+            start = (by - y) * stride
+            out[start:start + bh * stride] = mv[:bh * stride]
+            continue
+        for r in range(bh):
+            d = (by - y + r) * stride + off_x
+            out[d:d + bw * 3] = mv[r * bstride:r * bstride + bw * 3]
+    return ("img", cid, parts[0][2], x, y, w, h, stride, bytes(out))
+
+
+class Search:
+    """Find over a file in the drawing processes: a few sheets per request,
+    at most two requests waiting per process, so a sheet you jump to never
+    queues behind a long search. `on_found(hits, labels, stale, pages)` runs on
+    the window thread as each batch comes back, with the batch's pages
+    last; `on_done()` at the end
+    (also after cancel() - never). False from start() means no process:
+    search in the window instead."""
+
+    BATCH = 8
+    IN_FLIGHT = 2
+
+    def __init__(self, path, pages, term, case, sigs, on_found, on_done):
+        self.path, self.term, self.case = path, term, case
+        self.sigs = sigs or {}
+        self.todo = list(pages)
+        self.on_found, self.on_done = on_found, on_done
+        self.flying = {}              # (worker, rid) -> pages
+        self.cancelled = False
+        self.workers = []
+
+    def start(self):
+        self.workers = pool()
+        if not self.workers or not self.path:
+            return False
+        for w in self.workers:
+            for _ in range(self.IN_FLIGHT):
+                if not self._send(w):
+                    break
+        if not self.flying:
+            return False
+        return True
+
+    def _send(self, w):
+        if self.cancelled or not self.todo:
+            return False
+        chunk, self.todo = self.todo[:self.BATCH], self.todo[self.BATCH:]
+        sigs = {p: self.sigs.get(p) for p in chunk}
+        rid = w._ask(("search", None, self.path, chunk, self.term,
+                      bool(self.case), sigs),
+                     lambda m, w=w, c=chunk: self._reply(w, m, c))
+        if rid is None:
+            self.todo = chunk + self.todo         # someone else takes it
+            return False
+        self.flying[(w, rid)] = chunk
+        return True
+
+    def _reply(self, w, msg, chunk):
+        if self.cancelled:
+            return
+        key = next((k for k in self.flying if k[0] is w and
+                    msg is not None and k[1] == msg[1]), None)
+        if key is None:
+            key = next((k for k, v in self.flying.items() if v is chunk),
+                       None)
+        self.flying.pop(key, None)
+        if msg is None or msg[0] != "found":
+            # this process couldn't: the window searches these itself
+            self.on_found([], {}, list(chunk), chunk)
+        else:
+            self.on_found(msg[2], msg[3], msg[4], chunk)
+        if not self._send(w):
+            # that process is gone or there's nothing left for it; give a
+            # live one the rest
+            for other in self.workers:
+                if other is not w and other.ok and self.todo:
+                    self._send(other)
+        if not self.flying and not self.todo:
+            done, self.on_done = self.on_done, None
+            if done:
+                done()
+        elif not self.flying and self.todo:
+            rest, self.todo = self.todo, []
+            self.on_found([], {}, rest, rest)      # nobody left: window
+            done, self.on_done = self.on_done, None
+            if done:
+                done()
+
+    def cancel(self):
+        self.cancelled = True
+        for (w, rid) in list(self.flying):
+            w.forget(rid)
+        self.flying.clear()
+        self.todo = []
+
+
+def labels(path, pages, on_done, batch=25):
+    """Sheet names ({(page xref, contents xrefs): label}) for `pages`,
+    read across the drawing processes (the files are already open there:
+    no extra 3.8 s open per reader). `on_done(found)` once, on the window
+    thread. None when there's no drawing process."""
+    workers = pool()
+    if not workers or not path:
+        return None
+    pages = list(pages)
+    found = {}
+    state = {"left": 0}
+    chunks = [pages[i:i + batch] for i in range(0, len(pages), batch)]
+    queue = list(chunks)
+
+    def send(w):
+        while queue:
+            c = queue.pop(0)
+            rid = w._ask(("labels", None, path, c),
+                         lambda m, w=w: got(w, m))
+            if rid is not None:
+                state["left"] += 1
+                return True
         return False
+
+    def got(w, m):
+        state["left"] -= 1
+        if m is not None and m[0] == "labels":
+            found.update(m[2])
+        send(w)
+        if state["left"] == 0:
+            on_done(found)
+
+    for w in workers:
+        send(w)
+    if state["left"] == 0:
+        return None
+    return True

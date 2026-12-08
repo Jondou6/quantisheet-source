@@ -213,8 +213,9 @@ class GoDialog(QDialog):
         self.opp = opp
         self.setWindowTitle(f"Go / No-Go - {opp['project']}")
         v = QVBoxLayout(self)
-        v.addWidget(QLabel(f"<b>{opp['project']}</b>" + (
-            f" for {opp['gc']}" if opp["gc"] else "")))
+        from html import escape        # a "<b>" in a name is text (Dec 5)
+        v.addWidget(QLabel(f"<b>{escape(opp['project'])}</b>" + (
+            f" for {escape(opp['gc'])}" if opp["gc"] else "")))
         f = QFormLayout()
         self.box = {}
         old = (opp.get("go") or {}).get("answers") or {}
@@ -266,6 +267,11 @@ class GoDialog(QDialog):
         if sc["score"] is None:
             self.score.setText("Answer what you know; blanks are left out "
                                "of the score.")
+        elif not sc["recommendation"]:
+            self.score.setText(
+                f"Score <b>{sc['score']:g}</b> of 100 on {sc['answered']} "
+                f"of {sc['of']} answered - too few for a recommendation. "
+                "Answer more (at least half, by weight).")
         else:
             self.score.setText(
                 f"Score <b>{sc['score']:g}</b> of 100 on {sc['answered']} "

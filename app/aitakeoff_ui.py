@@ -72,7 +72,9 @@ class AITakeoffDialog(QDialog):
         self.check_btn = QPushButton("3. Check Takeoff")
         self.check_btn.setEnabled(False)
         self.check_btn.clicked.connect(self.check)
-        self.ai_btn = QPushButton("Write Scope Summary (local AI)")
+        from .ai import review
+        self.ai_btn = QPushButton("Write Scope Summary "
+                                  f"({review.short_name()})")
         self.ai_btn.setEnabled(False)
         self.ai_btn.clicked.connect(self.scope)
         self.book_btn = QPushButton("4. Estimate Workbook (Excel)")

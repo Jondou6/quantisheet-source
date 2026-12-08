@@ -930,8 +930,12 @@ def find_for_redaction(doc, text=None, pattern=None, whole_word=False,
     rx = re.compile(pattern, flags)
     keep = luhn_ok if pattern == PATTERNS["Credit card numbers"] else None
     for pno, page in enumerate(doc):
+        # search_regex's rects are already the page's unrotated (op)
+        # coordinates, like the text they come from: turning them again
+        # put the boxes beside the words on a rotated page, and the proof
+        # (which checks the boxes) still passed (Dec 8)
         for r in rules.search_regex(page, rx, keep):
-            hits.append((pno, annotate.to_page(page, r)))
+            hits.append((pno, fitz.Rect(r)))
     return hits
 
 

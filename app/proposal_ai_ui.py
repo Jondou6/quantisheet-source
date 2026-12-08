@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHeaderView,
                                QTableWidgetItem, QVBoxLayout)
 
 from . import bg, proposal_ai, settings
+from .ai import review
 
 KIND = {"line": "Priced line", "total": "Total", "alternate": "Alternate",
         "exclusion": "Exclusion", "inclusion": "Inclusion",
@@ -37,8 +38,8 @@ class ProposalAIDialog(QDialog):
         self.resize(900, 520)
         v = QVBoxLayout(self)
         v.addWidget(QLabel(
-            "The AI on this PC reads the quote; nothing leaves the "
-            "computer. Only values that are in the quote word for word are "
+            f"{review.ai_name(cap=True)} reads the quote. "
+            f"{review.privacy_note()} Only values that are in the quote word for word are "
             "listed, each marked <b>AI, check</b>. Nothing is added until "
             "you tick it and press Accept. Double-click a row to see it in "
             "the quote."))
@@ -94,7 +95,7 @@ class ProposalAIDialog(QDialog):
         self._running = True
         self._started = time.monotonic()
         self._cancel = cancel = review.Cancel()
-        self.status.setText("Asking the AI on this PC…")
+        self.status.setText(f"Asking {review.ai_name()}…")
         self._buttons()
         self._timer.start()
         p, ask = self.p, self.ask
@@ -117,7 +118,7 @@ class ProposalAIDialog(QDialog):
             self.stop(f"No answer in {_limit() / 60:g} minutes - stopped. "
                       "Nothing was added.")
             return
-        self.status.setText(f"Asking the AI on this PC… waiting "
+        self.status.setText(f"Asking {review.ai_name()}… waiting "
                             f"{waited:.0f} s (Stop ends it)")
 
     def stop(self, why="Stopped. Nothing was added."):

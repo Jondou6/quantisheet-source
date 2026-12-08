@@ -252,6 +252,67 @@ def graphic_labels(text):
     return None
 
 
+_BAR_NUM = re.compile(r"^(\d{1,3})(?:'|FT\.?|FEET)?$", re.I)
+BAR_STEPS = (1, 2, 4, 5, 8, 10, 16, 20, 25, 30, 40, 50, 60, 80, 100, 200)
+BAR_TOL = 0.06
+
+
+def bar_scale(words):
+    """(label, pt per ft, 'ft') measured from a graphic scale bar's own
+    labels: "0", N and 2N (or more) printed along one line at even steps,
+    so N feet is the distance from 0 to N on the sheet. Works without a
+    GRAPHIC SCALE title and on a sheet turned either way (C-7's 0-10-20'
+    bar wasn't read, stress test Dec 5). None when no such row."""
+    labs = []
+    for w in words or ():
+        t = str(w[4]).strip()
+        m = _BAR_NUM.match(t)
+        if m:
+            # the tick is under the number, not under a ' or FT after it
+            dx, dy = w[2] - w[0], w[3] - w[1]
+            share = len(m.group(1)) / len(t)
+            if dx >= dy:
+                cx, cy = w[0] + dx * share / 2, (w[1] + w[3]) / 2
+            else:                          # turned text runs down
+                cx, cy = (w[0] + w[2]) / 2, w[1] + dy * share / 2
+            labs.append((int(m.group(1)), cx, cy, max(1.0, min(dx, dy))))
+    zeros = [x for x in labs if x[0] == 0]
+    best = None
+    for z in zeros:
+        for n, x, y, h in labs:
+            if n not in BAR_STEPS:
+                continue
+            for axis in (0, 1):            # along x, or along y (turned)
+                off = abs(y - z[2]) if axis == 0 else abs(x - z[1])
+                if off > 0.6 * max(h, z[3]):
+                    continue
+                d = (x - z[1]) if axis == 0 else (y - z[2])
+                if abs(d) < 4 * min(h, z[3]):
+                    continue
+                more = 0
+                for k, x2, y2, h2 in labs:
+                    if k <= n or k % n:
+                        continue
+                    off2 = abs(y2 - z[2]) if axis == 0 else abs(x2 - z[1])
+                    d2 = (x2 - z[1]) if axis == 0 else (y2 - z[2])
+                    if off2 <= 0.6 * max(h2, z[3]) and d2 * d > 0 and \
+                            abs(abs(d2) / abs(d) - k / n) <= BAR_TOL * k / n:
+                        more += 1
+                if not more:
+                    continue
+                ppu = abs(d) / n
+                if not 0.3 <= ppu <= 100:
+                    continue
+                if best is None or more > best[0]:
+                    best = (more, ppu)
+    if best is None:
+        return None
+    snap = _snap(best[1])
+    if snap:
+        return (snap[0], snap[1], "ft")
+    return (takeoff.scale_text(best[1], "ft"), best[1], "ft")
+
+
 def dimension_scale(page, words=None):
     """{"ppu": median points per foot or None, "n": dims used, "values"}
 
@@ -491,7 +552,7 @@ _ZOOM_CIVIL = re.compile(r"SCALE\W{0,4}1\W{0,3}=\W{0,3}(5|\d{1,3}0)\b",
 
 def detect(doc, pages=None, use_ocr=True, progress=None):
     """One row per page: {page, label, ppu, unit, source ('text', 'ocr',
-    'civil', 'graphic', 'close-up', 'dimensions' or ''), existing (ppu already set or None), dims {ppu, n,
+    'civil', 'graphic', 'bar', 'close-up', 'dimensions' or ''), existing (ppu already set or None), dims {ppu, n,
     agree}, status ('ok', 'check', 'none'), note, and for status 'none'
     sometimes why: 'nts' (the sheet says it isn't to scale) or 'as_shown'
     (the title block says AS SHOWN and no view has a scale)}."""
@@ -564,6 +625,14 @@ def detect(doc, pages=None, use_ocr=True, progress=None):
                 found = [c for c in map(graphic_labels, near_graphic) if c]
                 if found:
                     sc, src = min(found, key=lambda c: -c[1]), "graphic"
+        if sc is None:
+            bw = list(page.get_text("words", textpage=tp)) if has_text \
+                else []
+            bw += [(r.x0, r.y0, r.x1, r.y1, t)          # drawn as outlines
+                   for r, t in ocr_words.get(pno, []) or []]
+            civ = bar_scale(bw)
+            if civ:
+                sc, src = civ, "bar"
         if sc is None and has_text and use_ocr:
             civ = zoom_scale(page)
             if civ:
@@ -628,6 +697,11 @@ def detect(doc, pages=None, use_ocr=True, progress=None):
                 row["note"] = ("read from the graphic scale's labels (first "
                                "division taken as 1\") - check it against "
                                "the bar or a known dimension")
+            elif src == "bar" and not agree:
+                row["status"] = "check"
+                row["note"] = ("measured from the graphic scale bar (its "
+                               "0 and the next labels) - check it with a "
+                               "known dimension")
             elif src == "close-up" and not agree:
                 row["status"] = "check"
                 row["note"] = ("read close up beside the graphic scale (OCR)"

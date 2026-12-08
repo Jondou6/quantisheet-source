@@ -366,6 +366,9 @@ def test_board_window_go_no_go_status_and_results(board):
     assert "Answer what you know" in g.score.text()
     g.box["scope"].setCurrentText("Yes")
     g.box["workload"].setCurrentText("No")
+    # Dec 5: no recommendation until half the weight is answered
+    assert "too few for a recommendation" in g.score.text()
+    g.box["relationship"].setCurrentText("Yes")
     assert "Recommendation" in g.score.text()
     assert g.decide("Go") is None                 # no reason: not decided
     g.reason.setText("Repeat client")

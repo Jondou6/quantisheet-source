@@ -1,6 +1,9 @@
 """AI review helpers backed by a local Ollama model.
 
-Nothing leaves the computer: requests go to Ollama on localhost.
+Nothing leaves the computer: requests go to Ollama on localhost - unless
+the user has turned on Claude (app/ai/cloud.py) or another AI service
+(app/ai/compat.py) with their own key in Review > AI Connection (off by
+default), when _ollama() and stream() send the prompt there instead.
 """
 import http.client
 import json
@@ -239,7 +242,95 @@ def _slow(model):
             "again - the model stays loaded for 30 minutes after a run.")
 
 
+def _cloud():
+    """The connection the user picked in Review > AI Connection:
+    app.ai.cloud (Claude), app.ai.compat (another AI service), or None
+    for the local AI (the default). Both raise cloud.CloudError."""
+    from . import cloud, compat
+    if cloud.enabled():
+        return cloud
+    if compat.enabled():
+        return compat
+    return None
+
+
+def where():
+    """Where the AI features' text goes right now (Dec 7, chief's test of
+    PR 29: "nothing leaves this PC" labels must stay true when an online
+    AI is picked): "pc" (Ollama on this PC, the default, or an AI program
+    on this PC picked in AI Connection), "server" (the Ollama server the
+    IT department named in AIHost), or "online" (Claude or another online
+    AI service the user turned on)."""
+    from . import cloud, compat
+    if cloud.enabled():
+        return "online"
+    if compat.enabled():
+        try:
+            return "pc" if compat.is_local(compat.address()) else "online"
+        except Exception:                                 # noqa: BLE001
+            return "online"
+    from .. import policy
+    try:
+        if policy.get("AIHost"):
+            from . import models
+            models.check_local(str(policy.get("AIHost")))
+    except Exception:                                     # noqa: BLE001
+        return "server"
+    return "pc"
+
+
+def ai_name(cap=False):
+    """Who does the AI work, for labels: "the AI on this PC", "your
+    company's AI server", "Claude" or the service picked. cap=True starts
+    it with a capital letter."""
+    n = _ai_name()
+    return n[:1].upper() + n[1:] if cap else n
+
+
+def _ai_name():
+    from . import cloud, compat
+    w = where()
+    if w == "pc":
+        return "the AI on this PC"
+    if w == "server":
+        return "your company's AI server"
+    if cloud.enabled():
+        return "Claude"
+    labels = {p: label.split(" - ")[0] for p, label, _u in compat.PRESETS}
+    pid = compat.preset()
+    if pid in ("grok", "openai", "gemini", "openrouter") and \
+            compat.address() == compat.preset_url(pid):
+        return labels[pid]
+    from urllib.parse import urlparse
+    return urlparse(compat.address()).hostname or "the online AI service"
+
+
+def short_name():
+    """For a button or a row label: "Local AI", "Company AI", "Claude"..."""
+    w = where()
+    return {"pc": "Local AI", "server": "Company AI"}.get(w) or ai_name()
+
+
+def privacy_note():
+    """One true sentence on where the text goes, for the AI windows."""
+    w = where()
+    if w == "pc":
+        return "Nothing leaves this PC."
+    if w == "server":
+        return ("The text goes to your company's AI server (set by your IT "
+                "department), not to the internet.")
+    return (f"The text it reads goes to {ai_name()} over the internet "
+            "(Review > AI Connection; pick Local AI to keep it on this "
+            "PC).")
+
+
 def _ollama(prompt, model=MODEL, host=HOST, json_mode=False):
+    c = _cloud()
+    if c is not None:
+        try:
+            return c.complete(prompt, json_mode=json_mode)
+        except c.CloudError as e:
+            raise AIError(str(e)) from None
     host = _allowed_host(host)
     body = {"model": model, "prompt": prompt, "stream": False,
             "keep_alive": KEEP_ALIVE,
@@ -307,6 +398,12 @@ def stream(prompt, on_text=None, model=None, host=HOST, num_ctx=2048,
     """A short generation, streamed: on_text(piece) is called as tokens
     arrive (from the calling thread). Returns the whole reply. The model
     stays loaded for 30 minutes so the next draft starts at once (v36)."""
+    c = _cloud()
+    if c is not None:
+        try:
+            return c.stream(prompt, on_text)
+        except c.CloudError as e:
+            raise AIError(str(e)) from None
     model = model or MODEL
     host = _allowed_host(host)
     body = {"model": model, "prompt": prompt, "stream": True,

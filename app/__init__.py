@@ -1,4 +1,14 @@
-__version__ = "1.1.60"
+__version__ = "1.1.61"
+try:
+    from .build_id import BUILD as __build__
+except Exception:                         # noqa: BLE001 - read as a plain
+    __build__ = ""                        # file (tools exec this one)
+
+
+def version_label():
+    """The version with the commit the build was made from:
+    "1.1.60 (78d163b)", or just "1.1.60" when run from the source."""
+    return f"{__version__} ({__build__})" if __build__ else __version__
 
 
 # Money rounds half up everywhere, the way an estimator rounds by hand:

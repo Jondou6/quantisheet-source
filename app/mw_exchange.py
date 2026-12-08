@@ -4,13 +4,27 @@ main_window.py, Nov 25).
 import fitz
 import os
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPainter
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QPainter, QTransform
 from PySide6.QtWidgets import (QApplication, QFileDialog, QInputDialog,
     QMessageBox)
 from . import annotate
 from .dmoney import c2 as _c2
 from .main_window import confirm_unprotected_copy, log, user_writable
+
+
+def _turn_paper(printer, page):
+    """Landscape paper for a sheet wider than tall, portrait otherwise
+    (as the sheet is seen, its /Rotate counted)."""
+    from PySide6.QtGui import QPageLayout
+    r = page.rect                        # already turned by /Rotate
+    want = QPageLayout.Landscape if r.width > r.height else \
+        QPageLayout.Portrait
+    try:
+        if printer.pageLayout().orientation() != want:
+            printer.setPageOrientation(want)
+    except Exception:                                     # noqa: BLE001
+        log.debug("printer kept its paper orientation", exc_info=True)
 
 
 class ExchangeMixin:
@@ -446,6 +460,10 @@ class ExchangeMixin:
                                             pages=pages))
         dpi = min(300, max(72, printer.resolution()))
         painter = QPainter()
+        # each sheet on paper turned its way: landscape sheets were
+        # printed on portrait paper using the top 40% (stress test, Dec 5)
+        if pages:
+            _turn_paper(printer, doc[pages[0]])
         if not painter.begin(printer):
             QMessageBox.warning(self, "Print", "Could not start printing.")
             return False
@@ -464,11 +482,17 @@ class ExchangeMixin:
                         printer.abort()
                         break
                 if n:
+                    _turn_paper(printer, doc[i])
                     printer.newPage()
                 pix = doc[i].get_pixmap(dpi=dpi, alpha=False)
                 img = QImage(pix.samples, pix.width, pix.height, pix.stride,
                              QImage.Format_RGB888)
-                area = painter.viewport()
+                area = QRect(0, 0, printer.width(), printer.height())
+                if (img.width() > img.height()) != \
+                        (area.width() > area.height()):
+                    # the printer kept the paper its own way: turn the
+                    # sheet to fill it instead
+                    img = img.transformed(QTransform().rotate(90))
                 size = img.size().scaled(area.size(), Qt.KeepAspectRatio)
                 painter.setViewport(area.x(), area.y(), size.width(),
                                     size.height())
@@ -824,3 +848,30 @@ class ExchangeMixin:
                             "DXF...", lambda d: dxf.from_page(d, page, path),
                             done)
         return path
+
+    def fill_bid_form_from_excel(self, show=True):
+        """Estimate > Fill Bid Form from Excel: the completed spreadsheet's
+        prices on the owner's bid form (typed or scanned), the form's own
+        math, a line-by-line check, and the bid form pages saved as a file
+        of their own (bidform_fill.py). Uses the open PDF when there is
+        one; the picked AI only if the lines don't line up."""
+        from . import bidform_fill
+        from .bidform_fill_ui import FillBidForm
+        pdf = self._path if getattr(self, "_path", None) and \
+            str(self._path).lower().endswith(".pdf") else None
+        dlg = FillBidForm(self, pdf, open_result=lambda p: self.open_path(p),
+                          ai=bidform_fill.local_ai())
+        if show:
+            dlg.show()
+        return dlg
+
+    def linked_bid_forms(self, show=True):
+        """Estimate > Linked Bid Forms: bid forms filled again from their
+        spreadsheet every time it's saved (bidform_link.py)."""
+        from . import bidform_link_ui
+        dlg = bidform_link_ui.LinkedBidForms(
+            self, bidform_link_ui.start(self),
+            open_result=lambda p: self.open_path(p))
+        if show:
+            dlg.show()
+        return dlg

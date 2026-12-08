@@ -36,7 +36,8 @@ def test_privacy_names_everything_that_can_leave_the_computer():
         key = {"aerial": "Site and address lookups", "weather": "Weather",
                "rates": "BLS", "docusign": "DocuSign", "dropbox": "Dropbox",
                "quantilink": "QuantiLink", "ai": "AI features",
-               "packages": "Package status"}[cat]
+               "packages": "Package status",
+               "cloudai": "Claude with your own key"}[cat]
         assert key in p, cat
 
 

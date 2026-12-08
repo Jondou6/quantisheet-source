@@ -19,6 +19,24 @@ The page calls one function, with JSON in and JSON out:
     assemblies_xlsx {path, out}          the assembly estimate workbook
     estimate_xlsx {path, out}            the estimate (every item) workbook
     proposal_pdf  {path, out}            the proposal PDF
+    bidform_pages {path, sheet?}         where the bid form is in the PDF
+    bidform_fill  {path, out, sheet, pages?, only_form?}
+                                         the spreadsheet's prices on the bid
+                                         form, with the math check
+    bidform_extract {path, out, pages}   the bid form pages as their own PDF
+    bidform_link_get {path}              the spreadsheet and pages a filled
+                                         bid form was filled from
+    ocr_begin, ocr_tiles, ocr_add, ocr_finish, ocr_cancel
+                                         Make Searchable (OCR) (app/
+                                         webapi_ocr.py)
+    security_info, protect, unprotect, split_parts, extract_part
+                                         passwords and splitting (app/
+                                         webapi_protect.py)
+    bidprep_read  {path}                 Bid Prep: bid forms, insurance,
+                                         LDs, builder's risk, allowances,
+                                         alternates, unit prices, contents
+    bidprep_toc / bidprep_untoc {path, out}  contents made clickable / not
+    bidprep_packet {path, out, project?} the Bid Prep packet PDF
 
 Money comes back as text ("1234.50") so no cent is lost on the way to
 JavaScript.
@@ -506,6 +524,54 @@ def line_delete(path, out, ids):
         doc.close()
 
 
+# ---- Bid Prep (bidprep.py, Dec 8, Roger) ------------------------------------
+
+def bidprep_read(path):
+    """Bid Prep: the open spec book's bid forms, insurance, liquidated
+    damages, builder's risk, allowances, alternates and unit prices,
+    each with its pages, and its contents pages."""
+    from . import bidprep
+    doc = _raw(path)
+    try:
+        return bidprep.plain(bidprep.read(doc))
+    finally:
+        doc.close()
+
+
+def bidprep_toc(path, out):
+    """Make the contents rows open their sections (real PDF links)."""
+    from . import bidprep
+    doc = _raw(path)
+    try:
+        got = bidprep.toc_links(doc)
+        return dict(got, **_save(doc, out))
+    finally:
+        doc.close()
+
+
+def bidprep_untoc(path, out):
+    from . import bidprep
+    doc = _raw(path)
+    try:
+        n = bidprep.remove_toc_links(doc)
+        return dict({"removed": n}, **_save(doc, out))
+    finally:
+        doc.close()
+
+
+def bidprep_packet(path, out, project=""):
+    """The Bid Prep packet PDF: the cover, then the pages found."""
+    from . import bidprep
+    doc = _raw(path)
+    try:
+        rep = bidprep.read(doc)
+        bidprep.packet_pdf(doc, rep, out, project)
+        return {"out": out, "bytes": os.path.getsize(out),
+                "text": bidprep.text(rep, project)}
+    finally:
+        doc.close()
+
+
 CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
          "set_price": set_price,
          "proposal_get": proposal_get, "proposal_set": proposal_set,
@@ -516,7 +582,9 @@ CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
          "level_quote": level_quote, "level_board": level_board,
          "level_cell": level_cell,
          "assemblies_xlsx": assemblies_xlsx, "estimate_xlsx": estimate_xlsx,
-         "proposal_pdf": proposal_pdf}
+         "proposal_pdf": proposal_pdf,
+         "bidprep_read": bidprep_read, "bidprep_toc": bidprep_toc,
+         "bidprep_untoc": bidprep_untoc, "bidprep_packet": bidprep_packet}
 
 
 # ---- calculators (web stage W5): the desktop's own dialog, headless --------
@@ -1028,6 +1096,126 @@ CALLS.update({"dlg_open": dlg_open, "dlg_set": dlg_set,
               "dlg_save": dlg_save})
 
 
+# ---- Bid form from Excel (bidform_fill.py, Dec 7, Roger) -------------------
+
+def _form_pages_arg(path, pages):
+    import fitz
+    from . import bidform_fill as BF
+    if not str(pages or "").strip():
+        return None
+    with fitz.open(path) as d:
+        return BF.parse_pages(pages, d.page_count)
+
+
+def bidform_pages(path, sheet=None):
+    """Where the bid form is in this PDF (a spec book or the form itself):
+    {"pages": [1-based], "how"}."""
+    import fitz
+    from . import bidform_fill as BF
+    n = len(BF.read_sheet(sheet)["items"]) if sheet else None
+    with fitz.open(path) as d:
+        pages, how = BF.form_pages(d, n)
+    return {"pages": [p + 1 for p in pages], "how": how}
+
+
+def bidform_fill(path, out, sheet, pages="", only_form=False,
+                 remember=False, sheet_name=""):
+    """The spreadsheet's prices on the bid form, the PDF's own math, and
+    the check read back from the saved PDF. remember: write which
+    spreadsheet and pages into the filled PDF, for Fill from Linked Excel
+    next time (bidform_link.py)."""
+    from . import bidform_fill as BF
+    res = BF.run(path, sheet, out, pages=_form_pages_arg(path, pages),
+                 only_form=bool(only_form))
+    if remember:
+        from . import bidform_link
+        bidform_link.embed(out, {"sheet": sheet_name or sheet,
+                                 "pages": res["form"]["pages"],
+                                 "only_form": bool(only_form), "pdf": ""})
+    c = res["check"]
+    return {"summary": BF.summary(res), "math_ok": c["ok"],
+            "problems": c["problems"], "notes": c.get("notes", []),
+            "after": c.get("after", []),
+            "lines": c["lines"],
+            "total_pdf": c["total_pdf"], "total_sum": c["total_sum"],
+            "total_sheet": c["total_sheet"],
+            "final_total": BF.final_total(c), "final_words": BF.final_words(c),
+            "pages": [p + 1 for p in res["form"]["pages"]]}
+
+
+def bidform_extract(path, out, pages):
+    """The bid form pages as a PDF of their own."""
+    from . import bidform_fill as BF
+    pg = _form_pages_arg(path, pages)
+    BF.extract(path, pg or [], out)
+    return {"out": out, "pages": [p + 1 for p in pg or []]}
+
+
+def bidform_link_get(path):
+    """The spreadsheet and pages this filled bid form was filled from
+    (written by bidform_fill with remember), or link: None."""
+    import fitz
+    from . import bidform_link
+    with fitz.open(path) as d:
+        link = bidform_link.embedded(d)
+    if link and link.get("pages") is not None:
+        link["pages"] = [int(p) + 1 for p in link["pages"]]
+    return {"link": link}
+
+
+CALLS.update({"bidform_pages": bidform_pages, "bidform_fill": bidform_fill,
+              "bidform_extract": bidform_extract,
+              "bidform_link_get": bidform_link_get})
+
+
+# Make Searchable (OCR) (web-ocr.js; app/webapi_ocr.py), loaded the first
+# time it is used
+def _ocr_call(name):
+    def run(**kw):
+        from . import webapi_ocr
+        return webapi_ocr.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _ocr_call(n) for n in (
+    "ocr_begin", "ocr_tiles", "ocr_add", "ocr_finish", "ocr_cancel")})
+
+
+# Password Protect, Remove Security, Split and Extract (web-protect.js;
+# app/webapi_protect.py), loaded the first time one is used
+def _protect_call(name):
+    def run(**kw):
+        from . import webapi_protect
+        return webapi_protect.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _protect_call(n) for n in (
+    "security_info", "protect", "unprotect", "split_parts", "extract_part")})
+
+
+# ---- Redaction that keeps the page as text (webredact.py, Dec 8) ----------
+
+def redact_find(path, kind="Words or phrases", text="", whole_word=False,
+                case=False):
+    from . import webredact
+    return webredact.find(path, kind, text, whole_word, case)
+
+
+def redact_apply(path, out, boxes):
+    from . import webredact
+    return webredact.apply(path, out, boxes)
+
+
+def redact_kinds():
+    from . import webredact
+    return webredact.patterns()
+
+
+CALLS.update({"redact_find": redact_find, "redact_apply": redact_apply,
+              "redact_kinds": redact_kinds})
+
+
 def call(name, args_json="{}"):
     """The one entry the web page uses: JSON in, JSON out."""
     try:
@@ -1057,3 +1245,8 @@ def call(name, args_json="{}"):
         log.debug("web call %s failed", name, exc_info=True)
         return json.dumps({"ok": False, "error": str(e) or type(e).__name__,
                            "trace": traceback.format_exc()[-1500:]})
+
+
+# PDF Tools on the web (links, stamps, bookmarks, pages, tags): registers
+# its calls into CALLS (app/webapi_pdf.py)
+from . import webapi_pdf  # noqa: E402,F401

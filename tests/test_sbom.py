@@ -236,3 +236,32 @@ def test_spdx_choice_takes_the_mildest_option():
     # PyMuPDF's free option is AGPL; the other needs a paid licence
     assert sbom.loud_license("Dual Licensed - GNU AFFERO GPL 3.0 or "
                              "Artifex Commercial License") == "AGPL"
+
+
+def test_a_package_for_another_system_only_is_listed_not_flagged(tmp_path):
+    """keyring>=25; sys_platform != "win32" (Dec 8): on the Windows build
+    PC it isn't installed and isn't in the build, so it must not stop the
+    license check as UNKNOWN. A package this system does need, or one with
+    no marker, is still UNKNOWN when it is missing."""
+    import sys
+    here, other = sys.platform, "nowhere-os"
+    (tmp_path / "requirements.txt").write_text("\n".join([
+        "GoodLib>=1.2",
+        f"ElseLib>=1; sys_platform == '{other}'",
+        f"HereLib>=1; sys_platform == '{here}'",
+        f"BothLib>=1; sys_platform == '{other}'",
+        "MissingLib>=1",
+    ]), encoding="utf-8")
+    (tmp_path / "quantisheet.spec").write_text(
+        'hidden += collect_submodules("bothlib")\n', encoding="utf-8")
+    result = sbom.build(str(tmp_path), index=_index(
+        goodlib=FakeDist("GoodLib", "1.2.3", "MIT")))
+    comp = {c["name"]: c for c in result["components"]}
+    loud = {name: flag for flag, name, _v, _l in result["loud"]}
+    assert "elselib" in comp and "elselib" not in loud
+    assert comp["elselib"]["version"] == "NOT IN THIS BUILD"
+    assert loud.get("herelib") == "UNKNOWN"      # needed here, missing
+    assert loud.get("missinglib") == "UNKNOWN"   # no marker, missing
+    assert loud.get("bothlib") == "UNKNOWN"      # the spec bundles it
+    assert not sbom.applies_here([f"sys_platform == '{other}'"])
+    assert sbom.applies_here([]) and sbom.applies_here(["not a marker ("])

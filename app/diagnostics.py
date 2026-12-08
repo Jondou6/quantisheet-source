@@ -23,6 +23,18 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 UNC = re.compile(r"\\\\[\w.$-]+\\[\w.$-]+")       # \\server\share
 
 
+def windows_11_name(edition, build):
+    """Windows 11 still says "Windows 10 Pro" in the registry: build
+    22000 and later is Windows 11 (crash reports said "Windows 10",
+    stress test, Dec 5)."""
+    try:
+        if edition.startswith("Windows 10") and int(build) >= 22000:
+            return "Windows 11" + edition[len("Windows 10"):]
+    except (TypeError, ValueError):
+        pass
+    return edition
+
+
 def windows():
     """{'edition', 'install_type', 'build', 'server', 'remote_session'}"""
     out = {"platform": platform.platform(), "server": False,
@@ -42,6 +54,7 @@ def windows():
                     pass
     except Exception:                                     # noqa: BLE001
         pass
+    out["edition"] = windows_11_name(out["edition"], out["build"])
     out["server"] = out["install_type"].lower().startswith("server") or \
         "server" in out["edition"].lower()
     out["server_core"] = out["install_type"].lower() == "server core"
@@ -59,9 +72,9 @@ def _try(fn):
 
 
 def report():
-    from . import __version__, policy, settings
+    from . import policy, settings, version_label
     r = {"made": datetime.datetime.now().isoformat(timespec="seconds"),
-         "version": __version__, "frozen": bool(getattr(sys, "frozen",
+         "version": version_label(), "frozen": bool(getattr(sys, "frozen",
                                                         False)),
          "program": sys.executable, "python": sys.version.split()[0],
          "windows": windows(), "policy": policy.masked()}

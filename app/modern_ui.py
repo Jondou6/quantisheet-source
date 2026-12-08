@@ -628,11 +628,18 @@ class Layouts:
         title.setObjectName("StripTitle")
         row.addWidget(title)
         hint = HINTS.get(kind, "")
+        full = ""
         if tool == "count" and view is not None and view.count_group:
-            hint = f"Counting <b>{view.count_group}</b>: click each one."
+            from html import escape
+            full = str(view.count_group)
+            # a 220-character name pushed the window past the screen
+            # (stress test, Dec 5): shortened here, whole in the tooltip
+            short = full if len(full) <= 32 else full[:30].rstrip() + "…"
+            hint = f"Counting <b>{escape(short)}</b>: click each one."
         if hint:
             h = QLabel(hint)
             h.setObjectName("StripHint")
+            h.setToolTip(full)
             row.addWidget(h)
         opts = []
         if tool.startswith("measure_") or tool in ("count", "trace_length",

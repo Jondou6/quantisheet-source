@@ -1,0 +1,23 @@
+QuantiSheet 1.1.61
+- Fixed: Highlight could turn into a big yellow oval that ran past what you dragged. Dragging over words now highlights each line at the height of its letters, so lines no longer merge into one blob, and dragging where there are no words draws a plain rectangle.
+- Fixed: AutoSave followed by Save could leave a PDF that would not open. Every save is now read back before it is kept, and a save that does not read back leaves the file on disk as it was.
+- Fixed: Edit Text. Making a paragraph longer now pushes the text below it down, or says there is no room, instead of printing over it.
+- Fixed: Search & Redact on a turned page could put its boxes beside the words instead of on them.
+- New: after a box zoom (Marquee Zoom or a right-drag), the plain mouse wheel zooms in and out at the pointer. A click on the page, Esc, another tool or another sheet puts the wheel back to scrolling. Ctrl+wheel always zooms, and a typed zoom such as 600 is taken as a zoom.
+- New: right-click a page > Search This PDF. With words selected, or a word under the pointer, the first line searches for those words straight away.
+- New: Estimate > Fill Bid Form from Excel. Pick your completed spreadsheet and the owner's bid form (typed or scanned) and QuantiSheet fills the unit prices, extended amounts and total, lets the PDF do its own math, and checks every line against the spreadsheet before saving. Estimate > Linked Bid Forms fills the form again each time the spreadsheet is saved.
+- New: Project Analysis > Bid Prep. Open the spec book and QuantiSheet lists its bid forms, insurance, liquidated damages, builder's risk, allowances, alternates and unit prices in one window, each with its pages, and can make the table of contents clickable. Check each item against the book before you rely on it.
+- New: Just PDFs, a first choice on the welcome screen. It shows only the PDF tools (open, edit, mark up, sign, combine, organize); Takeoff and Estimating is one click away. View > Ribbon Tabs switches at any time. Nothing changes for copies already set up.
+- New: Help > Guided First Job (10 Minutes). Six steps on a made-up practice plan - set the scale, measure a wall and a room, count the doors, see the totals - and each step ticks itself off as you do it.
+- New PDF tools: Document > Links (list, draw, check and fix links, make web addresses clickable, add a QR code); Markup > My Stamps (word stamps that fill in the date, name or job, picture stamps, a stamp from a Snapshot); more bookmark editing in the Bookmarks panel; Document > Tags, Reading Order & Alt Text; and Pages > Clean Up Pages (delete blank pages, trim white margins, find duplicate pages, reverse the order).
+- New: Review > AI Connection has a third choice, another AI service with your own key. Pick the service or type its address; List Models and Test the Key check it. It is off until you set it up.
+- Company Directory: search forgives typos, word order, a trade's other names and phone number formats, and several companies can be edited or deleted at once.
+- New: Takeoff > Stitch Sheets at Match Lines joins civil sheets into one long page.
+- New: select takeoff measurements and the status bar shows their cost and bid price; click the amount to start a change order from them.
+- New: a markup an RFI or submittal was raised from shows its number and status, for example [RFI-003 - Open], and follows the log.
+- New: Review > Sealed Markup History keeps a record in the PDF of who added, changed or removed markups and when, and Check says if the record was altered. It is off until you press Record Now for a file.
+- Live Collaboration is encrypted by default and is shared in one click; join by scanning or pasting a link.
+- Faster on big sets: jumping to a sheet, Find, reading sheet numbers, and a quieter start after opening.
+- Tool Chest > Open a Tool Set File also opens .btx tool set files.
+- Your data is backed up once a day (was weekly), with seven copies kept.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.61 - the full source of this build. Help > About shows the same link.

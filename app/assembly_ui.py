@@ -97,7 +97,9 @@ class AssembliesPanel(QWidget):
         top.addWidget(self.edit_btn)
         top.addWidget(self.measure_btn)
         top.addStretch()
-        top.addWidget(QLabel("Labor rate $/hr:"))
+        # parts with a crew are priced at the crew's rate (Dec 5: the
+        # label read as if every hour cost this)
+        top.addWidget(QLabel("Labor rate for parts without a crew $/hr:"))
         self.rate = QDoubleSpinBox()
         self.rate.setRange(0, 1000)
         self.rate.setDecimals(2)

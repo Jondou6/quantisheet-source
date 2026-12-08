@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog,
                                QHBoxLayout, QLabel, QPushButton, QTabWidget,
                                QTextBrowser, QVBoxLayout)
 
-from . import __version__, settings
+from . import settings, version_label
 
 PUBLISHER = {
     "name": "QuantiSheet",                 # the name on the installers
@@ -233,6 +233,24 @@ and in the folders you choose).</li>
 sent to an outside AI service. Your IT department can point QuantiSheet at
 an Ollama server on another computer (the AIHost setting); then the text
 the AI reads goes to that server.</li>
+<li><b>Claude with your own key</b>: off unless you turn it on in Review
+&gt; AI Connection and type your own Anthropic API key. Then the AI
+features send what they ask, including the document text they read, to
+Anthropic's API (api.anthropic.com) over HTTPS instead of the local model,
+under your Anthropic account and its terms. The key is kept on this
+computer, encrypted by the computer's own key store (Windows' encryption,
+the macOS Keychain or the Linux keyring); on a computer with none of these,
+the AI Connection window says before you save that the key will be kept
+unencrypted in QuantiSheet's settings file.</li>
+<li><b>Another AI service with your own key</b>: off unless you turn it
+on in Review &gt; AI Connection, pick a service (Grok, ChatGPT, Gemini,
+OpenRouter or any address you type) and type your own key for it. Then
+the AI features send what they ask, including the document text they
+read, to that service over HTTPS instead of the local model, under your
+account with that service and its terms. Each service's key is kept on
+this computer the same way. If you pick an AI program on
+this computer instead (such as LM Studio), nothing leaves the
+computer.</li>
 <li><b>Your name on your work</b>: markups, measurements and records
 carry the name set in QuantiSheet (your Windows user name unless you
 change it). It is saved inside the PDFs and job files, so anyone you give
@@ -303,14 +321,15 @@ itself goes only if you tick "Attach this drawing".</li>
 <p><b>Crash and freeze records</b> are written to your own data folder so
 the next start can offer a report. They are never sent by themselves.</p>
 <p><b>Backups</b> made with Tools &gt; Back Up My QuantiSheet Data (and the
-weekly copy in Documents\\QuantiSheet Backups) hold your settings,
+daily copy in Documents\\QuantiSheet Backups) hold your settings,
 signing key, carrier keys and Back Office data. They stay where they are
 saved; keep them somewhere private.</p>
 {_updates_html()}
 <p>IT can turn off the weather, site lookups, price indexes, DocuSign,
 Dropbox, Send with QuantiLink, package status and automatic error reports
 for everyone, each by its own setting or all at once (the OfflineMode
-setting){_updates_it()} and the AI features (DisableAI).</p>
+setting){_updates_it()}, the AI features (DisableAI) and Claude or
+another AI service with your own key (DisableCloudAI).</p>
 <h3>Deleting your data</h3>
 <p>Your drawings and job folders are yours and stay where you put them.
 QuantiSheet's own settings, recovery copies and price database are in
@@ -401,6 +420,8 @@ THIRD_PARTY = [
     ("manifold3d", "Apache 2.0", "Geometry used by Modulor"),
     ("websockets", "BSD 3-Clause", "Live collaboration and the relay"),
     ("pywin32 (Windows)", "PSF license", "Outlook email"),
+    ("keyring (Mac and Linux)", "MIT", "Keeping keys in the system "
+     "keychain"),
     ("Tesseract OCR (optional)", "Apache 2.0", "Making scans searchable"),
     ("Ghostscript (optional)", "GNU AGPL v3", "PDF/A conversion"),
     ("Ollama and Llama 3.2 (optional)", "MIT; Llama 3.2 Community "
@@ -436,7 +457,7 @@ replace with your own builds.</p>
 
 
 def versions():
-    out = [("QuantiSheet", __version__),
+    out = [("QuantiSheet", version_label()),
            ("Python", platform.python_version()),
            ("Windows" if sys.platform == "win32" else "System",
             platform.platform())]
@@ -515,7 +536,7 @@ def about_html():
                    "</a></p>"
     return f"""
 <h1 style='margin-bottom:0'>QuantiSheet</h1>
-<p style='margin-top:4px'>Version {__version__}{update_status()}</p>
+<p style='margin-top:4px'>Version {version_label()}{update_status()}</p>
 <p>Drawings, PDF editing, markup, takeoff, estimating, scheduling and
 project control in one program.</p>
 {contact}

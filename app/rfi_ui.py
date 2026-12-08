@@ -313,12 +313,13 @@ class AiRfiDialog(QDialog):
         self.findings = list(findings)
         self.setWindowTitle("AI: Find RFIs & Questions")
         self.resize(1200, 680)
+        from .ai import review
         lay = QVBoxLayout(self)
         intro = QLabel(
             f"{len(self.findings)} possible RFI(s). \"Check\" items come from "
             "rules (missing sheets, spec sections, unscheduled equipment, "
-            "open scope); \"AI\" items come from the local model - review "
-            "them before sending. Double-click a question to reword it."
+            f"open scope); \"AI\" items come from {review.ai_name()} - "
+            "review them before sending. Double-click a question to reword it."
             + (f"<br><b>{note}</b>" if note else ""))
         intro.setWordWrap(True)
         lay.addWidget(intro)
@@ -442,9 +443,11 @@ class RfiFindingsPanel(QDialog):
             b.clicked.connect(lambda _c=False, _f=fn: _f())
             row.addWidget(b)
             if label == "Reword with AI":
-                b.setToolTip("Optional. The local model rewords the "
-                             "question only; it's rejected if it changes "
-                             "any number or sheet.")
+                from .ai import review
+                b.setToolTip(f"Optional. {review.ai_name(cap=True)} "
+                             f"rewords the question ({review.privacy_note()})"
+                             " Only the question is reworded; it's rejected "
+                             "if it changes any number or sheet.")
                 self.ai_btn = b
         row.addStretch()
         self.draft_btn = QPushButton("Draft RFI")
@@ -538,7 +541,8 @@ class RfiFindingsPanel(QDialog):
         f = self.findings[r]
         self._busy = r
         self.ai_btn.setEnabled(False)
-        self.status.setText("Rewording with the local model…")
+        from .ai import review
+        self.status.setText(f"Rewording with {review.ai_name()}…")
         self._stream = []
 
         def work():

@@ -98,7 +98,7 @@ def test_the_button_and_window(win, tmp_path):
     pam = win.menuBar().actions()[titles.index("Project Analysis")].menu()
     assert [a.text() for a in pam.actions()] == [
         "Project Analysis…", "Find Bid Terms…", "Manufacturers in Specs…",
-        "Bid Submittal Checklist…"]
+        "Bid Submittal Checklist…", "Bid Prep…"]
 
 
 MORE = PAGES + [

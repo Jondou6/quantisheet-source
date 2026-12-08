@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import safecell
-from . import annotate, estimate, toolchest
+from . import annotate, bookmark_tools, estimate, toolchest
 from .viewer import TOOLS
 from .dmoney import c2 as _c2
 
@@ -879,14 +879,17 @@ class ToolChestPanel(QWidget):
         if path is None:
             path, _ = QFileDialog.getOpenFileName(
                 self, "Open a Tool Set File", "",
-                f"QuantiSheet tool sets (*{toolchest.FILE_EXT})")
+                f"Tool sets (*{toolchest.FILE_EXT} "
+                f"*{toolchest.BLUEBEAM_EXT});;"
+                f"QuantiSheet tool sets (*{toolchest.FILE_EXT});;"
+                f".btx tool sets (*{toolchest.BLUEBEAM_EXT})")
             if not path:
                 return None
         return self.import_file(path)
 
     def import_file(self, path, ask=True):
-        """Add the sets in a .qstools file (a set of the same name is
-        replaced). Returns the set names, or None."""
+        """Add the sets in a .qstools file or a Bluebeam .btx file (a set
+        of the same name is replaced). Returns the set names, or None."""
         try:
             data = toolchest.read_sets(path, known=set(TOOLS))
         except toolchest.ToolSetError as e:
@@ -900,6 +903,20 @@ class ToolChestPanel(QWidget):
             return None
         names = toolchest.merge(self.chest, data["sets"])
         self.refresh()
+        if data.get("from") == "btx":
+            n = sum(len(v) for v in data["sets"].values())
+            msg = (f"Added {n} .btx tool{'s' if n != 1 else ''} as "
+                   + ", ".join(f"'{x}'" for x in names) + ".")
+            if data.get("skipped"):
+                msg += (f" {data['skipped']} had no matching QuantiSheet "
+                        "tool and were left out.")
+            if any(t.get("fields") for v in data["sets"].values()
+                   for t in v):
+                msg += (" Markups List values came across as Column 1, "
+                        "Column 2, ... (a .btx file doesn't name its "
+                        "columns).")
+            if ask:
+                QMessageBox.information(self, "Tool Sets", msg)
         if data.get("statuses") or data.get("columns"):
             self.imported.emit({"statuses": data.get("statuses") or [],
                                 "columns": data.get("columns") or []})
@@ -2025,6 +2042,230 @@ class BookmarksPanel(QWidget):
         for b in (add, rename, remove):
             row.addWidget(b)
         lay.addLayout(row)
+        # Dec 7: move, nest and tidy bookmarks (bookmark_tools.py)
+        row2 = QHBoxLayout()
+        for text, tip, fn in (
+                ("▲", "Move up", lambda: self._step("move_up")),
+                ("▼", "Move down", lambda: self._step("move_down")),
+                ("◀", "Bring out one level", lambda: self._step("outdent")),
+                ("▶", "Nest under the bookmark above",
+                 lambda: self._step("indent"))):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.setFixedWidth(34)
+            b.clicked.connect(fn)
+            row2.addWidget(b)
+        more = QPushButton("More ▾")
+        more.setToolTip("Point at this page, sort, import, export and "
+                        "tidy bookmarks")
+        more.setMenu(self._more_menu(more))
+        row2.addWidget(more, 1)
+        lay.addLayout(row2)
+
+    def _more_menu(self, parent):
+        m = QMenu(parent)
+        m.addAction("Point Selected at This Page", self._point_here)
+        m.addAction("Add Under Selected…", self._add_child)
+        m.addSeparator()
+        m.addAction("Sort by Page", lambda: self._apply_all(
+            lambda t: bookmark_tools.sort_by_page(t), "sorted by page"))
+        m.addAction("Bookmark Every Few Pages…", self._every_n)
+        m.addAction("Bookmarks From Highlights", self._from_highlights)
+        m.addSeparator()
+        m.addAction("Find and Replace in Titles…", self._find_replace)
+        cm = m.addMenu("Change Case")
+        for label, how in (("UPPER CASE", "upper"), ("lower case", "lower"),
+                           ("Title Case", "title"),
+                           ("Sentence case", "sentence")):
+            cm.addAction(label, lambda h=how: self._apply_all(
+                lambda t: bookmark_tools.change_case(t, h), "case changed"))
+        m.addAction("Add Words Before / After Titles…", self._add_words)
+        m.addAction("Merge Duplicates", self._merge)
+        m.addSeparator()
+        m.addAction("Import From a Text File…", self._import_text)
+        m.addAction("Save as a Text File…", lambda: self._export("txt"))
+        m.addAction("Save as a Web Page…", lambda: self._export("html"))
+        m.addSeparator()
+        m.addAction("Remove All Bookmarks…", self._remove_all)
+        return m
+
+    # -- Dec 7 editing helpers
+    def _save_toc(self, toc, select=None):
+        bookmark_tools.save(self.doc, toc)
+        self.refresh()
+        if select is not None:
+            self._select_index(select)
+        self.edited.emit()
+
+    def _select_index(self, idx):
+        it = self.tree.invisibleRootItem()
+        stack = [it]
+        while stack:
+            cur = stack.pop()
+            for k in range(cur.childCount()):
+                ch = cur.child(k)
+                d = ch.data(0, Qt.UserRole)
+                if d and d[0] == idx:
+                    self.tree.setCurrentItem(ch)
+                    return
+                stack.append(ch)
+
+    def _step(self, how):
+        i = self._selected_index()
+        if self.doc is None or i is None:
+            return
+        toc = bookmark_tools.load(self.doc)
+        new, j = getattr(bookmark_tools, how)(toc, i)
+        if new != toc:
+            self._save_toc(new, j)
+
+    def _apply_all(self, fn, _what=""):
+        if self.doc is None:
+            return
+        toc = bookmark_tools.load(self.doc)
+        if toc:
+            self._save_toc(fn(toc))
+
+    def _point_here(self):
+        i = self._selected_index()
+        if self.doc is None or i is None:
+            return
+        self._save_toc(bookmark_tools.set_page(
+            bookmark_tools.load(self.doc), i, self.current_page + 1), i)
+
+    def _add_child(self):
+        i = self._selected_index()
+        if self.doc is None or i is None:
+            return
+        title, ok = QInputDialog.getText(self, "Add Bookmark", "Title:",
+                                         text=f"Page {self.current_page + 1}")
+        if ok and title.strip():
+            new, j = bookmark_tools.add(bookmark_tools.load(self.doc),
+                                        title, self.current_page + 1,
+                                        after=i, child=True)
+            self._save_toc(new, j)
+
+    def _every_n(self):
+        if self.doc is None:
+            return
+        n, ok = QInputDialog.getInt(self, "Bookmark Every Few Pages",
+                                    "A bookmark every how many pages?", 1, 1,
+                                    max(1, self.doc.page_count))
+        if not ok:
+            return
+        label, ok = QInputDialog.getText(
+            self, "Bookmark Every Few Pages",
+            "Title ({n} becomes the page number):", text="Page {n}")
+        if not ok:
+            return
+        toc = bookmark_tools.load(self.doc) + bookmark_tools.every_n(
+            self.doc.page_count, n, label or "Page {n}")
+        self._save_toc(bookmark_tools.sort_by_page(toc))
+
+    def _from_highlights(self):
+        if self.doc is None:
+            return
+        got = bookmark_tools.from_highlights(self.doc)
+        if not got:
+            QMessageBox.information(self, "Bookmarks", "There are no "
+                                    "highlights with words under them.")
+            return
+        self._save_toc(bookmark_tools.sort_by_page(
+            bookmark_tools.load(self.doc) + got))
+
+    def _find_replace(self):
+        if self.doc is None:
+            return
+        find, ok = QInputDialog.getText(self, "Find and Replace",
+                                        "Find in bookmark titles:")
+        if not ok or not find:
+            return
+        rep, ok = QInputDialog.getText(self, "Find and Replace",
+                                       f"Replace \"{find}\" with:")
+        if not ok:
+            return
+        new, n = bookmark_tools.find_replace(bookmark_tools.load(self.doc),
+                                             find, rep)
+        if n:
+            self._save_toc(new)
+        QMessageBox.information(self, "Find and Replace",
+                                f"Changed {n} title(s).")
+
+    def _add_words(self):
+        if self.doc is None:
+            return
+        before, ok = QInputDialog.getText(self, "Add Words",
+                                          "Words before each title "
+                                          "(leave empty for none):")
+        if not ok:
+            return
+        after, ok = QInputDialog.getText(self, "Add Words",
+                                         "Words after each title:")
+        if ok and (before or after):
+            self._apply_all(lambda t: bookmark_tools.add_text(t, before,
+                                                              after))
+
+    def _merge(self):
+        if self.doc is None:
+            return
+        new, n = bookmark_tools.merge_duplicates(
+            bookmark_tools.load(self.doc))
+        if n:
+            self._save_toc(new)
+        QMessageBox.information(self, "Merge Duplicates",
+                                f"Merged {n} duplicate bookmark(s)." if n else
+                                "No duplicate bookmarks side by side.")
+
+    def _import_text(self):
+        if self.doc is None:
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Bookmarks from a text file", "", "Text (*.txt *.csv)")
+        if not path:
+            return
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            toc, problems = bookmark_tools.from_text(f.read(),
+                                                     self.doc.page_count)
+        if not toc:
+            QMessageBox.warning(self, "Bookmarks", "No bookmarks found in "
+                                "that file. Put one per line, the page "
+                                "number last; indent with a tab to nest.")
+            return
+        replace = QMessageBox.question(
+            self, "Bookmarks", f"Found {len(toc)} bookmark(s)." +
+            (f"\n\n{len(problems)} line(s) need a look:\n" +
+             "\n".join(problems[:6]) if problems else "") +
+            "\n\nReplace the bookmarks already there? (No adds them.)",
+            QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel)
+        if replace == QMessageBox.Cancel:
+            return
+        if replace == QMessageBox.No:
+            toc = bookmark_tools.load(self.doc) + toc
+        self._save_toc(toc)
+
+    def _export(self, kind):
+        if self.doc is None:
+            return
+        toc = bookmark_tools.load(self.doc)
+        name = "bookmarks." + kind
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save bookmarks", name,
+            "Text (*.txt)" if kind == "txt" else "Web page (*.html)")
+        if not path:
+            return
+        text = bookmark_tools.to_text(toc) if kind == "txt" else \
+            bookmark_tools.to_html(toc, os.path.basename(
+                self.doc.name or "Bookmarks"))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def _remove_all(self):
+        if self.doc is None or not self.doc.get_toc():
+            return
+        if QMessageBox.question(self, "Bookmarks", "Remove every bookmark? "
+                                "(Undo brings them back.)") == \
+                QMessageBox.Yes:
+            self._save_toc([])
 
     def set_doc(self, doc):
         self.doc = doc

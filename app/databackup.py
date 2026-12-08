@@ -12,8 +12,16 @@ The backup holds private things (the signing key, carrier keys, payroll
 data), so it is saved where the person chooses and they are told to keep
 it private. Nothing is sent anywhere.
 
-A weekly copy is made on its own (at most one a week, the last four
-kept) in Documents\\QuantiSheet Backups (a zip is safe in OneDrive). The
+A copy is made on its own once a day (Dec 4; it was weekly), the last
+seven kept, in Documents\\QuantiSheet Backups (a zip is safe in
+OneDrive) - outside the data folder, so an uninstall that removes the
+data folder leaves the copies. Each data folder carries a small id file
+and each automatic copy records it: when QuantiSheet starts and the data
+folder has no id but a copy with one exists, the folder was emptied or
+made new, and startup_check() offers to put that copy back before
+anything is read from the folder (Dec 4: a data folder was emptied by an
+uninstall). Copies of an earlier data folder are never pushed out by
+copies of a new, empty one. The
 live data folders are another matter: a database inside a synced folder
 can be damaged while it syncs, so data_location_warning() says so.
 
@@ -34,8 +42,12 @@ log = logging.getLogger(__name__)
 SKIP_DIRS = {"autosave", "backups", "aerial_cache", "logs", "cache",
              "__pycache__", "thumbs"}
 SKIP_EXT = {".log", ".tmp"}
-KEEP = 4
-WEEK = 7 * 24 * 3600
+KEEP = 7                       # automatic copies of this data folder
+KEEP_OTHER = 6                 # of an earlier data folder (before a wipe),
+#                                and copies made before ids (Dec 4)
+EVERY = 24 * 3600              # once a day (was weekly)
+WEEK = EVERY                   # the old name
+ID_FILE = ".qs_data_id"
 S_LAST = "data_backup_last"
 S_DIR = "data_backup_dir"
 SYNCED = ("onedrive", "dropbox", "google drive", "icloud", "box sync")
@@ -58,6 +70,31 @@ def is_key_file(rel):
     import fnmatch
     base = os.path.basename(rel).lower()
     return any(fnmatch.fnmatch(base, p) for p in KEY_PATTERNS)
+
+
+def data_id(create=False):
+    """This data folder's id, or None when it has none (a folder from
+    before Dec 4, or one emptied or made new since its last copy)."""
+    from . import settings
+    p = os.path.join(settings.DIR, ID_FILE)
+    try:
+        with open(p, encoding="utf-8") as f:
+            v = f.read().strip()
+        if v:
+            return v
+    except OSError:
+        pass
+    if not create:
+        return None
+    import uuid
+    v = uuid.uuid4().hex
+    try:
+        os.makedirs(settings.DIR, exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(v)
+    except OSError:
+        return None
+    return v
 
 
 def backoffice_home():
@@ -107,6 +144,16 @@ def _is_db(path):
         return False
 
 
+def _id_for(srcs):
+    """The data folder's id, when the copy is of the real data folder."""
+    from . import settings
+    for name, root in srcs:
+        if name == "quantisheet" and os.path.normcase(os.path.abspath(
+                root)) == os.path.normcase(os.path.abspath(settings.DIR)):
+            return data_id(create=True)
+    return None
+
+
 def make(out_path, srcs=None, password=None, include_keys=None,
          verify_after=True):
     """Write the backup. Without a password: a plain zip WITHOUT keys,
@@ -143,12 +190,14 @@ def make(out_path, srcs=None, password=None, include_keys=None,
                 "app": __version__,
                 "made": datetime.datetime.now().isoformat(timespec="seconds"),
                 "parts": [name for name, _ in srcs],
+                "data_id": _id_for(srcs),
                 "keys_included": bool(include_keys)}))
             for name, root in srcs:
                 for dirpath, dirs, files in os.walk(root):
                     dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
                     for fn in files:
                         if os.path.splitext(fn)[1].lower() in SKIP_EXT or \
+                                fn == ID_FILE or \
                                 fn.endswith(("-wal", "-shm", "-journal")):
                             continue
                         full = os.path.join(dirpath, fn)
@@ -381,30 +430,141 @@ def default_dir():
     return os.path.join(docs, "QuantiSheet Backups")
 
 
+def _auto_copies(folder):
+    """[(file name, data id or None)] of the automatic copies, oldest
+    first."""
+    out = []
+    try:
+        names = sorted(f for f in os.listdir(folder)
+                       if f.startswith("QuantiSheet data ")
+                       and f.endswith(".zip") and "before restore" not in f)
+    except OSError:
+        return out
+    for f in names:
+        did = None
+        try:
+            with zipfile.ZipFile(os.path.join(folder, f)) as z:
+                did = json.loads(z.read("quantisheet_backup.json").decode(
+                    "utf-8")).get("data_id")
+        except Exception:                                 # noqa: BLE001
+            pass
+        out.append((f, did))
+    return out
+
+
 def weekly(now=None, folder=None):
-    """The automatic weekly copy. Returns its path, or None (not due,
-    or the folder is synced and wasn't chosen on purpose)."""
+    """The automatic copy - once a day since Dec 4 (the name is from when
+    it was weekly). Returns its path, or None (not due). The newest KEEP
+    copies of this data folder stay, and the newest KEEP_OTHER of any
+    other (an earlier folder's, from before it was emptied; and copies
+    from before ids): a new, empty folder's copies never push out the
+    old folder's."""
     from . import settings
     import time
     now = now or time.time()
-    if now - float(settings.get(S_LAST) or 0) < WEEK:
+    if now - float(settings.get(S_LAST) or 0) < EVERY:
         return None
     folder = folder or default_dir()
     os.makedirs(folder, exist_ok=True)
     name = datetime.datetime.fromtimestamp(now).strftime(
         "QuantiSheet data %Y-%m-%d.zip")
     out = os.path.join(folder, name)
+    if os.path.exists(out):
+        # today's name is taken by a copy of another data folder (the
+        # folder was emptied and made new today): keep that one
+        mine = data_id(create=True)
+        taken = dict(_auto_copies(folder)).get(name)
+        if taken != mine:
+            out = out[:-4] + datetime.datetime.fromtimestamp(now).strftime(
+                " %H%M%S.zip")
     make(out)
     settings.set(S_LAST, now)
-    old = sorted(f for f in os.listdir(folder)
-                 if f.startswith("QuantiSheet data ") and f.endswith(".zip")
-                 and "before restore" not in f)
-    for f in old[:-KEEP]:
+    mine = data_id()
+    copies = _auto_copies(folder)
+    own = [f for f, did in copies if did is not None and did == mine]
+    other = [f for f, did in copies if did is None or did != mine]
+    for f in own[:-KEEP] + other[:-KEEP_OTHER]:
         try:
             os.remove(os.path.join(folder, f))
         except OSError:
             pass
     return out
+
+
+daily = weekly
+
+
+def emptied(folder=None):
+    """The automatic copy to offer when the data folder looks emptied or
+    made new: the folder has no id, and a copy that recorded one exists
+    (so a folder from before ids, whose copies have none, is never taken
+    for an emptied one). Returns {"path", "made", "count"} or None."""
+    if data_id() is not None:
+        return None
+    folder = folder or default_dir()
+    for f, did in reversed(_auto_copies(folder)):
+        if did:
+            p = os.path.join(folder, f)
+            try:
+                m = contents(p)
+            except Exception:                             # noqa: BLE001
+                continue
+            return {"path": p, "made": str(m.get("made", "")),
+                    "count": int(m.get("count", 0)), "data_id": did}
+    return None
+
+
+def made_text(made):
+    try:
+        t = datetime.datetime.fromisoformat(made)
+        return t.strftime("%B %d, %Y at %I:%M %p").replace(" 0", " ")
+    except ValueError:
+        return made
+
+
+def startup_check(ask=None):
+    """At start, before anything is read from the data folder: offer to
+    put the last automatic copy back when the folder was emptied or made
+    new. Returns "restored", "declined" or None. Never raises."""
+    from . import settings
+    try:
+        b = emptied()
+        if not b:
+            return None
+        if ask is None:
+            from PySide6.QtWidgets import QMessageBox
+
+            def ask(entry):
+                return QMessageBox.question(
+                    None, "QuantiSheet",
+                    "QuantiSheet's settings on this PC look new or empty, "
+                    "and there is a backup from "
+                    f"{made_text(entry['made'])}.\n\n"
+                    "Put the backup back? That returns your settings, "
+                    "saved tools, templates and price database to how "
+                    "they were then. What is there now is saved first. "
+                    "Your drawings and job folders are not touched.\n\n"
+                    "(No keeps things as they are now. The backup stays "
+                    "in Documents\\QuantiSheet Backups, for Tools > "
+                    "Restore QuantiSheet Data From a Backup.)") == \
+                    QMessageBox.Yes
+        if not ask(b):
+            data_id(create=True)          # asked once for this folder
+            return "declined"
+        restore(b["path"])
+        try:                              # the folder is that one again
+            with open(os.path.join(settings.DIR, ID_FILE), "w",
+                      encoding="utf-8") as f:
+                f.write(b["data_id"])
+        except OSError:
+            pass
+        settings._cache = None            # read the restored settings
+        log.info("data folder restored from the automatic copy made %s",
+                 b["made"])
+        return "restored"
+    except Exception:                                     # noqa: BLE001
+        log.warning("data backup: start-up check failed", exc_info=True)
+        return None
 
 
 def data_location_warning():

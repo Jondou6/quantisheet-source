@@ -1,5 +1,56 @@
 # TLS for the collaboration relay
 
+**Dec 4 update.** Start Relay is now encrypted by default. On first start
+it makes its own self-signed certificate in `~/.quantisheet/relay/`
+(`app/collab/relaycert.py`) and shows a "relay certificate code" (its
+SHA-256 fingerprint) with the relay token. Joiners type the code in
+Tools > Live Collaboration, which keeps it per relay address (setting
+`relay_pins`, `app/collab/pin.py`); the host's own PC pins it for its own
+addresses by itself. Pinning below (`relay_cert_sha256`, policy
+`RelayCertSHA256`) is wired and still wins for every address. Phones load
+the pages over https:// from the relay port itself and connect wss:// on
+the same port, so each phone accepts the certificate once. A certificate IT
+sets (`relay_cert` / `relay_key`) always wins; plain ws:// is used only
+when the in-house network switch is on. Parts of the sections below that
+say the client does not read the fingerprint yet are out of date.
+
+**Dec 4, after Chief's review of PR 19:** the relay certificate code is now
+checked before the WebSocket handshake, because that handshake already
+carries the relay token. `pin.context()` first reads the relay's certificate
+with a bare TLS handshake (`pin.probe`, nothing sent), refuses it if it
+doesn't match ("Nothing was sent to it"), then trusts only that exact
+certificate for the real connection. An unencrypted in-house switch saved by
+the old Start Relay question is cleared once; an old saved `ws://` address of
+this PC's own relay is upgraded to `wss://`. websockets 13 is now the minimum.
+Phones still can't check the code: they are protected from eavesdropping,
+not from someone who intercepts the connection.
+
+**Dec 5, after the iPhone join test:** Safari looped on "This Connection Is
+Not Private" because the relay's own certificate lasted 825 days plus the 5
+minutes it is backdated, and Apple devices refuse a server certificate valid
+for more than 825 days. It now lasts 397 days from its start date. Start
+Relay replaces an existing certificate that lasts longer, so its certificate
+code changes once: the Start Relay message says so, and everyone who joined
+before needs the new code (phones open the link again).
+`tools/relay_cert.py` now defaults to 397 days and refuses more than 825.
+
+**Dec 5, "Share this document":** Live Collaboration now opens on two
+choices. *Share this document* starts this PC's relay (as Start Relay
+does, encrypted with its own certificate), opens a new room with a random
+key, joins it as host and shows a QR code and an invite link
+(`app/collab/invite.py`):
+`https://<this PC>:8765/#t=<relay token>&r=<room>&k=<room key>&c=<certificate>`.
+Everything after `#` stays on the device that opens it. Phones scan the
+code and join with nothing to type; another PC pastes the link under
+*Join*, which pins the certificate in `c` for that address before anything
+is sent (same check as a typed certificate code). Nobody types a room
+password any more: the room key travels in the link, so the link is the
+secret. A new share makes a new room and key, so an old link stops working
+once the host stops sharing. The by-hand fields are under *More connection
+options*. The phone page also had a bug where it cleared the token from
+the address bar before reading it, so phones were always refused with
+"Bad relay token"; it now reads the link first.
+
 How to make a certificate for the QuantiSheet relay, which ports to open,
 the Windows firewall commands, and how to pin the self-signed certificate
 by its fingerprint.
@@ -77,8 +128,9 @@ python tools/relay_cert.py C:\ProgramData\QuantiSheet --cn relay.example.test --
 
 `--san` may be repeated. A value that parses as an IP is stored as an IP
 name; anything else is stored as a DNS name. The common name is always
-included. `--days` defaults to 825, the same lifetime the app uses for its
-own self-signed signing certificate. `--bits` is 2048, 3072, or 4096
+included. `--days` defaults to 397, the same lifetime as
+the relay's own certificate, and may be at most 825: iPhones and Macs refuse
+a server certificate valid for longer (counted from its start date). `--bits` is 2048, 3072, or 4096
 (default 2048). `--force` replaces an existing pair. Without `--force` the
 tool stops if either file is already there.
 
@@ -103,7 +155,7 @@ Use the real host when you run it. Do not commit the files the tool wrote.
 Functions another program can call, without the command line:
 
 - `destinations(path)` → `(cert_path, key_path)`
-- `generate(cert_path, key_path, cn=..., sans=(), days=825, bits=2048, force=False)` → `Issued` (`.cert_path`, `.key_path`, `.fingerprint`)
+- `generate(cert_path, key_path, cn=..., sans=(), days=397, bits=2048, force=False)` → `Issued` (`.cert_path`, `.key_path`, `.fingerprint`)
 - `fingerprint_sha256(cert)` → colon-separated SHA-256. `cert` is PEM text, PEM or DER bytes, or a file path.
 - `fingerprint_matches(cert, expected)` → true when `expected` is that fingerprint. Colons, spaces, and case do not matter.
 - `main(argv)` → exit code 0, or 2 on a bad path or a refusal to overwrite.
