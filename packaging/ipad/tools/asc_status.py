@@ -24,13 +24,17 @@ API = "https://api.appstoreconnect.apple.com"
 
 
 def token():
-    key = base64.b64decode(os.environ["NOTARY_KEY_P8_BASE64"]).decode()
+    # Prefer the App Manager key (ASC_KEY_*, can edit the listing) shared
+    # with the Mac thread; fall back to the upload key (NOTARY_KEY_*, read-only)
+    pre = "ASC_KEY_" if os.environ.get("ASC_KEY_P8_BASE64") else "NOTARY_KEY_"
+    iss = os.environ["ASC_ISSUER_ID"] if pre == "ASC_KEY_" else os.environ["NOTARY_ISSUER_ID"]
+    print(f"(using the {pre}* key)")
+    key = base64.b64decode(os.environ[pre + "P8_BASE64"]).decode()
     now = int(time.time())
     return jwt.encode(
-        {"iss": os.environ["NOTARY_ISSUER_ID"], "iat": now, "exp": now + 1100,
-         "aud": "appstoreconnect-v1"},
+        {"iss": iss, "iat": now, "exp": now + 1100, "aud": "appstoreconnect-v1"},
         key, algorithm="ES256",
-        headers={"kid": os.environ["NOTARY_KEY_ID"], "typ": "JWT"})
+        headers={"kid": os.environ[pre + "ID"], "typ": "JWT"})
 
 
 TOKEN = None

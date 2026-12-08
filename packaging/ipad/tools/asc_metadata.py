@@ -93,8 +93,7 @@ def main():
     app = apps["data"][0]
     aid = app["id"]
 
-    print("APP")
-    patch("apps", aid, {"contentRightsDeclaration": L["contentRights"]})
+    # content rights cannot be set through the API (Roger: App Information page)
 
     print("APP INFO")
     infos = asc.get(f"/v1/apps/{aid}/appInfos")["data"]
@@ -118,7 +117,9 @@ def main():
         print("  no version in Prepare for Submission")
         return
     v = vers[0]
-    patch("appStoreVersions", v["id"], {"copyright": L["copyright"], "releaseType": "MANUAL"})
+    # the version must match the build's CFBundleShortVersionString to attach it
+    patch("appStoreVersions", v["id"], {"versionString": L["versionString"],
+                                        "copyright": L["copyright"], "releaseType": "MANUAL"})
     for loc in asc.get(f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations")["data"]:
         if loc["attributes"]["locale"] == L["locale"]:
             patch("appStoreVersionLocalizations", loc["id"], {
