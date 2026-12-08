@@ -1,0 +1,23 @@
+# App Store Connect, macOS side (Dec 8). Read-only status; Linux, never
+# prints keys, JWTs, emails or names.
+name: Mac App Store Connect status
+on:
+  push:
+    branches: [claude/project-thread-b50zs8]
+    paths: [".github/asc/mac_*.py", ".github/asc/mac_*.json", ".github/workflows/mac-asc.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pyjwt cryptography requests
+      - name: Read the macOS listing state
+        env:
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 || secrets.NOTARY_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.NOTARY_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.NOTARY_ISSUER_ID }}
+        run: python .github/asc/mac_status.py
