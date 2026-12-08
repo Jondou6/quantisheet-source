@@ -320,6 +320,7 @@ jobs:
           fi
           if [ "${{ github.event.inputs.mode }}" = "asc-listing" ]; then
             python3 packaging/ipad/tools/asc_metadata.py
+            python3 packaging/ipad/tools/asc_screenshots.py || echo "::warning::screenshot upload had errors"
             echo "---- after ----"
           fi
           python3 packaging/ipad/tools/asc_status.py

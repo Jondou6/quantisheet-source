@@ -46,7 +46,7 @@ def patch(kind, id_, attrs, rels=None):
     return send("PATCH", f"/v1/{kind}/{id_}", {"data": data})
 
 
-BOOLS = {"advertising", "ageAssurance", "gambling", "healthOrWellnessTopics", "lootBox",
+BOOLS = {"datingAndRelationships", "sharedLocation", "advertising", "ageAssurance", "gambling", "healthOrWellnessTopics", "lootBox",
          "messagingAndChat", "parentalControls", "unrestrictedWebAccess",
          "userGeneratedContent", "seventeenPlus"}
 SKIP = {"kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRatingOverride",
@@ -126,6 +126,15 @@ def main():
                 "description": L["description"], "keywords": L["keywords"],
                 "promotionalText": L["promotionalText"], "supportUrl": L["supportUrl"],
                 "marketingUrl": L["marketingUrl"]})
+
+    print("BUILD")
+    bl = asc.get("/v1/builds", **{"filter[app]": aid, "filter[version]": L["build"],
+                                  "filter[processingState]": "VALID", "limit": 1})["data"]
+    if bl:
+        send("PATCH", f"/v1/appStoreVersions/{v['id']}/relationships/build",
+             {"data": {"type": "builds", "id": bl[0]["id"]}})
+    else:
+        print(f"  build {L['build']} not found or not processed")
 
     print("APP REVIEW NOTES (contact details left for Roger)")
     rd = asc.get(f"/v1/appStoreVersions/{v['id']}/appStoreReviewDetail")
