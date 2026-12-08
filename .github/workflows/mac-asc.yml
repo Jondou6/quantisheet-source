@@ -33,12 +33,26 @@ jobs:
       - uses: actions/checkout@v4
       - run: pip install pyjwt cryptography requests
       - uses: actions/download-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && inputs.write_listing && inputs.shots_run_id != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.shots_run_id != ''
         with:
           name: QuantiSheet-macappstore-screenshots
           run-id: ${{ inputs.shots_run_id }}
           github-token: ${{ github.token }}
           path: shots
+      - name: Small previews of the screenshots (base64 JPEG in the log)
+        if: github.event_name == 'workflow_dispatch' && inputs.shots_run_id != ''
+        run: |
+          pip install pillow >/dev/null
+          python - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob("shots/*.png")):
+              im = Image.open(f)
+              print("SHOT", f, im.size)
+              b = io.BytesIO()
+              im.convert("RGB").resize((960, 600)).save(b, "JPEG", quality=70)
+              print("B64BEGIN " + base64.b64encode(b.getvalue()).decode() + " B64END")
+          PY
       - name: Write the macOS listing
         if: github.event_name == 'workflow_dispatch' && inputs.write_listing
         env:
