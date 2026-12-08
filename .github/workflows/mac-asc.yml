@@ -14,6 +14,10 @@ on:
         description: "Write the macOS listing, review notes, build and screenshots (never submits)"
         type: boolean
         default: false
+      add_to_testers:
+        description: "Add the newest Mac build to the internal TestFlight groups"
+        type: boolean
+        default: false
       shots_run_id:
         description: "Run id of a Mac App Store build whose screenshots to upload (blank: none)"
         type: string
@@ -64,3 +68,8 @@ jobs:
       - name: Read the macOS listing state
         if: always()
         run: python .github/asc/mac_status.py
+      - name: TestFlight state of the Mac builds
+        if: always()
+        env:
+          ADD: ${{ github.event_name == 'workflow_dispatch' && inputs.add_to_testers && '1' || '0' }}
+        run: python .github/asc/mac_testflight.py
