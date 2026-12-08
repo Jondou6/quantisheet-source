@@ -52,6 +52,9 @@ jobs:
               b = io.BytesIO()
               im.convert("RGB").resize((960, 600)).save(b, "JPEG", quality=70)
               print("B64BEGIN " + base64.b64encode(b.getvalue()).decode() + " B64END")
+              raw = base64.b64encode(open(f, "rb").read()).decode()
+              for i in range(0, len(raw), 50000):
+                  print(f"PNGPART {f} {i} " + raw[i:i + 50000])
           PY
       - name: Write the macOS listing
         if: github.event_name == 'workflow_dispatch' && inputs.write_listing
