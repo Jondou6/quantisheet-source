@@ -141,6 +141,23 @@ def main():
             print(f"    TestFlight: internal={da.get('internalBuildState')} external={da.get('externalBuildState')} "
                   f"autoNotify={da.get('autoNotifyEnabled')}")
 
+    print("\nTESTFLIGHT GROUPS (tester counts only, no addresses)")
+    groups = get(f"/v1/apps/{aid}/betaGroups", limit=50)
+    for g in (groups or {}).get("data", []):
+        ga = g["attributes"]
+        gb = get(f"/v1/betaGroups/{g['id']}/builds", limit=50)
+        nums = sorted({x["attributes"].get("version") for x in (gb or {}).get("data", [])}, key=lambda v: float(v) if v else 0)
+        gt = get(f"/v1/betaGroups/{g['id']}/betaTesters", limit=200)
+        print(f"  group id={g['id']} internal={ga.get('isInternalGroup')} allBuilds={ga.get('hasAccessToAllBuilds')} "
+              f"testers={len((gt or {}).get('data', []))} builds={nums}")
+    for b in (builds or {}).get("data", [])[:3]:
+        it = get(f"/v1/builds/{b['id']}/individualTesters", limit=50)
+        print(f"  build {b['attributes'].get('version')}: individual testers={len((it or {}).get('data', []))}")
+        bundle = get(f"/v1/builds/{b['id']}/buildBundles")
+        for bb in (bundle or {}).get("data", []):
+            print(f"    bundle {bb['attributes'].get('bundleId')} families={bb['attributes'].get('deviceProtocols') or bb['attributes'].get('supportedArchitectures')} "
+                  f"platformBuild={bb['attributes'].get('platformBuild')} minOS={bb['attributes'].get('minOsVersion')}")
+
     print("\nPRICING / AVAILABILITY")
     av = get(f"/v1/apps/{aid}/appAvailabilityV2")
     print(f"  availability record: {'present' if av and av.get('data') else 'MISSING'}")
