@@ -1216,6 +1216,40 @@ tut("bidworkbook", "Estimating", "Bid form workbook, addenda and builder's "
      "before sending if the bid moves."],
     try_=["Bid Form Workbook"], practice=False)
 
+tut("bidformexcel", "Estimating", "Fill a bid form from your spreadsheet", 3,
+    "Put the prices from your finished Excel bid sheet on the owner's bid "
+    "form - typed or scanned - with the math checked.",
+    ["Estimate > <b>Fill Bid Form from Excel</b> (on the web: Bid Tools > "
+     "<b>Bid Form from Excel</b>). The open PDF is used, or pick the bid "
+     "form or the whole spec book, then pick the completed spreadsheet.",
+     "<b>Find</b> shows the pages the bid form is on; change them if they "
+     "aren't right.",
+     "<b>Fill &amp; Check</b> puts each unit price and extended amount on the "
+     "form - in the form's own boxes, or in new boxes in the blank cells of "
+     "a scan - and the total under the last line. Every line is checked "
+     "(quantity x unit price) against the spreadsheet, and the total against "
+     "the sum; anything that doesn't add up is red. Nothing is saved until "
+     "you click <b>Save Filled PDF</b>.",
+     "The filled PDF does its own math: change a unit price in it and the "
+     "extended amount and the total change too.",
+     "<b>Save Bid Form Pages as Own File</b> saves just the bid form pages "
+     "of a spec book as a PDF of their own, ready to fill and send.",
+     "Keep it up to date: with <b>Keep the saved PDF up to date</b> ticked, "
+     "the saved PDF is linked to the spreadsheet. Every time you save the "
+     "spreadsheet (while QuantiSheet is open) the PDF is filled again and "
+     "the math checked: a short note says it's updated, or the mismatches "
+     "are listed. Estimate > <b>Linked Bid Forms</b> shows them (Fill Now, "
+     "Unlink). On iPhone and iPad, open the filled job and tap <b>Fill from "
+     "Linked Excel</b>, then pick the spreadsheet in Files."],
+    ["Amounts the owner already printed on the form (an allowance) are left "
+     "alone and counted in the total.",
+     "If the form and the spreadsheet list different lines, QuantiSheet "
+     "matches them by description. If you tick it, the AI picked in "
+     "Review > AI Connection can help; the box says where the text goes "
+     "(nothing leaves this PC with Local AI). The fill and the math check "
+     "never use AI."],
+    try_=["Fill Bid Form from Excel"], practice=False)
+
 
 # ------------------------------------------------------------- shortcuts
 SHORTCUTS = [

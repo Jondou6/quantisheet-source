@@ -878,11 +878,12 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                                 ("Bid Form Autopilot", "Bid Form", "form"),
                                 # where Help says they are (review, Nov 4)
                                 ("Bid Form Workbook", "Workbook", "book"),
+                                ("Fill Bid Form from Excel", "From Excel", "form"),
                                 ("Builder's Risk Quote Request",
                                  "Builder's Risk", "proposal"),
                                 ["Export Assembly Estimate (Excel)",
                                  "Export Estimate (CSV)", "Estimate"],
-                                ["Export My Estimate"]]),
+                                ["Export My Estimate", "Linked Bid Forms"]]),
         ("Civil", "Takeoff", [("Civil Takeoff (Trades)", "Takeoff",
                                "measure_volume"),
                               ("Work Notes Takeoff", "Notes", "list"),
