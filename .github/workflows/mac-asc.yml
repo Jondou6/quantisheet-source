@@ -1,23 +1,49 @@
-# App Store Connect, macOS side (Dec 8). Read-only status; Linux, never
-# prints keys, JWTs, emails or names.
+# App Store Connect, macOS side (Dec 8). Linux; never prints keys, JWTs,
+# emails or names. A push shows the state (read-only). Started by hand
+# with "write_listing" it fills in the macOS version from
+# .github/asc/mac_listing.json (and the screenshots from an earlier
+# Mac App Store build run). It never submits anything for review.
 name: Mac App Store Connect status
 on:
   push:
     branches: [claude/project-thread-b50zs8]
     paths: [".github/asc/mac_*.py", ".github/asc/mac_*.json", ".github/workflows/mac-asc.yml"]
   workflow_dispatch:
+    inputs:
+      write_listing:
+        description: "Write the macOS listing, review notes, build and screenshots (never submits)"
+        type: boolean
+        default: false
+      shots_run_id:
+        description: "Run id of a Mac App Store build whose screenshots to upload (blank: none)"
+        type: string
+        default: ""
 permissions:
   contents: read
+  actions: read
 jobs:
   status:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 || secrets.NOTARY_KEY_P8_BASE64 }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.NOTARY_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.NOTARY_ISSUER_ID }}
     steps:
       - uses: actions/checkout@v4
       - run: pip install pyjwt cryptography requests
-      - name: Read the macOS listing state
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.write_listing && inputs.shots_run_id != ''
+        with:
+          name: QuantiSheet-macappstore-screenshots
+          run-id: ${{ inputs.shots_run_id }}
+          github-token: ${{ github.token }}
+          path: shots
+      - name: Write the macOS listing
+        if: github.event_name == 'workflow_dispatch' && inputs.write_listing
         env:
-          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 || secrets.NOTARY_KEY_P8_BASE64 }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.NOTARY_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.NOTARY_ISSUER_ID }}
+          SHOTS_DIR: shots
+        run: python .github/asc/mac_listing.py
+      - name: Read the macOS listing state
+        if: always()
         run: python .github/asc/mac_status.py

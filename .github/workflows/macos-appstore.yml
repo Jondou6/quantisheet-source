@@ -19,6 +19,7 @@ name: Mac App Store build
 on:
   push:
     branches: [mac-appstore, claude/project-thread-b50zs8]
+    paths-ignore: [".github/asc/**", ".github/workflows/mac-asc.yml"]
   workflow_dispatch:
     inputs:
       upload_to_app_store_connect:
