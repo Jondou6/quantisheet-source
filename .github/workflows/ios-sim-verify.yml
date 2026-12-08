@@ -21,7 +21,7 @@ on:
       mode:
         description: "touch: the touch tests on three devices; store: App Store screenshots (6.9-inch iPhone, 13-inch iPad)"
         type: choice
-        options: [touch, store, asc-read]
+        options: [touch, store, asc-read, asc-listing]
         default: touch
 
 permissions:
@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   sim:
-    if: github.event.inputs.mode != 'store' && github.event.inputs.mode != 'asc-read'
+    if: github.event.inputs.mode != 'store' && !startsWith(github.event.inputs.mode, 'asc-')
     runs-on: macos-26
     timeout-minutes: 110
     steps:
@@ -297,7 +297,7 @@ jobs:
   # Read-only App Store Connect report (GET requests only, no changes):
   # what is filled in and what is still missing before submission.
   asc:
-    if: github.event.inputs.mode == 'asc-read'
+    if: startsWith(github.event.inputs.mode, 'asc-')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -309,4 +309,10 @@ jobs:
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
           pip install --quiet "pyjwt[crypto]"
+          # asc-listing: fill in the listing from packaging/ipad/store/listing.json
+          # (editable fields only; never attaches a build or submits)
+          if [ "${{ github.event.inputs.mode }}" = "asc-listing" ]; then
+            python3 packaging/ipad/tools/asc_metadata.py
+            echo "---- after ----"
+          fi
           python3 packaging/ipad/tools/asc_status.py

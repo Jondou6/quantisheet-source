@@ -1,0 +1,17 @@
+{
+ "bundleId": "com.quantisheet.app",
+ "locale": "en-US",
+ "name": "QuantiSheet",
+ "subtitle": "PDF takeoff and plan editing",
+ "promotionalText": "Measure lengths, areas and counts on your plans, mark them up, fill and sign, and save straight back to the original PDF. Works offline. No account.",
+ "description": "QuantiSheet turns your iPhone and iPad into a construction takeoff and PDF editing tool.\n\nOpen any plan PDF from Files, Mail or another app, set its scale (or use the scale printed on the sheet) and take off lengths, areas and counts right on the drawing. Your quantities are kept with the job.\n\nEdit the PDF itself: add text, white-out, redact, shapes, highlights, drawing and pictures, and add, remove or reorder pages. Fill in forms and sign. Save PDF writes your changes back to the original file, or share a copy to Files, Mail or AirDrop.\n\nEstimating, service and bid tools from the QuantiSheet desktop app come along too.\n\nEverything runs on your device. Your plans are never uploaded, and QuantiSheet works with no internet connection and no account.\n\nQuantiSheet can be set as the app PDFs always open in: in Files, touch and hold a PDF, tap Get Info, then Always Open With.\n\nQuantiSheet is free software under the GNU AGPL-3.0. The source code for every build is linked from the app's About screen.",
+ "keywords": "takeoff,construction,estimating,PDF editor,plans,blueprint,measure,markup,contractor,sign",
+ "primaryCategory": "PRODUCTIVITY",
+ "secondaryCategory": "BUSINESS",
+ "privacyPolicyUrl": "https://quantisheet.com/privacy.html",
+ "supportUrl": "https://quantisheet.com/",
+ "marketingUrl": "https://quantisheet.com/",
+ "copyright": "2026 Jon Dougherty, All State Services LLC",
+ "contentRights": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
+ "reviewNotes": "QuantiSheet is a construction takeoff and PDF editor that runs fully offline: the whole app (PDF.js and a WebAssembly Python engine) ships inside the bundle, and nothing is downloaded or uploaded. No login is needed. To try it: tap Open a PDF and pick any PDF (a plan sheet works best), or open a PDF from Files or Mail with Share, then QuantiSheet. Tap Takeoff, then Use it (or Calibrate) to set the scale, then Length and tap two points on the plan. Tap Edit for text, white-out and shapes; Save PDF saves over the original file when it was opened in place, or offers Save to Files. Service tools on the start screen open the work order and service forms; they need no PDF. Source code (AGPL-3.0) is linked from the start screen and the About screen."
+}
