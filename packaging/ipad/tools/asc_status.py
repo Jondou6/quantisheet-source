@@ -135,6 +135,11 @@ def main():
         print(f"  build {ba.get('version')} id={b['id']} state={ba.get('processingState')} "
               f"uploaded={ba.get('uploadedDate')} expired={ba.get('expired')} "
               f"usesNonExemptEncryption={ba.get('usesNonExemptEncryption')}")
+        bd = get(f"/v1/builds/{b['id']}/buildBetaDetail")
+        if bd and bd.get("data"):
+            da = bd["data"]["attributes"]
+            print(f"    TestFlight: internal={da.get('internalBuildState')} external={da.get('externalBuildState')} "
+                  f"autoNotify={da.get('autoNotifyEnabled')}")
 
     print("\nPRICING / AVAILABILITY")
     av = get(f"/v1/apps/{aid}/appAvailabilityV2")
