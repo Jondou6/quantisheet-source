@@ -466,7 +466,18 @@
     post({ type: "about" });
   }, true);
 
+  // In the app the start screen says "QuantiSheet", not "QuantiSheet Web"
+  // (Roger, Dec 8). Only the title's own text changes; the version line
+  // (a child span) stays.
+  function appTitle() {
+    const t = document.getElementById("qsWelcomeTitle");
+    const n = t && t.firstChild;
+    if (n && n.nodeType === 3 && n.nodeValue.trim() === "QuantiSheet Web") {
+      n.nodeValue = "QuantiSheet";
+    }
+  }
   function addSourceLinks() {
+    appTitle();
     if (LEGACY || !document.body) return;
     const hasOwn = document.querySelector("a[href*='github.com/Jondou6/quantisheet-source' i]");
     const title = document.getElementById("qsWelcomeTitle");
@@ -497,6 +508,7 @@
     addSourceLinks();
     if (!document.body || window.__qsSourceObserver) return;
     window.__qsSourceObserver = new MutationObserver(() => {
+      appTitle();
       if (sourceTimer) return;
       sourceTimer = setTimeout(() => { sourceTimer = 0; addSourceLinks(); }, 300);
     });

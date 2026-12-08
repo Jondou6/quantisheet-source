@@ -155,7 +155,9 @@ final class TouchUITests: XCTestCase {
             .withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
         sleep(settle)
         let after = probe()
-        let got = after != before
+        // only clicks count; the part after " | " (touches) is for the log
+        func clicks(_ s: String) -> Substring { s.split(separator: "|").first ?? Substring(s) }
+        let got = clicks(after) != clicks(before)
         note("tap '\(label)': probe before='\(before)' after='\(after)' -> \(got ? "WEB GOT THE TAP" : "NO CLICK REACHED THE WEB PAGE")")
         return got
     }

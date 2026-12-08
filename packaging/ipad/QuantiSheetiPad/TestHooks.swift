@@ -25,7 +25,11 @@ enum TestHooks {
         let js = """
         (function () {
           if (window.__qsTapProbe) return; window.__qsTapProbe = true;
-          var n = 0, last = "none";
+          var n = 0, last = "none", downs = 0, downOn = "none";
+          function nameOf(t) {
+            var el = t && t.closest ? (t.closest("button,[id]") || t) : t;
+            return (el && (el.id || el.textContent || el.tagName) || "?").toString().trim().slice(0, 24);
+          }
           function badge() {
             if (!document.body) return;
             var b = document.getElementById("qsTapProbe");
@@ -38,12 +42,18 @@ enum TestHooks {
                 "border-radius:5px;pointer-events:none;opacity:.9";
               document.body.appendChild(b);
             }
-            b.textContent = "TAP PROBE taps " + n + " last " + last;
+            // after " | ": touches that reached the page (pointerdown) and
+            // what was under them, to tell "no touch" from "touch, no click"
+            b.textContent = "TAP PROBE taps " + n + " last " + last + " | down " + downs + " on " + downOn;
           }
           document.addEventListener("click", function (e) {
             n++;
-            var el = e.target && e.target.closest ? (e.target.closest("button,[id]") || e.target) : e.target;
-            last = (el && (el.id || el.textContent || el.tagName) || "?").toString().trim().slice(0, 24);
+            last = nameOf(e.target);
+            badge();
+          }, true);
+          document.addEventListener("pointerdown", function (e) {
+            downs++;
+            downOn = nameOf(e.target) + "@" + Math.round(e.clientX) + "," + Math.round(e.clientY);
             badge();
           }, true);
           document.addEventListener("DOMContentLoaded", badge);

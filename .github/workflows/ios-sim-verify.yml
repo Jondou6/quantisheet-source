@@ -35,7 +35,7 @@ jobs:
   sim:
     if: github.event.inputs.mode != 'store'
     runs-on: macos-26
-    timeout-minutes: 80
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
 
@@ -99,6 +99,8 @@ jobs:
               "iphone16pro": ["iPhone 16 Pro", "iPhone 17 Pro", "iPhone 15 Pro"],
               "iphonese": ["iPhone SE (3rd generation)", "iPhone SE (2nd generation)", "iPhone 16e"],
               "ipadair11": ["iPad Air 11-inch (M3)", "iPad Air 11-inch (M2)", "iPad Air (5th generation)", "iPad (A16)"],
+              # the iPad the TestFlight build tests on (Service tools tap, Dec 7)
+              "ipadpro13": ["iPad Pro 13-inch (M5)", "iPad Pro 13-inch (M4)"],
           }
           out = open(os.environ["GITHUB_OUTPUT"], "a")
           for key, prefs in want.items():
@@ -118,10 +120,11 @@ jobs:
           SIM_IPHONE16PRO: ${{ steps.sims.outputs.iphone16pro }}
           SIM_IPHONESE: ${{ steps.sims.outputs.iphonese }}
           SIM_IPADAIR11: ${{ steps.sims.outputs.ipadair11 }}
+          SIM_IPADPRO13: ${{ steps.sims.outputs.ipadpro13 }}
         run: |
           mkdir -p shots
           status=0
-          for key in iphone16pro iphonese ipadair11; do
+          for key in iphone16pro iphonese ipadair11 ipadpro13; do
             var="SIM_$(echo $key | tr a-z A-Z)"
             udid="${!var}"
             [ -z "$udid" ] && { echo "skip $key"; continue; }
