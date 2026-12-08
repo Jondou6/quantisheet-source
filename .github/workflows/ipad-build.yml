@@ -23,6 +23,10 @@ on:
         description: "Upload to TestFlight if the signing secrets exist"
         type: boolean
         default: false
+      skip_tap_tests:
+        description: "Skip TouchUITests/StoreShotsUITests here (only with Roger's OK for that build; they run in ios-sim-verify)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -126,6 +130,12 @@ jobs:
       - name: Build and test (iPad simulator)
         working-directory: packaging/ipad
         run: |
+          # Roger, Dec 8 (build 7 only): skip the finger-tap tests here
+          SKIP_TAPS=""
+          if [ "${{ github.event.inputs.skip_tap_tests }}" = "true" ]; then
+            SKIP_TAPS="-skip-testing:QuantiSheetiPadUITests/TouchUITests -skip-testing:QuantiSheetiPadUITests/StoreShotsUITests"
+            echo "::warning::finger-tap tests skipped for this build (approved for build 7)"
+          fi
           mkdir -p build
           set -o pipefail
           xcodebuild test \
@@ -133,12 +143,17 @@ jobs:
             -scheme "$SCHEME" \
             -destination "id=${{ steps.sim.outputs.ipad }}" \
             -resultBundlePath build/TestResults-ipad.xcresult \
+            $SKIP_TAPS \
             CODE_SIGNING_ALLOWED=NO \
             | tee build-test-ipad.log || { tail -n 150 build-test-ipad.log; exit 1; }
 
       - name: Build and test (iPhone simulator)
         working-directory: packaging/ipad
         run: |
+          SKIP_TAPS=""
+          if [ "${{ github.event.inputs.skip_tap_tests }}" = "true" ]; then
+            SKIP_TAPS="-skip-testing:QuantiSheetiPadUITests/TouchUITests -skip-testing:QuantiSheetiPadUITests/StoreShotsUITests"
+          fi
           mkdir -p build
           set -o pipefail
           xcodebuild test \
@@ -146,6 +161,7 @@ jobs:
             -scheme "$SCHEME" \
             -destination "id=${{ steps.sim.outputs.iphone }}" \
             -resultBundlePath build/TestResults-iphone.xcresult \
+            $SKIP_TAPS \
             CODE_SIGNING_ALLOWED=NO \
             | tee build-test-iphone.log || { tail -n 150 build-test-iphone.log; exit 1; }
 
