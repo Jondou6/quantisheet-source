@@ -213,6 +213,12 @@
     const mine = all.filter((m) => !unchanged(m)).map((m) => ({ page: m.page, type: m.type,
                                                                  group: m.group || "", pts: m.pts }));
     const payload = { v: 1, scales: d.scales, marks: mine, from: "QuantiSheet web" };
+    // a locked (encrypted) PDF: the takeoff and removed marks can't be
+    // written into it (they'd be lost while the job said "saved")
+    if (doc.isEncrypted && (removed || mine.length)) {
+      throw (window.QSEdit && window.QSEdit.lockedError ? window.QSEdit.lockedError("takeoff")
+        : new Error("this PDF is locked (encrypted by its owner), so the takeoff can't be written into it. Nothing was saved."));
+    }
     removeEmbedded(PDFLib, doc, EMB);
     if (mine.length || d.scales.length) {
       await doc.attach(new TextEncoder().encode(JSON.stringify(payload)), EMB,

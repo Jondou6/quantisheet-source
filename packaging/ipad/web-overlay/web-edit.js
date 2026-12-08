@@ -565,6 +565,7 @@
   // | {blank: true, size: [w, h]} | {insert: index in extra}]
   async function applyPages(bytes, plan, extraBytes) {
     const src = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+    if (src.isEncrypted) throw lockedError("page changes");
     const out = await PDFLib.PDFDocument.create();
     const extra = extraBytes ? await PDFLib.PDFDocument.load(extraBytes, { ignoreEncryption: true }) : null;
     const fromSrc = plan.filter((p) => p.from !== undefined).map((p) => p.from);
@@ -1720,12 +1721,25 @@
   }
 
   // ---- saving ------------------------------------------------------------
+  // the error for a locked PDF: nothing is saved, and the screen says why
+  function lockedError(what) {
+    const e = new Error("this PDF is locked (encrypted by its owner), so your " + what +
+      " can't be written into it. Nothing was saved. Undo the " + what +
+      " to save it as it is, or ask for an unlocked copy.");
+    e.locked = true;
+    return e;
+  }
+  QSEdit.lockedError = lockedError;
   // the PDF as it stands, with PDF.js's notes and drawings and these edits
   async function bake() {
     closeEditor(true);
     const base = await app.pdfDocument.saveDocument();
     if (!hasEdits()) return { bytes: base, report: { removed: 0, covered: 0 } };
     const doc = await PDFLib.PDFDocument.load(base, { ignoreEncryption: true, updateMetadata: false });
+    // a locked (encrypted) PDF: what this editor writes into it can't be
+    // read back - the edit was lost while "Saved" was shown (Dec 8, on
+    // a 389-page project manual locked by its owner). Say so, save nothing.
+    if (doc.isEncrypted) throw lockedError("edits");
     const got = await writeEdits(doc, realEdits());
     // no object streams: pdf-lib writes some big spec books' object streams
     // so that the desktop and the Python tools see no pages (web-jobs.js)

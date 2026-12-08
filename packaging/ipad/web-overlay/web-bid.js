@@ -478,7 +478,7 @@
       if (f.name !== linked.sheet) say("Note: this bid form was linked to " + linked.sheet + "; filling from " + f.name + ".");
       files.sheet = f; fn.textContent = f.name;
       const r = await fill("Filling from the linked spreadsheet " + f.name + "…");
-      if (r && r.kept !== false) say((r.math_ok ? "Updated from " + f.name + ": total " + money(r.total_pdf) + ", math checked." :
+      if (r && r.kept !== false) say((r.math_ok ? "Updated from " + f.name + ": " + (r.final_words || "total") + " " + money(r.final_total != null ? r.final_total : r.total_pdf) + ", math checked." :
         "Updated from " + f.name + " - " + r.problems.length + " thing(s) to check (red lines).") + " Save Job keeps it.", !r.math_ok);
     };
     async function pickSheet() {
