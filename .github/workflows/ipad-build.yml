@@ -24,7 +24,7 @@ on:
         type: boolean
         default: false
       skip_tap_tests:
-        description: "Skip TouchUITests/StoreShotsUITests here (only with Roger's OK for that build; they run in ios-sim-verify)"
+        description: "Also skip TouchUITests here (only with Roger's OK for that build; they run in ios-sim-verify)"
         type: boolean
         default: false
 
@@ -131,9 +131,12 @@ jobs:
         working-directory: packaging/ipad
         run: |
           # Roger, Dec 8 (build 7 only): skip the finger-tap tests here
-          SKIP_TAPS=""
+          # StoreShotsUITests only makes App Store pictures (ios-sim-verify
+          # mode=store); it is not a check, and a screenshot timeout in it
+          # stopped build 9 (Dec 8)
+          SKIP_TAPS="-skip-testing:QuantiSheetiPadUITests/StoreShotsUITests"
           if [ "${{ github.event.inputs.skip_tap_tests }}" = "true" ]; then
-            SKIP_TAPS="-skip-testing:QuantiSheetiPadUITests/TouchUITests -skip-testing:QuantiSheetiPadUITests/StoreShotsUITests"
+            SKIP_TAPS="$SKIP_TAPS -skip-testing:QuantiSheetiPadUITests/TouchUITests"
             echo "::warning::finger-tap tests skipped for this build (approved for build 7)"
           fi
           mkdir -p build
@@ -150,9 +153,12 @@ jobs:
       - name: Build and test (iPhone simulator)
         working-directory: packaging/ipad
         run: |
-          SKIP_TAPS=""
+          # StoreShotsUITests only makes App Store pictures (ios-sim-verify
+          # mode=store); it is not a check, and a screenshot timeout in it
+          # stopped build 9 (Dec 8)
+          SKIP_TAPS="-skip-testing:QuantiSheetiPadUITests/StoreShotsUITests"
           if [ "${{ github.event.inputs.skip_tap_tests }}" = "true" ]; then
-            SKIP_TAPS="-skip-testing:QuantiSheetiPadUITests/TouchUITests -skip-testing:QuantiSheetiPadUITests/StoreShotsUITests"
+            SKIP_TAPS="$SKIP_TAPS -skip-testing:QuantiSheetiPadUITests/TouchUITests"
           fi
           mkdir -p build
           set -o pipefail
@@ -336,3 +342,27 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "SOURCE TAG: ${TAG} -> $GITHUB_SHA"
+
+  # Internal testers only see builds added to the internal TestFlight group
+  # (Dec 8: builds 8 and 13 were uploaded but never added). Waits for Apple's
+  # processing on a cheap Linux runner, then adds this build.
+  testflight-group:
+    needs: build
+    if: github.event.inputs.upload_testflight == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add this build to the internal TestFlight group
+        env:
+          NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          pip install --quiet "pyjwt[crypto]"
+          BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+          if [ "${GITHUB_RUN_ATTEMPT}" != "1" ]; then BUILD_NUMBER="${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"; fi
+          python3 packaging/ipad/tools/asc_add_build.py --version "$BUILD_NUMBER" --wait 60 | tee -a "$GITHUB_STEP_SUMMARY"

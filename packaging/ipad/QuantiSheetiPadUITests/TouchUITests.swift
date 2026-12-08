@@ -95,8 +95,15 @@ final class TouchUITests: XCTestCase {
     }
 
     /// Edit is on: iPhone shows the edit bar's Done, iPad the edit row's Select.
+    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    /// iPhone: the edit bar's Done (or Select) means Edit is on. iPad: the
+    /// Takeoff panel has a Done of its own (w6p run, Dec 8: the test tapped
+    /// it, then turned Edit off by mistake), so only Select or the Edit
+    /// toggle's value count there.
     private func editIsOn() -> Bool {
-        if button("Done").exists || button("Select").exists { return true }
+        if button("Select").exists { return true }
+        if isPhone && button("Done").exists { return true }
         let e = button("Edit")
         return e.exists && "\(e.value ?? "")" == "1"
     }
@@ -157,7 +164,20 @@ final class TouchUITests: XCTestCase {
         let after = probe()
         // only clicks count; the part after " | " (touches) is for the log
         func clicks(_ s: String) -> Substring { s.split(separator: "|").first ?? Substring(s) }
-        let got = clicks(after) != clicks(before)
+        var got = clicks(after) != clicks(before)
+        // Right after a PDF opens (or the Files picker closes) WebKit can
+        // drop the click of a touch that did reach the page (w6p run, Dec 8:
+        // "down 1 on qsTakeoffBtn", no click, on the 13-inch iPad only).
+        // Log it plainly and tap once more, as a person would.
+        if !got && after != before {
+            note("tap '\(label)': the touch reached the page but no click came (page busy?); tapping once more")
+            sleep(2)
+            let again = probe()
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: b.frame.midX, dy: b.frame.midY)).tap()
+            sleep(settle)
+            got = clicks(probe()) != clicks(again)
+        }
         note("tap '\(label)': probe before='\(before)' after='\(after)' -> \(got ? "WEB GOT THE TAP" : "NO CLICK REACHED THE WEB PAGE")")
         return got
     }
@@ -175,7 +195,7 @@ final class TouchUITests: XCTestCase {
     private func leaveEditIfOn() {
         if editIsOn() && (button("Done").exists || !button("Takeoff").isHittable) {
             note("Edit was on after opening; leaving it")
-            fingerTap(button("Done").exists ? "Done" : "Edit")
+            fingerTap(isPhone && button("Done").exists ? "Done" : "Edit")
         }
     }
 
@@ -262,7 +282,7 @@ final class TouchUITests: XCTestCase {
         // the Edit toggle's value is 1.
         if editIsOn() {
             note("Edit was already on; turning it off first")
-            fingerTap(button("Done").exists ? "Done" : "Edit")
+            fingerTap(isPhone && button("Done").exists ? "Done" : "Edit")
         }
         XCTAssertTrue(fingerTap("Edit"), "tap on Edit did not reach the page")
         shot("after-tap-edit")

@@ -15,6 +15,7 @@ import re
 import os
 import shutil
 import sys
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -92,8 +93,12 @@ def main(argv=None):
         else:
             url = args.base_url + urllib.request.quote(rel)
             req = urllib.request.Request(url, headers={"User-Agent": "quantisheet-ipad-build"})
-            with urllib.request.urlopen(req, timeout=120) as resp, open(out, "wb") as fh:
-                shutil.copyfileobj(resp, fh)
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp, open(out, "wb") as fh:
+                    shutil.copyfileobj(resp, fh)
+            except urllib.error.HTTPError as e:
+                bad.append(rel + f"  (HTTP {e.code} from the live site)")
+                continue
         stripped = strip_cf_beacon(out)
         if stripped:
             print(f"removed Cloudflare analytics beacon from {rel}")
