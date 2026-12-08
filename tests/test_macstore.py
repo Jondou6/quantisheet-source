@@ -268,3 +268,9 @@ def test_spec_makes_the_helper_for_the_store_build():
     spec = open(os.path.join(ROOT, "quantisheet.spec"),
                 encoding="utf-8").read()
     assert '"QuantiSheet Helper"' in spec
+
+
+def test_store_screenshots_are_the_mac_app_store_size():
+    from app import storeshots
+    assert storeshots.FINAL == (2880, 1800)          # 16:10, Retina
+    assert storeshots.LOGICAL == (1440, 900)

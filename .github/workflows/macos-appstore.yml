@@ -161,6 +161,28 @@ jobs:
           sys.exit(1 if bad or not r.get("ok") else 0)
           PY
 
+      - name: App Store screenshots (made by the sandboxed build itself)
+        continue-on-error: true
+        run: |
+          APP="$RUNNER_TEMP/sbx/QuantiSheet.app"
+          SHOTS="$HOME/Library/Containers/com.quantisheet.app/Data/store-shots"
+          rm -rf "$SHOTS"
+          QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 QUANTISHEET_STORE_SHOTS="$SHOTS" \
+            "$APP/Contents/MacOS/QuantiSheet" > shots-stdout.txt 2>&1 &
+          PID=$!
+          for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 2; done
+          kill $PID 2>/dev/null || true
+          tail -n 20 shots-stdout.txt || true
+          mkdir -p store-shots && cp "$SHOTS"/*.png store-shots/
+          for f in store-shots/*.png; do sips -g pixelWidth -g pixelHeight "$f"; done
+
+      - name: Upload App Store screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantiSheet-macappstore-screenshots
+          path: store-shots/*.png
+          if-no-files-found: warn
+
       - name: Import Mac App Store certificates (only if secrets exist)
         id: mas
         env:
