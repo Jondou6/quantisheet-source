@@ -46,10 +46,10 @@ def patch(kind, id_, attrs, rels=None):
     return send("PATCH", f"/v1/{kind}/{id_}", {"data": data})
 
 
-BOOLS = {"datingAndRelationships", "sharedLocation", "advertising", "ageAssurance", "gambling", "healthOrWellnessTopics", "lootBox",
+BOOLS = {"datingAndRelationships", "sharedLocation", "socialMedia", "socialMediaAgeRestricted", "advertising", "ageAssurance", "gambling", "healthOrWellnessTopics", "lootBox",
          "messagingAndChat", "parentalControls", "unrestrictedWebAccess",
          "userGeneratedContent", "seventeenPlus"}
-SKIP = {"kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRatingOverride",
+SKIP = {"gracRatingClassificationNumber", "kidsAgeBand", "ageRatingOverride", "ageRatingOverrideV2", "koreaAgeRatingOverride",
         "developerAgeRatingInfoUrl"}
 
 
