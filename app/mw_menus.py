@@ -8,9 +8,10 @@ from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import QApplication, QToolBar
 from . import icons, settings, takeoff
 from .main_window import TOOL_MENU, log
+from .mw_pdftools import PdfToolsMixin
 
 
-class MenusMixin:
+class MenusMixin(PdfToolsMixin):
     """MainWindow's menus methods (see main_window.py)."""
 
     def _build_menus(self):
@@ -307,6 +308,7 @@ class MenusMixin:
         self._act(mk, "Line Styles…", None, self.line_styles, False)
         self._act(mk, "Hatch Patterns…", None, self.hatch_patterns, False)
         self._act(mk, "Layers…", None, self.layers)
+        self._pdftools_markup_menu(mk)         # My Stamps (Dec 7)
 
         fsm = menus["Fill & Sign"]
         fsm.addSeparator()
@@ -552,6 +554,7 @@ class MenusMixin:
         self._act(p, "Crop Pages", None, lambda: self.set_tool("crop"))
         self._act(p, "Bates Numbering…", None, self.bates)
         self._act(p, "Watermark…", None, self.watermark)
+        self._pdftools_pages_menu(p)           # Clean Up Pages (Dec 7)
 
         dm = mb.addMenu("&Document")
         self._act(dm, "Make Searchable (OCR)…", None, self.make_searchable)
@@ -575,6 +578,7 @@ class MenusMixin:
         self._act(dm, "Flatten Markups && Fields…", None, self.flatten)
         self._act(dm, "Auto Bookmark (Link Details)…", None,
                   lambda: self._boost("autobookmark"))
+        self._pdftools_document_menu(dm)       # Links, Tags, Word Count
 
         tl = mb.addMenu("&Tools")
         self._act(tl, "Action Wizard (Batch Process)…", None, self.batch,
@@ -642,6 +646,8 @@ class MenusMixin:
         self._act(r, "AI: Find RFIs && Questions…", None, self.ai_find_rfis)
         self._act(r, "Local AI Models…", None, lambda: self.ai_models(),
                   False)
+        self._act(r, "AI Connection (Local or Claude)…", None,
+                  lambda: self.ai_connection(), False)
         r.addSeparator()
         r.addAction(self.rfi_dock.toggleViewAction())
         self._act(r, "New RFI…", None, lambda: self.new_rfi("RFI"))

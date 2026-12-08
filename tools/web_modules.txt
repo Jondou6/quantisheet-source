@@ -3,6 +3,7 @@
 # load (tools/web_test, QS_TRACE) plus the few the 25 dialogs' buttons load;
 # no AI, licensing, collaboration, mail or update-check code.
 app
+app.a11y_tags
 app.acrobat
 app.ai_quantities
 app.annotate
@@ -11,6 +12,7 @@ app.assembly_csv
 app.assembly_ui
 app.audit
 app.audit_ui
+app.autotag
 app.bidbuild
 app.bidbuild_ui
 app.bidsubmittal
@@ -21,6 +23,7 @@ app.bidterms
 app.bidterms_ui
 app.billing_ui
 app.bls_core
+app.bookmark_tools
 app.calculators
 app.calculators_ui
 app.costbook
@@ -72,6 +75,9 @@ app.money
 app.ocr
 app.oldnames
 app.overlay
+app.pageclean
+app.pagetools
+app.pdflinks
 app.pdfmeasure
 app.pm
 app.pm.schema
@@ -107,6 +113,7 @@ app.specgap
 app.specmfrs
 app.specmfrs_ui
 app.specs
+app.stampkit
 app.structcalc
 app.styles
 app.takeoff
@@ -117,6 +124,7 @@ app.updatecheck
 app.vocab
 app.vocab_core
 app.webapi
+app.webapi_pdf
 app.webmarks
 app.webqt
 app.assemblies_webui

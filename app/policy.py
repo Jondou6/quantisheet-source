@@ -41,6 +41,9 @@ SETTINGS = {
                         "relay-token.txt)"),
     "DisableAI": (bool, "Turn off the local AI features"),
     "AIHost": (str, "Ollama address (default http://localhost:11434)"),
+    "DisableCloudAI": (bool, "No Claude with a user's own API key "
+                             "(Review > AI Connection): the AI features "
+                             "stay on the local model"),
     "OfflineMode": (bool, "No internet use at all (every item below)"),
     "DisableAerial": (bool, "No aerial photos, address lookup or site "
                             "layers (USGS, Census, FEMA, USFWS)"),
@@ -118,6 +121,9 @@ NETWORK = {
     "quantilink": ("DisableQuantiLink", ["the QuantiLink server "
                                          "(QuantiLinkURL)"]),
     "ai": ("DisableAI", ["localhost:11434 (or AIHost)"]),
+    # only when a user turns on Claude with their own API key (off by
+    # default; app/ai/cloud.py)
+    "cloudai": ("DisableCloudAI", ["api.anthropic.com"]),
     # Package Tracker > Check Status (packages_live.HOSTS), only with a
     # carrier's keys and only when someone clicks it
     "packages": ("DisablePackageStatus", ["onlinetools.ups.com",

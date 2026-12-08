@@ -212,6 +212,24 @@
       T + "#qsTakeoffPanel label:has(>input[type=checkbox])," + T + "#qsTakeoffPanel label:has(>input[type=radio])" +
       "{display:flex!important;align-items:center;gap:8px;min-height:44px;margin:0!important;cursor:pointer}" +
       T + "#qsTakeoffPanel{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}" +
+      // a short screen (a phone on its side gets this layout from 700 px):
+      // the measuring tools come right under the column's title, then the
+      // name and the scale; the downloads and the notes go last. Before,
+      // Length sat under the bottom edge of an iPhone 16 Pro on its side
+      "@media (max-height:520px){" +
+      T + "#qsTakeoffPanel:not(.qsLow){display:flex!important;flex-wrap:wrap;align-content:flex-start;gap:0 6px}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>*{flex:1 1 100%;order:5;min-width:0}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>:first-child{order:0}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>#qsTools{order:1}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>#qsNameRow{order:2}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>#qsScaleNow{order:3}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>#qsPreset," + T + "#qsTakeoffPanel:not(.qsLow)>#qsPreset+button" +
+      "{order:4;flex:0 1 auto}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>#qsCal{order:4}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>#qsTotals{order:6}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>:nth-child(2){order:8}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>#qsHint{order:9}" +
+      T + "#qsTakeoffPanel:not(.qsLow)>[style*='display: none']," + T + "#qsTakeoffPanel:not(.qsLow)>[hidden]{display:none!important}}" +
       // Fill & Sign's bar under the top row (web-sign.js places it)
       T + "#qsSignBar{padding:4px 10px!important}" +
       // the Estimate, Bid Tools, Calculators and Service windows and the

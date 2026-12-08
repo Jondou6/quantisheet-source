@@ -236,8 +236,8 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     const menu = await page.evaluate(() => [...document.querySelectorAll('#secondaryToolbar button')].filter((x) => x.offsetParent).map((x) => {
       const q = x.getBoundingClientRect(); const sp = x.querySelector('span'); const t = sp ? sp.getBoundingClientRect() : q;
       return { id: x.id, w: Math.round(q.width), h: Math.round(q.height), cut: t.right > q.right + 0.5 || t.height > 30, r: Math.round(q.right) }; }));
-    say(menu.map((x) => x.id).join(',') === 'secondaryPrint,firstPage,lastPage,pageRotateCw,pageRotateCcw,documentProperties',
-        name + ': >> is a short menu, Print first: ' + menu.map((x) => x.id).join(', '));
+    say(menu.map((x) => x.id).join(',') === 'secondaryPrint,qsPdfMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,documentProperties',
+        name + ': >> is a short menu, Print first, then PDF Tools: ' + menu.map((x) => x.id).join(', '));
     say(menu.every((x) => x.w >= 240 && x.h >= 44 && !x.cut && x.r <= w), name + ': >> rows full width, finger-sized, names on one line, on screen' +
         (menu.some((x) => x.w < 240 || x.h < 44 || x.cut) ? ': ' + JSON.stringify(menu) : ''));
     await page.screenshot({ path: WORK + '/' + w + '-4more.png' });

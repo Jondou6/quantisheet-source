@@ -233,6 +233,12 @@ and in the folders you choose).</li>
 sent to an outside AI service. Your IT department can point QuantiSheet at
 an Ollama server on another computer (the AIHost setting); then the text
 the AI reads goes to that server.</li>
+<li><b>Claude with your own key</b>: off unless you turn it on in Review
+&gt; AI Connection and type your own Anthropic API key. Then the AI
+features send what they ask, including the document text they read, to
+Anthropic's API (api.anthropic.com) over HTTPS instead of the local model,
+under your Anthropic account and its terms. The key is kept on this
+computer with Windows' own encryption.</li>
 <li><b>Your name on your work</b>: markups, measurements and records
 carry the name set in QuantiSheet (your Windows user name unless you
 change it). It is saved inside the PDFs and job files, so anyone you give
@@ -310,7 +316,8 @@ saved; keep them somewhere private.</p>
 <p>IT can turn off the weather, site lookups, price indexes, DocuSign,
 Dropbox, Send with QuantiLink, package status and automatic error reports
 for everyone, each by its own setting or all at once (the OfflineMode
-setting){_updates_it()} and the AI features (DisableAI).</p>
+setting){_updates_it()}, the AI features (DisableAI) and Claude with
+your own key (DisableCloudAI).</p>
 <h3>Deleting your data</h3>
 <p>Your drawings and job folders are yours and stay where you put them.
 QuantiSheet's own settings, recovery copies and price database are in

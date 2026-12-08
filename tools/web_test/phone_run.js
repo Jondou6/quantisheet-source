@@ -54,7 +54,7 @@ const say = (ok, what) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ')
 // the iPad's layout brought down to a phone (1.1.60-w6j): the website's
 // first five tools and More tools along the bottom, the rest in its sheet
 const WEBSITE = ['Open', 'Edit', 'Save PDF', 'Fill & Sign', 'Takeoff', 'More tools'];
-const MORE_TOOLS = ['Estimate', 'Service', 'Bid Tools', 'Calculators'];
+const MORE_TOOLS = ['Estimate', 'Service', 'Bid Tools', 'PDF Tools', 'Calculators'];
 const EDIT = ['Done', 'Select', 'Text', 'White-out', 'Redact', 'Shapes', 'Draw', 'Highlight',
   'Image', 'Delete', 'Save Job', 'Save PDF', 'Pages'];
 

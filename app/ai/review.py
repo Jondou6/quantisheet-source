@@ -1,6 +1,9 @@
 """AI review helpers backed by a local Ollama model.
 
-Nothing leaves the computer: requests go to Ollama on localhost.
+Nothing leaves the computer: requests go to Ollama on localhost - unless
+the user has turned on Claude with their own API key (Review > AI
+Connection, app/ai/cloud.py; off by default), when _ollama() and
+stream() send the prompt to Claude instead.
 """
 import http.client
 import json
@@ -239,7 +242,19 @@ def _slow(model):
             "again - the model stays loaded for 30 minutes after a run.")
 
 
+def _cloud():
+    """app.ai.cloud when the user picked Claude, else None."""
+    from . import cloud
+    return cloud if cloud.enabled() else None
+
+
 def _ollama(prompt, model=MODEL, host=HOST, json_mode=False):
+    c = _cloud()
+    if c is not None:
+        try:
+            return c.complete(prompt, json_mode=json_mode)
+        except c.CloudError as e:
+            raise AIError(str(e)) from None
     host = _allowed_host(host)
     body = {"model": model, "prompt": prompt, "stream": False,
             "keep_alive": KEEP_ALIVE,
@@ -307,6 +322,12 @@ def stream(prompt, on_text=None, model=None, host=HOST, num_ctx=2048,
     """A short generation, streamed: on_text(piece) is called as tokens
     arrive (from the calling thread). Returns the whole reply. The model
     stays loaded for 30 minutes so the next draft starts at once (v36)."""
+    c = _cloud()
+    if c is not None:
+        try:
+            return c.stream(prompt, on_text)
+        except c.CloudError as e:
+            raise AIError(str(e)) from None
     model = model or MODEL
     host = _allowed_host(host)
     body = {"model": model, "prompt": prompt, "stream": True,

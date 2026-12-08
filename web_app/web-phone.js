@@ -31,7 +31,7 @@
   // the website's toolbar order: the first five on the bottom row, the
   // rest in More tools
   const VIEW = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
-                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebCalc"];
+                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebPdf", "qsWebCalc"];
   const MAIN = 5;
   const SHAPES = ["rect", "ellipse", "line", "arrow"];
   // the icons, shared with the iPad's layout (web-tablet.js)
@@ -62,6 +62,7 @@
     qsWebEstimate: SVG("<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v4'/>"),
     qsWebService: SVG("<path d='M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 0-2-2z'/>"),
     qsWebBid: SVG("<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4V3h6v1M8 10h8M8 14h8M8 18h5'/>"),
+    qsWebPdf: SVG("<path d='M7 3h7l4 4v14H7z'/><path d='M14 3v4h4M10 12h5M10 16h5'/>"),
     qsWebCalc: SVG("<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M8 6h8v4H8zM8 14h1M12 14h1M16 14h0M8 18h1M12 18h1'/>")
   };
   if (typeof window !== "undefined") window.QSIcons = ICON;
@@ -231,6 +232,10 @@
       // the takeoff strip sits on the bottom bar, not under it
       B + "#qsTakeoffPanel.qsLow{top:auto!important;bottom:calc(var(--qsBotH,56px) + var(--qsStripH,0px))!important;" +
       "height:38vh!important;z-index:100000}" +
+      // a phone on its side (a short screen): the strip a little taller, so
+      // the scale and both rows of measuring tools show without scrolling
+      // it (Clear sat under its edge on an iPhone SE on its side)
+      "@media (max-height:500px){" + B + "#qsTakeoffPanel.qsLow{height:max(38vh,192px)!important}}" +
       "#qsScaleRow{display:none}" +
       B + "#qsTakeoffPanel.qsLow #qsScaleRow{display:flex;order:-4;gap:6px;align-items:center;flex-wrap:wrap;" +
       "margin:0 0 4px}" +
@@ -698,7 +703,7 @@
                 el("button", "qsZoomIn", "+", "Zoom in", () => app.pdfDocument && app.zoomIn()));
     document.body.appendChild(zoom);
     // More tools: the website's tools after the first five, in a sheet
-    toolsBtn = el("button", "qsMoreTools", "More tools", "Estimate, Service, Bid Tools, Calculators", openTools);
+    toolsBtn = el("button", "qsMoreTools", "More tools", "Estimate, Service, Bid Tools, PDF Tools, Calculators", openTools);
     label(toolsBtn, ICON.qsMoreTools);
     const ts = el("div", "qsToolSheet");
     ts.hidden = true;

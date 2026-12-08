@@ -24,8 +24,14 @@ GROUPS = [("Licensing", "Licensing and sign-in",
             "DisableBrowserAddon", "DropboxAppKey",
             "DisableQuantiLink",
             "QuantiLinkURL", "QuantiLinkKey", "DisableAI",
+            "DisableCloudAI",
             "DisableUpdateCheck"])]
 EXPLAIN = {
+    "DisableCloudAI": "Turns off Review > AI Connection > Claude, where a "
+    "user can send the AI features' prompts (which carry document text) to "
+    "Anthropic's API (api.anthropic.com) with their own API key instead of "
+    "the local model. It is off until a user turns it on. DisableAI and "
+    "OfflineMode turn it off too.",
     "DisableUpdateCheck": "Turns off the once-a-day update check. The team "
     "copy downloads one small signed file from the team update host (see "
     "IT_DEPLOYMENT.md), sends no user data, and installs an update only when "

@@ -191,8 +191,8 @@ const scrollTop = (page) => page.evaluate(() => document.getElementById('viewerC
       sw <= 150.5 && sh <= 50.5 && (Math.abs(sw - 150) < 0.5 || Math.abs(sh - 50) < 0.5),
       'a tap puts the signature there, the desktop\'s size (' + Math.round(sw) + ' x ' + Math.round(sh) + ' pt)');
   say(await tool(page) === 'fs', 'then Signature is put down (one per tap)');
-  const handles = await page.evaluate(() => ({ del: !!document.querySelector('[data-fs=delete]'),
-    rs: !!document.querySelector('[data-fs=resize]') }));
+  const handles = await page.evaluate(() => ({ del: !!document.querySelector('.qsFsHits [data-fs=delete]'),
+    rs: !!document.querySelector('.qsFsHits [data-fs=resize]') }));
   say(handles.del && handles.rs, 'the placed signature shows its corner and its x');
   await page.screenshot({ path: WORK + '/4-placed.png' });
 
@@ -208,7 +208,7 @@ const scrollTop = (page) => page.evaluate(() => document.getElementById('viewerC
       'a finger drags it (' + Math.round(moved.x1 - sig.x1) + ', ' + Math.round(moved.y1 - sig.y1) + ' pt) and the page stays put');
 
   // 6) the corner resizes it, keeping its shape
-  const corner = await page.evaluate(() => { const c = document.querySelector('[data-fs=resize] circle'); const r = c.getBoundingClientRect();
+  const corner = await page.evaluate(() => { const c = document.querySelector('.qsFsHits [data-fs=resize]'); const r = c.getBoundingClientRect();
     return [r.left + r.width / 2, r.top + r.height / 2]; });
   await finger(cdp, line(corner, [corner[0] - 40, corner[1] - 10], 8));
   await page.waitForTimeout(300);
@@ -265,7 +265,7 @@ const scrollTop = (page) => page.evaluate(() => document.getElementById('viewerC
     const r = pv.div.querySelector('.canvasWrapper').getBoundingClientRect(); return [r.left + v[0], r.top + v[1]]; }, todayStr);
   await tap(cdp, dateAt);
   await page.waitForTimeout(200);
-  const x = await page.evaluate(() => { const c = document.querySelector('[data-fs=delete]'); if (!c) return null; const r = c.getBoundingClientRect();
+  const x = await page.evaluate(() => { const c = document.querySelector('.qsFsHits [data-fs=delete]'); if (!c) return null; const r = c.getBoundingClientRect();
     return [r.left + r.width / 2, r.top + r.height / 2]; });
   if (x) await tap(cdp, x);
   await page.waitForTimeout(200);
@@ -341,7 +341,85 @@ const scrollTop = (page) => page.evaluate(() => document.getElementById('viewerC
   say(errs.length === 0, 'no page errors (phone)' + (errs.length ? ': ' + errs.join(' / ') : ''));
   await ctx.close();
 
-  // 14) a desktop window
+  // 14) an iPad (the iPad layout, web-tablet.js), with a finger
+  const ictx = await browser.newContext(Object.assign({}, devices['iPad (gen 7)'], { deviceScaleFactor: 1 }));
+  const ip = await ictx.newPage();
+  const icdp = await ictx.newCDPSession(ip);
+  const ierrs = []; ip.on('pageerror', (e) => ierrs.push(String(e)));
+  await ip.goto(`http://127.0.0.1:${srv.address().port}/`);
+  await ip.waitForSelector('#qsWelcome', { timeout: 20000 });
+  await ip.setInputFiles('#fileInput', FORM);
+  await ip.waitForFunction(() => window.PDFViewerApplication.pagesCount === 2 && document.querySelector('.page canvas'), null, { timeout: 20000 });
+  await ip.waitForTimeout(600);
+  say(await ip.evaluate(() => document.body.classList.contains('qsTablet')), 'iPad: the iPad layout is on');
+  await tap(icdp, await ip.evaluate(() => { const r = document.getElementById('qsWebSign').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }));
+  await ip.waitForTimeout(300);
+  const ibtn = (sel) => ip.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+  say(await ip.evaluate(() => document.body.classList.contains('qsSigning')), 'iPad: a finger on Fill & Sign opens its bar');
+  await tap(icdp, await ibtn('#qsSignBar [data-fs=fs_check]'));
+  await tap(icdp, await screenAt(ip, 146, 602));
+  await ip.waitForTimeout(200);
+  await tap(icdp, await ibtn('#qsSignBar [data-fs=fs_date]'));
+  await tap(icdp, await screenAt(ip, 150, 482));
+  await ip.waitForTimeout(200);
+  await tap(icdp, await ibtn('#qsSignBar [data-fs=fs_text]'));
+  await tap(icdp, await screenAt(ip, 150, 645));
+  await ip.waitForTimeout(200);
+  const ibox = await ip.evaluate(() => document.activeElement && document.activeElement.id);
+  await ip.keyboard.type('Made-up Mechanical LLC');
+  await ip.keyboard.press('Enter');
+  await ip.waitForTimeout(200);
+  let ie = await edits(ip);
+  say(ie.shapes.some((x) => x.what === 'check'), 'iPad: Check Mark - a finger tap checks the box');
+  say(ie.texts.some((t) => t.str === todayStr), 'iPad: Date - a finger tap puts today\'s date');
+  say(ibox === 'qsTextBox' && ie.texts.some((t) => t.str === 'Made-up Mechanical LLC'), 'iPad: Fill Text - a finger tap opens a box, typing fills it');
+  // pick the date with a finger, then the bar's Delete
+  await tap(icdp, await ibtn('#qsSignBar [data-fs=fs_text]'));          // put Fill Text down
+  await ip.waitForTimeout(150);
+  const idate = await ip.evaluate((s) => { const t = window.QSEdit.edits.texts.find((x) => x.str === s);
+    const pv = window.PDFViewerApplication.pdfViewer.getPageView(0); const v = pv.viewport.convertToViewportPoint(t.x + 10, t.y + 3);
+    const r = pv.div.querySelector('.canvasWrapper').getBoundingClientRect(); return [r.left + v[0], r.top + v[1]]; }, todayStr);
+  await tap(icdp, idate);
+  await ip.waitForTimeout(150);
+  const ipicked = await ip.evaluate(() => (window.QSEdit.picked() || {}).str);
+  await tap(icdp, await ibtn('#qsSignDelete'));
+  await ip.waitForTimeout(150);
+  ie = await edits(ip);
+  say(ipicked === todayStr && !ie.texts.some((t) => t.str === todayStr), 'iPad: a finger picks the date and the bar\'s Delete deletes it');
+  // the check mark: drag it, then its x
+  const ichk = ie.shapes.find((x) => x.what === 'check');
+  const c0 = await screenAt(ip, (ichk.x1 + ichk.x2) / 2, (ichk.y1 + ichk.y2) / 2);
+  await finger(icdp, line(c0, [c0[0] + 60, c0[1]], 8));
+  await ip.waitForTimeout(200);
+  ie = await edits(ip);
+  const ichk2 = ie.shapes.find((x) => x.what === 'check');
+  say(ichk2 && ichk2.x1 > ichk.x1 + 20, 'iPad: a finger drags the check mark');
+  const ix = await ibtn('.qsFsHits [data-fs=delete]');
+  await tap(icdp, ix);
+  await ip.waitForTimeout(150);
+  ie = await edits(ip);
+  say(!ie.shapes.some((x) => x.what === 'check'), 'iPad: its red x deletes it');
+  await ip.screenshot({ path: WORK + '/8-ipad.png' });
+  // Edit's own Delete on the iPad: a shape picked with Select, then Delete
+  await tap(icdp, await ibtn('#qsSignDone'));
+  await ip.waitForTimeout(200);
+  // (Done put Edit back as it was; on if it is off)
+  if (!(await ip.evaluate(() => document.body.classList.contains('qsEditing')))) await tap(icdp, await ibtn('#qsWebEdit'));
+  await ip.waitForTimeout(300);
+  await ip.evaluate(() => { window.QSEdit.edits.shapes.push({ id: 9999, page: 0, kind: 'rect', x1: 300, y1: 300, x2: 400, y2: 360, color: '#d32f2f', width: 1.5 }); window.QSEdit.setTool('select'); });
+  await ip.waitForTimeout(150);
+  await tap(icdp, await screenAt(ip, 300, 330));
+  await ip.waitForTimeout(150);
+  const rp = await ip.evaluate(() => (window.QSEdit.picked() || {}).kind);
+  const del = await ip.evaluate(() => { const b = document.getElementById('qsEditDelete'); const r = b.getBoundingClientRect(); return r.width ? [r.left + r.width / 2, r.top + r.height / 2] : null; });
+  if (del) await tap(icdp, del);
+  await ip.waitForTimeout(150);
+  ie = await edits(ip);
+  say(rp === 'rect' && del && !ie.shapes.some((x) => x.kind === 'rect'), 'iPad: Edit\'s Delete deletes the shape picked with Select');
+  say(ierrs.length === 0, 'no page errors (iPad)' + (ierrs.length ? ': ' + ierrs.join(' / ') : ''));
+  await ictx.close();
+
+  // 15) a desktop window
   const dctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const dp = await dctx.newPage();
   const derrs = []; dp.on('pageerror', (e) => derrs.push(String(e)));

@@ -368,6 +368,10 @@ tut("toolsets", "Takeoff", "Tool sets, legends and the takeoff standard", 4,
      "double-click the .qstools file (or Open a Tool Set File) and get the "
      "same sets, statuses and Markups List columns. A set of the same name "
      "is replaced, so everyone stays the same.",
+     "Have a <b>.btx</b> tool set file? Open a Tool Set File and pick "
+     "it (or drag it onto QuantiSheet). Its tools arrive as a set with "
+     "their kind, name, colours, line width, opacity and Markups List "
+     "values (as Column 1, Column 2, ...: rename them under Edit).",
      "The <b>Takeoff (Metric)</b> set keeps quantities in m, m\u00b2 and "
      "m\u00b3 even on a sheet scaled in feet.",
      "A tool with a unit cost adds Unit Cost and Total Cost (Value x Unit "

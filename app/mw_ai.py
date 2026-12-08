@@ -109,6 +109,12 @@ class AiCommandsMixin:
         from .ai import models_ui
         return models_ui.open_dialog(self, show=show, fetch=fetch)
 
+    def ai_connection(self, show=True, tester=None):
+        """Review > AI Connection: the local AI (default) or Claude with
+        the user's own API key (app/ai/cloud.py)."""
+        from .ai import cloud_ui
+        return cloud_ui.open_dialog(self, show=show, tester=tester)
+
     def translate_markups(self, language=None, texts_fn=None):
         """Translate markup comments with the local AI model."""
         v = self._view

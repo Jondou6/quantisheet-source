@@ -217,6 +217,12 @@
   // baseline sits in it and most of its length is over it.
   function runIn(run, r, tol) {
     tol = tol || 1;
+    // a run going up or down the page (words on a sheet stored on its
+    // side): the same test with the axes swapped
+    if (run.x1 !== undefined && run.y1 !== undefined &&
+        Math.abs(run.y1 - run.y0) > Math.abs(run.x1 - run.x0)) {
+      return runIn({ x0: run.y0, x1: run.y1, y0: run.x0 }, [r[1], r[0], r[3], r[2]], tol);
+    }
     const lo = Math.min(run.x0, run.x1 === undefined ? run.x0 : run.x1);
     const hi = Math.max(run.x0, run.x1 === undefined ? run.x0 : run.x1);
     const y = run.y0;
@@ -517,7 +523,8 @@
       if (!page || !String(t.str || "").trim()) continue;
       const f = await font(t.font);
       page.drawText(writable(f, t.str), { x: t.x, y: t.y, size: t.size || 11,
-                                          font: f, color: rgbOf(t.color) });
+                                          font: f, color: rgbOf(t.color),
+                                          rotate: PDFLib.degrees(t.angle || 0) });
     }
     return { doc, redactPages: [...redactPages], report };
   }
@@ -654,8 +661,12 @@
       "#qsWordMenu button+button{border-left:1px solid #4d5f5c}" +
       // Fill & Sign: what was placed takes a finger (drag, the handles)
       // while the rest of the page still scrolls and zooms
-      "svg.qsEditLayer .qsFsItem{pointer-events:all;touch-action:none;cursor:move}" +
-      "svg.qsEditLayer .qsFsHandle{cursor:nwse-resize}svg.qsEditLayer .qsFsDel{cursor:pointer}" +
+      // (plain boxes over the page, not SVG shapes: Safari on an iPad
+      // honours touch-action only on boxes)
+      ".qsFsHits{position:absolute;left:0;top:0;width:100%;height:100%;z-index:65;pointer-events:none}" +
+      ".qsFsHits>div{position:absolute;pointer-events:auto;touch-action:none;cursor:move;" +
+      "-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}" +
+      ".qsFsHits>.qsFsHandle{cursor:nwse-resize;border-radius:50%}.qsFsHits>.qsFsDel{cursor:pointer;border-radius:50%}" +
       "#qsTextBox{position:absolute;z-index:70;border:1px solid #0e6a60;background:#fff;" +
       "padding:0 2px;margin:0;outline:none;min-width:40px;box-shadow:0 1px 4px rgba(0,0,0,.25)}" +
       "#qsPages{position:fixed;inset:0;z-index:200000;background:rgba(20,30,28,.55);display:flex;" +
@@ -834,6 +845,9 @@
       svg.addEventListener("pointerdown", (e) => down(e, page, svg));
       svg.addEventListener("pointermove", (e) => move(e, page, svg));
       svg.addEventListener("pointerup", (e) => up(e, page, svg));
+      // Fill & Sign: a tap places (the browser's own click: Safari on an
+      // iPad may cancel the pointer of a tap where the page can scroll)
+      svg.addEventListener("click", (e) => fsClick(e, page, svg));
       svg.addEventListener("pointercancel", () => {
         if (drag && drag.page === page && drag.mode !== "new") drag = null;
       });
@@ -845,7 +859,7 @@
     // drags); every other tool draws with the finger
     const fs = isFs(tool);
     svg.style.pointerEvents = tool && !(tool === "fs" && !(drag && drag.page === page)) ? "auto" : "none";
-    svg.style.touchAction = fs ? "pan-x pan-y pinch-zoom" : !tool ? "auto" :
+    svg.style.touchAction = fs ? "manipulation" : !tool ? "auto" :
       tool === "text" && phone() ? "manipulation" : "none";
     svg.style.cursor = tool === "text" ? "text" : tool ? "crosshair" : "";
     return svg;
@@ -857,6 +871,20 @@
   }
 
   function toView(page, x, y) { return view(page).viewport.convertToViewportPoint(x, y); }
+
+  // how far the PDF's own page is turned to be read (its /Rotate): new
+  // words are written at that angle so they read across the screen
+  function pageTurn(page) {
+    const pv = view(page);
+    const r = pv && pv.pdfPage ? pv.pdfPage.rotate : 0;
+    return ((r || 0) % 360 + 360) % 360;
+  }
+
+  // a step of `d` points down the page as it is read, in user space
+  function belowBy(page, d) {
+    const r = pageTurn(page) * Math.PI / 180;
+    return [Math.sin(r) * d, -Math.cos(r) * d];
+  }
 
   function el(name, attrs) {
     const n = document.createElementNS(NS, name);
@@ -1115,15 +1143,34 @@
       if (!it.str || !it.str.trim() || !it.transform) continue;
       const [a, b, c, d, e, f] = it.transform;
       const h = Math.hypot(c, d) || Math.hypot(a, b) || 10;
-      if (Math.abs(b) > 0.01 * Math.abs(a) && Math.abs(a) > 0) {
-        // turned text: kept to its start point (changed as a whole)
-      }
       const w = it.width || h * it.str.length * 0.5;
-      out.push({ str: it.str, size: h, x: e, y: f,
-                 rect: [e, f - h * 0.25, e + w, f + h * 0.9] });
+      // which way the words run in the PDF's own axes: on a sheet stored
+      // on its side (turned 90, 180 or 270 to read), words that read
+      // across the screen run up, left or down the page
+      const angle = textAngle(a, b);
+      out.push({ str: it.str, size: h, x: e, y: f, angle, rect: textRect(e, f, w, h, angle) });
     }
     textCache.set(page, out);
     return out;
+  }
+
+  // the angle (0, 90, 180 or 270) a run of text runs at in user space
+  function textAngle(a, b) {
+    const deg = Math.atan2(b, a) * 180 / Math.PI;
+    return ((Math.round(deg / 90) * 90) % 360 + 360) % 360;
+  }
+
+  // the box round words starting at (x, y) on their baseline, w long and h
+  // high, running at `angle`: a little below the baseline to the cap height
+  function textRect(x, y, w, h, angle) {
+    const r = (angle || 0) * Math.PI / 180;
+    const ux = Math.cos(r), uy = Math.sin(r), nx = -uy, ny = ux;
+    const xs = [], ys = [];
+    for (const [s, t] of [[0, -0.25], [w, -0.25], [0, 0.9], [w, 0.9]]) {
+      xs.push(x + ux * s + nx * t * h);
+      ys.push(y + uy * s + ny * t * h);
+    }
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   }
 
   // the words under p; with reach (a finger), else the nearest within it
@@ -1175,8 +1222,7 @@
 
   function down(e, page, svg) {
     if (!tool) return;
-    const hit = e.target && e.target.getAttribute && e.target.getAttribute("data-fs");
-    if (isFs(tool) || hit) return fsDown(e, page, svg, hit);
+    if (isFs(tool)) return;            // Fill & Sign: a click places (fsClick)
     // a phone with Text: a tap picks, a swipe scrolls (nothing moves here)
     if (tool === "text" && phone()) {
       drag = { mode: "tap", page, start: toPdf(page, svg, e), at: [e.clientX, e.clientY], moved: false };
@@ -1244,11 +1290,8 @@
     if (!drag || drag.page !== page) return;
     const d = drag;
     drag = null;
-    if (d.mode === "resize") { draw(page); changed(); return; }
-    if (d.mode === "place") {
-      if (Math.hypot(e.clientX - d.at[0], e.clientY - d.at[1]) < 12) await place(tool, page, d.start, d.v);
-      return;
-    }
+    if (d.mode === "resize") { lastFsDrag = Date.now(); draw(page); changed(); return; }
+    if (d.fs) lastFsDrag = Date.now();
     if (d.mode === "tap") {
       if (!d.moved) await phoneTap(page, d.start);
       return;
@@ -1284,7 +1327,9 @@
     // Fill & Sign: a tap picks what was placed (its corner and x show); a
     // second tap on a picked text opens it to change
     if (d.fs) {
-      if (d.was && d.target && !("kind" in d.target)) return openEditor(d.target);
+      // (opened in the click that follows, so an iPad or iPhone shows its
+      // keyboard; the box stays put until then)
+      if (d.was && d.target && !("kind" in d.target)) { fsEditNext = d.target; return; }
       draw(page);
       return;
     }
@@ -1303,7 +1348,7 @@
   }
 
   function newText(page, p) {
-    const t = { id: nextId++, page, orig: null, x: p[0], y: p[1], str: "",
+    const t = { id: nextId++, page, orig: null, x: p[0], y: p[1], str: "", angle: pageTurn(page),
                 size: parseFloat(document.getElementById("qsEditSize").value) || 11,
                 font: currentFont(), color: currentColor() };
     edits.texts.push(t);
@@ -1316,6 +1361,7 @@
     let t = edits.texts.find((x) => x.page === page && x.orig && x.orig.rect.join() === w.rect.join());
     if (!t) {
       t = { id: nextId++, page, orig: { rect: w.rect, str: w.str }, x: w.x, y: w.y, str: w.str,
+            angle: w.angle || 0,
             size: Math.round(w.size * 10) / 10, font: currentFont(), color: currentColor() };
       t.base = { str: t.str, x: t.x, y: t.y, size: t.size, font: t.font, color: t.color };
       edits.texts.push(t);
@@ -1387,74 +1433,107 @@
   // corner to resize it and an x to delete it (44 px to touch)
   function fsTargets(svg, page) {
     const fs = isFs(tool);
+    const hits = [];                    // [x, y, w, h, kind, id]
     if (fs) {
       for (const x of [...edits.shapes, ...edits.texts]) {
         if (x.page !== page || !fsItem(x) || (!("kind" in x) && !String(x.str || "").trim())) continue;
         const b = boxOf(x), pad = 6;
-        svg.appendChild(el("rect", { x: b.x - pad, y: b.y - pad, width: b.w + pad * 2, height: b.h + pad * 2,
-                                     fill: "transparent", class: "qsFsItem", "data-fs": "item",
-                                     "data-id": x.id }));
+        hits.push([b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2, "item", x.id]);
       }
     }
-    if (!sel || sel.page !== page || !fsItem(sel) || !(fs || tool === "select")) return;
-    if (editor && editor.t === sel) return;
-    const b = boxOf(sel);
-    if (!("kind" in sel)) {
-      // (a placed text's outline is drawn above with the text)
-    } else if (sel.kind === "ink") {
-      // (the dashed outline is drawn with the shape)
+    const handles = sel && sel.page === page && fsItem(sel) && (fs || tool === "select") &&
+      !(editor && editor.t === sel);
+    if (handles) {
+      const b = boxOf(sel);
+      const rx = b.x + b.w + 10, by = b.y + b.h + 10, ty = b.y - 10;
+      svg.appendChild(el("circle", { cx: rx, cy: ty, r: 11, fill: "#c62828", "pointer-events": "none" }));
+      svg.appendChild(el("path", { d: `M${rx - 4} ${ty - 4}L${rx + 4} ${ty + 4}M${rx + 4} ${ty - 4}L${rx - 4} ${ty + 4}`,
+                                   stroke: "#fff", "stroke-width": 2, "stroke-linecap": "round", "pointer-events": "none" }));
+      svg.appendChild(el("circle", { cx: rx, cy: by, r: 9, fill: "#fff", stroke: "#0e6a60", "stroke-width": 2.5,
+                                     "pointer-events": "none" }));
+      hits.push([rx - 22, ty - 22, 44, 44, "delete", sel.id], [rx - 22, by - 22, 44, 44, "resize", sel.id]);
     }
-    const rx = b.x + b.w + 10, by = b.y + b.h + 10, ty = b.y - 10;
-    const del = el("g", { class: "qsFsItem qsFsDel", "data-fs": "delete" });
-    del.appendChild(el("circle", { cx: rx, cy: ty, r: 22, fill: "transparent", "data-fs": "delete" }));
-    del.appendChild(el("circle", { cx: rx, cy: ty, r: 11, fill: "#c62828", "data-fs": "delete" }));
-    const xs = el("path", { d: `M${rx - 4} ${ty - 4}L${rx + 4} ${ty + 4}M${rx + 4} ${ty - 4}L${rx - 4} ${ty + 4}`,
-                            stroke: "#fff", "stroke-width": 2, "stroke-linecap": "round", "data-fs": "delete" });
-    del.appendChild(xs);
-    const rs = el("g", { class: "qsFsItem qsFsHandle", "data-fs": "resize" });
-    rs.appendChild(el("circle", { cx: rx, cy: by, r: 22, fill: "transparent", "data-fs": "resize" }));
-    rs.appendChild(el("circle", { cx: rx, cy: by, r: 9, fill: "#fff", stroke: "#0e6a60", "stroke-width": 2.5,
-                                  "data-fs": "resize" }));
-    svg.append(del, rs);
+    fsHits(page, svg, hits);
   }
 
-  function fsDown(e, page, svg, hit) {
-    e.stopPropagation();
-    const p = toPdf(page, svg, e);
-    const at = [e.clientX, e.clientY];
+  // the boxes a finger takes. Not rebuilt during a drag: the box the
+  // finger came down on keeps it to the end (Safari sends the rest of a
+  // touch to the element it started on)
+  function fsHits(page, svg, hits) {
+    const pv = view(page);
+    let box = pv.div.querySelector(".qsFsHits");
+    if (!hits.length) { if (box) box.remove(); return; }
+    if (drag && drag.page === page && drag.fs) return;
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "qsFsHits";
+      pv.div.appendChild(box);
+    }
+    box.textContent = "";
+    for (const [x, y, w, h, kind, id] of hits) {
+      const d = document.createElement("div");
+      d.className = "qsFsItem" + (kind === "resize" ? " qsFsHandle" : kind === "delete" ? " qsFsDel" : "");
+      d.dataset.fs = kind;
+      d.dataset.id = id;
+      d.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+      if (kind === "delete") {
+        d.title = "Delete";
+        d.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+        d.addEventListener("click", (e) => { e.stopPropagation(); lastFsDrag = Date.now(); deleteSel(); });
+      } else {
+        d.addEventListener("pointerdown", (e) => fsDown(e, page, svg, kind, d));
+        d.addEventListener("pointermove", (e) => move(e, page, svg));
+        d.addEventListener("pointerup", (e) => up(e, page, svg));
+        d.addEventListener("pointercancel", () => {
+          if (drag && drag.fs) { drag = null; lastFsDrag = Date.now(); draw(page); }
+        });
+        d.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const t = fsEditNext;
+          fsEditNext = null;
+          if (t && t.id === id) openEditor(t);
+        });
+      }
+      box.appendChild(d);
+    }
+  }
+
+  let lastFsDrag = 0, fsEditNext = null;
+
+  // a tap with a Fill & Sign tool picked: put it there
+  function fsClick(e, page, svg) {
+    if (!isFs(tool) || tool === "fs" || drag) return;
+    // (a click right as a drag or a resize ends is no tap; the drag's own
+    // click goes to its box, which keeps it)
+    if (Date.now() - lastFsDrag < 250) return;
     const r = svg.getBoundingClientRect();
     const v = [e.clientX - r.left, e.clientY - r.top];
-    const hold = () => {
-      e.preventDefault();
-      // (the layer keeps the finger while the shapes under it are redrawn)
-      svg.style.pointerEvents = "auto";
-      svg.setPointerCapture && svg.setPointerCapture(e.pointerId);
-    };
-    if (hit === "delete") { e.preventDefault(); deleteSel(); return; }
+    e.stopPropagation();
+    place(tool, page, view(page).viewport.convertToPdfPoint(v[0], v[1]), v);
+  }
+
+  function fsDown(e, page, svg, hit, node) {
+    e.stopPropagation();
+    e.preventDefault();
+    const p = toPdf(page, svg, e);
+    const at = [e.clientX, e.clientY];
+    // the box the finger came down on keeps it (its moves and lift)
+    try { node.setPointerCapture(e.pointerId); } catch (x) { /* already gone */ }
     if (hit === "resize" && sel) {
       const b = boxOf(sel);
-      drag = { mode: "resize", page, target: sel, at, box: b,
+      drag = { mode: "resize", page, target: sel, at, box: b, fs: true,
                anchor: view(page).viewport.convertToPdfPoint(b.x, b.y),
                base: { x1: sel.x1, y1: sel.y1, x2: sel.x2, y2: sel.y2, x: sel.x, y: sel.y, size: sel.size } };
-      hold();
       return;
     }
-    if (hit === "item") {
-      const id = Number(e.target.getAttribute("data-id"));
-      const target = edits.shapes.find((s) => s.id === id) || edits.texts.find((t) => t.id === id);
-      if (target) {
-        if (!editor || editor.t !== target) closeEditor(true);
-        const was = sel === target;
-        sel = target;
-        drag = { mode: "press", page, start: p, target, moved: false, at, fs: true, was };
-        hold();
-        draw(page);
-        return;
-      }
-    }
-    if (tool === "fs") return;
-    // a tool picked: a tap places it (a swipe is the browser's: it scrolls)
-    drag = { mode: "place", page, start: p, at, v };
+    const id = Number(node.dataset.id);
+    const target = edits.shapes.find((s) => s.id === id) || edits.texts.find((t) => t.id === id);
+    if (!target) return;
+    if (!editor || editor.t !== target) closeEditor(true);
+    const was = sel === target;
+    sel = target;
+    drag = { mode: "press", page, start: p, target, moved: false, at, fs: true, was };
+    draw(page);
   }
 
   // the corner dragged: the item grows or shrinks from its top-left corner
@@ -1483,7 +1562,8 @@
     closeEditor(true);
     if (kind === "fs_text" || kind === "fs_date") {
       const size = kind === "fs_date" ? 11 : parseFloat(document.getElementById("qsEditSize").value) || 11;
-      const t = { id: nextId++, page, orig: null, x: p[0], y: p[1] - size * 0.35,
+      const down = belowBy(page, size * 0.35);
+      const t = { id: nextId++, page, orig: null, x: p[0] + down[0], y: p[1] + down[1], angle: pageTurn(page),
                   str: kind === "fs_date" ? today() : "", size, font: "Helvetica", color: "#000000", fs: true };
       edits.texts.push(t);
       sel = t;

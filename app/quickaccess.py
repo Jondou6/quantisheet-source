@@ -65,8 +65,9 @@ FOLD = [
     (("Tools", "Convert"), (PDF_TAB, "Create & Convert")),
 ]
 # left to right on the PDF Management tab
-PDF_GROUPS = ("Create & Convert", "Pages", "Page Marks", "Content", "Forms",
-              "Sign", "E-Sign", "Protect", "Standards")
+PDF_GROUPS = ("Create & Convert", "Pages", "Page Marks", "Clean Up",
+              "Content", "Forms", "Sign", "E-Sign", "Protect", "Links",
+              "Standards")
 # left to right (Nov 5); the classic tabs fit in where they used to be
 TAB_ORDER = ("Home", "PDF Management", "Markup", "Takeoff", "Estimate",
              "Civil", "Review", "AI", "3D Model", "Project", "Module",

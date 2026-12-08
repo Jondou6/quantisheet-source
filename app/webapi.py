@@ -1057,3 +1057,8 @@ def call(name, args_json="{}"):
         log.debug("web call %s failed", name, exc_info=True)
         return json.dumps({"ok": False, "error": str(e) or type(e).__name__,
                            "trace": traceback.format_exc()[-1500:]})
+
+
+# PDF Tools on the web (links, stamps, bookmarks, pages, tags): registers
+# its calls into CALLS (app/webapi_pdf.py)
+from . import webapi_pdf  # noqa: E402,F401

@@ -68,6 +68,8 @@ TOOLS = {
     "add_highlight": ("Highlight", "rect"),
     "add_underline": ("Underline", "rect"),
     "add_strike": ("Strikeout", "rect"),
+    "add_squiggly": ("Squiggly", "rect"),
+    "add_link": ("Link", "rect"),
     "add_rect": ("Rectangle", "rect"),
     "add_ellipse": ("Ellipse", "rect"),
     "add_cloud": ("Cloud", "rect"),
@@ -86,6 +88,9 @@ TOOLS = {
     "field_text": ("Text Field", "rect"),
     "field_checkbox": ("Checkbox", "rect"),
     "field_combo": ("Dropdown", "rect"),
+    "field_list": ("List Box", "rect"),
+    "field_radio": ("Radio Buttons", "rect"),
+    "field_signature": ("Signature Field", "rect"),
     "calibrate": ("Set Scale", "line"),
     "measure_length": ("Length", "line"),
     "measure_polylength": ("Polylength", "points"),
@@ -148,7 +153,8 @@ HINTS = {
             "selects all the text on the page",
 }
 
-TEXT_MARKUP = {"add_highlight", "add_underline", "add_strike"}
+TEXT_MARKUP = {"add_highlight", "add_underline", "add_strike",
+               "add_squiggly"}
 
 
 def _qcolor(c, alpha=255):
@@ -3615,6 +3621,14 @@ class PdfView(QWidget):
     # ---- commit: rectangles ---------------------------------------------------------------
     def commit_rect(self, tool, rect):
         """`rect` in screen coordinates."""
+        if tool == "add_stamp" and (rect.width < 2 or rect.height < 2):
+            # a click places the stamp at its own size (Dec 7)
+            c = (fitz.Rect(rect).tl + fitz.Rect(rect).br) / 2
+            rect = fitz.Rect(c.x - 1, c.y - 1, c.x + 1, c.y + 1)
+            pr = annotate.to_page(self.pg, rect)
+            from . import stampkit_ui
+            p = stampkit_ui.pick_payload(self, pr, self.page + 1)
+            return self._mark("add_stamp", **p) if p else 0
         if rect.width < 2 or rect.height < 2:
             return 0
         pr = annotate.to_page(self.pg, rect)
@@ -3653,7 +3667,8 @@ class PdfView(QWidget):
             return self._mark("add_textbox", rect=list(pr), text=text, size=12)
         if tool == "add_image":
             return self._insert_image(pr)
-        if tool in ("field_text", "field_checkbox", "field_combo"):
+        if tool in ("field_text", "field_checkbox", "field_combo",
+                    "field_list", "field_radio", "field_signature"):
             return self._add_field(tool, pr)
         if tool == "symbol":
             return self.count_symbol(rect, review=True)
@@ -3676,14 +3691,17 @@ class PdfView(QWidget):
         if tool == "snapshot":
             return self.snapshot(rect)
         if tool == "add_stamp":
-            from .acrobat import STAMPS
-            names = [n for n, _ in STAMPS]
-            name, ok = QInputDialog.getItem(self, "Stamp", "Stamp:", names,
-                                            0, False)
-            if not ok:
+            # the stamp picker (stampkit_ui.py): the standard stamps and
+            # your own - pictures, word stamps that fill in the date and
+            # your name - with a preview of each
+            from . import stampkit_ui
+            p = stampkit_ui.pick_payload(self, pr, self.page + 1)
+            if not p:
                 return 0
-            return self._mark("add_stamp", rect=list(pr),
-                              stamp=dict(STAMPS)[name], subject=name)
+            return self._mark("add_stamp", **p)
+        if tool == "add_link":
+            fn = getattr(self.window(), "add_link_at", None)
+            return fn(self.page, pr) if fn else 0
         if tool == "crop":
             self.crop_requested.emit(pr)
             return 1
@@ -3733,7 +3751,9 @@ class PdfView(QWidget):
 
     def _add_field(self, tool, pr):
         ftype = {"field_text": "text", "field_checkbox": "checkbox",
-                 "field_combo": "combo"}[tool]
+                 "field_combo": "combo", "field_list": "list",
+                 "field_radio": "radio",
+                 "field_signature": "signature"}[tool]
         existing = {w.field_name for pg in self.doc for w in pg.widgets()}
         n = 1
         while f"{ftype.title()}{n}" in existing:
@@ -3747,9 +3767,11 @@ class PdfView(QWidget):
                                 "A field with that name already exists.")
             return 0
         payload = {"rect": list(pr), "ftype": ftype, "name": name.strip()}
-        if ftype == "combo":
+        if ftype in ("combo", "list", "radio"):
             text, ok = QInputDialog.getText(
-                self, "Dropdown", "Choices (separated by commas):",
+                self, {"combo": "Dropdown", "list": "List Box",
+                       "radio": "Radio Buttons"}[ftype],
+                "Choices (separated by commas):",
                 text="Yes, No, N/A")
             if not ok:
                 return 0

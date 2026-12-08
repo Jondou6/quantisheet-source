@@ -25,6 +25,8 @@
       <string id="DisableAI_Help">Turns off the local AI features (AI Takeoff, AI review, brief reading, RFI finder).</string>
       <string id="AIHost">Ollama address (default http://localhost:11434)</string>
       <string id="AIHost_Help">Address of the Ollama server the local AI features use. Default: http://localhost:11434 (each PC runs its own). Use a shared server, for example http://ai-server:11434, to avoid installing the model on every PC.</string>
+      <string id="DisableCloudAI">No Claude with a user's own API key (Review &gt; AI Connection): the AI features stay on the local model</string>
+      <string id="DisableCloudAI_Help">Turns off Review &gt; AI Connection &gt; Claude, where a user can send the AI features' prompts (which carry document text) to Anthropic's API (api.anthropic.com) with their own API key instead of the local model. It is off until a user turns it on. DisableAI and OfflineMode turn it off too.</string>
       <string id="OfflineMode">No internet use at all (every item below)</string>
       <string id="OfflineMode_Help">Enable to stop QuantiSheet from using the internet at all: aerial photos, address lookup, site layers, weather, labor-rate downloads, DocuSign and Dropbox are turned off. Drawings, takeoff and estimating work as normal.</string>
       <string id="DisableAerial">No aerial photos, address lookup or site layers (USGS, Census, FEMA, USFWS)</string>

@@ -1760,6 +1760,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         b = QPushButton("Save as PNG…")
         b.clicked.connect(lambda _c=False: self.save_snapshot_png())
         lay.addWidget(b)
+        self._snapshot_stamp_button(lay)
         box.adjustSize()
         box.move(max(0, (host.width() - box.width()) // 2),
                  max(0, host.height() - box.height() - 48))
@@ -3840,10 +3841,9 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
     # ---- drag and drop: PDFs from Explorer open in tabs ----------------------
     @staticmethod
     def _dropped_pdfs(mime):
-        if not mime.hasUrls():
-            return []
+        ok = (".pdf", ".eml", ".msg") + toolchest.OPEN_EXTS
         return [u.toLocalFile() for u in mime.urls() if u.isLocalFile() and
-                u.toLocalFile().lower().endswith((".pdf", ".eml", ".msg"))]
+                u.toLocalFile().lower().endswith(ok)] if mime.hasUrls() else []
 
     @staticmethod
     def _dropped_folders(mime):
@@ -4116,7 +4116,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             return self._open_zip(path) > 0
         if low.endswith((".eml", ".msg")):       # a saved email
             return self._open_eml(path) > 0
-        if path.lower().endswith(toolchest.FILE_EXT):   # a tool set file
+        if low.endswith(toolchest.OPEN_EXTS):    # a tool set (.qstools or .btx)
             names = self.chest.import_file(path)
             if names:
                 self.chest_dock.show()

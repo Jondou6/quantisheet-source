@@ -14,6 +14,7 @@ page does nothing. Marks are real annotations, so they can be selected,
 edited and deleted in any PDF viewer.
 """
 import base64
+import re
 import json as _json
 import logging
 import uuid
@@ -31,6 +32,7 @@ TAKEOFF = "Takeoff"          # /Subj prefix for measurement annotations
 SCALE_FILE = "quantisheet_scale.json"
 
 RECT_KINDS = {"add_highlight", "add_underline", "add_strike", "add_rect",
+              "add_squiggly",
               "add_ellipse", "add_cloud", "add_stamp", "add_redact",
               "replace_span", "replace_block", "add_textbox", "add_image",
               "add_field",
@@ -55,7 +57,8 @@ JOBDATA_FILES = {"quantisheet_ada.json": ("QuantiSheet ADA check",
 
 DEFAULT_COLORS = {
     "add_highlight": (1, 1, 0), "add_underline": (1, 0, 0),
-    "add_strike": (1, 0, 0), "add_rect": (0, 0, 1), "add_ellipse": (0, 0, 1),
+    "add_strike": (1, 0, 0), "add_squiggly": (1, 0, 0),
+    "add_rect": (0, 0, 1), "add_ellipse": (0, 0, 1),
     "add_cloud": (1, 0, 0), "add_count": (1, 0, 0), "add_text": (0, 0, 0),
     "add_note": (1, 0.8, 0), "add_line": (1, 0, 0), "add_polyline": (1, 0, 0),
     "add_polygon": (1, 0, 0), "add_ink": (0, 0, 1), "add_textbox": (0, 0, 0),
@@ -1013,6 +1016,61 @@ def _remember_content_op(doc, page, oid):
                      "[" + " ".join(f"({i})" for i in ids) + "]")
 
 
+STAMP_IMAGE_MAX = 3_000_000          # bytes of picture in one stamp op
+
+
+def _stamp_image(p):
+    """The picture of a custom stamp (base64 PNG/JPEG in the op), or None.
+    Too big or not a picture: None, and the standard stamp is used."""
+    data = p.get("image")
+    if not isinstance(data, str) or not data:
+        return None
+    try:
+        raw = base64.b64decode(data, validate=False)
+    except (ValueError, TypeError):
+        return None
+    if not raw or len(raw) > STAMP_IMAGE_MAX:
+        return None
+    try:
+        fitz.Pixmap(raw)
+    except Exception:                                   # noqa: BLE001
+        return None
+    return raw
+
+
+_STAMP_NAMES = {}
+
+
+def _standard_png(n, view_rect):
+    """A standard stamp drawn upright at the size it is seen, as a PNG."""
+    tmp = fitz.open()
+    pg = tmp.new_page(width=max(view_rect.width, 8),
+                      height=max(view_rect.height, 8))
+    a = pg.add_stamp_annot(pg.rect, stamp=n)
+    _STAMP_NAMES.setdefault(n, a.info.get("name") or "Approved")
+    out = pg.get_pixmap(matrix=fitz.Matrix(3, 3), alpha=True,
+                        annots=True).tobytes("png")
+    tmp.close()
+    return out
+
+
+def _turn_image(raw, page_rotation):
+    """A stamp picture turned so it reads upright on a page shown turned
+    `page_rotation` degrees (the PDF keeps the page's own way up)."""
+    turn = int(page_rotation or 0) % 360
+    if not turn:
+        return raw
+    pix = fitz.Pixmap(raw)
+    w, h = pix.width, pix.height
+    tmp = fitz.open()
+    pg = tmp.new_page(width=h if turn in (90, 270) else w,
+                      height=w if turn in (90, 270) else h)
+    pg.insert_image(pg.rect, stream=raw, rotate=turn, keep_proportion=False)
+    out = pg.get_pixmap(alpha=True).tobytes("png")
+    tmp.close()
+    return out
+
+
 def _add(doc, page, kind, p, oid):
     color = _color(p, kind)
     r = pt = pts = None
@@ -1077,6 +1135,9 @@ def _add(doc, page, kind, p, oid):
     elif kind == "add_strike":
         a = page.add_strikeout_annot(_quads(p, r))
         a.set_colors(stroke=color)
+    elif kind == "add_squiggly":
+        a = page.add_squiggly_annot(_quads(p, r))
+        a.set_colors(stroke=color)
     elif kind == "add_rect" and p.get("whiteout"):
         # White-out: a solid white box with no outline, a markup that can be
         # moved or deleted (it covers what's under it; Redact removes it)
@@ -1094,8 +1155,21 @@ def _add(doc, page, kind, p, oid):
         a = page.add_circle_annot(r)
         _style_shape(a, color, p, kind)
     elif kind == "add_stamp":
-        s = p.get("stamp", 0)
-        a = page.add_stamp_annot(r, stamp=s if isinstance(s, int) else 0)
+        img = _stamp_image(p)
+        if img:                    # one of your own stamps (stampkit.py)
+            a = page.add_stamp_annot(r, stamp=_turn_image(img, page.rotation))
+        else:
+            s = p.get("stamp", 0)
+            s = s if isinstance(s, int) else 0
+            if page.rotation % 360:
+                # a standard stamp would lie sideways on a turned page:
+                # draw it the way the page is seen, then put that picture
+                a = page.add_stamp_annot(r, stamp=_turn_image(
+                    _standard_png(s, (r * page.rotation_matrix).normalize()),
+                    page.rotation))
+                a.set_name(_STAMP_NAMES.get(s, "Approved"))
+            else:
+                a = page.add_stamp_annot(r, stamp=s)
     elif kind == "add_textbox":
         # the box was drawn as the reader sees the sheet: on a rotated
         # sheet only the text is turned, the box already fits
@@ -1293,7 +1367,8 @@ def _set_layer(doc, annots, name):
 
 SUBJECTS = {
     "add_highlight": "Highlight", "add_underline": "Underline",
-    "add_strike": "Strikeout", "add_rect": "Rectangle",
+    "add_strike": "Strikeout", "add_squiggly": "Squiggly",
+    "add_rect": "Rectangle",
     "add_ellipse": "Ellipse", "add_cloud": "Cloud", "add_stamp": "Stamp",
     "add_textbox": "Text Box", "add_text": "Text", "add_note": "Note",
     "add_callout": "Callout",
@@ -1956,6 +2031,8 @@ FILLABLE = {fitz.PDF_ANNOT_SQUARE, fitz.PDF_ANNOT_CIRCLE,
 FIELD_TYPES = {
     "text": "PDF_WIDGET_TYPE_TEXT", "checkbox": "PDF_WIDGET_TYPE_CHECKBOX",
     "combo": "PDF_WIDGET_TYPE_COMBOBOX", "list": "PDF_WIDGET_TYPE_LISTBOX",
+    "radio": "PDF_WIDGET_TYPE_RADIOBUTTON",
+    "signature": "PDF_WIDGET_TYPE_SIGNATURE",
 }
 
 
@@ -1967,6 +2044,8 @@ def _add_field(doc, page, r, p, oid):
     if any(w.field_name == name for pg in doc for w in pg.widgets()):
         log.warning("a field named %r already exists", name)
         return False
+    if ftype == fitz.PDF_WIDGET_TYPE_RADIOBUTTON:
+        return _add_radio_group(doc, page, r, name, p, oid)
     w = fitz.Widget()
     w.rect = r
     w.field_type = ftype
@@ -1984,6 +2063,73 @@ def _add_field(doc, page, r, p, oid):
     a = page.add_widget(w)
     if a is not None:
         _tag(doc, a, oid)
+    return True
+
+
+def _add_radio_group(doc, page, r, name, p, oid):
+    """Radio buttons: one per choice, stacked down the box drawn (side by
+    side when the box is wider than tall), each with its words beside it.
+    Built as one real radio group - a parent field with a kid per
+    button, each with its own "on" name - so picking one clears the
+    others in every PDF reader."""
+    choices = [str(c).strip() for c in p.get("choices") or [] if
+               str(c).strip()][:12] or ["Yes", "No"]
+    n = len(choices)
+    across = r.width > r.height * 1.5
+    step = (r.width if across else r.height) / n
+    side = max(8.0, min(14.0, (r.height if across else step) - 4))
+    kids = []
+    for i, label in enumerate(choices):
+        if across:
+            x0, y0 = r.x0 + i * step, r.y0 + (r.height - side) / 2
+        else:
+            x0, y0 = r.x0, r.y0 + i * step + (step - side) / 2
+        w = fitz.Widget()
+        w.field_type = fitz.PDF_WIDGET_TYPE_RADIOBUTTON
+        w.field_name = f"{name}.{i}"
+        w.rect = fitz.Rect(x0, y0, x0 + side, y0 + side)
+        w.border_color = (0, 0, 0)
+        w.border_width = 1
+        w.field_value = False
+        a = page.add_widget(w)
+        if a is None:
+            return False
+        _tag(doc, a, oid)
+        kids.append((a.xref, re.sub(r"[^A-Za-z0-9]", "_", label) or
+                     f"Choice{i + 1}"))
+        page.insert_text((x0 + side + 3, y0 + side * 0.8), label[:40],
+                         fontsize=max(7.0, side * 0.75))
+    # one parent field holds the kids (a radio group)
+    parent = doc.get_new_xref()
+    doc.update_object(parent, "<</FT/Btn/Ff 49152/T " +
+                      fitz.get_pdf_str(name) + "/V/Off/Kids[" +
+                      " ".join(f"{x} 0 R" for x, _l in kids) + "]>>")
+    seen = set()
+    for x, on in kids:
+        while on in seen:
+            on += "_"
+        seen.add(on)
+        obj = doc.xref_object(x, compressed=True)
+        nd = re.search(r"/N\s*<<(.*?)>>", obj)
+        states = dict((k, v) for k, v in re.findall(
+            r"/(\w+)\s+(\d+) 0 R", nd.group(1))) if nd else {}
+        for k in ("T", "FT", "Ff", "V"):
+            doc.xref_set_key(x, k, "null")
+        doc.xref_set_key(x, "Parent", f"{parent} 0 R")
+        off = states.pop("Off", None)
+        onx = next(iter(states.values()), None)
+        if off and onx:
+            doc.xref_set_key(x, "AP", f"<</N<</Off {off} 0 R/{on} {onx} 0 R>>"
+                                      f"/D<</Off {off} 0 R/{on} {onx} 0 R>>>>")
+        doc.xref_set_key(x, "AS", "/Off")
+    form = doc.xref_get_key(doc.pdf_catalog(), "AcroForm")
+    fx = int(form[1].split()[0]) if form[0] == "xref" else None
+    if fx:
+        fields = doc.xref_get_key(fx, "Fields")[1]
+        refs = [int(v) for v in re.findall(r"(\d+) 0 R", fields)
+                if int(v) not in {x for x, _l in kids}]
+        doc.xref_set_key(fx, "Fields", "[" + " ".join(
+            f"{v} 0 R" for v in refs + [parent]) + "]")
     return True
 
 
@@ -2199,6 +2345,7 @@ def has_similar(page, kind, rect, tol=1.0):
     types = {"add_highlight": fitz.PDF_ANNOT_HIGHLIGHT,
              "add_underline": fitz.PDF_ANNOT_UNDERLINE,
              "add_strike": fitz.PDF_ANNOT_STRIKE_OUT,
+             "add_squiggly": fitz.PDF_ANNOT_SQUIGGLY,
              "add_rect": fitz.PDF_ANNOT_SQUARE,
              "add_cloud": fitz.PDF_ANNOT_SQUARE,
              "add_ellipse": fitz.PDF_ANNOT_CIRCLE}
@@ -3071,12 +3218,13 @@ def _draw_imported(page, d):
     elif t == fitz.PDF_ANNOT_INK and v:
         a = page.add_ink_annot([[tuple(q) for q in s] for s in v])
     elif t in (fitz.PDF_ANNOT_HIGHLIGHT, fitz.PDF_ANNOT_UNDERLINE,
-               fitz.PDF_ANNOT_STRIKE_OUT):
+               fitz.PDF_ANNOT_STRIKE_OUT, fitz.PDF_ANNOT_SQUIGGLY):
         quads = [fitz.Quad(*[fitz.Point(q) for q in v[i:i + 4]])
                  for i in range(0, len(v) - 3, 4)] or r
         fn = {fitz.PDF_ANNOT_HIGHLIGHT: page.add_highlight_annot,
               fitz.PDF_ANNOT_UNDERLINE: page.add_underline_annot,
-              fitz.PDF_ANNOT_STRIKE_OUT: page.add_strikeout_annot}[t]
+              fitz.PDF_ANNOT_STRIKE_OUT: page.add_strikeout_annot,
+              fitz.PDF_ANNOT_SQUIGGLY: page.add_squiggly_annot}[t]
         a = fn(quads)
     elif t == fitz.PDF_ANNOT_FREE_TEXT:
         fill = c.get("fill")

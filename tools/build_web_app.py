@@ -17,6 +17,8 @@ OUT_DIR (default web_app/dist) gets:
     web-phone.js         the phone layout (under 700 px): the same tools in
                          touch-sized bars along the top and bottom
     web-tablet.js        the iPad layout: the desktop's, sized for fingers
+    web-pdf.js           PDF Tools: links, stamps, bookmarks, page clean-up
+                         and accessibility, with the desktop's own code
 and release/web/quantisheet-web-<version>.zip beside it.
 
 Nothing in it talks to a server: the PDF is opened from the device and
@@ -37,7 +39,8 @@ OLD_LINES = ('  <script src="../../core.js"></script>\n'
              '  <script src="../../takeoff.js"></script>\n')
 SCRIPTS = ("pdf-lib.min.js", "web-qs.js", "takeoff.js", "web-edit.js",
            "web-jobs.js", "web-py.js", "web-estimate.js", "web-bid.js",
-           "web-calc.js", "web-sign.js", "web-phone.js", "web-tablet.js")
+           "web-calc.js", "web-pdf.js", "web-sign.js", "web-phone.js",
+           "web-tablet.js")
 
 # Web stage W3: the desktop's own estimating code, run in the browser by
 # Pyodide 0.29.5 (Python 3.13, WebAssembly) with PyMuPDF 1.26.3. The
@@ -63,13 +66,18 @@ PYODIDE_SHA = {
 # wheels Chief adds later are taken when present (their sha256 in README)
 # loaded only when a tool needs them (the revision tracker's sheet
 # alignment): numpy and OpenCV, from the same release (sha256 below)
+# segno (pure Python, BSD-3-Clause) draws QR codes for PDF Tools > Add a
+# QR Code; from PyPI, installed from this folder the first time it's used
 PYODIDE_OPTIONAL = ("numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
-                    "opencv_python-4.11.0.86-cp313-cp313-pyemscripten_2025_0_wasm32.whl")
+                    "opencv_python-4.11.0.86-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+                    "segno-1.6.6-py3-none-any.whl")
 PYODIDE_SHA_OPTIONAL = {
     "numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl":
         "800c98edc0c864dfa49f07005680c699b4b42b84eae1f8cb19d35b3634e7f05c",
     "opencv_python-4.11.0.86-cp313-cp313-pyemscripten_2025_0_wasm32.whl":
         "eb9feb15145b633f2bdc7e9a4758d73dab5be2904d34433391c86e8734c033d9",
+    "segno-1.6.6-py3-none-any.whl":
+        "28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7",
 }
 CORE_FILES = ("pyodide.js", "pyodide.mjs", "pyodide.asm.js", "pyodide.asm.wasm",
               "python_stdlib.zip", "pyodide-lock.json")
@@ -98,7 +106,7 @@ INDEX = """<!doctype html>
 # web-tablet.js). Part of the
 # web version's own number, so each stage is a new number even when the
 # desktop's hasn't moved.
-WEB_STAGE = "w6l"
+WEB_STAGE = "w6p"  # w6o + editing words on turned pages (w6m, w6n: PR 32; w6o: + PDF Tools)
 
 
 def web_version():
@@ -148,7 +156,8 @@ def build(out):
         f.write(text)
     shutil.copy2(os.path.join(EXT, "takeoff.js"), out)
     for name in ("web-qs.js", "web-edit.js", "web-jobs.js", "web-py.js",
-                 "web-estimate.js", "web-bid.js", "web-calc.js", "web-sign.js",
+                 "web-estimate.js", "web-bid.js", "web-calc.js", "web-pdf.js",
+                 "web-sign.js",
                  "web-phone.js", "web-tablet.js",
                  "pdf-lib.min.js",
                  "pdf-lib.LICENSE.md"):
@@ -163,11 +172,15 @@ def build(out):
             info["estimate"] = True
             info["packages"] = ["sqlite3"]
             # loaded when a tool asks (web-py.js ensure)
+            have = [n for n in PYODIDE_OPTIONAL
+                    if os.path.isfile(os.path.join(out, "pyodide", n))]
             info["later"] = [{"numpy": "numpy", "opencv_python":
-                              "opencv-python"}[n.split("-")[0]]
-                             for n in PYODIDE_OPTIONAL
-                             if os.path.isfile(os.path.join(out, "pyodide",
-                                                            n))]
+                              "opencv-python", "segno": "segno"}[
+                                  n.split("-")[0]] for n in have]
+            # pure-Python wheels that aren't Pyodide packages: installed
+            # from the file (web-py.js ensure)
+            info["wheels"] = {n.split("-")[0]: n for n in have
+                              if n.endswith("-py3-none-any.whl")}
         json.dump(info, f)
     check_public(out)
     return out
