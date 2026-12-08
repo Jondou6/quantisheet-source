@@ -270,8 +270,9 @@ class LinkedBidForms(QDialog):
             ok = last.get("ok")
             vals = (os.path.basename(x["out"]), os.path.basename(x["sheet"]),
                     (last.get("when") or "").replace("T", " "),
-                    BF.money(BF.num(last.get("total"))) if last.get("total")
-                    else "", "OK" if ok else ("CHECK" if ok is False else ""))
+                    ((("Base bid " if last.get("total_words") == "base bid"
+                       else "") + BF.money(BF.num(last.get("total"))))
+                     if last.get("total") else ""), "OK" if ok else ("CHECK" if ok is False else ""))
             trouble = (self.watcher.failing.get(x["id"])
                        if self.watcher is not None else None)
             if not os.path.isfile(x["sheet"]):

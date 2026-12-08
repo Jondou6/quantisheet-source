@@ -183,7 +183,7 @@ def refill(link, ai=None):
         link["pages"] = res["form"]["pages"]
     link["last"] = {"when": datetime.datetime.now().isoformat(
         timespec="seconds"), "ok": c["ok"],
-        "total": str(BF.final_total(c)),
+        "total": str(BF.final_total(c)), "total_words": BF.final_words(c),
         "problems": c["problems"][:20]}
     res["message"] = message(link, res)
     return res
@@ -193,12 +193,12 @@ def message(link, res):
     """The short note: "updated" with the total, or the mismatches."""
     c = res["check"]
     name = os.path.basename(link["out"])
-    total = BF.money(BF.final_total(c))
+    total = BF.final_words(c) + " " + BF.money(BF.final_total(c))
     if c["ok"]:
         return (f"{name} updated from {os.path.basename(link['sheet'])}: "
-                f"total {total}, math checked."
+                f"{total}, math checked."
                 + "".join(f" {n}" for n in c.get("notes") or []))
-    return (f"{name} updated, total {total} - check these:\n- "
+    return (f"{name} updated, {total} - check these:\n- "
             + "\n- ".join(c["problems"]))
 
 

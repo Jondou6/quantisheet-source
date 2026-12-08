@@ -75,6 +75,11 @@ def num(v):
     "(50.00)" all read."""
     if v is None or isinstance(v, bool):
         return None
+    if isinstance(v, float):
+        # the binary float Excel saves: a SUM of cents comes back as
+        # 8724717.129999999 (Chief, Dec 8, real Excel 16) - the float's
+        # noise is dropped (6 places keeps 4-decimal unit prices whole)
+        v = round(v, 6)
     if isinstance(v, (int, float, Decimal)):
         try:
             return Decimal(str(v))
@@ -1385,7 +1390,7 @@ def _alt_totals(form, after):
                 and R.kind(label)[0] in ("total", "subtotal"):
             value = sum(x["value"] for x in since)
             src = {"label": label.split("$")[0].strip(" :"), "no": "",
-                   "kind": "total", "amount": None}
+                   "kind": "alt", "amount": None}
             e = {"src": src, "value": value, "problem": None,
                  "calc": ("sum", [x["k"] for x in since]),
                  "k": ("alt_total", n)}
@@ -1592,13 +1597,29 @@ def guess_form_pages(doc, n_items=None):
     return pages
 
 
+_ALT_TOTAL = re.compile(r"\btotal\s+(of|for)\s+(the\s+)?(add(itive)?\s+|"
+                        r"deduct(ive)?\s+)?(bid\s+)?alt", re.I)
+
+
 def final_total(c):
     """The bottom line: the last total under the total (base bid with
-    markups, grand total) when the form has one, else the total."""
+    markups, grand total) when the form has one, else the total - never
+    an alternate's own total ("Total of Alternate Bid Item 2": Chief,
+    Dec 8, the notice showed it as the bid total)."""
     for a in reversed(c.get("after") or []):
-        if a["kind"] in ("total", "subtotal") and a["amount_pdf"] is not None:
+        if a["kind"] in ("total", "subtotal") and a["amount_pdf"] is not None \
+                and not _ALT_TOTAL.search(a.get("label") or ""):
             return a["amount_pdf"]
     return c["total_pdf"] if c["total_pdf"] is not None else c["total_sum"]
+
+
+def final_words(c):
+    """What final_total() is, in words: "base bid" when the form has
+    alternates under it and no grand total took them in, else "total"."""
+    t = final_total(c)
+    alts = any(a["kind"] in ("alt", "item") for a in c.get("after") or [])
+    base = c["total_pdf"] if c["total_pdf"] is not None else c["total_sum"]
+    return "base bid" if alts and t == base else "total"
 
 
 def summary(res):

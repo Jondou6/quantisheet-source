@@ -265,6 +265,7 @@ class FillBidForm(QDialog):
                           pages=self.result["form"]["pages"],
                           only_form=self.only.isChecked(),
                           last={"ok": c["ok"], "total": str(BF.final_total(c)),
+                                "total_words": BF.final_words(c),
                                 "problems": c["problems"][:20]})
             BL.embed(out, link)
         except BF.FillError as e:

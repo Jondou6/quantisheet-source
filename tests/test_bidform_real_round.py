@@ -2,6 +2,8 @@
 (Dec 8 rerun) showed. The real forms and pricing stay out of the repo:
 these are made-up forms, items and amounts with the same layout (see
 tests/bidform_forms.py). Each test fails on the code before the fix."""
+from decimal import Decimal
+
 import fitz
 
 import bidform_forms as F
@@ -150,3 +152,50 @@ def test_check_refuses_a_total_on_a_row_that_is_not_a_total():
         form["total"]["label"] = ok
         assert not BF._total_row_words(form), ok
 
+
+
+# Chief's Windows test (Dec 8, real Excel 16) ---------------------------------------
+
+def test_excel_float_total_is_read_to_the_cent(tmp_path):
+    # Excel saves a SUM of cents as a binary float: 8724717.129999999
+    from openpyxl import load_workbook
+    assert BF.num(8724717.129999999) == Decimal("8724717.13")
+    assert BF.num(10.0575) == Decimal("10.0575")
+    pdf = F.alt_tables_form(tmp_path / "f.pdf")
+    sheet = F.alt_sheet(tmp_path / "b.xlsx", inline=True)
+    wb = load_workbook(sheet)
+    ws = wb.active
+    row = next(r for r in ws.iter_rows() if r[1].value == "Total Bid Amount")
+    total = sum(F.ext(q, p) for *_a, q, p in F.ejcdc_items(30) + F.ALT_ITEMS)
+    noisy = float(total) - 1e-9
+    assert str(noisy) != str(float(total))         # the noise is there
+    row[5].value = noisy
+    wb.save(sheet)
+    c = _run(tmp_path, pdf, sheet, [0, 1, 2])["check"]
+    assert c["ok"], c["problems"]
+    assert any("includes the alternates" in n for n in c["notes"])
+
+
+def test_bottom_line_is_the_base_bid_not_an_alternates_total(tmp_path):
+    pdf = F.alt_tables_form(tmp_path / "f.pdf")
+    sheet = F.alt_sheet(tmp_path / "b.xlsx")
+    c = _run(tmp_path, pdf, sheet, [0, 1, 2])["check"]
+    base = sum(F.ext(q, p) for *_a, q, p in F.ejcdc_items(30))
+    assert BF.final_total(c) == base
+    assert BF.final_words(c) == "base bid"
+    # a grand total that takes the alternate in is still the bottom line
+    pdf = F.boxes_form(tmp_path / "g.pdf")
+    c = _run(tmp_path, pdf, F.boxes_sheet(tmp_path / "g.xlsx"))["check"]
+    assert BF.final_total(c) == F.boxes_amounts()[
+        "Total Including Bid Alternate"]
+    assert BF.final_words(c) == "total"
+
+
+def test_version_label_names_the_commit(monkeypatch):
+    import app
+    monkeypatch.setattr(app, "__build__", "")
+    assert app.version_label() == app.__version__
+    monkeypatch.setattr(app, "__build__", "78d163b")
+    assert app.version_label() == f"{app.__version__} (78d163b)"
+    from app import build_id
+    assert build_id.BUILD == ""                    # only set during a build

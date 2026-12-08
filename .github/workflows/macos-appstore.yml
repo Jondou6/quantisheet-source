@@ -113,6 +113,8 @@ jobs:
           TAG="v${VER}-macstore.${GITHUB_RUN_NUMBER}"
           echo "$TAG" > app/data/build_tag.txt
           echo "Mac App Store build ${TAG}" > app/data/mac_store.txt
+          # the About box and reports say "1.1.58 (<commit>)" (port of PR 36)
+          sed -i '' "s/^BUILD = .*/BUILD = '${GITHUB_SHA::7}'/" app/build_id.py
           echo "SOURCE_TAG=$TAG" >> "$GITHUB_ENV"
           echo "VERSION=$VER" >> "$GITHUB_ENV"
           QS_MAC_STORE=1 QS_BUNDLE_VERSION="${GITHUB_RUN_NUMBER}" \

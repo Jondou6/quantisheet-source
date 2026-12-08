@@ -1078,6 +1078,7 @@ def bidform_fill(path, out, sheet, pages="", only_form=False,
             "lines": c["lines"],
             "total_pdf": c["total_pdf"], "total_sum": c["total_sum"],
             "total_sheet": c["total_sheet"],
+            "final_total": BF.final_total(c), "final_words": BF.final_words(c),
             "pages": [p + 1 for p in res["form"]["pages"]]}
 
 

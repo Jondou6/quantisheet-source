@@ -59,9 +59,9 @@ def _try(fn):
 
 
 def report():
-    from . import __version__, policy, settings
+    from . import policy, settings, version_label
     r = {"made": datetime.datetime.now().isoformat(timespec="seconds"),
-         "version": __version__, "frozen": bool(getattr(sys, "frozen",
+         "version": version_label(), "frozen": bool(getattr(sys, "frozen",
                                                         False)),
          "program": sys.executable, "python": sys.version.split()[0],
          "windows": windows(), "policy": policy.masked()}
