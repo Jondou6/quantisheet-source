@@ -29,6 +29,18 @@ Then, as repository secrets on Jondou6/quantisheet-source:
 With those set, the Android build signs the release APK and the bundle.
 Without them it still builds, unsigned.
 
+## Decided (Dec 9, 2026)
+- Google Play and the Amazon Appstore: personal developer accounts in the
+  owner's name. If a company is ever needed: Allstate Services LLC (South
+  Carolina); it has no D-U-N-S number on file.
+- So Google Play needs the closed test first: 12 testers opted in for 14
+  days in a row. Each tester needs a Google account and an Android device,
+  and must stay opted in for the whole 14 days.
+- Package name `com.quantisheet.app`.
+- The signing key is made and kept by the owner on his own PC.
+- The first store build waits for the web build that fixes the phone edit
+  bar; 1.1.60-w6p is not shipped as it is.
+
 ## Google Play
 1. A Google Play developer account (one-time US$25, identity check). An
    **organization** account (needs the company's D-U-N-S number) can
