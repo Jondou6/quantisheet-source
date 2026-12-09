@@ -2,6 +2,8 @@
  "packageName": "com.quantisheet.app",
  "locale": "en-US",
  "title": "QuantiSheet",
+ "developerName": "Allstate Services LLC",
+ "copyright": "2026 Allstate Services LLC",
  "shortDescription": "Construction takeoff and PDF editing on your plans. Offline, no account.",
  "fullDescription": "QuantiSheet turns your Android phone or tablet into a construction takeoff and PDF editing tool.\n\nOpen any plan PDF from Files, email or another app, set its scale (or use the scale printed on the sheet) and take off lengths, areas and counts right on the drawing. Your quantities are kept with the job.\n\nEdit the PDF itself: add text, white-out, redact, shapes, highlights, drawing and pictures, and add, remove or reorder pages. Fill in forms and sign with your finger. Save PDF writes your changes back to the original file when Android allows it, or saves or shares a copy.\n\nEstimating, service and bid tools from the QuantiSheet desktop app come along too.\n\nEverything runs on your device. The app asks for no permissions at all, not even internet access: your plans are never uploaded, and QuantiSheet works with no connection and no account. There are no ads and no tracking, and it needs no Google services.\n\nPhones use a bottom tool bar sized for fingers; tablets and Chromebooks get a toolbar across the top with Takeoff down the side.\n\nQuantiSheet is free software under the GNU AGPL-3.0. The source code for every build is linked from the app's About box.",
  "category": "PRODUCTIVITY",
