@@ -26,7 +26,9 @@ def env(monkeypatch):
     monkeypatch.setattr(settings, "get", lambda k, d=None: store.get(k, d))
     monkeypatch.setattr(settings, "set",
                         lambda k, v: store.__setitem__(k, v))
-    monkeypatch.setattr(sys, "platform", "darwin")
+    # (the Mac branch keeps its own Keychain store, app/mackeychain.py:
+    # keyring is the Linux path here)
+    monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(secretstore, "_keyring_cache", [])
     kr = types.ModuleType("keyring")
     kr.backend = FakeBackend()
