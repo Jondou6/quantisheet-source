@@ -805,7 +805,7 @@ public final class MainActivity extends Activity {
         try {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
             version = info.versionName.replace("-debug", "");
-            build = info.getLongVersionCode();
+            build = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : legacyVersionCode(info);
         } catch (PackageManager.NameNotFoundException ignored) {
             // can't happen for the app's own package
         }
@@ -841,6 +841,11 @@ public final class MainActivity extends Activity {
                 .setView(scroll)
                 .setPositiveButton("Done", null)
                 .show();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long legacyVersionCode(PackageInfo info) {
+        return info.versionCode;               // Android 8.0 and 8.1
     }
 
     private static String esc(String s) {
