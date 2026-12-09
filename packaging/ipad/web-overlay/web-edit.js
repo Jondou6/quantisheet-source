@@ -17,8 +17,11 @@
 //            Edit) to type. One finger still scrolls the page with Text on.
 //   White-out  a white box that covers what's under it
 //   Redact   a box in the picked colour (black unless changed); on Save PDF everything under it is removed for
-//            good (that page is saved as a picture, so its text can no
-//            longer be selected or searched - the bar says so)
+//            good and checked (web-redact.js runs the desktop's redaction
+//            and its proof); the rest of the page stays text
+//   Find & Redact  Search & Redact: words, phone numbers, emails, SSNs,
+//            card numbers, dates or a regular expression, each match
+//            marked with a Redact box (web-redact.js)
 //   Rectangle, Ellipse, Line, Arrow
 //   Font, size, colour - for the text or shape picked
 //   Pages    delete, rotate, reorder, insert (a blank page or pages from
@@ -619,7 +622,7 @@
   const TOOLS = [["select", "Select", "Pick a changed text or a shape: drag to move it, Delete removes it"],
                  ["text", "Text", "Tap words of the PDF to change them, or empty paper to add text; drag to move"],
                  ["whiteout", "White-out", "Drag a white box over what should not show"],
-                 ["redact", "Redact", "Drag a box (in the colour picked here); on Save PDF what's under it is removed for good"],
+                 ["redact", "Redact", "Drag a box (in the colour picked here); on Save PDF what's under it is removed for good, the rest stays text"],
                  ["rect", "▭", "Rectangle"], ["ellipse", "◯", "Ellipse"],
                  ["line", "╱", "Line"], ["arrow", "↗", "Arrow"]];
 
@@ -712,6 +715,14 @@
       b.addEventListener("click", () => setTool(tool === id ? null : id));
       bar.appendChild(b);
     }
+    // Search & Redact, beside Redact (web-redact.js)
+    const findRedact = document.createElement("button");
+    findRedact.type = "button"; findRedact.id = "qsEditFindRedact"; findRedact.textContent = "Find & Redact";
+    findRedact.dataset.qsShort = "Find";        // under its icon on a phone or an iPad
+    findRedact.title = "Search & Redact: find words, phone numbers, emails, SSNs, card numbers or dates " +
+      "and mark every match for redaction";
+    findRedact.addEventListener("click", () => { setTool(null); if (window.QSRedact) window.QSRedact.open(); });
+    bar.insertBefore(findRedact, bar.querySelector("[data-edit=rect]"));
     bar.appendChild(sep());
     const fontSel = document.createElement("select");
     fontSel.id = "qsEditFont";
@@ -802,7 +813,7 @@
     say({ text: phone() ? "Tap words to pick them: drag the box to move them, a corner to resize, " +
                           "tap the box to type. Tap empty paper to add text." :
             "Tap words to change them, or empty paper to add text. Drag words to move them.",
-          redact: "Redact: on Save PDF that page is saved as a picture - what's under the box is gone for good.",
+          redact: "Redact: on Save PDF what's under the box is removed for good and checked; the rest of the page stays text.",
           whiteout: "White-out covers; the words under it are still in the file. Use Redact to remove them.",
           select: "Pick a changed text or a shape to move or delete it." }[tool] || "");
     if (tool === "text") readAhead();
@@ -1744,12 +1755,22 @@
     // no object streams: pdf-lib writes some big spec books' object streams
     // so that the desktop and the Python tools see no pages (web-jobs.js)
     let bytes = await doc.save({ useObjectStreams: false });
-    if (got.redactPages.length) bytes = await flatten(bytes, got.redactPages);
+    if (got.redactPages.length) {
+      // the desktop's redaction, run here (web-redact.js): only what is
+      // under the boxes goes, then two readers prove it; any doubt throws
+      // and nothing is saved. A build without the PDF engine still saves
+      // the redacted pages as pictures.
+      if (!window.QSRedact) throw new Error("the redaction part of this page didn't load. Nothing was saved.");
+      const red = await window.QSRedact.apply(bytes, realEdits().shapes, { fallback: flatten });
+      bytes = red.bytes;
+      got.report.redact = red.report;
+    }
     return { bytes, report: got.report };
   }
 
-  // Redacted pages are saved as pictures: what was under a black box is
-  // not in the file any more (the page's text goes with it)
+  // A build without the PDF engine: redacted pages are saved as pictures,
+  // so what was under a box is not in the file any more (the page's text
+  // goes with it)
   async function flatten(bytes, pagesList) {
     const lib = window.pdfjsLib;
     const pdf = await lib.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise;
@@ -1795,6 +1816,22 @@
   QSEdit.picked = () => sel;
   QSEdit.deleteSel = () => deleteSel();
   QSEdit.bake = bake;
+  // Search & Redact's matches ([{page, rect: [x0, y0, x1, y1] PDF space}])
+  // as Redact boxes in the edit bar's colour; returns how many
+  QSEdit.addRedactions = (hits) => {
+    const color = currentColor();
+    let n = 0;
+    for (const h of hits || []) {
+      const [x0, y0, x1, y1] = h.rect || [];
+      if (![x0, y0, x1, y1].every(Number.isFinite)) continue;
+      edits.shapes.push({ id: nextId++, page: h.page, kind: "redact", x1: x0, y1: y0, x2: x1, y2: y1,
+                          color, width: 1.5 });
+      n++;
+    }
+    drawAll();
+    changed();
+    return n;
+  };
 
   // reload the PDF from new bytes, keeping its name and its takeoff
   async function reload(bytes) {

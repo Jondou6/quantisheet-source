@@ -530,4 +530,24 @@ final class TouchUITests: XCTestCase {
         XCTAssertTrue(picker, "no file picker after tapping Spreadsheet…")
         dismissPickerIfAny()
     }
+
+    /// Web 1.1.61-w6u: an iPhone starts on the main tools (Open, Edit,
+    /// Fill & Sign, Takeoff, More tools) with Edit off, so Estimate and the
+    /// others are not hidden behind the edit bar (a user could not find
+    /// Estimate, Dec 9). Nothing is tapped before the check.
+    func test8PhoneStartsOnMainTools() throws {
+        guard isPhone else { throw XCTSkip("iPhone only") }
+        launch(["-QSOpenSamplePDF"])
+        XCTAssertTrue(button("Open a PDF").waitForNonExistence(timeout: 45), "sample PDF did not open")
+        sleep(4)
+        shot("phone-start-pdf-open")
+        XCTAssertFalse(button("Done").exists, "Edit is on at start: the edit bar hides the main tools")
+        for label in ["Open", "Edit", "Takeoff", "More tools"] {
+            XCTAssertTrue(onScreen(label), "\(label) is not on screen at start")
+        }
+        XCTAssertTrue(fingerTap("More tools"), "tap on More tools did not reach the page")
+        sleep(1)
+        shot("phone-more-tools")
+        XCTAssertTrue(onScreen("Estimate"), "Estimate is not in More tools")
+    }
 }
