@@ -95,6 +95,9 @@ def test_secretstore_linux_still_plain(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "DIR", str(tmp_path))
     monkeypatch.setattr(settings, "PATH", str(tmp_path / "settings.json"))
     monkeypatch.setattr(settings, "_cache", None)
+    # a Linux PC with no keyring running (on the Mac runner the keyring
+    # package would otherwise reach for the real Keychain and wait)
+    monkeypatch.setattr(secretstore, "_keyring_cache", [None])
     assert not secretstore.available()
     secretstore.set_secret("tok", "plain")
     assert settings.get("tok") == "plain"
