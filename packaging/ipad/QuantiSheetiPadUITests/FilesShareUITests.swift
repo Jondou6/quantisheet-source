@@ -47,101 +47,107 @@ final class FilesShareUITests: XCTestCase {
         return false
     }
 
-    func testOpenPDFFromFilesShareSheet() throws {
+    /// Files > On My iPhone > touch and hold the probe PDF. False if not found.
+    private func holdProbe() -> Bool {
         continueAfterFailure = true
         // make sure QuantiSheet is installed and registered, then leave it
         qs.launch()
         XCTAssertTrue(qs.webViews["qsWebView"].waitForExistence(timeout: 40))
         qs.terminate()
-
+        files.terminate()
         files.activate()
         sleep(5)
-        shot("files-start")
-        dump(files, "files start")
         _ = tapFirst(files, ["Browse"], wait: 4)
         sleep(1)
         _ = tapFirst(files, ["On My iPhone", "On My iPad"], wait: 4)
         sleep(2)
-        shot("files-on-my-iphone")
-        dump(files, "on my iphone")
-        // iOS 26: tapping a PDF in Files opens Apple's Preview app, so go
-        // the other way a person can: touch and hold, then the menu.
         let cell = files.cells.matching(NSPredicate(format: "label BEGINSWITH 'QS Share Probe'")).firstMatch
-        // Files can take a while to notice a file put there from outside
-        for _ in 0..<6 where !cell.waitForExistence(timeout: 8) {
+        for _ in 0..<4 where !cell.waitForExistence(timeout: 8) {
             note("probe PDF not listed yet; reopening Files")
-            // out to Browse and back in, which makes Files list the folder again
             _ = tapFirst(files, ["Browse"], wait: 4); sleep(2)
             _ = tapFirst(files, ["On My iPhone", "On My iPad"], wait: 4); sleep(5)
         }
         XCTAssertTrue(cell.exists, "the probe PDF was not found in Files")
-        guard cell.exists else { return }
+        guard cell.exists else { return false }
         cell.press(forDuration: 1.3)
         sleep(2)
         shot("hold-menu")
-        dump(files, "hold menu")
-        let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for name in ["Open With", "Open with", "Open In", "Get Info", "Quick Look", "Share"] {
-            let hit = files.buttons[name].exists || files.staticTexts[name].exists
-            note("hold menu has '\(name)': \(hit)")
-        }
-        // 1) "Open With", if this iOS offers it
-        var handed = false
-        if tapFirst(files, ["Open With"], wait: 2) {
-            sleep(2)
-            shot("open-with")
-            dump(files, "open with")
-            dump(sb, "open with (springboard)")
-            let pick = files.descendants(matching: .any)
-                .matching(NSPredicate(format: "label CONTAINS[c] 'QuantiSheet'")).firstMatch
-            note("QuantiSheet under Open With: \(pick.exists)")
-            if pick.exists { pick.tap(); sleep(5); handed = qs.state == .runningForeground }
-            if !handed {   // close that menu and hold again for Share
-                files.activate(); sleep(2)
-                files.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap(); sleep(2)
-                if cell.exists { cell.press(forDuration: 1.3); sleep(2) }
-            }
-        }
-        // 2) Share, then the row of apps
-        if !handed {
-            let share = files.buttons["Share"].exists ? files.buttons["Share"] : files.staticTexts["Share"]
-            XCTAssertTrue(share.waitForExistence(timeout: 5), "no Share in the hold menu")
-            share.tap()
-            sleep(4)
-            shot("share-sheet")
-            dump(files, "share sheet")
-            var inSheet = files.descendants(matching: .any)
-                .matching(NSPredicate(format: "label CONTAINS[c] 'QuantiSheet'")).firstMatch
-            var listed = inSheet.waitForExistence(timeout: 5)
-            note("QuantiSheet in the share sheet's first screen: \(listed)")
-            if !listed {
-                // the end of the app row: More
-                let row = files.collectionViews.cells.matching(NSPredicate(format: "label == 'More'")).firstMatch
-                if row.exists { row.tap() } else {
-                    files.swipeLeft()
-                    _ = tapFirst(files, ["More"], wait: 3)
-                }
-                sleep(3)
-                shot("share-more")
-                dump(files, "share More list")
-                inSheet = files.descendants(matching: .any)
-                    .matching(NSPredicate(format: "label CONTAINS[c] 'QuantiSheet'")).firstMatch
-                listed = inSheet.waitForExistence(timeout: 4)
-                note("QuantiSheet under More: \(listed)")
-            }
-            XCTAssertTrue(listed, "QuantiSheet is not offered in the share sheet for a PDF")
-            if listed { inSheet.tap(); sleep(5) }
-        }
-        shot("after-share")
-        let front = qs.wait(for: .runningForeground, timeout: 15)
-        note("QuantiSheet in front after the hand-off: \(front)")
+        return true
+    }
+
+    /// Tap by screen position, so XCTest does not wait for Files to go idle
+    /// while iOS is switching apps (that wait hung the fifth run).
+    private func tapAt(_ e: XCUIElement) {
+        let f = e.frame
+        note("tap at \(Int(f.midX)),\(Int(f.midY))")
+        XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            .coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+    }
+
+    private func checkPDFOpened(_ how: String) {
+        sleep(6)
+        shot("after-\(how)")
+        let front = qs.wait(for: .runningForeground, timeout: 20)
+        note("\(how): QuantiSheet in front after the hand-off: \(front)")
         XCTAssertTrue(front, "QuantiSheet did not come to the front")
+        guard front else { return }
         let web = qs.webViews["qsWebView"]
         XCTAssertTrue(web.waitForExistence(timeout: 30))
         let welcomeGone = web.buttons["Open a PDF"].waitForNonExistence(timeout: 45)
         sleep(3)
-        shot("quantisheet-with-pdf")
-        note("PDF open in QuantiSheet (welcome gone): \(welcomeGone)")
+        shot("quantisheet-with-pdf-\(how)")
+        note("\(how): PDF open in QuantiSheet (welcome gone): \(welcomeGone)")
         XCTAssertTrue(welcomeGone, "QuantiSheet came up but the PDF did not open")
+    }
+
+    func test1OpenWith() throws {
+        guard holdProbe() else { return }
+        XCTAssertTrue(tapFirst(files, ["Open With"], wait: 3), "no Open With in the hold menu")
+        sleep(2)
+        shot("open-with")
+        let pick = files.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] 'QuantiSheet'")).firstMatch
+        let there = pick.waitForExistence(timeout: 5)
+        note("QuantiSheet under Open With: \(there)")
+        XCTAssertTrue(there, "QuantiSheet is not under Open With")
+        guard there else { return }
+        tapAt(pick)
+        checkPDFOpened("open-with")
+    }
+
+    func test2ShareSheet() throws {
+        guard holdProbe() else { return }
+        XCTAssertTrue(tapFirst(files, ["Share"], wait: 3), "no Share in the hold menu")
+        sleep(5)
+        shot("share-sheet")
+        dump(files, "share sheet")
+        var inSheet = files.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] 'QuantiSheet'")).firstMatch
+        var listed = inSheet.waitForExistence(timeout: 5)
+        note("QuantiSheet in the share sheet's first screen: \(listed)")
+        if !listed {
+            // the end of the app row: More
+            let row = files.cells.matching(NSPredicate(format: "label == 'More'")).firstMatch
+            note("More cell in the app row: \(row.exists)")
+            if row.exists {
+                if !row.isHittable { files.collectionViews.firstMatch.swipeLeft(); sleep(1) }
+                shot("share-row-end")
+                tapAt(row)
+            } else {
+                _ = tapFirst(files, ["More"], wait: 3)
+            }
+            sleep(3)
+            shot("share-more")
+            dump(files, "share More list")
+            inSheet = files.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS[c] 'QuantiSheet'")).firstMatch
+            listed = inSheet.waitForExistence(timeout: 4)
+            note("QuantiSheet under More: \(listed)")
+        }
+        XCTAssertTrue(listed, "QuantiSheet is not offered in the share sheet for a PDF")
+        guard listed else { return }
+        tapAt(inSheet)
+        checkPDFOpened("share")
     }
 }
