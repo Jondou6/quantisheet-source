@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox,
                                QVBoxLayout)
 
 from . import askproject as ap
+from .ai import review
 
 
 class AskDialog(QDialog):
@@ -33,7 +34,7 @@ class AskDialog(QDialog):
         self.intro = QLabel(
             "Ask a question in plain words. Answers come only from "
             + (" and ".join(have) or "nothing yet - open the specs or a "
-               "drawing of the job first") + ". Nothing leaves this PC.")
+               "drawing of the job first") + ". " + review.privacy_note())
         self.intro.setWordWrap(True)
         v.addWidget(self.intro)
         h = QHBoxLayout()
@@ -45,7 +46,7 @@ class AskDialog(QDialog):
         self.ask_btn.clicked.connect(lambda: self.ask())
         h.addWidget(self.ask_btn)
         v.addLayout(h)
-        self.use_ai = QCheckBox("Write an answer with the AI on this PC "
+        self.use_ai = QCheckBox(f"Write an answer with {review.ai_name()} "
                                 "(when it's running)")
         self.use_ai.setChecked(True)
         v.addWidget(self.use_ai)
@@ -86,8 +87,8 @@ class AskDialog(QDialog):
         if not found["hits"] or not self.use_ai.isChecked():
             self.result = found
             return found
-        self.answer.setText("<i>Best passages below. Asking the AI on this "
-                            "PC for a short answer...</i>")
+        self.answer.setText(f"<i>Best passages below. Asking "
+                            f"{review.ai_name()} for a short answer...</i>")
         self.ask_btn.setEnabled(False)
 
         def ok(res):
@@ -95,12 +96,13 @@ class AskDialog(QDialog):
             self.result = res
             if res["error"]:
                 self.answer.setText(
-                    "<i>The AI on this PC isn't answering "
+                    f"<i>{review.ai_name(cap=True)} isn't answering "
                     f"({res['error'][:120]}) - the best passages are "
                     "below.</i>")
             elif res["answer"]:
                 self.answer.setText(
-                    "<b>Answer (AI on this PC - check the sources):</b> "
+                    f"<b>Answer ({review.ai_name()} - check the sources):"
+                    "</b> "
                     + res["answer"])
             return res
 

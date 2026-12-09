@@ -50,18 +50,33 @@ const say = (ok, what) => console.log((ok ? 'ok   ' : 'FAIL ') + what);
   await page.goto('http://127.0.0.1:8766/');
   await page.waitForSelector('#qsWelcome', { timeout: 20000 });
   say(await page.isVisible('#qsWelcomeOpen, #qsWebOpenBig'), 'first screen offers Open a PDF');
+  await page.waitForFunction(() => /Version \d/.test((document.getElementById('qsWebVersion') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+  const title = await page.evaluate(() => document.getElementById('qsWelcomeTitle').innerText.replace(/\s+/g, ' ').trim());
+  const want = JSON.parse(fs.readFileSync(path.join(DIR, 'version.json'), 'utf8')).version;
+  say(title === 'QuantiSheet Web Version ' + want, 'first screen says QuantiSheet Web and this build\'s version: ' + title);
   await page.screenshot({ path: WORK + '/1-welcome.png' });
+  // the source code of this build (AGPL-3.0) on the first screen (the menus: phone_run, tablet_run, thumbs_run)
+  const srcWant = 'https://github.com/Jondou6/quantisheet-source/tree/v' + want;
+  const src = await page.evaluate(() => { const a = document.getElementById('qsWelcomeSource'); const m = document.getElementById('qsSourceMenu');
+    return { a: a && a.href, shown: !!a && !!a.offsetParent, h: a ? Math.round(a.getBoundingClientRect().height) : 0, text: a && a.textContent,
+             m: m && m.href, mt: m && m.target }; });
+  say(src.a === srcWant && src.shown && src.h >= 44 && src.text === 'Source code (AGPL-3.0)',
+      'first screen: Source code (AGPL-3.0) links to this build\'s tag ' + JSON.stringify(src));
   await page.setInputFiles('#fileInput', PLAN);
   await page.waitForFunction(() => window.PDFViewerApplication && window.PDFViewerApplication.pagesCount === 1 &&
     document.querySelector('.page canvas'), null, { timeout: 20000 });
   await page.waitForTimeout(800);
   say(!(await page.$('#qsWelcome')), 'the plan opened and the first screen went');
-  // the takeoff strip: along the bottom on a phone
+  // Edit starts on (every screen): Done brings the phone's main tools back
+  if (await page.isVisible('#qsEditDone')) { await page.tap('#qsEditDone'); await page.waitForTimeout(300); }
+  // the takeoff strip: along the bottom on a phone, sitting on the phone's
+  // bottom tool bar (web-phone.js)
   await page.tap('#qsTakeoffBtn');
   await page.waitForTimeout(400);
   const box = await page.evaluate(() => { const r = document.getElementById('qsTakeoffPanel').getBoundingClientRect();
-    return { w: r.width, b: r.bottom, h: r.height, vw: innerWidth, vh: innerHeight }; });
-  say(Math.abs(box.w - box.vw) < 2 && Math.abs(box.b - box.vh) < 2 && box.h < box.vh * 0.5,
+    const bar = document.getElementById('qsBottomBar').getBoundingClientRect();
+    return { w: r.width, b: r.bottom, h: r.height, vw: innerWidth, vh: innerHeight, bar: bar.top }; });
+  say(Math.abs(box.w - box.vw) < 2 && Math.abs(box.b - box.bar) < 2 && box.h < box.vh * 0.5,
       'takeoff opens as a strip along the bottom (' + JSON.stringify(box) + ')');
   // the page says its scale: "Use it"
   await page.waitForSelector('#qsSaid:not([hidden]) button', { timeout: 8000 }).catch(() => {});
@@ -104,29 +119,32 @@ const say = (ok, what) => console.log((ok ? 'ok   ' : 'FAIL ') + what);
   await page.waitForFunction(() => window.QSTakeoff && window.QSTakeoff.count() === 1, null, { timeout: 15000 })
     .then(() => say(true, 'the takeoff is kept for that file after a reload'),
           () => say(false, 'the takeoff is kept for that file after a reload'));
-  // edit the PDF (Dec 1, Jon): Edit shows the tools, a text note goes
-  // on, Save PDF downloads the PDF with it written in
-  await page.tap('#qsWebEdit');
-  say(await page.isVisible('#editorFreeText') && await page.isVisible('#qsWebSavePdf'),
+  // edit the PDF (Dec 1, Jon): Edit shows the tools, a drawing goes on,
+  // Save PDF downloads the PDF with it written in. On a phone the edit
+  // bar is along the bottom, with PDF.js's Draw on it (web-phone.js)
+  if (!(await page.isVisible('#qsPj15'))) await page.tap('#qsWebEdit');
+  say(await page.isVisible('#qsPj15') && await page.isVisible('#qsEditSavePdf'),
       'Edit shows the PDF editing tools and Save PDF on a phone');
-  await page.tap('#editorFreeText');
+  await page.tap('#qsPj15');
   await page.waitForTimeout(300);
   const at = await page.evaluate(() => {
     const r = document.querySelector('.page[data-page-number="1"] .canvasWrapper').getBoundingClientRect();
     return [r.left + r.width * 0.3, r.top + r.height * 0.15];
   });
-  await page.mouse.click(at[0], at[1]);
+  await page.mouse.move(at[0], at[1]);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(at[0] + i * 12, at[1] + i * 6);
+  await page.mouse.up();
   await page.waitForTimeout(400);
-  await page.keyboard.type('Field note 42');
-  await page.keyboard.press('Escape');
+  await page.tap('#qsPj15');                    // Draw off: the line is kept
   await page.waitForTimeout(400);
   const edits = await page.evaluate(() => window.PDFViewerApplication.pdfDocument.annotationStorage.size);
-  say(edits >= 1, 'a text note was added (' + edits + ' edit)');
-  [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.tap('#qsWebSavePdf')]);
+  say(edits >= 1, 'a drawing was added (' + edits + ' edit)');
+  [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.tap('#qsEditSavePdf')]);
   const saved = fs.readFileSync(await dl.path());
   const st = saved.toString('latin1');
-  say(/\.pdf$/i.test(dl.suggestedFilename()) && st.startsWith('%PDF') && /\/FreeText/.test(st) && saved.length > fs.statSync(PLAN).size,
-      'Save PDF: ' + dl.suggestedFilename() + ' has the note in it (' + saved.length + ' bytes)');
+  say(/\.pdf$/i.test(dl.suggestedFilename()) && st.startsWith('%PDF') && /\/Ink/.test(st) && saved.length > fs.statSync(PLAN).size,
+      'Save PDF: ' + dl.suggestedFilename() + ' has the drawing in it (' + saved.length + ' bytes)');
   fs.writeFileSync(WORK + '/edited.pdf', saved);
   // a takeoff tool turns the editing tool off
   const modeBefore = await page.evaluate(() => window.PDFViewerApplication.pdfViewer.annotationEditorMode);

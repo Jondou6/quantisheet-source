@@ -161,3 +161,45 @@ def test_previous_version_reinstall_blocks_the_automatic_one(team, tmp_path,
     assert updatecheck.install_ready("close", run=ran.append,
                                      local_version="1.1.58") is None
     assert ran == [[str(prev)]]
+
+
+def test_no_click_reminder_for_an_automatic_update(qtbot, team, tmp_path,
+                                                   monkeypatch):
+    """Dec 4 (Jon: "I had to click to install"): the automatic update put
+    "Update available - click to install" in the status bar and on the
+    Start page. Now nothing asks for a click; once it's downloaded the
+    status bar says it installs on closing."""
+    from PySide6.QtWidgets import QMainWindow, QWidget
+    from app import settings, updatecheck_ui
+    monkeypatch.setattr(updatecheck, "current_version", lambda: "1.1.59")
+    w = QMainWindow()
+    w.setCentralWidget(QWidget())
+    qtbot.addWidget(w)
+    w._update_mode = "team"
+    p = str(tmp_path / "QuantiSheet-Team-Setup-9.0.0.exe")
+    with open(p, "wb") as f:
+        f.write(PAYLOAD)
+    monkeypatch.setattr(updatecheck, "ready_download", lambda i: None)
+    monkeypatch.setattr(updatecheck, "download", lambda i, **k: p)
+    updatecheck.remember(info())               # a stale "available" notice
+    updatecheck_ui._show(w, "available", info(), False)
+    assert updatecheck.waiting() is None       # nothing to click
+    qtbot.waitUntil(lambda: updatecheck.ready_update() is not None,
+                    timeout=5000)
+    qtbot.waitUntil(lambda: not settings.get(updatecheck.S_FETCHING),
+                    timeout=5000)
+    assert updatecheck_ui.refresh_reminders(w) == "9.0.0"
+    assert w._update_chip.text() == \
+        "Update 9.0.0 installs when you close QuantiSheet"
+    assert "Update available" not in w._update_chip.text()
+
+
+def test_download_cut_off_by_closing_is_picked_up_at_the_next_start():
+    import time
+    from app import settings
+    settings.set(updatecheck.S_LAST, time.time())
+    assert not updatecheck.due()
+    settings.set(updatecheck.S_FETCHING, True)     # closed mid-download
+    assert updatecheck.due()
+    settings.set(updatecheck.S_FETCHING, None)
+    assert not updatecheck.due()

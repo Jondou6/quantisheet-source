@@ -50,8 +50,9 @@ class DailyDraftDialog(QDialog):
         self.photo_list = QListWidget()
         self.photo_list.setMaximumHeight(70)
         v.addWidget(self.photo_list)
-        self.tidy = QCheckBox("Tidy the work wording with the AI on this PC "
-                              "(when it's running)")
+        from .ai import review
+        self.tidy = QCheckBox("Tidy the work wording with "
+                              f"{review.ai_name()} (when it's running)")
         v.addWidget(self.tidy)
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
@@ -91,7 +92,9 @@ class DailyDraftDialog(QDialog):
                 if text and text.strip():
                     rec["work"] = text.strip()
             except Exception as e:                        # noqa: BLE001
-                self.status.setText(f"The AI on this PC isn't answering "
+                from .ai import review
+                self.status.setText(f"{review.ai_name(cap=True)} isn't "
+                                    "answering "
                                     f"({str(e)[:100]}); the notes are kept "
                                     "as typed.")
         self.rec = rec

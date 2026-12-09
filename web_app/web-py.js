@@ -110,9 +110,22 @@
     let feats = {};
     try { feats = await (await fetch(new URL("version.json", BASE).href, { cache: "no-store" })).json(); } catch (e) { /* none */ }
     const want = (pkgs || []).filter((p) => (feats.later || []).includes(p));
-    if (want.length) {
+    const wheels = feats.wheels || {};
+    const big = want.filter((p) => !wheels[p]);
+    if (big.length) {
       if (progress) progress("Loading the sheet comparer (first time only, about 13 MB)…");
-      await py.loadPackage(want);
+      await py.loadPackage(big);
+    }
+    // small pure-Python helpers (segno for QR codes) come as wheel files
+    const small = want.filter((p) => wheels[p]);
+    if (small.length) {
+      const mp = py.pyimport("micropip");
+      for (const p of small) {
+        const w = wheels[p];
+        const b = new Uint8Array(await (await fetch(new URL("pyodide/" + w, BASE).href)).arrayBuffer());
+        py.FS.writeFile("/tmp/" + w, b);
+        await mp.install.callKwargs("emfs:/tmp/" + w, { deps: false });
+      }
     }
     return want;
   }

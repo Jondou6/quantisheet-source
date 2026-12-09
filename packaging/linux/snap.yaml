@@ -1,0 +1,39 @@
+# The snap's description (Snap Store). tools/build_linux.py fills in
+# @VERSION@ and packs it; nothing here is built by snapcraft.
+name: quantisheet
+version: "@VERSION@"
+title: QuantiSheet
+summary: Construction takeoff and PDF editing
+description: |
+  QuantiSheet is a construction takeoff and PDF editor. Open any plan PDF,
+  set its scale and take off lengths, areas and counts right on the
+  drawing. Edit the PDF itself, compare revisions, organize pages, fill in
+  forms and sign. Estimates, cost books, bid tabs and a scheduler are
+  built in.
+
+  Your plans stay on your computer. QuantiSheet needs no account and works
+  with no internet connection.
+contact: mailto:support@quantisheet.com
+website: https://quantisheet.com/
+license: AGPL-3.0-only
+base: core24
+grade: stable
+confinement: strict
+architectures:
+  - amd64
+apps:
+  quantisheet:
+    command: bin/quantisheet
+    plugs:
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+      - unity7
+      - opengl
+      - home
+      - removable-media
+      - network
+      - network-bind
+      - cups
+      - password-manager-service

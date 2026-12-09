@@ -559,9 +559,16 @@ def test_combine_opens_new_tab(win, tmp_path):
     assert os.path.basename(win._path) == "combined.pdf"
 
 
-def test_stamp_and_crop_tools(win):
+def test_stamp_and_crop_tools(win, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+    from app import stampkit, stampkit_ui
+
+    def pick(dlg):                      # the stamp list: choose Approved
+        dlg.chosen = next(s for s in stampkit.standard()
+                          if s["name"] == "Approved")
+        return QDialog.Accepted
+    monkeypatch.setattr(stampkit_ui.StampPicker, "exec", pick)
     v = win._view
-    ANSWERS["item"] = "Approved"
     assert v.commit_rect("add_stamp", fitz.Rect(350, 600, 550, 660))
     assert [a.type[1] for a in v.pg.annots()] == ["Stamp"]
     win.set_tool("crop")

@@ -155,14 +155,27 @@ def create_pdf(path):
 
 # ---- organize pages --------------------------------------------------------------
 
-def split(doc, out_dir, every=None, by_bookmarks=False, base=None):
-    """Split into several PDFs: every N pages, or at each top-level
-    bookmark. Returns the paths written."""
+def split(doc, out_dir, every=None, by_bookmarks=False, base=None,
+          ranges=None):
+    """Split into several PDFs: every N pages, at each top-level
+    bookmark, or by `ranges` ([(first, last), ...], 0-based, inclusive:
+    one file each, in that order - the web's "pages 1-3, 4-9"). Returns
+    the paths written."""
     os.makedirs(out_dir, exist_ok=True)
     base = base or os.path.splitext(os.path.basename(doc.name or "document"))[0]
     n = doc.page_count
-    ranges = []
-    if by_bookmarks:
+    given, ranges = ranges, []
+    if given is not None:
+        for first, last in given:
+            first, last = int(first), int(last)
+            if not (0 <= first <= last < n):
+                raise ValueError(f"Pages {first + 1}-{last + 1} aren't in "
+                                 f"this {n}-page document.")
+            ranges.append((f"pages {first + 1}-{last + 1}" if last > first
+                           else f"page {first + 1}", first, last))
+        if not ranges:
+            raise ValueError("No pages to split out.")
+    elif by_bookmarks:
         marks = [(t, p - 1) for lvl, t, p, *_ in doc.get_toc() if lvl == 1
                  and p >= 1]
         if not marks:

@@ -56,6 +56,17 @@ const say = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!o
   const r3 = E.removeRuns(raw, [[49, 498, 71, 510]], () => ({ width: 1, count: 2 }));
   const s3 = new TextDecoder().decode(r3.bytes);
   say(/\[-?\d+(\.\d+)?\] TJ \(EF\) Tj/.test(s3) && r3.cleared[0], 'with known widths it becomes an empty move of the same length: ' + s3);
+  // Fill & Sign's ink: one round-ended path in the signature's blue, in its box
+  const d5 = await PDFLib.PDFDocument.create();
+  d5.addPage([612, 792]);
+  const ink = { page: 0, kind: 'ink', x1: 100, y1: 200, x2: 250, y2: 250, color: '#0d1f78', width: 1.8,
+                strokes: [[[0, 0], [0.5, 1], [1, 0.5]], [[0.2, 0.2]]] };
+  await E.writeEdits(d5, { texts: [], shapes: [ink] });
+  const t5 = Buffer.from(E.pageContent(d5, d5.getPage(0))).toString('latin1');
+  say(/1 J/.test(t5) && /1 j/.test(t5) && /0\.05\d* 0\.12\d* 0\.47\d* RG/.test(t5) &&
+      /100 200 m\s+175 250 l\s+250 225 l\s+S/.test(t5) && /130 210 m\s+130\.01 210 l\s+S/.test(t5),
+      'a signature is saved as round-ended strokes in its box (a dot too)');
+  say(E.inkPoints(Object.assign({}, ink, { x1: 0, x2: 300 }))[0][1][0] === 150, 'moving or resizing the box carries the strokes');
   console.log(bad ? bad + ' failed' : 'all ok');
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

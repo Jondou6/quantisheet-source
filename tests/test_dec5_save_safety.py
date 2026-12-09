@@ -23,9 +23,10 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from app import autosave, jobsafe, settings                       # noqa: E402
-from app import main_window as mw                                 # noqa: E402
-from test_gui import win, qapp, ANSWERS                           # noqa: E402,F401
+from app import annotate, autosave, jobsafe, settings          # noqa: E402
+from app import main_window as mw                             # noqa: E402
+from app import openerrors                                    # noqa: E402
+from test_gui import win, qapp, ANSWERS                       # noqa: E402,F401
 
 
 def _whole(path, pages=None):
@@ -318,3 +319,131 @@ def test_partial_dropbox_cloudstorage_save_twice_and_reopen(qapp, win,
     assert not [b for b in boxes if "changed by someone" in b], boxes
     assert _whole(path, pages) == before + 4
     assert not os.path.exists(path + ".quantisheet-tmp")
+# ---- a damaged file offers the good copy -----------------------------------------
+
+def _two_pages(path):
+    d = fitz.open()
+    d.new_page()
+    d.new_page()
+    d.save(path)
+    d.close()
+
+
+def test_damaged_file_offers_the_backup(qapp, win, tmp_path):
+    path = str(tmp_path / "job.pdf")
+    _two_pages(path)
+    good = open(path, "rb").read()
+    open(path + ".bak", "wb").write(good)
+    open(path, "wb").write(good[:good.rfind(b"xref")] + b"garbage")
+    offered = []
+    assert win._open_failed(path, ValueError("no pages"), "damaged",
+                            recover=lambda head, c: offered.append(c) or 0)
+    assert offered and offered[0][0]["kind"] == "backup"
+    assert open(path, "rb").read() == good              # put back
+    aside = str(tmp_path / "job (damaged).pdf")
+    assert os.path.exists(aside)                        # damaged one kept
+    assert os.path.normcase(win._path) == os.path.normcase(path)
+
+
+def test_damaged_file_offers_the_last_version(tmp_path):
+    from app import versions
+    path = str(tmp_path / "job.pdf")
+    _two_pages(path)
+    versions.auto_revision(path, open(path, "rb").read())
+    open(path, "wb").write(b"%PDF-1.7\nbroken")
+    copies = openerrors.good_copies(path)
+    assert [c["kind"] for c in copies] == ["version"]
+    assert "last saved version" in copies[0]["label"]
+
+
+def test_damaged_file_cancel_changes_nothing(qapp, win, tmp_path):
+    path = str(tmp_path / "job.pdf")
+    _two_pages(path)
+    good = open(path, "rb").read()
+    open(path + ".bak", "wb").write(good)
+    open(path, "wb").write(b"%PDF-1.7\nbroken")
+    assert not win._open_failed(path, ValueError("no pages"), "damaged",
+                                recover=lambda head, c: None)
+    assert open(path, "rb").read() == b"%PDF-1.7\nbroken"
+    assert not os.path.exists(str(tmp_path / "job (damaged).pdf"))
+
+
+def test_no_good_copy_still_offers_repair(qapp, win, tmp_path):
+    path = str(tmp_path / "x.pdf")
+    _two_pages(path)
+    data = open(path, "rb").read()
+    open(path, "wb").write(data[:data.rfind(b"xref")])
+    assert openerrors.good_copies(path) == []
+    asked = []
+    win._open_failed(path, RuntimeError("syntax error"),
+                     ask=lambda t: asked.append(t) or False,
+                     recover=lambda *a: pytest.fail("nothing to offer"))
+    assert asked
+
+
+# ---- labels upright on rotated sheets --------------------------------------------
+
+def _ink_box(page, annot):
+    """Width and height, as the reader sees them, of an annotation."""
+    r = fitz.Rect(annot.rect) * page.rotation_matrix
+    return r.width, r.height
+
+
+@pytest.mark.parametrize("rot", [0, 90, 180, 270])
+def test_measure_labels_upright_on_rotated_sheets(rot):
+    d = fitz.open()
+    pg = d.new_page(width=800, height=600)
+    pg.set_rotation(rot)
+    annotate.apply_op(d, {"kind": "add_polyline", "page": 0, "id": "l1",
+                          "payload": {"pts": [[100, 100], [300, 100]],
+                                      "label": "Wall: 20.00 ft",
+                                      "measure": {"type": "length",
+                                                  "value": 20, "unit": "ft",
+                                                  "group": "Wall"}}},
+                      fresh=True)
+    annotate.apply_op(d, {"kind": "add_count", "page": 0, "id": "c1",
+                          "payload": {"pt": [400, 300], "n": 12,
+                                      "measure": {"type": "count",
+                                                  "value": 1, "unit": "ea",
+                                                  "group": "Doors"}}},
+                      fresh=True)
+    pg = d[0]
+    texts = [a for a in pg.annots() if a.type[0] == fitz.PDF_ANNOT_FREE_TEXT]
+    assert len(texts) >= 2
+    for a in texts:
+        w, h = _ink_box(pg, a)
+        assert w > h, f"label {a.info.get('content')!r} is sideways"
+        rt, rv = d.xref_get_key(a.xref, "Rotate")
+        assert (int(rv) if rt == "int" else 0) % 360 == rot
+    # the label still sits beside the line, as the reader sees it
+    lab = [a for a in texts if "Wall" in (a.info.get("content") or "")][0]
+    line_mid = fitz.Point(200, 100) * pg.rotation_matrix
+    lr = fitz.Rect(lab.rect) * pg.rotation_matrix
+    assert abs(lr.x0 - (line_mid.x + 4)) < 1.5
+
+
+def test_relabel_keeps_the_label_in_place_on_rotated_sheet():
+    d = fitz.open()
+    pg = d.new_page(width=800, height=600)
+    pg.set_rotation(270)
+    pt = fitz.Point(250, 120)
+    a = annotate._label(pg, pt, "10 ft", 8, (1, 0, 0), True)
+    r = fitz.Rect(a.rect)
+    again = annotate._label_anchor(pg, r)
+    # (MuPDF grows a boxed label by half its border, as on a flat sheet)
+    assert abs(again.x - pt.x) <= 0.5 and abs(again.y - pt.y) <= 0.5
+
+
+def test_no_good_copy_asks_before_repairing(qapp, win, tmp_path, monkeypatch):
+    """Without a good copy the usual "Repair a copy now?" box is still
+    asked - never a repair without asking."""
+    path = str(tmp_path / "y.pdf")
+    _two_pages(path)
+    data = open(path, "rb").read()
+    open(path, "wb").write(data[:data.rfind(b"xref")])
+    asked = []
+    monkeypatch.setattr(mw.QMessageBox, "warning", staticmethod(
+        lambda *a, **k: asked.append(a[2]) or mw.QMessageBox.Cancel))
+    assert not win._open_failed(path, RuntimeError("syntax error"))
+    assert asked and "Repair a copy now?" in asked[0]
+    assert not os.path.exists(str(tmp_path / "y (repaired).pdf"))

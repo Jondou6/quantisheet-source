@@ -108,7 +108,7 @@ def _sql(db, query):
     v.Close()
 
 
-def build(app_dir, out_path, version, publisher="QuantiSheet",
+def build(app_dir, out_path, version, publisher="Allstate Services LLC",
           product_name="QuantiSheet (all users)"):
     """Write the MSI; returns (out_path, product code, files added)."""
     import warnings
@@ -365,7 +365,7 @@ def main(argv=None):
     ap.add_argument("app_dir")
     ap.add_argument("out")
     ap.add_argument("--version", default=__version__)
-    ap.add_argument("--publisher", default="QuantiSheet")
+    ap.add_argument("--publisher", default="Allstate Services LLC")
     a = ap.parse_args(argv)
     path, code, n = build(a.app_dir, a.out, a.version, a.publisher)
     info = check(path)

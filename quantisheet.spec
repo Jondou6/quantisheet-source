@@ -2,6 +2,8 @@
 # Build with:  pyinstaller --clean --noconfirm quantisheet.spec
 # Makes a one-folder build, dist/QuantiSheet/QuantiSheet.exe, which the
 # installer (installer/quantisheet.iss, tools/build_installer.py) packages.
+# On Linux the same spec makes dist/QuantiSheet/QuantiSheet, which
+# tools/build_linux.py packs as an AppImage, a .deb and a snap.
 # One folder starts in a second or two; a one-file exe unpacks ~400 MB to
 # a temp folder on every start.
 import os
@@ -103,6 +105,11 @@ a = Analysis(
 # it's missing) and Qt's translations of its own dialogs (6.7 MB; the
 # program is in English)
 DROP = ("opencv_videoio_ffmpeg", "_avif.", "translations" + os.sep)
+# Linux (tools/build_linux.py): PyInstaller also picks up the build
+# computer's GTK 3 for Qt's GTK look. A copy of one distro's GTK crashes
+# on another, and QuantiSheet draws its own look anyway. (These names
+# are never in a Windows build.)
+DROP += ("libqgtk3", "libgtk-3", "libgdk-3")
 
 
 def _keep(entry):

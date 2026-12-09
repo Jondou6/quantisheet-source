@@ -8,9 +8,10 @@ from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import QApplication, QToolBar
 from . import icons, settings, takeoff
 from .main_window import TOOL_MENU, log
+from .mw_pdftools import PdfToolsMixin
 
 
-class MenusMixin:
+class MenusMixin(PdfToolsMixin):
     """MainWindow's menus methods (see main_window.py)."""
 
     def _build_menus(self):
@@ -27,8 +28,11 @@ class MenusMixin:
         self._act(f, "Open Bid Download (.zip) as a Job…", None,
                   lambda: self.open_bid_zip(), False)
         self._act(f, "Open Project Folder…", None, self._choose_project, False)
-        self._act(f, "Close Tab", QKeySequence.Close,
-                  lambda: self.close_tab(self.tabs.currentIndex()))
+        close = self._act(f, "Close Tab", QKeySequence.Close,
+                          lambda: self.close_tab(self.tabs.currentIndex()))
+        # setShortcut() keeps only the first standard key (Ctrl+F4 on
+        # Windows): Ctrl+W, which most programs use, did nothing (Dec 5)
+        close.setShortcuts([QKeySequence("Ctrl+W"), QKeySequence("Ctrl+F4")])
         f.addSeparator()
         self._act(f, "Save", QKeySequence.Save, self.save_file)
         self._act(f, "Save As…", QKeySequence.SaveAs, self.save_as)
@@ -261,6 +265,8 @@ class MenusMixin:
         tm.addSeparator()
         self._act(tm, "Choose My Role (Estimator, PM, Service, Office)…", None,
                   lambda: self._choose_role(), False)
+        from . import pdffirst                  # Just PDFs (plan item 9)
+        pdffirst.add_actions(self, tm)
         dbl = QAction("Double-Click Edits PDF Text", self)
         dbl.setCheckable(True)
         dbl.setChecked(bool(settings.get("dblclick_edits_text", True)))
@@ -304,6 +310,7 @@ class MenusMixin:
         self._act(mk, "Line Styles…", None, self.line_styles, False)
         self._act(mk, "Hatch Patterns…", None, self.hatch_patterns, False)
         self._act(mk, "Layers…", None, self.layers)
+        self._pdftools_markup_menu(mk)         # My Stamps (Dec 7)
 
         fsm = menus["Fill & Sign"]
         fsm.addSeparator()
@@ -482,6 +489,9 @@ class MenusMixin:
                   lambda: self.carry_forward())
         self._act(t, "Revision Quantity Tracker…", None,
                   lambda: self.revision_qty_tracker())
+        from . import stitch_ui                 # plan item 12
+        self._act(t, "Stitch Sheets at Match Lines…", None,
+                  lambda: stitch_ui.open_dialog(self))
         self._act(t, "Typical Sheet (Count This Sheet N Times)…", None,
                   lambda: self.page_multiplier())
         self._act(t, "Wood Sheathing Helper…", None,
@@ -555,6 +565,7 @@ class MenusMixin:
         self._act(p, "Crop Pages", None, lambda: self.set_tool("crop"))
         self._act(p, "Bates Numbering…", None, self.bates)
         self._act(p, "Watermark…", None, self.watermark)
+        self._pdftools_pages_menu(p)           # Clean Up Pages (Dec 7)
 
         dm = mb.addMenu("&Document")
         self._act(dm, "Make Searchable (OCR)…", None, self.make_searchable)
@@ -569,6 +580,8 @@ class MenusMixin:
                   lambda: self.accessibility_check())
         self._act(dm, "Spec Book Sections…", None,
                   lambda: self.spec_sections())
+        self._act(dm, "Make Spec Contents Clickable (Bid Prep)…", None,
+                  lambda: self.bid_prep())
         self._act(dm, "Search && Redact…", None, self.search_redact)
         dm.addSeparator()
         self._act(dm, "Prepare Form (detect fields)", None, self.prepare_form)
@@ -578,6 +591,7 @@ class MenusMixin:
         self._act(dm, "Flatten Markups && Fields…", None, self.flatten)
         self._act(dm, "Auto Bookmark (Link Details)…", None,
                   lambda: self._boost("autobookmark"))
+        self._pdftools_document_menu(dm)       # Links, Tags, Word Count
 
         tl = mb.addMenu("&Tools")
         self._act(tl, "Action Wizard (Batch Process)…", None, self.batch,
@@ -603,11 +617,18 @@ class MenusMixin:
                   lambda: self.spec_manufacturers())
         self._act(pam, "Bid Submittal Checklist…", None,
                   lambda: self.bid_submittal())
+        # Dec 8 (Roger): bid forms, insurance, LDs, builder's risk,
+        # allowances, alternates, unit prices; clickable contents
+        self._act(pam, "Bid Prep…", None, lambda: self.bid_prep())
 
         r = mb.addMenu("&Review")
         self._act(r, "Revision Log…", None, lambda: self.revision_log())
         self._act(r, "Tags vs Schedule Check…", None,
                   lambda: self.tag_check())
+        from . import markup_ledger_ui          # plan item 18, step 5
+        self._act(r, "Sealed Markup History…", None,
+                  lambda: markup_ledger_ui.open_dialog(self))
+        markup_ledger_ui.install(self)
         self._act(r, "Measurement Audit…", None,
                   lambda: self.measurement_audit())
         r.addSeparator()
@@ -645,6 +666,8 @@ class MenusMixin:
         self._act(r, "AI: Find RFIs && Questions…", None, self.ai_find_rfis)
         self._act(r, "Local AI Models…", None, lambda: self.ai_models(),
                   False)
+        self._act(r, "AI Connection (Local, Claude or Another AI)…", None,
+                  lambda: self.ai_connection(), False)
         r.addSeparator()
         r.addAction(self.rfi_dock.toggleViewAction())
         self._act(r, "New RFI…", None, lambda: self.new_rfi("RFI"))
@@ -733,6 +756,8 @@ class MenusMixin:
                   lambda: self.billing("Schedule of Values"))
         self._act(bl, "Change Order From Selected Markup…", None,
                   self.change_from_markup)
+        from . import markup_cost               # plan item 18, step 2
+        markup_cost.install(self)
         self._act(bl, "Change Order From Revision…", None,
                   lambda: self.change_from_revision())
         self._act(bl, "Change Orders…", None,
@@ -808,6 +833,9 @@ class MenusMixin:
         self._act(h, "Video Tutorials", None,
                   lambda: self.video_tutorials(), False)
         self._act(h, "Welcome Tour", None, self.welcome_tour, False)
+        from . import guided_job                # plan item 9
+        self._act(h, "Guided First Job (10 Minutes)", None,
+                  lambda: guided_job.start(self), False)
         self._act(h, "Open Practice Drawings", None, self.open_practice,
                   False)
         self._act(h, "Practice Job (10 Minutes)…", None,
@@ -827,7 +855,7 @@ class MenusMixin:
             logging.getLogger(__name__).debug("error reports not wired",
                                               exc_info=True)
         from . import betalicense as _bl
-        store = _bl.is_store()      # the Store copy: no printer, no key
+        store = _bl.is_store() or _bl.is_linux()   # no printer, no key
         # (a Windows printer: not on the Mac)
         if not store and not _bl.sys.platform == "darwin":
             self._act(h, "Add the QuantiSheet Printer…", None,
@@ -1001,6 +1029,10 @@ class MenusMixin:
         missing += self._ribbon_put("Document", "Forms", (
             ("New From Form Library", "Form Library", "form"),
         ))
+        # Dec 8 (Roger): Bid Prep beside the other spec book readers
+        missing += self._ribbon_put("Project Analysis", "Project Analysis", (
+            ("Bid Prep", "Bid Prep", "checklist"),
+        ))
         missing += self._ribbon_put("Project", "Sets", (
             ("Open Bid Download (.zip) as a Job", "Bid Download", "package"),
         ))
@@ -1069,14 +1101,17 @@ class MenusMixin:
             ("Restore QuantiSheet Data From a Backup", "Restore", "history"),
             ("Time Log", "Time Log", "calendar"),
         ))
-        about = [
-            ("Support Bundle for IT", "Support Bundle", "package"),
-            ("Recent Problems (Log)", "Problems", "history"),
-            ("Add the QuantiSheet Printer", "Printer", "print"),
-        ]
-        from . import betalicense as _bl
-        if not (_bl.sys.platform == "darwin" and not _bl.required()):
-            about.append(("Enter License Key", "License", "lock"))
+        about = [("Support Bundle for IT", "Support Bundle", "package"),
+                 ("Recent Problems (Log)", "Problems", "history")]
+        try:
+            from . import betalicense as _bl2
+            store_copy = _bl2.is_store() or _bl2.is_linux()
+        except Exception:                                 # noqa: BLE001
+            store_copy = False
+        if not store_copy:      # the Store copy has no printer and no key
+            about.append(("Add the QuantiSheet Printer", "Printer", "print"))
+            if not (_bl2.sys.platform == "darwin" and not _bl2.required()):
+                about.append(("Enter License Key", "License", "lock"))
         missing += self._ribbon_put("Help", "About", tuple(about))
         missing += self._ribbon_put("Project", "Manage", (
             ("Bid Invites Send As", "Bid Invites", "mail"),
@@ -1131,3 +1166,17 @@ class MenusMixin:
                 bidform_link_ui.start(self)
         except Exception:                                 # noqa: BLE001
             log.debug("linked bid forms not watched", exc_info=True)
+
+    def bid_prep(self, show=True):
+        """Project Analysis > Bid Prep (Dec 8, Roger): the open spec
+        book's bid forms, insurance, liquidated damages, builder's risk,
+        allowances, alternates and unit prices in one window, each with
+        its pages; the table of contents made clickable."""
+        from .bidprep_ui import BidPrepDialog
+        if not self._view:
+            return None
+        dlg = BidPrepDialog(self)
+        self._bidprep_dlg = dlg
+        if show:
+            dlg.show()
+        return dlg

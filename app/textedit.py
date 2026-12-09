@@ -1,10 +1,12 @@
 """Edit PDF mode.
 
-With the Edit Text tool on, every paragraph and picture on the page gets a
-light outline. Click in a paragraph and type right there: the text is
-edited in place, in the paragraph's own font and size, wrapping to its
-box, with a small bar for font, size, bold, italic, colour and alignment
-(applied to the selection, or to the whole paragraph). Click outside or
+With the Edit Text tool on, point at any text: that paragraph - or, on a
+form, that one label or value (app/editunits.py) - is tinted and outlined.
+Click it and type right there: the text is edited in place, in its own
+font and size (a paragraph wraps to its box; a single line grows to the
+right as you type). A small bar for font, size, bold, italic, colour and
+alignment (applied to the selection, or to the whole paragraph) sits at the
+top of the window, clear of the page. Click outside or
 press Ctrl+Enter to keep it, Esc to cancel. Double-click empty space to add
 new text. Click a picture to select it; drag to move, drag a corner to
 resize, Delete to remove, right-click to replace it.
@@ -24,7 +26,8 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QPainter, QPalette,
                            QTextOption)
 from PySide6.QtWidgets import (QColorDialog, QComboBox, QDoubleSpinBox,
                                QFileDialog, QFrame, QHBoxLayout, QMenu,
-                               QPushButton, QTextEdit, QToolButton, QWidget)
+                               QMessageBox, QPushButton, QTextEdit,
+                               QToolButton, QWidget)
 
 from . import annotate, theme
 from .dmoney import c2 as _c2
@@ -116,16 +119,23 @@ class _Overlay(QWidget):
         acc = QColor(theme.color("accent"))
         faint = QColor(acc)
         faint.setAlpha(70)
+        # Dec 4 (Contracting: cleaner than a page full of boxes): text
+        # shows no outline until the pointer is on it - then that one
+        # piece is tinted and outlined; pictures keep a faint dotted edge
         for b in c.blocks:
-            r = c.q(b["rect"])
-            if b is c.hover or (c.sel_image is b):
+            if b is c.hover or (c.sel_image is b) or b["kind"] != "image":
                 continue
-            p.setPen(QPen(faint, 1, Qt.DashLine if b["kind"] == "text"
-                          else Qt.DotLine))
-            p.drawRect(r)
-        if c.hover is not None and c.hover is not c.sel_image:
-            p.setPen(QPen(acc, 1.5))
-            p.drawRect(c.q(c.hover["rect"]))
+            p.setPen(QPen(faint, 1, Qt.DotLine))
+            p.drawRect(c.q(b["rect"]))
+        if c.hover is not None and c.hover is not c.sel_image and \
+                c.editor is None:
+            r = c.q(c.hover["rect"]).adjusted(-3, -2, 3, 2)
+            tint = QColor(acc)
+            tint.setAlpha(22)
+            p.setPen(QPen(acc, 1.2))
+            p.setBrush(tint)
+            p.drawRoundedRect(r, 3, 3)
+            p.setBrush(Qt.NoBrush)
         if c.sel_image is not None:
             r = c.q(c.ghost or c.sel_image["rect"])
             p.setPen(QPen(acc, 1.5))
@@ -137,7 +147,10 @@ class _Overlay(QWidget):
 
 class _FormatBar(QFrame):
     def __init__(self, ctl):
-        super().__init__(ctl.view)
+        # on the window's view of the page, not on the page: it stays put
+        # at the top while the page scrolls, and never covers the lines
+        # next to the text being edited (Dec 4)
+        super().__init__(ctl.view.parentWidget() or ctl.view)
         self.ctl = ctl
         self.setObjectName("EditBar")
         t = theme.tokens()
@@ -225,6 +238,7 @@ class EditController(QObject):
         self.overlay = _Overlay(self)
         self.overlay.hide()
         self.done_btn = None
+        self.refused = False           # last commit: no room below
 
     # ---------------------------------------------------------- coords
     def q(self, rect):
@@ -261,7 +275,7 @@ class EditController(QObject):
     def deactivate(self):
         if not self.active:
             return
-        self.commit()
+        self.commit(leaving=True)
         self.active = False
         self.view.removeEventFilter(self)
         self.overlay.hide()
@@ -300,6 +314,8 @@ class EditController(QObject):
     def finish(self):
         """Leave edit mode: keep any open edit and go back to Select."""
         self.commit()
+        if self.refused:
+            return                    # no room for it: stay and fix it
         win = self.view.window()
         if hasattr(win, "set_tool") and getattr(win, "_view", None) is \
                 self.view:
@@ -318,13 +334,13 @@ class EditController(QObject):
         elif self.editor is not None and \
                 abs(getattr(self, "_zoom", self.view.zoom) -
                     self.view.zoom) > 1e-6:
-            QTimer.singleShot(0, self.commit)     # zoomed while typing
+            QTimer.singleShot(0, lambda: self.commit(leaving=True))
         self._page_key = (id(self.view.doc), self.view.page)
         self.overlay.setGeometry(0, 0, self.view.width(), self.view.height())
         self.overlay.raise_()
         if self.editor is not None:
             self.editor.raise_()
-            self.bar.raise_()
+            self._place_bar()
         self.blocks = []
         if not self.supported():
             self.overlay.update()
@@ -334,14 +350,24 @@ class EditController(QObject):
             d = pg.get_text("dict")
         except Exception:
             d = {"blocks": []}
-        for b in d.get("blocks", []):
-            if b.get("type", 0) != 0:
-                continue
-            if not "".join(s["text"] for ln in b.get("lines", [])
-                           for s in ln["spans"]).strip():
+        # a paragraph, or one line of a form - never a whole form at once
+        from . import editunits
+        # fillable fields (Dec 4): a click fills the field in place, as it
+        # does outside Edit Text - what the field shows isn't page text
+        try:
+            wids = [w for w in (pg.widgets() or [])
+                    if not (w.field_flags or 0) & 1]
+            every = [tuple(w.rect) for w in (pg.widgets() or [])]
+        except Exception:                                 # noqa: BLE001
+            wids, every = [], []
+        for u in editunits.units(d, tuple(pg.rect)):
+            if editunits.in_field(u, every):
                 continue
             self.blocks.append({"kind": "text", "rect": annotate.from_page(
-                pg, fitz.Rect(b["bbox"]))})
+                pg, fitz.Rect(u["bbox"]))})
+        for w in wids:
+            self.blocks.append({"kind": "field", "rect": annotate.from_page(
+                pg, fitz.Rect(w.rect))})
         try:
             infos = pg.get_image_info(xrefs=True)
         except Exception:
@@ -372,12 +398,16 @@ class EditController(QObject):
                fitz.Rect(b["rect"]).contains(pt)]
         txt = [b for b in self.blocks if b["kind"] == "text" and
                fitz.Rect(b["rect"]).contains(pt)]
-        return (txt or img or [None])[0]
+        txt.sort(key=lambda b: fitz.Rect(b["rect"]).get_area())
+        fld = [b for b in self.blocks if b["kind"] == "field" and
+               fitz.Rect(b["rect"]).contains(pt)]
+        return (fld or txt or img or [None])[0]
 
     def eventFilter(self, obj, e):
         if self.done_btn is not None and obj is self.done_btn.parentWidget() \
                 and e.type() == QEvent.Resize:
             self._place_done()
+            self._place_bar()
             return False
         if obj is not self.view or not self.active:
             return False
@@ -444,7 +474,8 @@ class EditController(QObject):
                         Qt.SizeBDiagCursor
                     break
         if cursor == Qt.ArrowCursor:
-            cursor = Qt.IBeamCursor if hit and hit["kind"] == "text" else \
+            cursor = Qt.IBeamCursor if hit and hit["kind"] in (
+                "text", "field") else \
                 Qt.SizeAllCursor if hit else Qt.ArrowCursor
         self.view.setCursor(cursor)
         if hit is not self.hover:
@@ -457,6 +488,8 @@ class EditController(QObject):
         pt = self.view._sp(pos)
         if self.editor is not None:
             self.commit()
+            if self.refused:
+                return True           # the box stays open to be fixed
         if e.button() == Qt.RightButton:
             hit = self._hit(pt)
             if hit and hit["kind"] == "image":
@@ -474,6 +507,14 @@ class EditController(QObject):
                     self.drag = (k, pos, fitz.Rect(self.sel_image["rect"]))
                     return True
         hit = self._hit(pt)
+        if hit and hit["kind"] == "field":
+            self.sel_image = None
+            self.hover = None
+            self.overlay.update()
+            w = self.view.widget_at(pt)
+            if w is not None:
+                self.view.edit_field(w)
+            return True
         if hit and hit["kind"] == "image":
             self.sel_image = hit
             self.drag = ("move", pos, fitz.Rect(hit["rect"]))
@@ -604,6 +645,9 @@ class EditController(QObject):
         self.edit = dict(blk, new=new)
         self._zoom = z
         r = fitz.Rect(blk["rect"])
+        # a one-line piece grows to the right as you type (its rect runs
+        # to the room it has); the box on screen starts at the text's size
+        own = fitz.Rect(blk.get("own") or blk["rect"])
         ed = QTextEdit(v)
         ed.setFrameShape(QFrame.NoFrame)
         ed.setAcceptRichText(False)
@@ -656,7 +700,8 @@ class EditController(QObject):
         ed.installEventFilter(self._EdKeys(self))
         ed.setContentsMargins(3, 3, 3, 3)     # text sits where it was
         ed.setGeometry(int(r.x0 * z) - 4, int(r.y0 * z) - 4,
-                       max(28, int(r.width * z) + 16), int(r.height * z) + 12)
+                       max(28, int(own.width * z) + 16),
+                       int(r.height * z) + 12)
         ed.show()
         self._fit()
         ed.setFocus()
@@ -703,21 +748,38 @@ class EditController(QObject):
             return
         h = int(ed.document().size().height()) + 14
         r = fitz.Rect(self.edit["rect"])
-        h = max(h, int(r.height * self.view.zoom) + 12)
-        ed.resize(ed.width(), h)
+        z = self.view.zoom
+        h = max(h, int(r.height * z) + 12)
+        w = ed.width()
+        if self.edit.get("grow") or self.edit.get("new"):
+            own = fitz.Rect(self.edit.get("own") or self.edit["rect"])
+            w = max(28, int(own.width * z) + 16,
+                    min(int(r.width * z) + 16,
+                        int(ed.document().idealWidth()) + 20))
+        ed.resize(w, h)
         self._place_bar()
 
     def _place_bar(self):
+        """The format bar sits at the top left of what's showing (under
+        the Done Editing button if the window is narrow); at the bottom
+        when the text being edited is up there."""
         if self.bar is None or self.editor is None:
             return
-        g = self.editor.geometry()
-        self.bar.adjustSize()
-        y = g.top() - self.bar.height() - 6
-        if y < 0:
-            y = g.bottom() + 6
-        x = max(0, min(g.left(), self.view.width() - self.bar.width()))
-        self.bar.move(x, y)
-        self.bar.raise_()
+        bar = self.bar
+        host = bar.parentWidget()
+        bar.adjustSize()
+        x, y = 12, 10
+        d = self.done_btn
+        if d is not None and d.isVisible() and d.parentWidget() is host:
+            if d.geometry().adjusted(-8, -8, 8, 8).intersects(
+                    QRect(x, y, bar.width(), bar.height())):
+                y = d.geometry().bottom() + 8
+        ed = QRect(host.mapFromGlobal(self.editor.mapToGlobal(QPoint(0, 0))),
+                   self.editor.size()).adjusted(-6, -6, 6, 6)
+        if ed.intersects(QRect(x, y, bar.width(), bar.height())):
+            y = max(0, host.height() - bar.height() - 70)
+        bar.move(x, y)
+        bar.raise_()
 
     def _sync_bar(self):
         if self.editor is None or self.bar is None:
@@ -825,8 +887,45 @@ class EditController(QObject):
         self._close()
         self.view.setFocus()
 
-    def commit(self):
-        """Write the edit into the page (one undoable step)."""
+    NO_ROOM = {
+        "page_end": "the text would run off the bottom of the page",
+        "text": "it would land on other text",
+        "box": "the text under it would come out of the box or table "
+               "cell it sits in",
+        "graphic": "the text under it is next to a line, picture or form "
+                   "field that can't move with it (a signature line, an "
+                   "underline or a field)",
+        "scan": "the page is a scanned picture, so the words under it "
+                "are part of the picture and can't move"}
+
+    def _warn_no_room(self, plan, leaving=False):
+        """Say plainly why the edit wasn't made."""
+        n = plan.get("lines_added") or 1
+        why = self.NO_ROOM.get(plan.get("reason"), "there is no room below")
+        msg = (f"This change makes the paragraph {n} line"
+               f"{'s' if n != 1 else ''} longer, and there's no room to "
+               f"move the text below down: {why}.")
+        if leaving:
+            msg += ("\n\nThe change was not made: the paragraph is as it "
+                    "was. Edit it again with shorter text or a smaller "
+                    "size.")
+        else:
+            msg += ("\n\nNothing has been changed on the page yet. "
+                    "Shorten the text or make the size smaller, then click "
+                    "Done - or press Esc to cancel.")
+        self.view.status.emit("Not changed: no room below for the longer "
+                              "paragraph. Shorten it, or press Esc.")
+        QMessageBox.warning(self.view, "No Room for the Longer Paragraph",
+                            msg)
+        if self.editor is not None:
+            self.editor.setFocus()
+
+    def commit(self, leaving=False):
+        """Write the edit into the page (one undoable step). When there's
+        no room below for a longer paragraph nothing is written: the box
+        stays open (or, when `leaving` edit mode or the zoom, is closed)
+        and a warning says so; self.refused tells the caller."""
+        self.refused = False
         ed = self.editor
         if ed is None:
             return 0
@@ -834,18 +933,37 @@ class EditController(QObject):
         text = ed.toPlainText()
         html = to_html(ed.document(), z, self.family_css)
         blk = self.edit
-        self._close()
         if html == self._start_html:
+            self._close()
             return 0
         if blk.get("new") and not text.strip():
+            self._close()
             return 0
         r = fitz.Rect(blk["rect"])
-        payload = {"rect": list(r), "text": text, "html": html,
+        payload = {"rect": list(r), "clear": blk.get("clear"),
+                   "text": text, "html": html,
                    "size": _c2(blk["size"]), "color": blk["color"],
                    "font": blk.get("font", ""), "bold": blk.get("bold"),
                    "italic": blk.get("italic"), "align": blk.get("align"),
                    "line_height": blk.get("line_height"),
                    "new": bool(blk.get("new"))}
+        # Dec 8 (chief, lien waiver): a paragraph that got longer pushes
+        # the text under it down; when that can't be done the edit is not
+        # made and the box stays open - never a line drawn on top of the
+        # next paragraph (or lost under it) shown as a clean edit
+        try:
+            plan = annotate.html_edit_plan(self.view.doc, self.view.pg, r,
+                                           payload)
+        except Exception:                                 # noqa: BLE001
+            log.exception("checking room for the edit")
+            plan = {"ok": True}
+        if not plan.get("ok"):
+            self.refused = True
+            self._warn_no_room(plan, leaving)
+            if leaving:
+                self._close()
+            return 0
+        self._close()
         n = self.view.apply_marks([(self.view.page, "replace_block",
                                     payload)])
         QTimer.singleShot(0, self.refresh)

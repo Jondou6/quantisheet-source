@@ -1,0 +1,563 @@
+// QuantiSheet on the web - PDF Tools (Dec 7): the desktop's own link,
+// stamp, bookmark, page clean-up and accessibility tools (app/webapi_pdf.py
+// through web-py.js), on this PDF, in this browser. Same code, same result
+// as the desktop; nothing is uploaded.
+//
+//   Links          every link; link words; make web addresses clickable;
+//                  QR codes to links; remove web links; save the list
+//   Stamps         your stamps (kept in this browser) and the standard
+//                  ones, placed in a corner of the page with one tap
+//   Bookmarks      move, nest, rename, sort, every few pages, import text
+//   Pages          blank pages, white margins, duplicates, reverse, words
+//   Accessibility  title and language, tags in reading order, figure
+//                  descriptions (alt text)
+(function () {
+  "use strict";
+  const JOB = "/job/job.pdf", NEXT = "/job/job-next.pdf";
+  let box = null, queue = Promise.resolve(), waiting = 0, tab = "links";
+  const st = { bm: null, tag: null, stamp: null, more: false };
+
+  function W() { return window.QSWeb || {}; }
+  function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+  function css() {
+    const s = document.createElement("style");
+    s.textContent =
+      "#qsPdf{position:fixed;inset:0;z-index:200000;background:rgba(20,30,28,.55);display:flex;align-items:center;justify-content:center}" +
+      "#qsPdf .box{background:#fff;border-radius:8px;width:min(980px,97vw);height:min(740px,94vh);display:flex;flex-direction:column;" +
+      "font:14px system-ui,sans-serif;color:#1d2b29}" +
+      "#qsPdf .tabs{display:flex;gap:4px;padding:10px 12px 0;flex-wrap:wrap;border-bottom:1px solid #d5dedc}" +
+      "#qsPdf .tabs button{border:1px solid #c9d3d1;border-bottom:0;border-radius:6px 6px 0 0;background:#f6f8f7;padding:8px 12px;" +
+      "font:600 14px system-ui,sans-serif;cursor:pointer;color:#1d2b29;min-height:40px}" +
+      "#qsPdf .tabs button.on{background:#fff;color:#0e6a60;border-color:#0e6a60}" +
+      "#qsPdf .tabs .x{margin-left:auto;border-radius:6px;border:1px solid #0e6a60;background:#0e6a60;color:#fff}" +
+      "#qsPdf .top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 12px}" +
+      "#qsPdf button.b,#qsPdf select,#qsPdf input[type=text],#qsPdf input[type=number]{min-height:40px;padding:0 12px;border:1px solid #0e6a60;" +
+      "border-radius:5px;background:#fff;color:#0e6a60;font:600 14px system-ui,sans-serif;box-sizing:border-box}" +
+      "#qsPdf input[type=text],#qsPdf input[type=number]{color:#1d2b29;font-weight:400;min-width:120px}" +
+      "#qsPdf button.b{cursor:pointer}#qsPdf button.go{background:#0e6a60;color:#fff}" +
+      "#qsPdf button.b:disabled{opacity:.45;cursor:default}" +
+      "#qsPdf .msg{padding:0 12px 6px;color:#4d5f5c;font-size:13px;min-height:18px}#qsPdf .msg.warn{color:#b3261e;font-weight:600}" +
+      "#qsPdf .note{margin:6px 0;padding:8px 10px;background:#f6f8f7;border-left:3px solid #0e6a60;font-size:13px;color:#33443f}" +
+      "#qsPdf .foot{padding:6px 12px 10px;font-size:12px;color:#5d6d69;border-top:1px solid #e3e9e7}" +
+      "#qsPdf.busy .box{cursor:progress}#qsPdf.busy .msg::after{content:' Working…';color:#0e6a60;font-weight:600}" +
+      "#qsPdf .body{flex:1;overflow:auto;padding:0 12px 12px}" +
+      "#qsPdf table{border-collapse:collapse;width:100%;font-size:14px}" +
+      "#qsPdf th,#qsPdf td{border-bottom:1px solid #e1e8e6;padding:7px 6px;text-align:left;vertical-align:top}" +
+      "#qsPdf tr.sel{background:#dff1ee}#qsPdf tr[data-i]{cursor:pointer}" +
+      "#qsPdf .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}" +
+      "#qsPdf .stamp{border:2px solid #d5dedc;border-radius:6px;padding:6px;text-align:center;cursor:pointer;background:#fff}" +
+      "#qsPdf .stamp.sel{border-color:#0e6a60;background:#eef8f6}#qsPdf .stamp img{max-width:100%;max-height:60px}" +
+      "#qsPdf .stamp div{font-size:13px;margin-top:3px}" +
+      "#qsPdf .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}" +
+      "#qsPdf textarea{width:100%;min-height:70px;font:14px system-ui,sans-serif;box-sizing:border-box}" +
+      "#qsPdf .fig{max-width:100%;max-height:200px;border:1px solid #d5dedc;background:#f4f6f6}" +
+      "#qsPdf .split{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}" +
+      "@media (max-width: 700px){#qsPdf .box{width:100vw;height:100vh;border-radius:0}#qsPdf .split{grid-template-columns:1fr}" +
+      "#qsPdf .tabs button{flex:1 1 auto;padding:8px 6px}}" +
+      // an iPad's top row is full: there PDF Tools is in the >> menu
+      "html body.qsTablet #qsWebPdf{display:none!important}" +
+      "#qsPdfMenu span{padding-inline-start:4px}";
+    document.head.appendChild(s);
+  }
+
+  function say(t, warn) {
+    const m = box && box.querySelector(".msg");
+    if (!m) return;
+    m.textContent = t || "";
+    m.classList.toggle("warn", !!warn);
+  }
+
+  async function jobBytes() {
+    const app = window.PDFViewerApplication;
+    if (!app.pdfDocument) throw new Error("Open a PDF first.");
+    return window.QSJobs ? (await window.QSJobs.jobBytes(app)).bytes : await app.pdfDocument.saveDocument();
+  }
+
+  async function call(name, args, extra) {
+    await window.QSPy.ready(say);
+    const bytes = await jobBytes();
+    return window.QSPy.call(name, Object.assign({ path: JOB }, args), Object.assign({ [JOB]: bytes }, extra || {}));
+  }
+
+  async function plain(name, args, extra) {     // no PDF needed
+    await window.QSPy.ready(say);
+    return window.QSPy.call(name, args || {}, extra || {});
+  }
+
+  // a call that changes the PDF: the page reloads with it, so Save keeps it
+  async function write(name, args, extra) {
+    const got = await call(name, Object.assign({ out: NEXT }, args), extra);
+    const next = await window.QSPy.readFile(NEXT);
+    if (window.QSEdit && window.QSEdit.reloadBytes) await window.QSEdit.reloadBytes(next);
+    return got;
+  }
+
+  // taps never get lost: each job waits for the one before it to finish
+  function run(fn) {
+    waiting++;
+    if (box) box.classList.add("busy");
+    const job = queue.then(async () => {
+      try { return await fn(); } catch (e) {
+        console.error("pdf tools:", e, e && e.trace);
+        say("That didn't work: " + (e && e.message), true);
+        return null;
+      } finally {
+        if (--waiting === 0 && box) box.classList.remove("busy");
+      }
+    });
+    queue = job.catch(() => null);
+    return job;
+  }
+
+  function page() {
+    const app = window.PDFViewerApplication;
+    return Math.max(0, (app.page || 1) - 1);
+  }
+
+  function download(text, name, type) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: type || "text/plain" }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  function pickFile(accept) {
+    return new Promise((res) => {
+      const i = document.createElement("input");
+      i.type = "file";
+      i.accept = accept;
+      i.style.display = "none";
+      i.addEventListener("change", async () => {
+        const f = (i.files || [])[0];
+        i.remove();
+        if (!f) return res(null);
+        res({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()), text: f.type.startsWith("text") ? await f.text() : null });
+      });
+      document.body.appendChild(i);
+      i.click();
+    });
+  }
+
+  function btn(label, attrs) { return "<button class='b " + ((attrs && attrs.cls) || "") + "' data-a='" + attrs.a + "'" + (attrs.title ? " title='" + esc(attrs.title) + "'" : "") + ">" + esc(label) + "</button>"; }
+  function on(root, a, fn) { const el = root.querySelector("[data-a=" + a + "]"); if (el) el.onclick = fn; }
+
+  // ---- Links ---------------------------------------------------------------
+  async function linksTab(body, top) {
+    top.innerHTML = btn("Make Web Addresses Clickable", { a: "auto", cls: "go", title: "Every typed web address and email becomes a link" }) +
+      btn("Draw a Link", { a: "draw", title: "Drag a box on the page; tapping it later opens a web address or a page" }) +
+      btn("Link Words…", { a: "words", title: "Link every place some words appear" }) +
+      btn("Add a QR Code…", { a: "qr", title: "Print a QR code on this page that phones can scan" }) +
+      btn("From QR Codes", { a: "codes", title: "QR codes and barcodes with a web address become links" }) +
+      btn("Remove All Web Links", { a: "rm" }) + btn("Save List (CSV)", { a: "csv" });
+    let rows = [];
+    let sel = -1;
+    const draw = async () => {
+      const r = await call("links_list", {});
+      rows = r.links;
+      let h = "<table><tr><th>Page</th><th>Kind</th><th>Goes to</th><th>Words on the link</th></tr>";
+      rows.forEach((ln, i) => {
+        h += "<tr data-i='" + i + "'><td>" + (ln.page + 1) + "</td><td>" + esc(ln.kind) + "</td><td>" + esc(ln.target) + "</td><td>" + esc(ln.words) + "</td></tr>";
+      });
+      h += "</table><div class='row'>" + btn("Go There", { a: "go" }) + btn("Change…", { a: "chg" }) + btn("Delete", { a: "del" }) + "</div>";
+      body.innerHTML = h;
+      for (const tr of body.querySelectorAll("tr[data-i]")) {
+        tr.onclick = () => {
+          sel = +tr.dataset.i;
+          for (const t of body.querySelectorAll("tr.sel")) t.classList.remove("sel");
+          tr.classList.add("sel");
+        };
+      }
+      on(body, "go", () => { if (sel >= 0) { window.PDFViewerApplication.page = rows[sel].page + 1; close(); } });
+      on(body, "del", () => run(async () => {
+        if (sel < 0) return say("Tap a link in the list first.", true);
+        await write("link_delete", { page: rows[sel].page, index: rows[sel].index });
+        sel = -1; await draw(); say("Link deleted.");
+      }));
+      on(body, "chg", () => run(async () => {
+        if (sel < 0) return say("Tap a link in the list first.", true);
+        const to = prompt("Where should it go? Type a web address, or a page number of this PDF:", rows[sel].target);
+        if (to == null || !to.trim()) return null;
+        const args = /^\d+$/.test(to.trim()) ? { to_page: +to.trim() - 1 } : { url: to.trim() };
+        await write("link_change", Object.assign({ page: rows[sel].page, index: rows[sel].index }, args));
+        await draw(); say("Link changed.");
+      }));
+      const bad = (r.problems || []).length;
+      say(rows.length ? rows.length + " link(s)." + (bad ? " " + bad + " go nowhere: " + r.problems.slice(0, 3).map((p) => "page " + (p.page + 1) + " - " + p.problem).join("; ") : "")
+        : "No links yet. Make web addresses clickable, or link some words.");
+    };
+    on(top, "auto", () => run(async () => { const r = await write("links_auto", {}); await draw(); say("Made " + r.count + " web address(es) and email(s) clickable."); }));
+    on(top, "rm", () => run(async () => {
+      if (!confirm("Take out every web and email link? Links to pages stay.")) return;
+      const r = await write("links_remove_web", {}); await draw(); say("Removed " + r.count + " web link(s).");
+    }));
+    on(top, "codes", () => run(async () => {
+      say("Loading the QR code reader (first time only)…");
+      await window.QSPy.ensure(["opencv-python", "numpy"], say);
+      const r = await write("links_codes", {}); await draw();
+      say("Linked " + r.linked + " QR code(s)." + (r.other && r.other.length ? " Other codes hold: " + r.other.join("; ") : ""));
+    }));
+    on(top, "csv", () => run(async () => { const r = await call("links_csv", {}); download(r.csv, "links.csv", "text/csv"); }));
+    on(top, "draw", async () => {
+      const got = await dragBox();
+      if (!got) { open("links"); return; }
+      const to = prompt("Where should the link go? Type a web address, or a page number of this PDF:", "");
+      if (to == null || !to.trim()) { open("links"); return; }
+      const args = /^\d+$/.test(to.trim()) ? { to_page: +to.trim() - 1 } : { url: to.trim() };
+      open("links");
+      run(async () => { await write("link_add", Object.assign({ page: got.page, pdf_rect: got.rect }, args)); say("Link added on page " + (got.page + 1) + "."); });
+    });
+    on(top, "qr", () => run(async () => {
+      const url = prompt("Web address the QR code opens (e.g. a model, a submittal or a spec):", "https://");
+      if (!url || url.trim().length < 4 || url.trim() === "https://") return;
+      const caption = prompt("Small words under the code (optional):", "Scan for the latest version");
+      if (caption == null) return;
+      const where = prompt("Where on page " + (page() + 1) + "? Type: Top right, Top left, Bottom right, Bottom left or Center", "Bottom right") || "Bottom right";
+      const pick = ["Top right", "Top left", "Bottom right", "Bottom left", "Center"].find((w) => w.toLowerCase() === where.trim().toLowerCase()) || "Bottom right";
+      say("Loading the QR code maker (first time only)…");
+      await window.QSPy.ensure(["segno"], say);
+      await write("qr_add", { page: page(), url: url.trim(), caption: caption.trim(), where: pick });
+      await draw(); say("QR code added to page " + (page() + 1) + ". It's part of the page, with a link over it.");
+    }));
+    on(top, "words", () => run(async () => {
+      const text = prompt("Link every place these words appear (e.g. SEE A-501):");
+      if (!text || text.trim().length < 2) return;
+      const to = prompt("…so clicking them goes to (a web address, or a page number):");
+      if (!to || !to.trim()) return;
+      const args = /^\d+$/.test(to.trim()) ? { page: +to.trim() - 1 } : { url: to.trim() };
+      const r = await write("link_words", Object.assign({ text: text.trim() }, args));
+      await draw(); say("Linked " + r.count + " place(s).");
+    }));
+    return run(draw);
+  }
+
+  // drag a box on the page showing (mouse or finger); resolves with
+  // {page, rect} in the PDF's own units, or null if cancelled
+  function dragBox() {
+    const app = window.PDFViewerApplication;
+    const pno = page();
+    const pv = app.pdfViewer.getPageView(pno);
+    if (!pv || !pv.div) return Promise.resolve(null);
+    close();
+    return new Promise((res) => {
+      const div = pv.div;
+      const cover = document.createElement("div");
+      cover.id = "qsPdfDrag";
+      cover.style.cssText = "position:absolute;inset:0;z-index:50;cursor:crosshair;touch-action:none;background:rgba(14,106,96,.06)";
+      const box = document.createElement("div");
+      box.style.cssText = "position:absolute;border:2px dashed #0e6a60;background:rgba(14,106,96,.12);display:none";
+      cover.appendChild(box);
+      const bar = document.createElement("div");
+      bar.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:100001;background:#0e6a60;color:#fff;" +
+        "padding:10px 14px;border-radius:8px;font:15px system-ui,sans-serif;display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.25)";
+      bar.innerHTML = "<span>Drag a box over what should be clickable</span><button style='min-height:40px;padding:0 14px;border-radius:6px;border:0;font:inherit'>Cancel</button>";
+      div.appendChild(cover);
+      document.body.appendChild(bar);
+      let start = null;
+      const done = (v) => { cover.remove(); bar.remove(); res(v); };
+      bar.querySelector("button").onclick = () => done(null);
+      const at = (e) => { const r = div.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height }; };
+      cover.addEventListener("pointerdown", (e) => { e.preventDefault(); cover.setPointerCapture(e.pointerId); start = at(e); box.style.display = "block"; });
+      cover.addEventListener("pointermove", (e) => {
+        if (!start) return;
+        const p = at(e);
+        Object.assign(box.style, { left: Math.min(start.x, p.x) + "px", top: Math.min(start.y, p.y) + "px",
+          width: Math.abs(p.x - start.x) + "px", height: Math.abs(p.y - start.y) + "px" });
+      });
+      cover.addEventListener("pointerup", (e) => {
+        if (!start) return;
+        const p = at(e);
+        if (Math.abs(p.x - start.x) < 8 || Math.abs(p.y - start.y) < 8) { start = null; box.style.display = "none"; return; }
+        const vp = pv.viewport;
+        const k = vp.width / p.w;            // screen pixels -> viewport units
+        const a = vp.convertToPdfPoint(start.x * k, start.y * k);
+        const b = vp.convertToPdfPoint(p.x * k, p.y * k);
+        done({ page: pno, rect: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])] });
+      });
+    });
+  }
+
+  // ---- Stamps --------------------------------------------------------------
+  async function stampsTab(body, top) {
+    top.innerHTML = btn("New Word Stamp…", { a: "words" }) + btn("New Picture Stamp…", { a: "pic" }) + btn("Delete", { a: "del" });
+    const draw = async () => {
+      const r = await plain("stamps_list");
+      let h = "<div class='row'><b>Put it:</b><select class='where'>" +
+        ["Top right", "Top left", "Bottom right", "Bottom left", "Center"].map((w) => "<option>" + w + "</option>").join("") +
+        "</select><select class='size'><option value='0.75'>Small</option><option value='1' selected>Normal</option><option value='1.5'>Large</option></select>" +
+        btn("Stamp This Page", { a: "place", cls: "go" }) + "</div><div class='grid'>";
+      // the construction stamps and yours first; the standard PDF stamps
+      // behind More
+      const card = (s) => "<div class='stamp" + (s.id === st.stamp ? " sel" : "") + "' data-id='" + esc(s.id) + "' data-kind='" + esc(s.kind) + "'>" +
+          (s.preview ? "<img alt='' src='data:image/png;base64," + s.preview + "'>" : "") + "<div>" + esc(s.name) + "</div></div>";
+      const std = r.stamps.filter((s) => s.kind === "standard");
+      if (st.stamp && st.stamp.startsWith("std-")) st.more = true;
+      for (const s of r.stamps) if (s.kind !== "standard") h += card(s);
+      h += "</div><div class='row'>" + btn(st.more ? "Fewer Stamps" : "More Stamps (" + std.length + " standard)", { a: "more" }) + "</div>";
+      if (st.more) h += "<div class='grid'>" + std.map(card).join("") + "</div>";
+      body.innerHTML = h;
+      on(body, "more", () => { st.more = !st.more; run(draw); });
+      for (const c of body.querySelectorAll(".stamp")) {
+        c.onclick = () => { st.stamp = c.dataset.id; for (const x of body.querySelectorAll(".stamp")) x.classList.toggle("sel", x === c); };
+      }
+      on(body, "place", () => run(async () => {
+        if (!st.stamp) return say("Tap a stamp first.", true);
+        await write("stamp_place", { id: st.stamp, page: page(), where: body.querySelector(".where").value, size: +body.querySelector(".size").value });
+        say("Stamped page " + (page() + 1) + ". Undo with the editor's Undo, or delete it like any markup.");
+      }));
+      say("Tap a stamp, pick where it goes, then Stamp This Page. Word stamps fill in today's date and your name.");
+    };
+    on(top, "words", () => run(async () => {
+      const text = prompt("Words on the stamp. Use {date}, {time} and {name} to fill those in when placed:", "RECEIVED {date} {name}");
+      if (!text) return;
+      const name = prompt("Name in the stamp list:", text.split(/\s|\{/)[0] || "My stamp");
+      if (name == null) return;
+      const color = prompt("Colour (Red, Blue, Green, Black, Orange, Purple):", "Red") || "Red";
+      const r = await plain("stamp_add_text", { name: name, text: text.replace(/\s*\|\s*/g, "\n"), color: color.trim().replace(/^\w/, (c) => c.toUpperCase()) });
+      st.stamp = r.id; await draw(); say("Stamp saved in this browser.");
+    }));
+    on(top, "pic", () => run(async () => {
+      const f = await pickFile("image/png,image/jpeg");
+      if (!f) return;
+      const name = prompt("Name in the stamp list:", f.name.replace(/\.[^.]+$/, ""));
+      if (name == null) return;
+      const clear = confirm("Make white parts see-through? (Best for logos and signatures.)");
+      const p = "/job/stamp-upload";
+      const r = await plain("stamp_add_picture", { name: name, file: p, clear: clear }, { [p]: f.bytes });
+      st.stamp = r.id; await draw(); say("Picture stamp saved in this browser.");
+    }));
+    on(top, "del", () => run(async () => {
+      if (!st.stamp || st.stamp.startsWith("std-")) return say("Tap one of your own stamps first.", true);
+      if (!confirm("Delete this stamp? Stamps already on pages stay.")) return;
+      await plain("stamp_remove", { id: st.stamp }); st.stamp = null; await draw();
+    }));
+    return run(draw);
+  }
+
+  // ---- Bookmarks -----------------------------------------------------------
+  async function bmTab(body, top) {
+    top.innerHTML = btn("Add", { a: "add", cls: "go", title: "Bookmark the page showing" }) +
+      btn("▲", { a: "move_up", title: "Move up" }) + btn("▼", { a: "move_down", title: "Move down" }) +
+      btn("◀", { a: "outdent", title: "Bring out one level" }) + btn("▶", { a: "indent", title: "Nest under the one above" }) +
+      btn("Rename", { a: "rename" }) + btn("Point Here", { a: "point", title: "Point the bookmark at the page showing" }) + btn("Remove", { a: "remove" }) +
+      "<select class='more'><option value=''>More…</option><option value='sort'>Sort by page</option><option value='every_n'>Bookmark every few pages</option>" +
+      "<option value='highlights'>Bookmarks from highlights</option><option value='find_replace'>Find and replace in titles</option>" +
+      "<option value='upper'>UPPER CASE</option><option value='title'>Title Case</option><option value='merge'>Merge duplicates</option>" +
+      "<option value='import'>Import a text file</option><option value='export'>Save as a text file</option><option value='remove_all'>Remove all</option></select>";
+    let rows = [];
+    const draw = async () => {
+      const r = await call("bm_get", {});
+      rows = r.bookmarks;
+      let h = "<table>";
+      rows.forEach((b, i) => {
+        h += "<tr data-i='" + i + "'" + (i === st.bm ? " class='sel'" : "") + "><td style='padding-left:" + (6 + (b[0] - 1) * 22) + "px'>" + esc(b[1]) + "</td><td>page " + b[2] + "</td></tr>";
+      });
+      body.innerHTML = rows.length ? h + "</table>" : "<p>No bookmarks yet. Go to a page and tap Add.</p>";
+      for (const tr of body.querySelectorAll("tr[data-i]")) {
+        tr.onclick = () => { st.bm = +tr.dataset.i; for (const t of body.querySelectorAll("tr.sel")) t.classList.remove("sel"); tr.classList.add("sel"); };
+        tr.ondblclick = () => { window.PDFViewerApplication.page = rows[+tr.dataset.i][2]; close(); };
+      }
+      say(rows.length ? rows.length + " bookmark(s). Tap one to pick it; double-tap to go there." : "");
+    };
+    const op = (o, extra) => run(async () => {
+      const r = await write("bm_op", Object.assign({ op: o, index: st.bm }, extra || {}));
+      if (r.selected !== undefined && r.selected !== null) st.bm = r.selected;
+      await draw();
+      if (r.count !== undefined) say("Done: " + r.count + (r.problems && r.problems.length ? ". " + r.problems.slice(0, 3).join(" ") : ""));
+    });
+    const need = (fn) => () => (st.bm == null ? say("Tap a bookmark first.", true) : fn());
+    on(top, "add", () => { const t = prompt("Bookmark title:", "Page " + (page() + 1)); if (t) op("add", { title: t, page: page() + 1, index: null }); });
+    for (const a of ["move_up", "move_down", "outdent", "indent", "remove"]) on(top, a, need(() => op(a)));
+    on(top, "rename", need(() => { const t = prompt("New title:", rows[st.bm][1]); if (t) op("rename", { title: t }); }));
+    on(top, "point", need(() => op("point", { page: page() + 1 })));
+    top.querySelector(".more").onchange = async (e) => {
+      const v = e.target.value; e.target.value = "";
+      if (v === "sort" || v === "highlights" || v === "merge") return op(v);
+      if (v === "upper" || v === "title") return op("case", { how: v });
+      if (v === "every_n") { const n = prompt("A bookmark every how many pages?", "1"); if (n) return op("every_n", { n: +n || 1, title: "Page {n}" }); }
+      if (v === "find_replace") { const f = prompt("Find in titles:"); if (!f) return; const rep = prompt("Replace with:", ""); if (rep != null) return op("find_replace", { find: f, replace: rep }); }
+      if (v === "remove_all" && confirm("Remove every bookmark?")) return op("remove_all");
+      if (v === "export") return run(async () => { const r = await call("bm_text", {}); download(r.text, "bookmarks.txt"); });
+      if (v === "import") {
+        const f = await pickFile(".txt,text/plain");
+        if (f) return op("import", { text: f.text || new TextDecoder().decode(f.bytes), mode: confirm("Replace the bookmarks already there? (Cancel adds them.)") ? "replace" : "add" });
+      }
+      return null;
+    };
+    return run(draw);
+  }
+
+  // ---- Pages ---------------------------------------------------------------
+  async function pagesTab(body, top) {
+    top.innerHTML = btn("Delete Blank Pages", { a: "blank" }) + btn("Trim White Margins", { a: "trim" }) +
+      btn("Find Duplicate Pages", { a: "dup" }) + btn("Reverse Page Order", { a: "rev" }) + btn("Word Count", { a: "words" });
+    body.innerHTML = "<p>Tidy a scanned or combined set: take out blank sheets and repeated pages, crop away empty white borders, or put a set scanned backwards in order. Every change can be undone.</p>";
+    const list = (ps) => ps.map((p) => p + 1).join(", ");
+    on(top, "blank", () => run(async () => {
+      const r = await call("pages_blank", {});
+      if (!r.pages.length) return say("No blank pages found.");
+      if (!confirm("Blank page(s): " + list(r.pages) + ". Delete them?")) return;
+      await write("pages_delete", { pages: r.pages }); say("Deleted " + r.pages.length + " blank page(s).");
+    }));
+    on(top, "trim", () => run(async () => {
+      const all = confirm("Trim every page? (Cancel trims only the page showing.)");
+      const r = await write("pages_trim", all ? {} : { pages: [page()] }); say("Trimmed " + r.count + " page(s).");
+    }));
+    on(top, "dup", () => run(async () => {
+      const r = await call("pages_duplicates", {});
+      if (!r.groups.length) return say("No page appears twice.");
+      const drop = [].concat(...r.groups.map((g) => g.slice(1)));
+      if (!confirm(r.groups.map((g) => "Pages " + list(g) + " are the same").join("\n") + "\n\nDelete the " + drop.length + " extra copies?")) return;
+      await write("pages_delete", { pages: drop }); say("Deleted " + drop.length + " duplicate page(s).");
+    }));
+    on(top, "rev", () => run(async () => { await write("pages_reverse", {}); say("Page order reversed."); }));
+    on(top, "words", () => run(async () => {
+      const r = await call("word_count", {});
+      body.innerHTML = "<table><tr><th>Words</th><td>" + r.words.toLocaleString() + "</td></tr><tr><th>Characters</th><td>" + r.characters.toLocaleString() +
+        " (" + r.characters_no_spaces.toLocaleString() + " without spaces)</td></tr><tr><th>Pages with no words</th><td>" +
+        (r.no_text.length ? list(r.no_text) + " (scans? OCR reads them)" : "none") + "</td></tr></table>";
+    }));
+  }
+
+  // ---- Accessibility -------------------------------------------------------
+  async function tagsTab(body, top) {
+    let rows = [];
+    const want = { show: "all", page: null };      // null: decided on first look
+    const draw = async () => {
+      const r = await call("tags_get", { show: want.show, page: want.page == null ? -1 : want.page, start_page: want.page == null ? page() : null });
+      want.page = r.page;
+      rows = r.tags;
+      const inf = r.info;
+      top.innerHTML = "<input type='text' class='title' placeholder='Title shown instead of the file name' value='" + esc(inf.title) + "'>" +
+        "<select class='lang'>" + r.languages.map((l) => "<option value='" + l[0] + "'" + (l[0] === inf.language ? " selected" : "") + ">" + esc(l[1]) + "</option>").join("") + "</select>" +
+        btn("Save Title & Language", { a: "info" }) + (inf.tagged ? "" : btn("Tag This PDF", { a: "tag", cls: "go" }));
+      on(top, "info", () => run(async () => { await write("tags_set", { title: top.querySelector(".title").value, language: top.querySelector(".lang").value }); say("Saved."); }));
+      on(top, "tag", () => run(async () => { say("Tagging…"); await write("tags_set", { autotag: true }); await draw(); }));
+      if (!inf.tagged) {
+        body.innerHTML = "<p>This PDF has no tags yet, so screen readers can't tell headings from text or describe pictures. Tap Tag This PDF to build them.</p>";
+        return say("");
+      }
+      let h = "<div class='row'><b>Show:</b><select class='kind'>" + r.show.map((x) => "<option value='" + x[0] + "'" + (x[0] === want.show ? " selected" : "") + ">" + esc(x[1]) + "</option>").join("") +
+        "</select><b>Page:</b><select class='pg'><option value='-1'>All pages</option>";
+      for (let p = 0; p < r.pages; p++) h += "<option value='" + p + "'" + (p === r.page ? " selected" : "") + ">" + (p + 1) + "</option>";
+      h += "</select><span>" + rows.length + " shown</span></div>";
+      if (!r.words) h += "<p class='note'>The words inside each tag show in the desktop app. The browser's PDF reader is an older version that can't read them yet; tagging, reading order and descriptions all work here.</p>";
+      h += "<div class='split'><div><table><tr><th>Read in this order</th><th>Page</th><th>Words / description</th></tr>";
+      rows.forEach((e, i) => {
+        const d = e.role === "Figure" ? (e.alt && !/^(image|drawing|figure|picture)$/i.test(e.alt) ? e.alt : "(no description yet)") : e.text;
+        h += "<tr data-i='" + i + "'" + (i === st.tag ? " class='sel'" : "") + "><td style='padding-left:" + (6 + e.depth * 16) + "px'>" + esc(e.name) + "</td><td>" +
+          (e.page == null ? "" : e.page + 1) + "</td><td>" + esc(d) + "</td></tr>";
+      });
+      h += "</table></div><div class='side'></div></div>";
+      body.innerHTML = h;
+      body.querySelector(".kind").onchange = (ev) => { want.show = ev.target.value; st.tag = null; run(draw); };
+      body.querySelector(".pg").onchange = (ev) => { want.page = +ev.target.value; st.tag = null; run(draw); };
+      for (const tr of body.querySelectorAll("tr[data-i]")) tr.onclick = () => { st.tag = +tr.dataset.i; side(r); for (const t of body.querySelectorAll("tr.sel")) t.classList.remove("sel"); tr.classList.add("sel"); };
+      side(r);
+      say(r.summary + ". " + (inf.figures_without_text ? "" : "Every picture has a description."));
+    };
+    const side = async (r) => {
+      const el = body.querySelector(".side");
+      const e = rows[st.tag];
+      if (!el) return;
+      if (!e) { el.innerHTML = "<p>Tap a tag to describe or move it.</p>"; return; }
+      el.innerHTML = "<div class='pic'></div><div class='row'>This is a: <select class='role'>" +
+        r.roles.map((x) => "<option value='" + x[0] + "'" + (x[0] === e.role ? " selected" : "") + ">" + esc(x[1]) + "</option>").join("") + "</select></div>" +
+        "<div>Description a screen reader says:</div><textarea class='alt' placeholder='Say what the picture shows'>" + esc(/^(image|drawing)$/i.test(e.alt) ? "" : e.alt) + "</textarea>" +
+        "<div class='row'>" + btn("Save Description", { a: "alt", cls: "go" }) + btn("▲ Read Earlier", { a: "up" }) + btn("▼ Read Later", { a: "down" }) + "</div>";
+      const x = e.xref;
+      on(el, "alt", () => run(async () => { await write("tags_set", { xref: x, alt: el.querySelector(".alt").value }); await draw(); say("Description saved."); }));
+      on(el, "up", () => run(async () => { await write("tags_set", { xref: x, move: -1 }); st.tag = Math.max(0, st.tag - 1); await draw(); }));
+      on(el, "down", () => run(async () => { await write("tags_set", { xref: x, move: 1 }); st.tag = st.tag + 1; await draw(); }));
+      el.querySelector(".role").onchange = (ev) => run(async () => { await write("tags_set", { xref: x, role: ev.target.value }); await draw(); });
+      if (e.bbox || e.role === "Figure") {
+        try {
+          const p = await call("tag_picture", { xref: x });
+          if (p.png) el.querySelector(".pic").innerHTML = "<img class='fig' alt='' src='data:image/png;base64," + p.png + "'>";
+        } catch (err) { /* no picture */ }
+      }
+    };
+    return run(draw);
+  }
+
+  const TABS = [["links", "Links", linksTab], ["stamps", "Stamps", stampsTab], ["bm", "Bookmarks", bmTab],
+                ["pages", "Pages", pagesTab], ["tags", "Accessibility", tagsTab]];
+
+  function showTab(t) {
+    tab = t;
+    for (const b of box.querySelectorAll(".tabs [data-t]")) b.classList.toggle("on", b.dataset.t === t);
+    // fresh boxes, so a list still loading for the last tab can't land here
+    const body = box.querySelector(".body").cloneNode(false), top = box.querySelector(".top").cloneNode(false);
+    box.querySelector(".body").replaceWith(body); box.querySelector(".top").replaceWith(top); say("");
+    return TABS.find((x) => x[0] === t)[2](body, top);
+  }
+
+  function close() { if (box) { box.remove(); box = null; } }
+
+  function open(t) {
+    if (!window.PDFViewerApplication.pdfDocument) return W().tell && W().tell("Open a PDF first.");
+    if (box) box.remove();
+    box = document.createElement("div");
+    box.id = "qsPdf";
+    box.innerHTML = "<div class='box'><div class='tabs'>" + TABS.map((x) => "<button data-t='" + x[0] + "'>" + x[1] + "</button>").join("") +
+      "<button class='x'>Close</button></div><div class='top'></div><div class='msg'></div><div class='body'></div>" +
+      "<div class='foot'>In the desktop app only: squiggly underline, list box, radio button and signature form fields, and making a stamp from a Snapshot.</div></div>";
+    document.body.appendChild(box);
+    box.querySelector(".x").onclick = close;
+    for (const b of box.querySelectorAll(".tabs [data-t]")) b.onclick = () => showTab(b.dataset.t);
+    return showTab(t || tab);
+  }
+
+  async function start() {
+    try {
+      const r = await fetch(new URL("../../version.json", document.baseURI).href, { cache: "no-store" });
+      if (!r.ok || !(await r.json()).estimate) return;
+    } catch (e) { return; }
+    css();
+    // beside Bid Tools (web-bid.js), or Estimate when there is no Bid Tools
+    let anchor = null;
+    for (let i = 0; i < 60 && !anchor; i++) {
+      anchor = document.getElementById("qsWebBid") || (i > 30 && document.getElementById("qsWebEstimate"));
+      if (!anchor) await new Promise((res) => setTimeout(res, 100));
+    }
+    if (anchor) {
+      const b = anchor.cloneNode(false);
+      b.id = "qsWebPdf"; b.textContent = "PDF Tools";
+      b.title = "Links, stamps, bookmarks, page clean-up and accessibility for this PDF";
+      b.addEventListener("click", () => open());
+      anchor.after(b);
+    }
+    // also first in the >> menu: the iPad's top row has no room for one
+    // more button, and the menu is where an iPad keeps Print
+    const menu = document.getElementById("secondaryToolbarButtonContainer");
+    if (menu && !document.getElementById("qsPdfMenu")) {
+      const m = document.createElement("button");
+      m.id = "qsPdfMenu"; m.type = "button"; m.className = "toolbarButton labeled";
+      m.title = "Links, stamps, bookmarks, page clean-up and accessibility for this PDF";
+      m.innerHTML = "<span>PDF Tools</span>";
+      m.addEventListener("click", () => {
+        const app = window.PDFViewerApplication;
+        if (app.secondaryToolbar && app.secondaryToolbar.close) app.secondaryToolbar.close();
+        open();
+      });
+      const print = document.getElementById("secondaryPrint");
+      if (print && menu.contains(print)) print.after(m);         // Print stays first
+      else menu.insertBefore(m, menu.firstChild);
+    }
+    const a2 = document.getElementById("qsWebBid2") || document.getElementById("qsWebEstimate2");
+    if (a2) {
+      const b2 = a2.cloneNode(false);
+      b2.id = "qsWebPdf2"; b2.textContent = "PDF Tools";
+      b2.addEventListener("click", () => open());
+      a2.after(b2);
+    }
+  }
+
+  window.QSPdfTools = { open, showTab, close };
+  document.addEventListener("webviewerloaded", () => {
+    window.PDFViewerApplication.initializedPromise.then(() => null).then(() => null)
+      .then(() => setTimeout(() => setTimeout(start, 80), 0)).catch((e) => console.error("pdf tools:", e));
+  });
+})();

@@ -9,6 +9,29 @@ _T0 = time.perf_counter()
 _MARKS = []
 
 
+def _onboard():
+    """The sign-in module, or None in a source checkout without it.
+    app/onboard.py holds private data and is never in the repository
+    (.gitignore), so a clean clone skips the sign-in; a built copy
+    without it is broken and refuses to start."""
+    import importlib
+    name = __package__ + ".onboard"
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError as e:
+        if e.name != name:
+            raise
+        from . import betalicense
+        if betalicense.is_linux() or sys.platform == "darwin":
+            return None      # built from the public source, which has
+                             # no sign-in at all
+        if getattr(sys, "frozen", False):
+            raise
+        logging.getLogger("quantisheet").warning(
+            "app/onboard.py is missing (a source checkout): sign-in skipped")
+        return None
+
+
 def _mark(name):
     """Start-up timing: seconds since the program began, per step (in the
     log, and written out for tools/time_launch.py)."""
@@ -207,6 +230,21 @@ def run(argv=None):
     except Exception:                                     # noqa: BLE001
         logging.getLogger(__name__).debug("dialog fit", exc_info=True)
     _mark("theme")
+    # Dec 4: the data folder was emptied or made new and an automatic copy
+    # of the old one exists - offer it back before anything else reads or
+    # writes the folder
+    if not os.environ.get("QUANTISHEET_SMOKE") and not verb:
+        try:
+            from . import databackup
+            if databackup.emptied():
+                if splash is not None:
+                    splash.close()
+                    splash = None
+                if databackup.startup_check() == "restored":
+                    theme.apply(app)
+        except Exception:                                 # noqa: BLE001
+            logging.getLogger("quantisheet").warning(
+                "data backup check failed", exc_info=True)
     try:
         from . import costbook
         costbook.install_shipped()
@@ -223,14 +261,7 @@ def run(argv=None):
         return 0
     if not betalicense.gate():
         return 0
-    try:
-        from . import onboard
-    except ImportError:
-        # the sign-in gate isn't in the public source (.gitignore); the
-        # public build opens without it
-        onboard = None
-        logging.getLogger("quantisheet").info(
-            "sign-in gate not in this copy; skipped")
+    onboard = _onboard()
     if onboard is not None and not onboard.signed_in():
         if splash is not None:          # the splash stays on top: close it
             splash.close()
@@ -250,13 +281,6 @@ def run(argv=None):
         splash.finish(w)
     app.processEvents()
     _mark("window shown")
-    try:                    # the Store version beside an old setup copy
-        from . import packaged
-        if packaged.is_packaged():
-            from PySide6.QtCore import QTimer
-            QTimer.singleShot(1500, lambda: packaged.offer_remove_old(w))
-    except Exception:                                    # noqa: BLE001
-        logging.getLogger("quantisheet").debug("ignored", exc_info=True)
     logging.getLogger("quantisheet").info(
         "start-up: " + ", ".join(f"{n} {s}s" for n, s in _MARKS))
     out = os.environ.get("QUANTISHEET_TIMING")
@@ -709,6 +733,10 @@ def _set_icon(app):
         app.setWindowIcon(icon)
         for w in app.topLevelWidgets():
             w.setWindowIcon(icon)
+    if sys.platform.startswith("linux"):
+        # the desktop matches the window to its launcher (name, icon,
+        # pinning) by this id: packaging/linux/*.desktop
+        app.setDesktopFileName("com.quantisheet.QuantiSheet")
     if sys.platform == "win32":
         try:      # own taskbar button/icon instead of python's
             import ctypes

@@ -13,6 +13,13 @@ const { chromium, devices } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const DIR = path.resolve(process.argv[2] || 'web_app/dist');
 const PHONE = process.argv[3] === 'phone';
+// The phone has had its own layout since w6j (Text, Shapes and Image one tap
+// away, a tap rather than a click); its editing is tried by phone_words_run.js
+// and phone_run.js. This file's old phone mode drove the phone like a desktop.
+if (PHONE) {
+  console.log('the phone mode here is retired: run phone_words_run.js and phone_run.js for the phone');
+  process.exit(0);
+}
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-edit-test-'));
 const E = require(path.join(__dirname, '..', '..', 'web_app', 'web-edit.js'));
 const PDFLib = E.PDFLib;
@@ -179,7 +186,8 @@ const srv = http.createServer((q, r) => {
   if (process.env.DBG) console.log('DBG 6) Save PDF, read', JSON.stringify(await page.evaluate(() => window.QSEdit.edits.texts.map((t) => [t.orig && t.orig.str, t.str, Math.round(t.x), Math.round(t.y)]))));
   if (process.env.DBG) console.log('DBG bake', JSON.stringify(await page.evaluate(async () => { const r = await window.QSEdit.bake(); return [r.report, window.QSEdit.edits.texts.map((t) => [t.str, t.orig && t.orig.rect.map(Math.round), t.base && t.base.str])]; })));
   // 6) Save PDF, read the saved file back
-  let [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#qsWebSavePdf')]);
+  // (the first redaction loads the PDF engine: up to a minute)
+  let [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#qsWebSavePdf')]);
   const saved = fs.readFileSync(await dl.path());
   fs.writeFileSync(WORK + '/saved.pdf', saved);
   const read = await page.evaluate(async (b64) => {
@@ -199,7 +207,9 @@ const srv = http.createServer((q, r) => {
   say(t1.includes('WALL TYPE B 18 FT') && !t1.includes('WALL TYPE A 16 FT'), 'saved: the changed words replace the old ones (old words gone from the text)');
   say(!t1.includes('DELETE THIS NOTE'), 'saved: the deleted words are gone' + (t1.includes('DELETE') ? ' - ' + t1 : ''));
   say(t1.includes('MOVE THIS NOTE') && t1.includes('SCALE'), 'saved: the moved words and the rest are there: ' + t1);
-  say(!t2.includes('SECRET') && read.pages[1].images >= 1, 'saved: the redacted words are gone for good (page 2 saved as a picture)');
+  // Dec 8: only what is under the box goes; the rest of the page stays text
+  say(!t2.includes('SECRET') && !t2.includes('12345') && t2.includes('PUBLIC TEXT') && read.pages[1].images === 0,
+      'saved: the redacted words are gone for good, the rest of page 2 is still text: ' + t2);
   const st = saved.toString('latin1');
   say(st.startsWith('%PDF') && read.n === 2, 'saved PDF opens, 2 pages');
 
@@ -217,6 +227,8 @@ const srv = http.createServer((q, r) => {
   const before = await page.evaluate(() => window.QSTakeoff.count());
   await page.click('#qsEditPages');
   await page.waitForSelector('#qsPages .pg', { timeout: 10000 });
+  // (the pages come up one after another as their pictures are drawn)
+  await page.waitForFunction(() => document.querySelectorAll('#qsPages .pg').length === 2, null, { timeout: 10000 }).catch(() => {});
   say(await page.locator('#qsPages .pg').count() === 2, 'Pages shows each page');
   // rotate page 1 right, insert a blank after it, move page 2 first, delete the blank
   await page.locator('#qsPages .pg').nth(0).locator('button[data-op="Rotate right"]').click();
@@ -243,7 +255,7 @@ const srv = http.createServer((q, r) => {
     }
     return out;
   });
-  say(after.length === 3 && after[0].text === '' && after[1].rot === 90 && /WALL TYPE B/.test(after[1].text) &&
+  say(after.length === 3 && after[0].text.includes('PUBLIC TEXT') && !after[0].text.includes('SECRET') && after[1].rot === 90 && /WALL TYPE B/.test(after[1].text) &&
       after[2].text === '', 'pages applied (redacted page first, page 1 rotated, blank inserted), edits kept: ' +
       JSON.stringify(after.map((x) => [x.rot, x.text.slice(0, 30)])));
   const marksAfter = await page.evaluate(() => (window.QSTakeoff.data().marks || []).map((m) => m.page));

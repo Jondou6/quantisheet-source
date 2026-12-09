@@ -191,6 +191,34 @@ def test_bottom_line_is_the_base_bid_not_an_alternates_total(tmp_path):
     assert BF.final_words(c) == "total"
 
 
+def test_screen_says_base_bid_when_alternates_sit_under_the_total(tmp_path):
+    pdf = F.alt_tables_form(tmp_path / "f.pdf")
+    res = _run(tmp_path, pdf, F.alt_sheet(tmp_path / "b.xlsx"), [0, 1, 2])
+    base = sum(F.ext(q, p) for *_a, q, p in F.ejcdc_items(30))
+    s = BF.summary(res)
+    assert f"Base bid {BF.money(base)}." in s and "Under the base bid:" in s
+    # markups under the table (a mobilization %): the table's sum stays "Total"
+    pdf = F.boxes_form(tmp_path / "g.pdf")
+    res = _run(tmp_path, pdf, F.boxes_sheet(tmp_path / "g.xlsx"))
+    assert ". Total $" in BF.summary(res)
+
+
+def test_filling_a_filled_form_again_reads_it_as_blank(tmp_path):
+    """Fill from Linked Excel on a form filled before: the earlier fill's
+    amounts aren't words printed on the form, and its boxes don't pile up."""
+    pdf = F.alt_tables_form(tmp_path / "f.pdf")
+    sheet = F.alt_sheet(tmp_path / "b.xlsx")
+    first = str(tmp_path / "1.pdf")
+    BF.run(pdf, sheet, first, pages=[0, 1, 2])
+    for n in (2, 3):
+        out = str(tmp_path / f"{n}.pdf")
+        c = BF.run(first, sheet, out, pages=[0, 1, 2])["check"]
+        assert c["ok"], c["problems"]
+        widgets = lambda f: sum(len(list(p.widgets())) for p in fitz.open(f))
+        assert widgets(out) == widgets(first)
+        first = out
+
+
 def test_version_label_names_the_commit(monkeypatch):
     import app
     monkeypatch.setattr(app, "__build__", "")

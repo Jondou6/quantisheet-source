@@ -82,10 +82,12 @@ tut("navigate", "Getting started", "Open, view and move around", 4,
 # ------------------------------------------------------------- editing
 tut("edittext", "Editing PDFs", "Edit text and pictures on the page", 4,
     "Change words, fonts and pictures right on the page.",
-    ["PDF Management tab > <b>Edit Text</b>. Every paragraph and picture "
-     "gets a light outline.",
-     "Click inside a paragraph and type. It keeps the paragraph's own font "
-     "and wraps to its box.",
+    ["PDF Management tab > <b>Edit Text</b>. Point at any text: the piece "
+     "you would change is tinted and outlined - a whole paragraph, or on a "
+     "form just that one label or value.",
+     "Click it and type. It keeps its own font. A paragraph wraps to its "
+     "box; a single line grows to the right as you type (Enter starts a "
+     "second line). Nothing else on the form moves.",
      "Use the small bar above it for font, size, <b>B</b>old, <i>I</i>talic, "
      "colour and alignment (applies to the selected words, or the whole "
      "paragraph). Ctrl+B and Ctrl+I work too.",
@@ -105,6 +107,8 @@ tut("pages", "Editing PDFs", "Organize, combine and split pages", 3,
      "big thumbnail.",
      "Drag thumbnails to reorder. Select several with Ctrl or Shift, then "
      "Rotate, Duplicate, Delete or Reverse.",
+     "<b>Extract</b> saves the selected pages as a new PDF, in the order "
+     "and turned the way they are shown. The open PDF isn't changed.",
      "Click <b>Apply</b> - the whole change is one undo step, and each "
      "sheet keeps its scale.",
      "File > <b>Combine Files</b> joins PDFs and images into one PDF; "
@@ -366,6 +370,10 @@ tut("toolsets", "Takeoff", "Tool sets, legends and the takeoff standard", 4,
      "double-click the .qstools file (or Open a Tool Set File) and get the "
      "same sets, statuses and Markups List columns. A set of the same name "
      "is replaced, so everyone stays the same.",
+     "Have a <b>.btx</b> tool set file? Open a Tool Set File and pick "
+     "it (or drag it onto QuantiSheet). Its tools arrive as a set with "
+     "their kind, name, colours, line width, opacity and Markups List "
+     "values (as Column 1, Column 2, ...: rename them under Edit).",
      "The <b>Takeoff (Metric)</b> set keeps quantities in m, m\u00b2 and "
      "m\u00b3 even on a sheet scaled in feet.",
      "A tool with a unit cost adds Unit Cost and Total Cost (Value x Unit "
@@ -394,6 +402,25 @@ tut("aisetup", "AI tools", "Set up the local AI (optional)", 3,
     ["When Ollama isn't installed or running, or the model is missing, "
      "QuantiSheet says so in one line and carries on - nothing waits for it.",
      "Your administrator can turn the AI off for everyone (DisableAI)."],
+    practice=False)
+
+tut("aiconnect", "AI tools", "Use Claude, Grok, ChatGPT or another AI "
+    "(optional)", 3,
+    "The AI helpers can run on an online AI service you already pay for "
+    "instead of the AI on this PC. It is off until you turn it on.",
+    ["Click <b>Review</b> > <b>AI Connection</b>.",
+     "Pick <b>Claude</b>, or <b>Another AI service</b> and then the "
+     "service: Grok, ChatGPT, Gemini, OpenRouter, an AI program on this "
+     "PC, or <b>type its address</b> for any other service your company "
+     "uses.",
+     "Paste your key from the service's website, click <b>List "
+     "Models</b>, pick a model, then <b>Test the Key</b> and <b>Save</b>."],
+    ["With an online service on, the AI helpers send the text they read "
+     "from your documents to that service, and it bills your key. "
+     "Drawings themselves aren't sent. Pick <b>Local AI</b> to keep "
+     "everything on this PC again; your keys are kept for next time.",
+     "Your administrator can turn the online services off for everyone "
+     "(DisableCloudAI)."],
     practice=False)
 
 tut("aitakeoff", "AI tools", "AI Takeoff: a whole plan set in one go", 4,

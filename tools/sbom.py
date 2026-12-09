@@ -168,8 +168,10 @@ def discover(root):
                 "specs": [row["spec"]] if row["spec"] else [],
                 "markers": [row["marker"]] if row["marker"] else [],
                 "sources": [row["source"]],
+                "always": not row["marker"],
             }
             continue
+        cur["always"] = cur["always"] or not row["marker"]
         if row["source"] not in cur["sources"]:
             cur["sources"].append(row["source"])
         if row["spec"] and row["spec"] not in cur["specs"]:
@@ -270,6 +272,24 @@ def app_version(root):
     return m.group(1) if m else "0"
 
 
+OTHER_SYSTEM = "not installed: required on another system only"
+
+
+def applies_here(markers):
+    """False only when every requirement line for the package carries a
+    marker and none of them holds on this system (keyring>=25;
+    sys_platform != "win32" on a Windows build PC). Anything unclear - no
+    marker, a marker that can't be read, no `packaging` - counts as
+    applying, so the license check stays as strict as before."""
+    if not markers:
+        return True
+    try:
+        from packaging.markers import Marker
+        return any(Marker(m).evaluate() for m in markers)
+    except Exception:                                     # noqa: BLE001
+        return True
+
+
 def build(root, index=None, when=None, serial=None):
     """A CycloneDX document plus the loud-license lines.
 
@@ -285,12 +305,19 @@ def build(root, index=None, when=None, serial=None):
     loud = []
     for pkg in discover(root):
         dist = index.get(pkg["name"]) if hasattr(index, "get") else None
-        if dist is None:
+        elsewhere = (dist is None and not pkg.get("always")
+                     and not applies_here(pkg["markers"]))
+        if elsewhere:
+            # required only on another system (keyring: Mac/Linux), so it
+            # isn't installed here and isn't in this build: listed, not
+            # flagged. The build for that system still has to pass on it.
+            version, lic = "NOT IN THIS BUILD", OTHER_SYSTEM
+        elif dist is None:
             version, lic = "UNKNOWN", "UNKNOWN"
         else:
             version = str(getattr(dist, "version", "") or "").strip() or "UNKNOWN"
             lic = license_text(dist) or "UNKNOWN"
-        flag = loud_license(lic)
+        flag = "" if elsewhere else loud_license(lic)
         props = [{"name": "quantisheet:sources",
                   "value": ", ".join(pkg["sources"])}]
         if pkg["specs"]:

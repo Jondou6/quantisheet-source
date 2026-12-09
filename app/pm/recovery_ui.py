@@ -220,7 +220,9 @@ class RecoveryDialog(QDialog):
         b.clicked.connect(self.suggest)
         row.addWidget(b)
         self.ai_btn = QPushButton("AI Helper…")
-        self.ai_btn.setToolTip("The local AI proposes steps; each is "
+        from ..ai import review
+        self.ai_btn.setToolTip(f"{review.ai_name(cap=True)} proposes "
+                               f"steps ({review.privacy_note()}) Each is "
                                "checked against the schedule before you "
                                "see it")
         self.ai_btn.clicked.connect(lambda: self.ai_help())

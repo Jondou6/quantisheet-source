@@ -1,0 +1,9 @@
+QuantiSheet 1.1.59
+- Fixed: Edit Text on forms. Clicking a label or a value on a form (a lien waiver's signature block, a title block) opened every label around it piled on top of each other. Edit Text now opens only the piece you click - one label or value on a form, or a whole paragraph in running text - in its own font and weight, and nothing else on the page moves.
+- Edit Text: a single line grows to the right as you type and never wraps by itself (Enter starts a second line). A paragraph still wraps to its box.
+- Edit Text: clicking a fillable form field fills the field in place, instead of writing page text on top of it.
+- Edit Text: a cleaner page. Text is tinted and outlined only when you point at it, and the font bar sits at the top of the window, clear of the page.
+- White-out and Redact are now two full-size buttons in their own Cover group on the Markup tab (Redact could fall off the right edge of the ribbon).
+- Auto Scale: details titled NO SCALE are treated as not to scale, and a sheet whose title block says AS SHOWN with no scaled view (a legend, notes or diagram sheet) says so instead of "set it by hand".
+- Safer: the Microsoft Store copy no longer offers to remove a copy installed with the setup program, and removing the setup copy no longer offers to delete your settings and price database while the Store copy is installed (the two share them).
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.59 - the full source of this build. Help > About shows the same link.

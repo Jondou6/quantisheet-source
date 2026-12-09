@@ -410,7 +410,9 @@
     // a narrow screen has no room in the toolbar: Estimate sits with Save
     // Job at the top of the takeoff column instead
     const st = document.createElement("style");
-    st.textContent = "@media (max-width: 959px){#qsWebEstimate{display:none!important}}";
+    // (under 1100: at an iPad's 1024 the toolbar was full to the pixel,
+    // and Safari's wider letters pushed the page 9 px past the screen)
+    st.textContent = "@media (max-width: 1099px){#qsWebEstimate{display:none!important}}";
     document.head.appendChild(st);
     const job = document.getElementById("qsWebJob");
     if (job) {

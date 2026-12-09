@@ -1,21 +1,23 @@
 """Organize Pages: every page as a big thumbnail. Drag to
 reorder, select several with Ctrl/Shift, rotate, duplicate or delete
-them, then Apply - one undoable step.
+them, then Apply - one undoable step. Extract saves the selected pages
+as a new PDF, as they are shown, and leaves this one alone.
 
 The dialog only edits a plan, [(source page, extra rotation)], so Cancel
 leaves the document untouched; apply_plan() makes it so.
 """
 import logging
+import os
 
 import fitz
 from PySide6.QtCore import QItemSelectionModel, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QImage, QPixmap, QTransform
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
-                               QHBoxLayout, QLabel, QListWidget,
+                               QFileDialog, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QPushButton, QSlider,
                                QVBoxLayout)
 
-from . import icons, jobdata
+from . import icons, jobdata, safeio
 
 ROLE = Qt.UserRole
 log = logging.getLogger(__name__)
@@ -50,6 +52,37 @@ def apply_plan(doc, plan):
         if rot % 360:
             p = doc[i]
             p.set_rotation((p.rotation + rot) % 360)
+    return len(plan)
+
+
+def extract_plan(doc, plan, out_path):
+    """Save the pages of `plan` - [(source page index, extra rotation)],
+    in that order - as a new PDF at `out_path`. `doc` isn't changed. Each
+    page keeps its scale, and the job data comes along, as with Pages >
+    Extract Pages. Returns the number of pages saved."""
+    if not plan:
+        raise ValueError("Select the pages to extract first.")
+    own = getattr(doc, "name", "") or ""
+    if own and os.path.exists(out_path) and os.path.samefile(own, out_path):
+        raise ValueError("That is the PDF open here. Save the extracted "
+                         "pages under a different name.")
+    scales = jobdata._scales(doc)
+    out = fitz.open()
+    try:
+        for k, (src, rot) in enumerate(plan):
+            out.insert_pdf(doc, from_page=src, to_page=src)
+            if rot % 360:
+                p = out[k]
+                p.set_rotation((p.rotation + rot) % 360)
+        jobdata.copy_job(doc, out, {})           # the job files
+        mine = {k: scales[src] for k, (src, _r) in enumerate(plan)
+                if src in scales}
+        if mine:                                 # (a copy keeps its scale too)
+            jobdata._write_scales(out, mine)
+        safeio.atomic_save(out, out_path, garbage=safeio.gc_level(out),
+                           deflate=True)
+    finally:
+        out.close()
     return len(plan)
 
 
@@ -105,10 +138,13 @@ class OrganizeDialog(QDialog):
                 ("Rotate Right", "rotate", lambda: self.rotate(90), "Ctrl+]"),
                 ("Duplicate", "duplicate", self.duplicate, "Ctrl+D"),
                 ("Delete", "page_delete", self.delete, "Delete"),
-                ("Reverse", "redo", self.reverse, "")):
+                ("Reverse", "redo", self.reverse, ""),
+                ("Extract", "extract", self.extract, "Ctrl+E")):
             b = QPushButton(label)
             b.setIcon(icons.icon(icon))
-            b.setToolTip(f"{label} the selected pages" +
+            b.setToolTip(("Save the selected pages as a new PDF"
+                          if label == "Extract"
+                          else f"{label} the selected pages") +
                          (f" ({tip})" if tip else ""))
             if tip:
                 b.setShortcut(tip)
@@ -309,6 +345,33 @@ class OrganizeDialog(QDialog):
             it.setData(ROLE, d)
             self._paint(it, load=d[0] in self._thumbs)
         self._renumber()
+
+    def extract(self, out=None):
+        """Save the selected pages as a new PDF, in the order and turned
+        the way they are shown here. The PDF being organized isn't
+        changed, and nothing here needs Apply first. Returns the file's
+        path, or None."""
+        rows = self._selected()
+        if not rows:
+            self.info.setText("Select the pages to extract first.")
+            return None
+        picked = [self._data(self.list.item(r)) for r in rows]
+        if not out:
+            base = os.path.splitext(getattr(self.doc, "name", "") or
+                                    "document")[0]
+            out, _ = QFileDialog.getSaveFileName(
+                self, "Extract Pages", f"{base}_pages.pdf", "PDF (*.pdf)")
+            if not out:
+                return None
+        try:
+            n = extract_plan(self.doc, picked, out)
+        except Exception as e:                            # noqa: BLE001
+            log.warning("extract pages failed", exc_info=True)
+            self.info.setText(f"Not saved: {e}")
+            return None
+        self.info.setText(f"Saved {n} page{'s' if n != 1 else ''} to "
+                          f"{os.path.basename(out)}")
+        return out
 
     def move(self, row, to):
         """Move one page so it ends up at row `to`."""

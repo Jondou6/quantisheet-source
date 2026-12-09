@@ -84,6 +84,8 @@ STYLE_KEYS = ("color", "fill", "width", "opacity", "subject", "unit",
               "line_style", "hatch", "layer")
 TOOL_KEYS = ("name", "tool") + STYLE_KEYS
 FILE_EXT = ".qstools"
+BLUEBEAM_EXT = ".btx"           # Bluebeam Tool Chest sets (app/btx.py)
+OPEN_EXTS = (FILE_EXT, BLUEBEAM_EXT)
 FORMAT = "quantisheet-tool-sets"
 
 
@@ -210,7 +212,11 @@ class ToolSetError(ValueError):
 
 def read_sets(path, known=None):
     """{"sets": {name: [tool]}, "statuses": [...], "columns": [...]} from a
-    .qstools file. Raises ToolSetError when it isn't one."""
+    .qstools file, or from a Bluebeam .btx tool set (plus "skipped": the
+    Bluebeam tools with no match here). Raises ToolSetError when it
+    isn't one."""
+    if str(path).lower().endswith(BLUEBEAM_EXT):
+        return _read_bluebeam(path, known)
     try:
         if os.path.getsize(path) > 2_000_000:
             raise ToolSetError("That file is too big to be a tool set.")
@@ -243,6 +249,24 @@ def read_sets(path, known=None):
     if isinstance(cols, list):
         out["columns"] = [c for c in cols[:40] if isinstance(c, dict)]
     return out
+
+
+def _read_bluebeam(path, known=None):
+    from . import btx
+    try:
+        data = btx.read(path, known)
+    except btx.BtxError as e:
+        raise ToolSetError(str(e)) from None
+    sets = {}
+    for name, items in data["sets"].items():
+        tools = [t for t in (clean_tool(x, known) for x in items) if t]
+        if tools:
+            sets[name] = tools
+    if not sets:
+        raise ToolSetError("That .btx tool set has no tools QuantiSheet "
+                           "can use.")
+    return {"sets": sets, "skipped": data.get("skipped", 0),
+            "from": "btx"}
 
 
 def merge(chest, sets):

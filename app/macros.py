@@ -26,8 +26,8 @@ class Recorder:
 # markups or deletes - before, anything in annotate.KINDS but delete_annot
 # was replayed.
 MACRO_KINDS = frozenset({
-    "add_highlight", "add_underline", "add_strike", "add_rect",
-    "add_ellipse", "add_cloud", "add_stamp", "add_textbox", "add_callout",
+    "add_highlight", "add_underline", "add_strike", "add_squiggly",
+    "add_rect", "add_ellipse", "add_cloud", "add_stamp", "add_textbox", "add_callout",
     "add_count", "add_text", "add_note", "add_line", "add_polyline",
     "add_polygon", "add_ink", "add_legend"})
 

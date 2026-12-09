@@ -50,7 +50,7 @@ def test_whats_new_111():
         assert w in s
     assert "Adobe" not in s and "Bluebeam" not in s
     from app import __version__
-    assert __version__ == "1.1.58"
+    assert __version__ == "1.1.62"
 
 
 def test_whats_new_112():
@@ -854,4 +854,54 @@ def test_whats_new_1158():
     for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief", "Beta"):
+        assert bad not in s
+
+
+def test_whats_new_1159():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.59"]
+    for w in ("Edit Text", "fillable form field", "Cover group",
+              "NO SCALE", "Store copy", "v1.1.59"):
+        assert w in s
+    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+                "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
+                "Consensus", "Chrome", "Edge", "Brave", "Chief", "Allstate",
+                "Beta"):
+        assert bad not in s
+
+
+def test_whats_new_1160():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.60"]
+    for w in ("installs when you close", "nothing to click", "v1.1.60"):
+        assert w in s
+    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Edge", "Brave",
+                "Chief", "Beta", "Consensus"):
+        assert bad not in s
+
+
+def test_whats_new_1161():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.61"]
+    for w in ("yellow oval", "plain rectangle", "Search This PDF",
+              "Fill Bid Form from Excel", "Just PDFs",
+              "Sealed Markup History", "v1.1.61"):
+        assert w in s
+    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Edge", "Brave",
+                "Chief", "Beta", "Consensus"):
+        assert bad not in s
+
+
+def test_whats_new_1162():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.62"]
+    for w in ("Help > About", "developer and publisher",
+              "Allstate Services LLC", "v1.1.62"):
+        assert w in s
+    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Edge", "Brave",
+                "Chief", "Beta", "Consensus", "Dougherty"):
         assert bad not in s

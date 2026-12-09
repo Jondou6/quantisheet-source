@@ -23,7 +23,7 @@ from PySide6.QtGui import (QColor, QImage, QPainter, QPainterPath, QPen,
 from PySide6.QtWidgets import (QApplication, QColorDialog, QFileDialog,
                                QInputDialog, QMenu, QMessageBox, QWidget)
 
-from . import annotate, settings, snap, takeoff
+from . import annotate, settings, snap, takeoff, zoombox
 from .collab.oplog import _plain
 from .history import History, doc_bytes
 from .macros import Recorder
@@ -68,6 +68,8 @@ TOOLS = {
     "add_highlight": ("Highlight", "rect"),
     "add_underline": ("Underline", "rect"),
     "add_strike": ("Strikeout", "rect"),
+    "add_squiggly": ("Squiggly", "rect"),
+    "add_link": ("Link", "rect"),
     "add_rect": ("Rectangle", "rect"),
     "add_ellipse": ("Ellipse", "rect"),
     "add_cloud": ("Cloud", "rect"),
@@ -86,6 +88,9 @@ TOOLS = {
     "field_text": ("Text Field", "rect"),
     "field_checkbox": ("Checkbox", "rect"),
     "field_combo": ("Dropdown", "rect"),
+    "field_list": ("List Box", "rect"),
+    "field_radio": ("Radio Buttons", "rect"),
+    "field_signature": ("Signature Field", "rect"),
     "calibrate": ("Set Scale", "line"),
     "measure_length": ("Length", "line"),
     "measure_polylength": ("Polylength", "points"),
@@ -148,7 +153,8 @@ HINTS = {
             "selects all the text on the page",
 }
 
-TEXT_MARKUP = {"add_highlight", "add_underline", "add_strike"}
+TEXT_MARKUP = {"add_highlight", "add_underline", "add_strike",
+               "add_squiggly"}
 
 
 def _qcolor(c, alpha=255):
@@ -266,7 +272,7 @@ class PdfView(QWidget):
                                       settings.get("undo_limit", 200))
         self._snap_modes = snap_indicator.load_modes()
         self.measure_bar = None          # set by MainWindow (status bar)
-        self._job_total = (None, 0.0)
+        self._job_total = (None, (0.0, None))
         # interaction state (screen coordinates)
         self._drag = None               # (start, current)
         self._click_line = False        # first click of click-click line
@@ -528,8 +534,20 @@ class PdfView(QWidget):
 
     def wheelEvent(self, e):
         """Ctrl + wheel zooms at the cursor; plain wheel scrolls (the
-        scroll area does that)."""
-        if e.modifiers() & Qt.ControlModifier:
+        scroll area does that), except after a marquee zoom, when it zooms
+        too (zoombox.wheel_zooms)."""
+        win = self.window()
+        if hasattr(win, "_zoom_at") and getattr(win, "_view", None) is self:
+            # the window decides (Ctrl held even when the driver leaves it
+            # off part of the burst; no page turn right after a zoom)
+            vp = win._scroll.viewport()
+            if zoombox.wheel_zoom(win, e,
+                                  self.mapTo(vp, e.position().toPoint())):
+                e.accept()
+                return
+            e.ignore()
+            return
+        if e.modifiers() & Qt.ControlModifier or zoombox.wheel_zooms(self):
             dy = e.angleDelta().y()
             if dy:
                 self.zoom_requested.emit(1.15 ** (dy / 120),
@@ -585,16 +603,23 @@ class PdfView(QWidget):
         pts = self._bar_points()
         ppts = [annotate.to_page(self.pg, q) for q in pts]
         cal, unit = self._bar_cal(ppts)
-        key = (id(self.doc), self._gen, mode, unit)
+        group = getattr(self, "count_group", None) if mode == "count" \
+            else None
+        key = (id(self.doc), self._gen, mode, unit, group)
         if self._job_total[0] != key:
             try:
                 tot = measure_bar.job_total(self.doc, mode, None)
+                # a count is placed with each click, so nothing is "in
+                # progress": show what this count has (it read "Count: 0
+                # ea" after placing 3, stress test Dec 5)
+                mine = measure_bar.job_total(self.doc, mode, None, group) \
+                    if group else None
             except Exception:
-                tot = None
-            self._job_total = (key, tot)
-        tot = self._job_total[1]
+                tot = mine = None
+            self._job_total = (key, (tot, mine))
+        tot, mine = self._job_total[1] or (None, None)
         if mode == "count":
-            val = len(ppts)
+            val = mine if mine is not None else len(ppts)
         else:
             val = measure_bar.live(ppts, cal, mode)
         bar.set_live(mode, val, unit or "ft", tot)
@@ -627,6 +652,9 @@ class PdfView(QWidget):
             self._mouse = end
         self.update()
         self.update_measure_bar()
+        # keys back to the drawing: Esc stayed in the bar, so leaving the
+        # tool took two presses (stress test, Dec 5)
+        self.setFocus()
         return True
 
     def bar_add(self):
@@ -640,8 +668,14 @@ class PdfView(QWidget):
         self.update()
 
     def bar_cancel(self):
+        """Esc in the measure bar: what Esc on the drawing does - drop
+        what is being drawn, or with nothing drawn, leave the tool."""
+        busy = bool(self._pts or self._drag or self._stroke)
         self._pts, self._drag, self._stroke = [], None, []
         self._click_line = False
+        if not busy and self.tool is not None:
+            self.set_tool(None)
+            self.uncounted = None
         self.update()
         self.setFocus()
 
@@ -761,7 +795,10 @@ class PdfView(QWidget):
             pix_w, pix_h = round(pw / dpr), round(ph / dpr)
             self._preview = (pz, self.rendered) if self.rendered is not None \
                 else None
-            self._pf_timer.start(120)
+            # the sheet is up: draw the next one ahead now (Dec 5 - the
+            # 120 ms wait kept the app busy ~240 ms after a jump); still
+            # blank: once it comes (its reply redraws), or in 0.4 s
+            self._pf_timer.start(0 if self.rendered is not None else 400)
         self._content = (key, self._gen)
         self._size = (W, H) if not self._full else (pix_w, pix_h)
         self.setFixedSize(*self._size)
@@ -784,7 +821,14 @@ class PdfView(QWidget):
             rot = 0
         return (id(self.doc), page, rot, round(pz, 5), self._edits)
 
+    PREFETCH_BOTH_AFTER = 1.5      # s after a page turn
+
     def _pf_store(self, key, val):
+        try:                     # the thumbnail comes free from this (Dec 5)
+            from .panels import page_drawn
+            page_drawn(self.doc, key[1], val[0])
+        except Exception:                                 # noqa: BLE001
+            pass
         self._prefetched[key] = val
         self._prefetched.move_to_end(key)
         while len(self._prefetched) > self.PREFETCH_KEEP:
@@ -878,10 +922,13 @@ class PdfView(QWidget):
         except Exception:
             return False
         p = self.page
-        rid = drawer.render(self._path, p, pz, None,
-                            render_opts.STATE["thin_lines"], sig,
-                            lambda m, k=key, p=p, pz=pz, d=dpr:
-                                self._pf_reply(m, k, p, pz, d))
+        # the sheet on screen is drawn in bands by every drawing process
+        # at once (Dec 5: jumps on a 1,000-sheet set)
+        rid = render_worker.render_split(
+            self._path, p, pz, tuple(self.pg.rect),
+            render_opts.STATE["thin_lines"], sig,
+            lambda m, k=key, p=p, pz=pz, d=dpr:
+                self._pf_reply(m, k, p, pz, d))
         if rid is None:
             return False
         self._pf_pending[key] = rid
@@ -929,7 +976,15 @@ class PdfView(QWidget):
             return
         dpr = self._dpr()
         drawer = self._drawer()
-        for p in (self.page + 1, self.page - 1):
+        # Dec 5: right after a page turn only the sheet the way you're
+        # going is drawn ahead; the other side once you've stopped
+        import time as _t
+        way, when = getattr(self, "_jump", (1, 0.0))
+        order = (self.page + way, self.page - way)
+        if _t.monotonic() - when < self.PREFETCH_BOTH_AFTER:
+            order = order[:1]
+            self._pf_timer.start(int(self.PREFETCH_BOTH_AFTER * 1000))
+        for p in order:
             if not 0 <= p < self.doc.page_count:
                 continue
             pg = self.doc[p]
@@ -944,8 +999,8 @@ class PdfView(QWidget):
                     sig = render_worker.page_sig(self.doc, p)
                 except Exception:
                     sig = None
-                rid = drawer.render(
-                    self._path, p, pz, None,
+                rid = render_worker.render_split(   # the pool, in bands
+                    self._path, p, pz, tuple(pg.rect),
                     render_opts.STATE["thin_lines"], sig,
                     lambda m, k=key, p=p, pz=pz, d=dpr:
                         self._pf_reply(m, k, p, pz, d))
@@ -1042,6 +1097,7 @@ class PdfView(QWidget):
             except Exception:                             # noqa: BLE001
                 log.warning("pending shape not added", exc_info=True)
         self.tool = tool
+        zoombox.wheel_zoom_off(self)     # a scrolling wheel again
         self._drag = None
         self._pts = []
         self._stroke = []
@@ -1719,6 +1775,8 @@ class PdfView(QWidget):
 
     def mousePressEvent(self, e):
         _mark_busy()
+        if e.button() != Qt.MiddleButton:
+            zoombox.wheel_zoom_off(self)  # a click ends wheel zooming
         if e.button() == Qt.MiddleButton:     # hold the wheel and drag: pan
             if self._pan_start(e):
                 e.accept()
@@ -1801,6 +1859,14 @@ class PdfView(QWidget):
                                                  Qt.ControlModifier))
             elif getattr(self, "arc_mode", False) and self._pts:
                 self.arc_click(pt)
+            elif self._second_press(e) and \
+                    len(self._pts) >= self.KEEP_ON_SWITCH.get(self.tool, 2):
+                # a double-click that arrived as two plain presses (no
+                # double-click event): finish, as a double-click does. An
+                # Assembly area didn't close on double-click on Windows
+                # (stress test, Dec 5); Enter did
+                self._finish_points()
+                return
             else:
                 self._pts.append(pt)
             if self.tool == "measure_angle" and len(self._pts) >= 3:
@@ -1880,6 +1946,7 @@ class PdfView(QWidget):
             r = fitz.Rect(a, b).normalize()
             if r.width * self.zoom > 8 or r.height * self.zoom > 8:
                 self.marquee_zoom.emit(r)
+                zoombox.marquee_done(self)  # now the wheel zooms
                 return
             hit = self.annot_at(a)
             if hit is not None:
@@ -1954,6 +2021,7 @@ class PdfView(QWidget):
             self.commit_click(self.tool, pt)
 
     def mouseDoubleClickEvent(self, e):
+        self._last_press = None
         pt = self._sp(e.position())
         kind = TOOLS.get(self.tool, ("", "select"))[1]
         if kind == "points":
@@ -2011,13 +2079,22 @@ class PdfView(QWidget):
             if self._vdrag is not None or self._band is not None:
                 self._vdrag = self._band = None
                 self.update()
+            elif self._pts or self._drag or self._stroke:
+                self._pts, self._drag, self._stroke = [], None, []
+                self.update()
+            elif self.tool is not None:
+                # one Esc leaves Length or Count (it took two when a
+                # highlight was on, stress test Dec 5); the uncounted
+                # highlight belongs to counting and goes with it, a Show
+                # Only This Item filter stays for the next Esc
+                if self.uncounted is not None:
+                    self.clear_uncounted()
+                self.set_tool(None)
+                self.select(None)
             elif self.uncounted is not None:
                 self.clear_uncounted()
             elif self.isolate is not None:
                 self.set_isolate(None)
-            elif self._pts or self._drag or self._stroke:
-                self._pts, self._drag, self._stroke = [], None, []
-                self.update()
             else:
                 self.set_tool(None)
                 self.select(None)
@@ -2043,15 +2120,34 @@ class PdfView(QWidget):
                 else:
                     self._selected_op(status=sts[n])
                 self.status.emit(f"Status: {sts[n] or 'None'}")
-        elif Qt.Key_1 <= k <= Qt.Key_9 and not (e.modifiers() &
+        elif Qt.Key_0 <= k <= Qt.Key_9 and not (e.modifiers() &
                                                 ~Qt.KeypadModifier) and \
                 not self._pts and not self._drag:
-            self.number_key.emit(k - Qt.Key_0)       # Tool Chest tool n
+            # Tool Chest tool n; 0 only counts as part of a typed number
+            self.number_key.emit(k - Qt.Key_0)
         elif k == Qt.Key_Space and not e.modifiers() and not self._pts and \
                 not self._drag and self.tool is None:
             self.repeat_tool.emit()                  # takeoff list #13
         else:
             super().keyPressEvent(e)
+
+    def _second_press(self, e):
+        """True when this press is the second of a double-click: within
+        the system's double-click time and a few pixels of the last one."""
+        import time
+        now = time.monotonic()
+        pos = e.position()
+        last, self._last_press = getattr(self, "_last_press", None), \
+            (now, pos.x(), pos.y())
+        if last is None:
+            return False
+        from PySide6.QtWidgets import QApplication
+        gap = QApplication.doubleClickInterval() / 1000.0
+        if now - last[0] > gap or abs(pos.x() - last[1]) + \
+                abs(pos.y() - last[2]) > 6:
+            return False
+        self._last_press = None          # a third click starts afresh
+        return True
 
     def _finish_points(self):
         pts, self._pts = self._pts, []
@@ -3192,6 +3288,8 @@ class PdfView(QWidget):
                 False)
         m.addSeparator()
         m.addAction("Delete", self.delete_selected)
+        from . import viewsearch                # Search This PDF (Dec 8)
+        viewsearch.add_to_menu(self.window(), m, at_end=True)
         m.exec(global_pos)
 
     # ---- edits ------------------------------------------------------------------------
@@ -3529,6 +3627,14 @@ class PdfView(QWidget):
     # ---- commit: rectangles ---------------------------------------------------------------
     def commit_rect(self, tool, rect):
         """`rect` in screen coordinates."""
+        if tool == "add_stamp" and (rect.width < 2 or rect.height < 2):
+            # a click places the stamp at its own size (Dec 7)
+            c = (fitz.Rect(rect).tl + fitz.Rect(rect).br) / 2
+            rect = fitz.Rect(c.x - 1, c.y - 1, c.x + 1, c.y + 1)
+            pr = annotate.to_page(self.pg, rect)
+            from . import stampkit_ui
+            p = stampkit_ui.pick_payload(self, pr, self.page + 1)
+            return self._mark("add_stamp", **p) if p else 0
         if rect.width < 2 or rect.height < 2:
             return 0
         pr = annotate.to_page(self.pg, rect)
@@ -3567,7 +3673,8 @@ class PdfView(QWidget):
             return self._mark("add_textbox", rect=list(pr), text=text, size=12)
         if tool == "add_image":
             return self._insert_image(pr)
-        if tool in ("field_text", "field_checkbox", "field_combo"):
+        if tool in ("field_text", "field_checkbox", "field_combo",
+                    "field_list", "field_radio", "field_signature"):
             return self._add_field(tool, pr)
         if tool == "symbol":
             return self.count_symbol(rect, review=True)
@@ -3580,6 +3687,7 @@ class PdfView(QWidget):
             return self.add_zone(pr, tool[5:])
         if tool == "zoom":
             self.marquee_zoom.emit(rect)
+            zoombox.marquee_done(self)      # now the wheel zooms
             return 0
         if tool == "review_stamp":
             return self.review_stamp(pr)
@@ -3590,14 +3698,17 @@ class PdfView(QWidget):
         if tool == "snapshot":
             return self.snapshot(rect)
         if tool == "add_stamp":
-            from .acrobat import STAMPS
-            names = [n for n, _ in STAMPS]
-            name, ok = QInputDialog.getItem(self, "Stamp", "Stamp:", names,
-                                            0, False)
-            if not ok:
+            # the stamp picker (stampkit_ui.py): the standard stamps and
+            # your own - pictures, word stamps that fill in the date and
+            # your name - with a preview of each
+            from . import stampkit_ui
+            p = stampkit_ui.pick_payload(self, pr, self.page + 1)
+            if not p:
                 return 0
-            return self._mark("add_stamp", rect=list(pr),
-                              stamp=dict(STAMPS)[name], subject=name)
+            return self._mark("add_stamp", **p)
+        if tool == "add_link":
+            fn = getattr(self.window(), "add_link_at", None)
+            return fn(self.page, pr) if fn else 0
         if tool == "crop":
             self.crop_requested.emit(pr)
             return 1
@@ -3647,7 +3758,9 @@ class PdfView(QWidget):
 
     def _add_field(self, tool, pr):
         ftype = {"field_text": "text", "field_checkbox": "checkbox",
-                 "field_combo": "combo"}[tool]
+                 "field_combo": "combo", "field_list": "list",
+                 "field_radio": "radio",
+                 "field_signature": "signature"}[tool]
         existing = {w.field_name for pg in self.doc for w in pg.widgets()}
         n = 1
         while f"{ftype.title()}{n}" in existing:
@@ -3661,9 +3774,11 @@ class PdfView(QWidget):
                                 "A field with that name already exists.")
             return 0
         payload = {"rect": list(pr), "ftype": ftype, "name": name.strip()}
-        if ftype == "combo":
+        if ftype in ("combo", "list", "radio"):
             text, ok = QInputDialog.getText(
-                self, "Dropdown", "Choices (separated by commas):",
+                self, {"combo": "Dropdown", "list": "List Box",
+                       "radio": "Radio Buttons"}[ftype],
+                "Choices (separated by commas):",
                 text="Yes, No, N/A")
             if not ok:
                 return 0
@@ -4564,72 +4679,26 @@ class PdfView(QWidget):
         return True
 
     def block_at(self, pt):
-        """The paragraph under a screen point: {rect (page coords), text,
-        size, color, font, bold, italic, lines, align, line_height} or
-        None. Lines are joined into running text (a hyphen at a line end
-        joins the word)."""
-        for b in self.pg.get_text("dict")["blocks"]:
-            if b.get("type", 0) != 0:
-                continue
-            r = annotate.from_page(self.pg, fitz.Rect(b["bbox"]))
-            if not r.contains(pt):
-                continue
-            lines = [ln for ln in b.get("lines", [])
-                     if "".join(s["text"] for s in ln["spans"]).strip()]
-            if not lines:
-                return None
-            parts = []
-            rich = ""
-            right = b["bbox"][2]
-            for k, ln in enumerate(lines):
-                t = "".join(s["text"] for s in ln["spans"]).strip()
-                if parts and parts[-1].endswith("-"):
-                    parts[-1] = parts[-1][:-1] + t
-                else:
-                    parts.append(t)
-                # a line that ends well short of the paragraph's right
-                # edge, though the next word would have fitted, ended with
-                # a hard return (a heading, a list item)
-                if k + 1 < len(lines):
-                    nxt = "".join(s["text"] for s in lines[k + 1]["spans"])
-                    first = (nxt.strip().split() or [""])[0]
-                    sz = lines[k + 1]["spans"][0]["size"] if \
-                        lines[k + 1]["spans"] else 10
-                    room = right - ln["bbox"][2]
-                    need = (len(first) + 1) * sz * 0.5
-                    if t.endswith("-") and room < need:
-                        rich += t[:-1]
-                    else:
-                        rich += t + ("\n" if room > need + sz else " ")
-                else:
-                    rich += t
-            spans = [s for ln in lines for s in ln["spans"]
-                     if s["text"].strip()]
-            main = max(spans, key=lambda s: len(s["text"]))
-            c = main.get("color", 0)
-            flags = main.get("flags", 0)
-            ys = [ln["bbox"][1] for ln in lines]
-            lh = (ys[-1] - ys[0]) / (len(ys) - 1) if len(ys) > 1 else None
-            x0s = [ln["bbox"][0] for ln in lines]
-            x1s = [ln["bbox"][2] for ln in lines]
-            bw = b["bbox"][2] - b["bbox"][0]
-            centered = all(abs((a + z) / 2 - (b["bbox"][0] + b["bbox"][2])
-                               / 2) < 2 for a, z in zip(x0s, x1s)) and \
-                len(lines) > 1 and min(z - a for a, z in zip(x0s, x1s)) < \
-                bw * 0.9
-            justified = len(lines) > 2 and all(
-                abs(z - b["bbox"][2]) < 1.5 for z in x1s[:-1])
-            return {"rect": list(b["bbox"]), "text": " ".join(parts),
-                    "rich_text": rich,
-                    "size": main["size"],
-                    "color": [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255,
-                              (c & 255) / 255],
-                    "font": main.get("font", ""), "bold": bool(flags & 16),
-                    "italic": bool(flags & 2), "lines": len(lines),
-                    "align": "center" if centered else
-                    "justify" if justified else "left",
-                    "line_height": lh}
-        return None
+        """The piece of text under a page point - a paragraph, or one line
+        of a form (app/editunits.py): {rect (page coords), clear, grow,
+        text, size, color, font, bold, italic, lines, align, line_height}
+        or None. A paragraph's lines are joined into running text (a hyphen
+        at a line end joins the word)."""
+        from . import editunits
+        us = editunits.units(self.pg.get_text("dict"),
+                             tuple(self.pg.rect))
+        # what a fillable field shows is the field's, not the page's text
+        try:
+            fields = [tuple(w.rect) for w in (self.pg.widgets() or [])]
+        except Exception:                                 # noqa: BLE001
+            fields = []
+        us = [u for u in us if not editunits.in_field(u, fields)]
+        hit = [u for u in us if annotate.from_page(
+            self.pg, fitz.Rect(u["bbox"])).contains(pt)]
+        if not hit:
+            return None
+        u = min(hit, key=lambda u: fitz.Rect(u["bbox"]).get_area())
+        return editunits.info(u)
 
     def edit_text_at(self, pt, new_text=None, paragraph=None):
         """Edit Text tool. A click in a paragraph (two or more lines) edits
@@ -4644,7 +4713,8 @@ class PdfView(QWidget):
                 if not ok or new_text == blk["text"]:
                     return 0
             return self.apply_marks([(self.page, "replace_block", {
-                "rect": blk["rect"], "text": new_text,
+                "rect": blk["rect"], "clear": blk.get("clear"),
+                "text": new_text,
                 "size": _c2(blk["size"]), "color": blk["color"],
                 "font": blk["font"], "bold": blk["bold"],
                 "italic": blk["italic"], "align": blk["align"],
@@ -5067,6 +5137,13 @@ class PdfView(QWidget):
             # pages left behind: don't keep drawing them (Grok M10); the
             # new page and its neighbours stay on order
             self._drop_pending(keep=lambda k: abs(k[1] - page) <= 1)
+            from .panels import mark_busy
+            # thumbnails wait until the jumping stops: the sheet comes
+            # first (Dec 5: drawing the ones a jump scrolled into view
+            # kept the app busy ~300 ms after every jump)
+            mark_busy(1.2)
+            import time as _t
+            self._jump = (1 if page > self.page else -1, _t.monotonic())
             self.page = page
             self.selected = None
             self.multi = []

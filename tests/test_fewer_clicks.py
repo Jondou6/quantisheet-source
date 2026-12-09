@@ -378,6 +378,7 @@ def test_number_keys_pick_tool_chest_tools(win, qapp):
     got = w._number_key(1)
     assert got is tools[0]
     assert w._view.tool == tools[0]["tool"]
+    w._digit_seq = None        # (Dec 5: a digit right after is a number)
     assert w._number_key(99) is None
     first = w.chest.tree.topLevelItem(0).child(0).text(0)
     assert first.startswith("1  ")
@@ -808,6 +809,17 @@ def test_start_page_has_the_service_desk(win):
     labels = [c.text() for c in w.start_page.cards]
     assert any("Service desk" in t for t in labels)
     assert any("Compare revisions" in t for t in labels)
+
+
+def test_start_page_has_the_calculators(win, monkeypatch):
+    # chief, Dec 9: the calculators open from the first screen, no PDF
+    w, _ = win
+    card = [c for c in w.start_page.cards if c.title.text() == "Calculators"]
+    assert len(card) == 1
+    got = []
+    monkeypatch.setattr(w, "calculators", lambda tab=0, show=True: got.append(tab))
+    card[0].click()
+    assert got == [0]
 
 
 def test_scales_read_in_their_own_process(tmp_path):
