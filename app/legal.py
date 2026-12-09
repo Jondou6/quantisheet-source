@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog,
                                QHBoxLayout, QLabel, QPushButton, QTabWidget,
                                QTextBrowser, QVBoxLayout)
 
-from . import __version__, settings
+from . import settings, version_label
 
 PUBLISHER = {
     "name": "QuantiSheet",                 # the name on the installers
@@ -464,7 +464,7 @@ replace with your own builds.</p>
 
 
 def versions():
-    out = [("QuantiSheet", __version__),
+    out = [("QuantiSheet", version_label()),
            ("Python", platform.python_version()),
            ("Windows" if sys.platform == "win32" else "System",
             platform.platform())]
@@ -543,7 +543,7 @@ def about_html():
                    "</a></p>"
     return f"""
 <h1 style='margin-bottom:0'>QuantiSheet</h1>
-<p style='margin-top:4px'>Version {__version__}{update_status()}</p>
+<p style='margin-top:4px'>Version {version_label()}{update_status()}</p>
 <p>Drawings, PDF editing, markup, takeoff, estimating, scheduling and
 project control in one program.</p>
 {contact}

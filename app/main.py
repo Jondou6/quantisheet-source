@@ -97,7 +97,8 @@ def run(argv=None):
     argv = sys.argv if argv is None else argv
     _mark("python and imports")
     from . import settings
-    if os.environ.get("QUANTISHEET_SMOKE"):
+    if os.environ.get("QUANTISHEET_SMOKE") or \
+            os.environ.get("QUANTISHEET_STORE_SHOTS"):
         _private_settings()        # the build check never touches yours
     _setup_logging()
     _mark("logging")
@@ -215,6 +216,11 @@ def run(argv=None):
     _mark("cost books")
     if os.environ.get("QUANTISHEET_SMOKE"):
         return _smoke(app, os.environ["QUANTISHEET_SMOKE"])
+    if os.environ.get("QUANTISHEET_STORE_SHOTS"):   # Mac App Store pictures
+        from . import storeshots
+        for p in storeshots.run(app, os.environ["QUANTISHEET_STORE_SHOTS"]):
+            logging.getLogger("quantisheet").info("store screenshot %s", p)
+        return 0
     if not betalicense.gate():
         return 0
     try:

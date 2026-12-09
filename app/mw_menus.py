@@ -463,6 +463,12 @@ class MenusMixin:
         self._act(t, "Leveling Board…", None, lambda: self.leveling_board())
         self._act(t, "Bid Form Autopilot…", None, lambda: self.bid_form_autopilot())
         self._act(t, "Bid Form Workbook…", None, lambda: self.bid_form_workbook())
+        self._act(t, "Fill Bid Form from Excel…", None,
+                  lambda: self.fill_bid_form_from_excel(), False)
+        self._act(t, "Linked Bid Forms…", None,
+                  lambda: self.linked_bid_forms(), False)
+        # linked bid forms are kept up to date while the window is open
+        QTimer.singleShot(0, self._start_bidform_links)
         self._act(t, "Builder's Risk Quote Request…", None,
                   lambda: self.builders_risk())
         self._act(t, "Placeholders && Allowances…", None,
@@ -1116,3 +1122,12 @@ class MenusMixin:
             log.warning("ribbon placement: no command named %s",
                         ", ".join(missing))
         return missing
+
+    def _start_bidform_links(self):
+        """The watcher for linked bid forms, only when there are some."""
+        try:
+            from . import bidform_link, bidform_link_ui
+            if bidform_link.links():
+                bidform_link_ui.start(self)
+        except Exception:                                 # noqa: BLE001
+            log.debug("linked bid forms not watched", exc_info=True)

@@ -824,3 +824,30 @@ class ExchangeMixin:
                             "DXF...", lambda d: dxf.from_page(d, page, path),
                             done)
         return path
+
+    def fill_bid_form_from_excel(self, show=True):
+        """Estimate > Fill Bid Form from Excel: the completed spreadsheet's
+        prices on the owner's bid form (typed or scanned), the form's own
+        math, a line-by-line check, and the bid form pages saved as a file
+        of their own (bidform_fill.py). Uses the open PDF when there is
+        one; the picked AI only if the lines don't line up."""
+        from . import bidform_fill
+        from .bidform_fill_ui import FillBidForm
+        pdf = self._path if getattr(self, "_path", None) and \
+            str(self._path).lower().endswith(".pdf") else None
+        dlg = FillBidForm(self, pdf, open_result=lambda p: self.open_path(p),
+                          ai=bidform_fill.local_ai())
+        if show:
+            dlg.show()
+        return dlg
+
+    def linked_bid_forms(self, show=True):
+        """Estimate > Linked Bid Forms: bid forms filled again from their
+        spreadsheet every time it's saved (bidform_link.py)."""
+        from . import bidform_link_ui
+        dlg = bidform_link_ui.LinkedBidForms(
+            self, bidform_link_ui.start(self),
+            open_result=lambda p: self.open_path(p))
+        if show:
+            dlg.show()
+        return dlg

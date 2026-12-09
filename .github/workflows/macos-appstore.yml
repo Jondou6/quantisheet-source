@@ -19,6 +19,7 @@ name: Mac App Store build
 on:
   push:
     branches: [mac-appstore, claude/project-thread-b50zs8]
+    paths-ignore: [".github/asc/**", ".github/workflows/mac-asc.yml"]
   workflow_dispatch:
     inputs:
       upload_to_app_store_connect:
@@ -30,9 +31,9 @@ on:
         type: string
         default: ""
       runner:
-        description: "GitHub-hosted macOS runner (both Apple silicon)"
+        description: "GitHub-hosted macOS runner (Apple silicon; macos-14 is retired)"
         type: choice
-        options: [macos-15, macos-14]
+        options: [macos-15, macos-26]
         default: macos-15
 
 permissions:
@@ -112,6 +113,8 @@ jobs:
           TAG="v${VER}-macstore.${GITHUB_RUN_NUMBER}"
           echo "$TAG" > app/data/build_tag.txt
           echo "Mac App Store build ${TAG}" > app/data/mac_store.txt
+          # the About box and reports say "1.1.58 (<commit>)" (port of PR 36)
+          sed -i '' "s/^BUILD = .*/BUILD = '${GITHUB_SHA::7}'/" app/build_id.py
           echo "SOURCE_TAG=$TAG" >> "$GITHUB_ENV"
           echo "VERSION=$VER" >> "$GITHUB_ENV"
           QS_MAC_STORE=1 QS_BUNDLE_VERSION="${GITHUB_RUN_NUMBER}" \
@@ -160,6 +163,28 @@ jobs:
           print("overall ok:", r.get("ok"))
           sys.exit(1 if bad or not r.get("ok") else 0)
           PY
+
+      - name: App Store screenshots (made by the sandboxed build itself)
+        continue-on-error: true
+        run: |
+          APP="$RUNNER_TEMP/sbx/QuantiSheet.app"
+          SHOTS="$HOME/Library/Containers/com.quantisheet.app/Data/store-shots"
+          rm -rf "$SHOTS"
+          QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 QUANTISHEET_STORE_SHOTS="$SHOTS" \
+            "$APP/Contents/MacOS/QuantiSheet" > shots-stdout.txt 2>&1 &
+          PID=$!
+          for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 2; done
+          kill $PID 2>/dev/null || true
+          tail -n 20 shots-stdout.txt || true
+          mkdir -p store-shots && cp "$SHOTS"/*.png store-shots/
+          for f in store-shots/*.png; do sips -g pixelWidth -g pixelHeight "$f"; done
+
+      - name: Upload App Store screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantiSheet-macappstore-screenshots
+          path: store-shots/*.png
+          if-no-files-found: warn
 
       - name: Import Mac App Store certificates (only if secrets exist)
         id: mas

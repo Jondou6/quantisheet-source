@@ -1,0 +1,75 @@
+# App Store Connect, macOS side (Dec 8). Linux; never prints keys, JWTs,
+# emails or names. A push shows the state (read-only). Started by hand
+# with "write_listing" it fills in the macOS version from
+# .github/asc/mac_listing.json (and the screenshots from an earlier
+# Mac App Store build run). It never submits anything for review.
+name: Mac App Store Connect status
+on:
+  push:
+    branches: [claude/project-thread-b50zs8]
+    paths: [".github/asc/mac_*.py", ".github/asc/mac_*.json", ".github/workflows/mac-asc.yml"]
+  workflow_dispatch:
+    inputs:
+      write_listing:
+        description: "Write the macOS listing, review notes, build and screenshots (never submits)"
+        type: boolean
+        default: false
+      add_to_testers:
+        description: "Add the newest Mac build to the internal TestFlight groups"
+        type: boolean
+        default: false
+      shots_run_id:
+        description: "Run id of a Mac App Store build whose screenshots to upload (blank: none)"
+        type: string
+        default: ""
+permissions:
+  contents: read
+  actions: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 || secrets.NOTARY_KEY_P8_BASE64 }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID || secrets.NOTARY_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID || secrets.NOTARY_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pyjwt cryptography requests
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.shots_run_id != ''
+        with:
+          name: QuantiSheet-macappstore-screenshots
+          run-id: ${{ inputs.shots_run_id }}
+          github-token: ${{ github.token }}
+          path: shots
+      - name: Small previews of the screenshots (base64 JPEG in the log)
+        if: github.event_name == 'workflow_dispatch' && inputs.shots_run_id != ''
+        run: |
+          pip install pillow >/dev/null
+          python - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob("shots/*.png")):
+              im = Image.open(f)
+              print("SHOT", f, im.size)
+              b = io.BytesIO()
+              im.convert("RGB").resize((960, 600)).save(b, "JPEG", quality=70)
+              print("B64BEGIN " + base64.b64encode(b.getvalue()).decode() + " B64END")
+              raw = base64.b64encode(open(f, "rb").read()).decode()
+              for i in range(0, len(raw), 50000):
+                  print(f"PNGPART {f} {i} " + raw[i:i + 50000])
+          PY
+      - name: Write the macOS listing
+        if: github.event_name == 'workflow_dispatch' && inputs.write_listing
+        env:
+          SHOTS_DIR: shots
+        run: python .github/asc/mac_listing.py
+      - name: Read the macOS listing state
+        if: always()
+        run: python .github/asc/mac_status.py
+      - name: TestFlight state of the Mac builds
+        if: always()
+        env:
+          ADD: ${{ github.event_name == 'workflow_dispatch' && inputs.add_to_testers && '1' || '0' }}
+        run: python .github/asc/mac_testflight.py

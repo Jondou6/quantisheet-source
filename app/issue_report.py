@@ -77,7 +77,7 @@ def facts_text(f):
 def build(text, screenshot_png=None, doc=None, doc_path=None,
           attach_doc=False, view_page=None, folder=None, crashes=True):
     """Write the report zip; returns (zip path, list of attachments)."""
-    from . import __version__, diagnostics
+    from . import diagnostics, version_label
     folder = folder or tempfile.mkdtemp(prefix="qs_issue_")
     os.makedirs(folder, exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -90,7 +90,7 @@ def build(text, screenshot_png=None, doc=None, doc_path=None,
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("what_happened.txt", (text or "").strip() + "\n")
         z.writestr("drawing_facts.json", json.dumps(facts, indent=2))
-        z.writestr("version.txt", f"QuantiSheet {__version__}\n")
+        z.writestr("version.txt", f"QuantiSheet {version_label()}\n")
         with zipfile.ZipFile(bundle) as b:
             for n in b.namelist():
                 z.writestr("support/" + n, b.read(n))

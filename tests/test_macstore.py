@@ -268,3 +268,39 @@ def test_spec_makes_the_helper_for_the_store_build():
     spec = open(os.path.join(ROOT, "quantisheet.spec"),
                 encoding="utf-8").read()
     assert '"QuantiSheet Helper"' in spec
+
+
+def test_store_screenshots_are_the_mac_app_store_size():
+    from app import storeshots
+    assert storeshots.FINAL == (2880, 1800)          # 16:10, Retina
+    assert storeshots.LOGICAL == (1440, 900)
+
+
+def test_linked_bid_form_refills_inside_the_sandbox(sandbox, tmp_path,
+                                                   monkeypatch):
+    """Mac App Store copy: refilling a linked bid form after the
+    spreadsheet is saved makes its temp file in the container, not beside
+    the filled PDF (the sandbox refuses that)."""
+    import sys
+    import tempfile
+    from app import bidform_fill as BF, bidform_link as BL
+    sys.path.insert(0, os.path.dirname(__file__))
+    from test_bidform_fill import make_form, make_sheet
+    work = tmp_path / "job"
+    work.mkdir()
+    pdf = make_form(work / "form.pdf")
+    sheet = make_sheet(work / "bid.xlsx")
+    out = str(work / "filled.pdf")
+    BF.run(pdf, sheet, out)
+    dirs = []
+    real = tempfile.mkstemp
+
+    def spy(*a, **k):
+        dirs.append(k.get("dir"))
+        return real(*a, **k)
+    monkeypatch.setattr(tempfile, "mkstemp", spy)
+    before = set(os.listdir(work))
+    BL.refill({"pdf": pdf, "sheet": sheet, "out": out, "pages": None})
+    assert dirs and dirs[0] is None               # the container's temp
+    assert set(os.listdir(work)) == before        # nothing left beside it
+    assert open(out, "rb").read(5) == b"%PDF-"
