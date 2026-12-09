@@ -1,1 +1,1 @@
-{"version": "1.1.61-w6u-d9c0e17", "desktop": "1.1.61", "estimate": true, "packages": ["sqlite3"], "later": ["numpy", "opencv-python", "segno"], "wheels": {"segno": "segno-1.6.6-py3-none-any.whl"}, "ocr": true}
+{"version": "1.1.62-w6v-99d33c5", "desktop": "1.1.62", "estimate": true, "packages": ["sqlite3"], "later": ["numpy", "opencv-python", "segno"], "wheels": {"segno": "segno-1.6.6-py3-none-any.whl"}, "ocr": true}

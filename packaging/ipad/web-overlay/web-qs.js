@@ -308,12 +308,29 @@
     // the service desk's tools need no PDF (web-calc.js)
     const svc = button("qsWebServiceBig", "Service tools", "Work orders, agreements, refrigerant log and the other service tools",
                        () => window.QSCalc && window.QSCalc.openService());
-    svc.style.height = "36px";
-    svc.style.padding = "0 16px";
+    // the construction calculators need no PDF either (chief, Dec 9: a
+    // user looked for them on the first screen); beside Service tools
+    const calc = button("qsWebCalcBig", "Calculators", "Concrete, block, roofing, rebar, steel, " +
+                        "earthwork, drywall, paint and the other calculators - no PDF needed",
+                        () => window.QSCalc && window.QSCalc.open && window.QSCalc.open(0));
+    const tools = document.createElement("div");
+    tools.id = "qsWelcomeTools";
+    tools.style.cssText = "display:flex;flex-wrap:wrap;justify-content:center;gap:10px";
+    for (const t of [calc, svc]) {
+      t.style.height = "44px";            // a finger's size
+      t.style.padding = "0 16px";
+      t.style.margin = "0";
+      tools.appendChild(t);
+    }
     const src = sourceLink("qsWelcomeSource");
     src.style.cssText = "display:inline-flex;align-items:center;min-height:44px;padding:0 10px;" +
       "color:#0e6a60;font-size:13px";
-    box.append(h, p, b, svc, note, src);
+    // who makes QuantiSheet (the desktop's Help > About says the same)
+    const dev = document.createElement("div");
+    dev.id = "qsWelcomeDeveloper";
+    dev.textContent = "\u00a9 2026 " + DEVELOPER;
+    dev.style.cssText = "color:#4d5f5c;font-size:12px";
+    box.append(h, p, b, tools, note, src, dev);
     document.body.appendChild(box);
     // this browser's recent jobs (web-jobs.js), when there are any
     if (window.QSJobs && window.QSJobs.fillRecent) window.QSJobs.fillRecent();
@@ -326,6 +343,10 @@
   // on each script's address (?v=...); without one (a copy not made by the
   // build) the link goes to the repository itself.
   const SOURCE_URL = "https://github.com/Jondou6/quantisheet-source";
+  // The developer and publisher, the same name as the desktop's Help > About
+  // (app/legal.py PUBLISHER legal_name; tests/test_legal_nov25.py keeps the
+  // two the same).
+  const DEVELOPER = "Allstate Services LLC";
   function buildVersion() {
     const me = document.querySelector("script[src*='web-qs.js']");
     return me ? new URL(me.src, document.baseURI).searchParams.get("v") || "" : "";
@@ -414,7 +435,8 @@
   window.QSWeb = { tell: (t) => tell(t), name: () => fileName,
                    stopEditing: () => setEditing(window.PDFViewerApplication, false),
                    setName: (n) => { nextName = n; },
-                   sourceUrl: () => sourceUrl() };
+                   sourceUrl: () => sourceUrl(),
+                   developer: DEVELOPER };
 
   function tell(text) {
     let t = document.getElementById("qsWebTell");

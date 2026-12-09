@@ -225,6 +225,13 @@ final class TouchUITests: XCTestCase {
         XCTAssertTrue(fingerTap("Service tools"), "tap on Service tools did not reach the page")
         shot("after-tap-service-tools")
 
+        // web 1.1.62-w6v: Calculators beside Service tools opens with no PDF
+        app.terminate(); launch()
+        XCTAssertTrue(button("Open a PDF").waitForExistence(timeout: 45))
+        sleep(2)
+        XCTAssertTrue(fingerTap("Calculators"), "tap on Calculators did not reach the page")
+        shot("after-tap-calculators")
+
         app.terminate(); launch()
         XCTAssertTrue(button("Open a PDF").waitForExistence(timeout: 45))
         sleep(2)
