@@ -30,16 +30,35 @@ With those set, the Android build signs the release APK and the bundle.
 Without them it still builds, unsigned.
 
 ## Decided (Dec 9, 2026)
-- Google Play and the Amazon Appstore: personal developer accounts in the
-  owner's name. If a company is ever needed: Allstate Services LLC (South
-  Carolina); it has no D-U-N-S number on file.
-- So Google Play needs the closed test first: 12 testers opted in for 14
-  days in a row. Each tester needs a Google account and an Android device,
-  and must stay opted in for the whole 14 days.
+- **Google Play: an organization account for Allstate Services LLC** (a
+  company registered in South Carolina). The owner has no 12 testers, and
+  Google's closed-test rule (12 testers for 14 days) is for personal
+  accounts. An organization account needs the company's D-U-N-S number,
+  which the owner is getting from Dun & Bradstreet (free, can take a few
+  weeks), then Google's own check of the company. Google Play waits for
+  that.
+- **Meanwhile, release two ways that need neither:** the signed APK as a
+  direct download on quantisheet.com (see Direct install), and the Amazon
+  Appstore.
 - Package name `com.quantisheet.app`.
-- The signing key is made and kept by the owner on his own PC.
-- The first store build waits for the web build that fixes the phone edit
-  bar; 1.1.60-w6p is not shipped as it is.
+- The signing key is made and kept by the owner on his own PC. The
+  direct download makes it permanent from the first day: every later
+  direct-download update must be signed with the same key.
+- The first released build waits for the web build that fixes the phone
+  edit bar; 1.1.60-w6p is not shipped as it is.
+
+### Order of work
+1. Signing key made, three secrets added (above).
+2. Fixed web build pinned; Android checks and emulator runs pass again.
+3. Signed release APK from the Android build; source tag pushed (AGPL).
+4. One real Android phone or tablet try of that APK (file picker, Open
+   with, Save over the original), since emulators only covered start,
+   open and save-as-copy.
+5. Direct download: the APK, its SHA-256 and the signing certificate's
+   fingerprint on quantisheet.com, with a line on how to install.
+6. Amazon Appstore: the same APK, tried on a Fire tablet if one is at hand.
+7. Google Play when the organization account is open: the .aab to
+   Internal testing, then production.
 
 ## Google Play
 1. A Google Play developer account (one-time US$25, identity check). An
