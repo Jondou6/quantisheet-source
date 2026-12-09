@@ -229,4 +229,5 @@ async function run() {
   process.exit(failed ? 1 : 0);
 }
 
-run().catch((e) => { console.error(e); process.exit(1); });
+if (require.main === module) run().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { serve, SAMPLE };
