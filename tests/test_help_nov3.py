@@ -50,7 +50,7 @@ def test_whats_new_111():
         assert w in s
     assert "Adobe" not in s and "Bluebeam" not in s
     from app import __version__
-    assert __version__ == "1.1.61"
+    assert __version__ == "1.1.62"
 
 
 def test_whats_new_112():
@@ -892,4 +892,16 @@ def test_whats_new_1161():
         assert w in s
     for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Edge", "Brave",
                 "Chief", "Beta", "Consensus"):
+        assert bad not in s
+
+
+def test_whats_new_1162():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.62"]
+    for w in ("Help > About", "developer and publisher",
+              "Allstate Services LLC", "v1.1.62"):
+        assert w in s
+    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Edge", "Brave",
+                "Chief", "Beta", "Consensus", "Dougherty"):
         assert bad not in s

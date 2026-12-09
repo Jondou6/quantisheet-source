@@ -215,7 +215,8 @@ def _package_from_path(exe):
 
 
 def edition():
-    """'tester' (in-house builds), 'store' (the Microsoft Store copy) or
+    """'tester' (in-house builds), 'store' (the Microsoft Store copy),
+    'linux' (the Linux AppImage / .deb) or
     'public' (builds for outside the company, e.g. GitHub). A public build
     always needs a key; the Store copy doesn't - the Store handles who gets
     it (Jon, Oct 30: "do whatever you think is best").
@@ -233,6 +234,11 @@ def edition():
         marked = stamp.get("edition")
     except Exception:                                     # noqa: BLE001
         stamp, marked = {}, None
+    if marked == "linux" and sys.platform.startswith("linux"):
+        # the Linux copy (AppImage / .deb, tools/build_linux.py): free and
+        # open like the app stores' copies - no key, no sign-in. Only on
+        # Linux, so a Windows build can't be turned into one by a file.
+        return "linux"
     if getattr(sys, "frozen", False):
         # an installed copy is a tester build only with the build PC's
         # signature on "tester" and this version (Venice review S4: an
@@ -244,6 +250,16 @@ def edition():
         # the Store copy: no contact list, and only inside its package
         return "store" if not sealed and _is_store_copy(stamp) else "public"
     return marked or "tester"
+
+
+def is_linux():
+    """This copy is the packaged Linux one (AppImage or .deb): no key, no
+    "Beta" wording, no QuantiSheet printer, and it updates by a new
+    download, never by itself."""
+    try:
+        return edition() == "linux"
+    except Exception:                                     # noqa: BLE001
+        return False
 
 
 def is_store():
@@ -424,8 +440,9 @@ def accepted():
 
 def label():
     """'Beta - licensed to Name (Company)' for the title bar, or ''.
-    Never on the Store copy, even if a tester key is stored on the PC."""
-    if is_store():
+    Never on the Store or Linux copy, even if a tester key is stored on
+    the PC."""
+    if is_store() or is_linux():
         return ""
     info = current()
     if not info:

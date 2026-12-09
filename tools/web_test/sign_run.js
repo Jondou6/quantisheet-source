@@ -53,7 +53,8 @@ const srv = http.createServer((q, r) => {
 }).listen(0);
 let bad = 0;
 const say = (ok, what) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + what); };
-// Edit starts on (1.1.60-w6c): on a phone, Done brings the bottom bar back
+// Edit starts on (1.1.60-w6c), but not on a phone: there Done brings the
+// bottom bar back
 async function editOff(page) {
   if (await page.evaluate(() => document.body.classList.contains('qsEditing'))) {
     await page.tap('#qsEditDone');

@@ -19,7 +19,12 @@ def _onboard():
     try:
         return importlib.import_module(name)
     except ModuleNotFoundError as e:
-        if getattr(sys, "frozen", False) or e.name != name:
+        if e.name != name:
+            raise
+        from . import betalicense
+        if betalicense.is_linux():       # built from the public source,
+            return None                  # which has no sign-in at all
+        if getattr(sys, "frozen", False):
             raise
         logging.getLogger("quantisheet").warning(
             "app/onboard.py is missing (a source checkout): sign-in skipped")
@@ -571,6 +576,10 @@ def _set_icon(app):
         app.setWindowIcon(icon)
         for w in app.topLevelWidgets():
             w.setWindowIcon(icon)
+    if sys.platform.startswith("linux"):
+        # the desktop matches the window to its launcher (name, icon,
+        # pinning) by this id: packaging/linux/*.desktop
+        app.setDesktopFileName("com.quantisheet.QuantiSheet")
     if sys.platform == "win32":
         try:      # own taskbar button/icon instead of python's
             import ctypes

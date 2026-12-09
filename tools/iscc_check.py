@@ -15,7 +15,7 @@ iscc = build_installer.find_iscc()
 src = os.path.join(os.environ.get("LOCALAPPDATA", ""), "QuantiSheetBuild",
                    "dist", "QuantiSheet")
 out = tempfile.mkdtemp(prefix="iscc-")
-r = subprocess.run([iscc, "/DAppVersion=1.0.0", "/DAppPublisher=QuantiSheet",
+r = subprocess.run([iscc, "/DAppVersion=1.0.0", "/DAppPublisher=Allstate Services LLC",
                     f"/DSourceDir={src}", f"/DOutputDir={out}",
                     "/DOutputBase=check",
                     os.path.join(ROOT, "installer", name + ".iss")],

@@ -34,7 +34,7 @@ def test_manifests_from_the_sums(tmp_path):
     assert (out / "QuantiSheet.QuantiSheet.yaml").exists()
     loc = (out / "QuantiSheet.QuantiSheet.locale.en-US.yaml").read_text()
     assert "PackageName: QuantiSheet (Beta)" in loc
-    assert "Publisher: QuantiSheet" in loc
+    assert "Publisher: Allstate Services LLC" in loc
     assert "PackageIdentifier: QuantiSheet.QuantiSheet" in inst
 
 

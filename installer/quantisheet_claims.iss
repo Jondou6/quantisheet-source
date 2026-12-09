@@ -20,7 +20,8 @@ AppName=ClaimIT
 AppVersion={#AppVersion}
 ; the setup .exe's own FileVersion (review 0.13.9 #9)
 VersionInfoVersion={#AppVersion}
-AppPublisher=QuantiSheet
+AppPublisher=Allstate Services LLC
+AppCopyright=Copyright (C) 2026 Allstate Services LLC.
 DefaultDirName={autopf}\ClaimIT
 ; always ClaimIT\ (no folder page)
 UsePreviousAppDir=no

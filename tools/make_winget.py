@@ -74,7 +74,7 @@ def manifests(version, repo, sums):
             f"ManifestVersion: {SCHEMA}\n")
     loc = (head.format(kind="defaultLocale") + common +
            "PackageLocale: en-US\n"
-           "Publisher: QuantiSheet\n"
+           "Publisher: Allstate Services LLC\n"
            "PackageName: QuantiSheet (Beta)\n"
            "License: Proprietary\n"
            "ShortDescription: PDF program for construction - drawing sets, "

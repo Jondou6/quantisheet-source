@@ -17,8 +17,11 @@ from . import settings, version_label
 
 PUBLISHER = {
     "name": "QuantiSheet",                 # the name on the installers
-    # who the Terms are with and who holds the copyright (Jon, Nov 25)
-    "legal_name": "Jon Dougherty, All State Services LLC",
+    # the developer and publisher: who the Terms are with and who holds
+    # the copyright (Jon, Dec 9: the company, on every version). The
+    # installers, the web build (web_app/web-qs.js) and the store listings
+    # show this same name.
+    "legal_name": "Allstate Services LLC",
     "contact": "support@quantisheet.com",  # support email shown in About
     "website": "",
     "state": "",                          # governing-law state
@@ -53,12 +56,21 @@ def _pub():
     return p
 
 
+def developer():
+    """The developer and publisher's name, as Help > About, the installers
+    and the packages show it."""
+    p = _pub()
+    return p.get("legal_name") or p["name"]
+
+
 def _no_contact():
     """Where to ask when no support contact is set (Chief's r46 retest:
     the pages pointed at a contact Help > About didn't show)."""
     from . import betalicense
     if betalicense.is_store():
         return "the support contact on QuantiSheet's Microsoft Store page"
+    if betalicense.is_linux():
+        return "the support contact on quantisheet.com"
     return "the person or company who gave you QuantiSheet"
 
 
@@ -371,6 +383,11 @@ def _updates_html():
                 "in the program the error was. It never sends drawings, "
                 "job files, file or folder names, prices, email addresses "
                 "or the log.</p>")
+    if betalicense.is_linux():
+        return ("<p><b>Updates</b>: this copy never checks for, downloads "
+                "or installs updates. To update, download the newer "
+                "AppImage or .deb from quantisheet.com and use it in "
+                "place of this one; your settings and jobs stay.</p>")
     return ("<p><b>Updates</b>: this copy doesn't check for updates; ask "
             "the person or company who gave it to you.</p>")
 
@@ -540,7 +557,9 @@ def about_html():
 <p>Drawings, PDF editing, markup, takeoff, estimating, scheduling and
 project control in one program.</p>
 {contact}
-<table cellspacing=0>{license_rows()}{rows}
+<table cellspacing=0>
+<tr><td style='padding:2px 16px 2px 0;color:#888'>Developer</td>
+<td>{html_escape(developer())}</td></tr>{license_rows()}{rows}
 <tr><td style='padding:2px 16px 2px 0;color:#888'>Settings and data</td>
 <td>{html_escape(settings.DIR)}</td></tr>
 <tr><td style='padding:2px 16px 2px 0;color:#888'>Terms</td>

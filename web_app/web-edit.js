@@ -701,6 +701,10 @@
       "#qsPages .bar input.to{width:64px;height:32px;box-sizing:border-box;border:1px solid #9fb3af;border-radius:4px;" +
       "padding:0 6px;font:14px system-ui,sans-serif}" +
       "#qsPages .bar label{align-self:center;font:13px system-ui,sans-serif;color:#1d2b29}" +
+      // the tick on each page (Extract takes the ticked pages): a finger-sized corner
+      "#qsPages .pg label.tick{position:absolute;top:0;left:0;width:44px;height:44px;cursor:pointer;z-index:1}" +
+      "#qsPages .pg label.tick input{position:absolute;top:5px;left:5px;width:22px;height:22px;margin:0;cursor:pointer}" +
+      "#qsPages .pg.ticked{background:#e3f3f0}" +
       "@media (pointer: coarse){#qsPages .pg button{height:40px;min-width:40px}#qsPages .pg{width:150px}" +
       "#qsPages .bar button,#qsPages .bar input.to{height:44px;font-size:16px}}";
     document.head.appendChild(css);
@@ -1868,7 +1872,7 @@
     wrap.innerHTML = "<div class='box'><div style='padding:12px 12px 0;font-weight:700;font-size:16px'>" +
       "Pages</div><div style='padding:2px 12px;color:#4d5f5c;font-size:13px'>Pick a page, then " +
       "rotate, move, delete or insert after it. Drag a page to move it (on a touch screen, hold it " +
-      "for a moment first). Nothing changes until Apply.</div>" +
+      "for a moment first). Nothing changes until Apply. Tick pages to extract them as a new PDF.</div>" +
       "<div class='grid'></div><div class='bar'>" +
       "<label for='qsPagesTo'>Move picked page to</label>" +
       "<input id='qsPagesTo' class='to' type='number' min='1' inputmode='numeric' aria-label='Move the picked page to this place'>" +
@@ -1902,6 +1906,23 @@
         const box = document.createElement("div");
         box.className = "pg" + (k === picked ? " sel" : "");
         box.dataset.k = k;
+        // a tick to take this page with Extract (web-protect.js reads plan[].sel)
+        if (p.sel) box.classList.add("ticked");
+        const tick = document.createElement("label");
+        tick.className = "tick";
+        tick.title = "Tick to extract this page";
+        const ck = document.createElement("input");
+        ck.type = "checkbox"; ck.checked = !!p.sel;
+        ck.setAttribute("aria-label", "Extract page " + (k + 1));
+        ck.addEventListener("change", () => {
+          p.sel = ck.checked;
+          box.classList.toggle("ticked", ck.checked);
+          wrap.dispatchEvent(new CustomEvent("qspagesticked"));
+        });
+        tick.addEventListener("click", (e) => e.stopPropagation());       // not a pick
+        tick.addEventListener("pointerdown", (e) => e.stopPropagation()); // not a drag
+        tick.appendChild(ck);
+        box.appendChild(tick);
         const holder = document.createElement("div");
         holder.style.cssText = "height:152px;display:flex;align-items:center;justify-content:center";
         let label;
@@ -1951,6 +1972,7 @@
       }
       const to = wrap.querySelector("#qsPagesTo");
       if (to) { to.max = plan.length; to.placeholder = "1-" + plan.length; }
+      wrap.dispatchEvent(new CustomEvent("qspagesticked"));
     }
 
     // Dragging a page to a new place, with a mouse, a finger or a pen (the
@@ -2155,6 +2177,7 @@
       }
     });
     QSEdit.pagesPlan = () => plan;
+    QSEdit.pagesPicked = () => plan[picked];
     await fill();
     return wrap;
   }

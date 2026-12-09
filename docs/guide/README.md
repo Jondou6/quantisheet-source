@@ -1,0 +1,77 @@
+# The Features and How-To Guides
+
+Four PDFs, one per platform, made from the files in this folder:
+
+| Guide | Written from | Version it covers |
+|---|---|---|
+| Windows | `guide_src.txt` | the program's version (`app/__init__.py`) |
+| Mac | `guide_src.txt`, Mac lines and words | `platforms.json` > `mac` > `version` |
+| Linux | `guide_src.txt`, Linux lines and words | the program's version (`app/__init__.py`) |
+| iPad and iPhone | `guide_src_ios.txt` | the program's version and the web stage (`WEB_STAGE` in `tools/build_web_app.py`) |
+
+## At every version bump
+
+    python tools/build_guides.py
+
+It reads the menus from the program, builds the four PDFs into
+`release/guides/`, and copies the Windows one to `app/data/help/` (the
+copy the installer ships for Help > Features & How-To Guide). The GitHub
+workflow `.github/workflows/guides.yml` runs the same command when the
+version, the guide sources or the web stage change, and keeps the three
+PDFs as the run's "feature-guides" download.
+
+`tests/test_guides.py` fails when a version is bumped and the guides were
+not brought up to date: the version's menus were not read, or its release
+notes list something new that the guide never mentions.
+
+## Adding a feature
+
+Write it in `guide_src.txt`, in chapter 2 (one line) and chapter 4 (how to
+use it), with the version in brackets at the end, as the other lines have:
+`(1.1.62)`. Start the line with the version so guides for older builds
+leave it out:
+
+    [1.1.62] - **Tools > New Thing** does this and that (1.1.62).
+
+The Mac build is behind the Windows one, so the Mac guide leaves that line
+out until `platforms.json` says the Mac is on 1.1.62. The build stops if a
+Mac guide would name a later version.
+
+    [win] a line            Windows only          [mac] a line   Mac only
+    [win 1.1.62] a line     both conditions       [!1.1.62]      before 1.1.62
+    words {{win|for Windows}}{{mac|for the Mac}} inside a line
+    @if mac ... @endif      a block of lines
+    @img name.jpg | caption | 60%        a picture from img/ (made-up data only)
+    @note words             a tinted box
+
+In the Mac guide Ctrl is written Command, Alt is Option and PC is Mac,
+except in lines and words written for the Mac. In the Linux guide the
+keys stay and PC is written computer. `[linux]` and `{{linux|...}}` are
+for Linux only; `[!mac]` is for Windows and Linux (OCR, for one).
+
+For iPad and iPhone, write in `guide_src_ios.txt`. A tool the App Store
+app doesn't have yet is marked with the web stage that added it:
+
+    - **New Tool** does this.{{store<w6u| **Next update.**}}
+
+The mark shows while `platforms.json` > `ios` > `store_build` is older
+than that stage.
+
+## When Apple approves a newer build
+
+Change one line in `platforms.json` and run `python tools/build_guides.py`:
+
+* Mac: `"version": "1.1.61"`. Every line for 1.1.59 to 1.1.61 appears, and
+  chapter 8 uses that version's menus.
+* iPad and iPhone: `"store_build": "1.1.61-w6t"`. The "Next update" marks
+  for tools up to that stage go away.
+
+## Files
+
+* `build.py` - the builder (`python docs/guide/build.py check` reads every
+  source without building).
+* `platforms.json` - the four guides.
+* `menus/<version>.json` - every menu command and ribbon button of that
+  version, for chapter 8 (`tests/dump_menus_once.py` writes it).
+* `img/` - the pictures. Only made-up plans, companies and jobs.
+* `render.js` - Chromium (Playwright) prints the page as a PDF.

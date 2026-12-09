@@ -14,7 +14,7 @@ python-pptx>=0.6.21
 openpyxl>=3.1
 pywin32>=306; sys_platform == "win32"
 keyring>=25; sys_platform != "win32"  # Mac/Linux: keys in the Keychain / Secret Service (secretstore.py)
-manifold3d>=3.5
+manifold3d>=3.5,<4  # 4.0 drops FillRule, which Modulor imports
 shapely>=2.0,<3  # roof, wall-area and site takeoff (envelope.py, sitework.py)
 # Generate Set kernel: Modulor 1.0.0rc3 (MIT, commit 40f6c2a). It isn't on
 # PyPI; install the reviewed source zip kept in vendor/ (SHA-256

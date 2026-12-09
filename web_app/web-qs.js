@@ -82,8 +82,17 @@
       addButtons(app);
       sourceMenu();
       // one rule on every screen (Dec 7, 1.1.60-w6c): Edit starts on, the
-      // editing tools showing; Edit (Done on a phone) hides them
-      setEditing(app, true);
+      // editing tools showing; Edit (Done on a phone) hides them.
+      // Not on a phone (Dec 9, the App Store's w6p): there the editing
+      // tools take the bottom bar's place, so they hid Open, Fill & Sign,
+      // Takeoff and More tools (Estimate, Calculators) from the first
+      // screen on. A phone starts on its main tools; Edit is one tap
+      setEditing(app, !phone());
+      document.addEventListener("click", (e) => {
+        // (Edit asked for with no PDF open, then something else tapped)
+        const b = e.target && e.target.closest && e.target.closest("button");
+        if (b && b.id !== "qsWebEdit") wantEdit = false;
+      }, true);
       welcome(app, true);
       app.eventBus.on("documentloaded", () => opened(app));
     }).catch((e) => console.error("web:", e));
@@ -96,6 +105,9 @@
     // the editor reloading the same PDF after a page change: same file,
     // same name, same takeoff
     if (window.QSEdit && window.QSEdit.reloading) return;
+    // a phone: Edit was tapped with no PDF open, and here is the PDF
+    if (wantEdit) setEditing(app, true);
+    wantEdit = false;
     const doc = app.pdfDocument;
     fileName = cleanName(nextName || app._docFilename || app._title || "drawing.pdf");
     nextName = null;
@@ -184,11 +196,19 @@
   // and the file picker opens; the tools come on when the PDF loads
   function editClicked(app) {
     if (!app.pdfDocument) {
-      setEditing(app, true);
+      // (a phone keeps its main tools until the PDF is open)
+      wantEdit = phone();
+      setEditing(app, !wantEdit);
       needPdf(app);
       return;
     }
     setEditing(app);
+  }
+
+  // the phone layout's screen (web-phone.js: under 700 px wide)
+  let wantEdit = false;
+  function phone() {
+    return !!window.matchMedia && window.matchMedia("(max-width: 699px)").matches;
   }
 
   function needPdf(app) {
@@ -293,7 +313,12 @@
     const src = sourceLink("qsWelcomeSource");
     src.style.cssText = "display:inline-flex;align-items:center;min-height:44px;padding:0 10px;" +
       "color:#0e6a60;font-size:13px";
-    box.append(h, p, b, svc, note, src);
+    // who makes QuantiSheet (the desktop's Help > About says the same)
+    const dev = document.createElement("div");
+    dev.id = "qsWelcomeDeveloper";
+    dev.textContent = "\u00a9 2026 " + DEVELOPER;
+    dev.style.cssText = "color:#4d5f5c;font-size:12px";
+    box.append(h, p, b, svc, note, src, dev);
     document.body.appendChild(box);
     // this browser's recent jobs (web-jobs.js), when there are any
     if (window.QSJobs && window.QSJobs.fillRecent) window.QSJobs.fillRecent();
@@ -306,6 +331,10 @@
   // on each script's address (?v=...); without one (a copy not made by the
   // build) the link goes to the repository itself.
   const SOURCE_URL = "https://github.com/Jondou6/quantisheet-source";
+  // The developer and publisher, the same name as the desktop's Help > About
+  // (app/legal.py PUBLISHER legal_name; tests/test_legal_nov25.py keeps the
+  // two the same).
+  const DEVELOPER = "Allstate Services LLC";
   function buildVersion() {
     const me = document.querySelector("script[src*='web-qs.js']");
     return me ? new URL(me.src, document.baseURI).searchParams.get("v") || "" : "";
@@ -394,7 +423,8 @@
   window.QSWeb = { tell: (t) => tell(t), name: () => fileName,
                    stopEditing: () => setEditing(window.PDFViewerApplication, false),
                    setName: (n) => { nextName = n; },
-                   sourceUrl: () => sourceUrl() };
+                   sourceUrl: () => sourceUrl(),
+                   developer: DEVELOPER };
 
   function tell(text) {
     let t = document.getElementById("qsWebTell");

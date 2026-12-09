@@ -90,14 +90,14 @@ def main():
             time.sleep(3)
             iw = J("return innerWidth")
             if name == "phone":
-                # Edit starts on: the edit bar is in the bottom bar's place
+                # a phone starts on its main tools (Edit is one tap)
                 st = J("return [document.body.classList.contains('qsPhone'),"
                        " ['qsBottomBar', 'qsEditBar'].some((i) => getComputedStyle(document.getElementById(i)).display !== 'none'),"
                        " document.documentElement.scrollWidth <= innerWidth]")
                 say(st[0] and st[1] and st[2], name + ": the phone layout and its bar along the bottom, nothing off the side " + str(st))
                 # the iPad's look on a phone (w6j): Done, then one row of icon tabs, More tools
-                d.find_element(By.ID, "qsEditDone").click()
-                time.sleep(0.5)
+                say(not J("return document.body.classList.contains('qsEditing')"),
+                    name + ": first screen, no PDF: not in Edit, the main tools show")
                 tabs = J("""return [...document.querySelectorAll('#qsBottomBar>button')].filter((x) => x.offsetParent).map((x) => {
                            const r = x.getBoundingClientRect(); return [x.textContent.trim(), Math.round(r.top), r.width >= 44 && r.height >= 44,
                            !!x.querySelector('svg'), r.right <= innerWidth]; })""")

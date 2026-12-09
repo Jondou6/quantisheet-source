@@ -855,7 +855,7 @@ class MenusMixin(PdfToolsMixin):
             logging.getLogger(__name__).debug("error reports not wired",
                                               exc_info=True)
         from . import betalicense as _bl
-        store = _bl.is_store()      # the Store copy: no printer, no key
+        store = _bl.is_store() or _bl.is_linux()   # no printer, no key
         if not store:
             self._act(h, "Add the QuantiSheet Printer…", None,
                       self.add_printer, False)
@@ -1101,7 +1101,7 @@ class MenusMixin(PdfToolsMixin):
                  ("Recent Problems (Log)", "Problems", "history")]
         try:
             from . import betalicense as _bl2
-            store_copy = _bl2.is_store()
+            store_copy = _bl2.is_store() or _bl2.is_linux()
         except Exception:                                 # noqa: BLE001
             store_copy = False
         if not store_copy:      # the Store copy has no printer and no key

@@ -29,7 +29,7 @@ The page calls one function, with JSON in and JSON out:
     ocr_begin, ocr_tiles, ocr_add, ocr_finish, ocr_cancel
                                          Make Searchable (OCR) (app/
                                          webapi_ocr.py)
-    security_info, protect, unprotect, split_parts, extract_part
+    security_info, protect, unprotect, split_parts, extract_part, extract_picked
                                          passwords and splitting (app/
                                          webapi_protect.py)
     bidprep_read  {path}                 Bid Prep: bid forms, insurance,
@@ -1191,7 +1191,8 @@ def _protect_call(name):
 
 
 CALLS.update({n: _protect_call(n) for n in (
-    "security_info", "protect", "unprotect", "split_parts", "extract_part")})
+    "security_info", "protect", "unprotect", "split_parts", "extract_part",
+    "extract_picked")})
 
 
 # ---- Redaction that keeps the page as text (webredact.py, Dec 8) ----------

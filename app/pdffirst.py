@@ -113,10 +113,44 @@ def is_default(read=None):
     return default_pdf_app(read) in PROGIDS
 
 
+DESKTOP_FILE = "com.quantisheet.QuantiSheet.desktop"    # packaging/linux
+
+
+def _make_default_linux(win, show=True, run=None):
+    """Linux lets the person's own click set it: `xdg-mime default`.
+    Returns "set", or "other" when this desktop has no xdg-mime or the
+    command failed (then the message says how to do it by hand)."""
+    import shutil
+    import subprocess
+    done = False
+    exe = shutil.which("xdg-mime")
+    if run is not None or exe:
+        try:
+            r = (run or subprocess.run)(
+                [exe or "xdg-mime", "default", DESKTOP_FILE,
+                 "application/pdf"], capture_output=True, timeout=20)
+            done = getattr(r, "returncode", 1) == 0
+        except Exception:                                 # noqa: BLE001
+            log.warning("xdg-mime didn't run", exc_info=True)
+    if show:
+        QMessageBox.information(
+            win, "Default PDF App",
+            "QuantiSheet now opens your PDFs. To undo it, right-click a "
+            "PDF in your file manager, choose 'Open With' and pick the "
+            "app you had." if done else
+            "Right-click a PDF in your file manager, choose 'Open With' "
+            "(or Properties > Open With), pick QuantiSheet and set it "
+            "as the default.")
+    return "set" if done else "other"
+
+
 def make_default(win, show=True, platform=None, read=None, start=None):
     """Help > make QuantiSheet the default PDF app. Returns "already",
-    "opened", "failed" or "other" (not Windows)."""
+    "opened", "failed", "set" (Linux) or "other" (a Mac, or a Linux
+    desktop where it has to be done by hand)."""
     platform = platform or sys.platform
+    if platform.startswith("linux"):
+        return _make_default_linux(win, show, run=start)
     if not platform.startswith("win"):
         if show:
             QMessageBox.information(

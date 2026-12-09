@@ -59,17 +59,23 @@ def test_third_party_list_has_what_ships():
 
 
 def test_publisher_and_contact_are_filled_in():
-    """Jon, Nov 25: the Terms are with "Jon Dougherty, All State Services
-    LLC"; support is support@quantisheet.com; the governing state stays
-    generic until his attorney decides; installers keep "QuantiSheet"."""
+    """Jon, Dec 9: the developer and publisher is the company, Allstate
+    Services LLC - the Terms are with it, it holds the copyright, and Help
+    > About names it. Support is support@quantisheet.com; the governing
+    state stays generic until his attorney decides; the program's own name
+    stays "QuantiSheet"."""
     t = legal.terms_html()
-    assert 'Jon Dougherty, All State Services LLC ("we")' in t
+    assert 'Allstate Services LLC ("we")' in t
+    assert "Dougherty" not in t and "All State" not in t
     assert "Questions: support@quantisheet.com." in t
     assert "principal place of business" in t
     assert "support@quantisheet.com" in legal.privacy_html()
     a = legal.about_html()
     assert "mailto:support@quantisheet.com" in a
-    assert "© 2026 Jon Dougherty, All State Services LLC." in a
+    assert "© 2026 Allstate Services LLC." in a
+    assert ">Developer</td>\n<td>Allstate Services LLC</td>" in a
+    assert "Dougherty" not in a
+    assert legal.developer() == "Allstate Services LLC"
     assert legal._pub()["name"] == "QuantiSheet"
 
 
@@ -81,3 +87,28 @@ def test_liability_cap_has_a_floor():
     assert ("IN NO EVENT SHALL TOTAL LIABILITY EXCEED THE GREATER OF FEES "
             "PAID IN THE PRIOR TWELVE MONTHS OR US $100") in t
     assert "LIABILITY THAT CANNOT BE EXCLUDED BY LAW" in t
+
+
+def test_every_version_names_the_same_developer():
+    """Jon, Dec 9: the company is the developer on every version. The web
+    build (which the iPhone, iPad and Android apps carry) and the Windows
+    installers say the name Help > About says."""
+    import os
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    name = legal.PUBLISHER["legal_name"]
+    assert name == "Allstate Services LLC"
+
+    def read(*parts):
+        with open(os.path.join(root, *parts), encoding="utf-8") as fh:
+            return fh.read()
+    web = read("web_app", "web-qs.js")
+    assert re.search(r'const DEVELOPER = "([^"]+)"', web).group(1) == name
+    assert "qsWelcomeDeveloper" in web
+    for iss in ("quantisheet.iss", "quantisheet_server.iss"):
+        assert f'#define AppPublisher "{name}"' in read("installer", iss)
+    assert f"AppPublisher={name}" in read("installer",
+                                          "quantisheet_claims.iss")
+    stamp = read("installer", "version_info.txt")
+    assert f"StringStruct('CompanyName', '{name}')" in stamp
+    assert f"'Copyright (C) 2026 {name}.'" in stamp

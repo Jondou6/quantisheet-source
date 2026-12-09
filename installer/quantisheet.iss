@@ -7,7 +7,7 @@
   #define AppVersion "0.12.3"
 #endif
 #ifndef AppPublisher
-  #define AppPublisher "QuantiSheet"
+  #define AppPublisher "Allstate Services LLC"
 #endif
 #ifndef OutputBase
   #define OutputBase "QuantiSheet-Beta-Setup-" + AppVersion

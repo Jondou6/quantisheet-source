@@ -535,7 +535,7 @@ def run(skip_program=False, program_only=False):
                                "from https://jrsoftware.org/isdl.php")
         check_branding()
         os.makedirs(RELEASE, exist_ok=True)
-        pub = legal._pub().get("name") or "QuantiSheet"
+        pub = legal.developer()
         made = []
         # Nov 25: the four setups (tester and public, program and server)
         # are compiled side by side, and the two MSIs beside them - one
@@ -677,7 +677,7 @@ def claims_only():
         iscc = find_iscc() or install_inno()
         out = build_claims(iscc, os.path.join(BUILD, "dist"),
                            os.path.join(BUILD, "work"),
-                           legal._pub().get("name") or "QuantiSheet")
+                           legal.developer())
         status(("done " + out) if out else "failed (claims) - see the log")
     except Exception as e:                              # noqa: BLE001
         log("CLAIMS BUILD FAILED:", e)

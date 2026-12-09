@@ -194,10 +194,8 @@ def send(to, subject, body="", cc=(), attachments=(), html=None,
                                 "sent.")
             log.warning("Outlook send failed, falling back to .eml: %s", e)
     path = to_eml(msg)
-    try:
-        os.startfile(path)                      # type: ignore[attr-defined]
-    except (AttributeError, OSError):
-        pass
+    from . import openfile
+    openfile.open_file(path)        # the mail program (Linux: xdg-open)
     return "eml"
 
 

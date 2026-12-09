@@ -33,7 +33,7 @@
     },
     {
      "text": "Close Tab",
-     "keys": "Ctrl+F4",
+     "keys": "Ctrl+W",
      "tip": ""
     },
     {
@@ -341,6 +341,11 @@
        "tip": "A short walk around the screen."
       },
       {
+       "text": "Guided First Job (10 Minutes)",
+       "keys": "",
+       "tip": ""
+      },
+      {
        "text": "Open Practice Drawings",
        "keys": "",
        "tip": ""
@@ -533,6 +538,21 @@
     },
     {
      "text": "Add Dropdown",
+     "keys": "",
+     "tip": ""
+    },
+    {
+     "text": "Add List Box",
+     "keys": "",
+     "tip": ""
+    },
+    {
+     "text": "Add Radio Buttons",
+     "keys": "",
+     "tip": ""
+    },
+    {
+     "text": "Add Signature Field",
      "keys": "",
      "tip": ""
     },
@@ -825,6 +845,16 @@
        "text": "Choose My Role (Estimator, PM, Service, Office)…",
        "keys": "",
        "tip": "Set up tabs and the quick bar for the work you do most."
+      },
+      {
+       "text": "Takeoff and Estimating",
+       "keys": "",
+       "tip": "Show or hide the takeoff, estimating and project tabs when QuantiSheet is set up as Just PDFs."
+      },
+      {
+       "text": "Make QuantiSheet My Default PDF App…",
+       "keys": "",
+       "tip": "Opens Windows' Default apps page so you can pick QuantiSheet for PDF files."
       }
      ]
     },
@@ -883,6 +913,11 @@
      "tip": "Strikeout (K)"
     },
     {
+     "text": "Squiggly",
+     "keys": "",
+     "tip": ""
+    },
+    {
      "text": "Rectangle",
      "keys": "R",
      "tip": "Rectangle (R)"
@@ -939,6 +974,11 @@
     },
     {
      "text": "Date Stamp",
+     "keys": "",
+     "tip": ""
+    },
+    {
+     "text": "Link",
      "keys": "",
      "tip": ""
     },
@@ -1008,6 +1048,11 @@
      "text": "Layers…",
      "keys": "",
      "tip": "Layers"
+    },
+    {
+     "text": "My Stamps…",
+     "keys": "",
+     "tip": "My Stamps"
     }
    ]
   },
@@ -1626,6 +1671,16 @@
      "tip": "Bid Form Workbook"
     },
     {
+     "text": "Fill Bid Form from Excel…",
+     "keys": "",
+     "tip": "Fill Bid Form from Excel"
+    },
+    {
+     "text": "Linked Bid Forms…",
+     "keys": "",
+     "tip": "Linked Bid Forms"
+    },
+    {
      "text": "Builder's Risk Quote Request…",
      "keys": "",
      "tip": "Builder's Risk Quote Request"
@@ -1654,6 +1709,11 @@
      "text": "Revision Quantity Tracker…",
      "keys": "",
      "tip": "Revision Quantity Tracker"
+    },
+    {
+     "text": "Stitch Sheets at Match Lines…",
+     "keys": "",
+     "tip": "Stitch Sheets at Match Lines"
     },
     {
      "text": "Typical Sheet (Count This Sheet N Times)…",
@@ -1975,6 +2035,33 @@
      "text": "Watermark…",
      "keys": "",
      "tip": "Watermark"
+    },
+    {
+     "text": "Clean Up Pages",
+     "keys": "",
+     "tip": "",
+     "menu": [
+      {
+       "text": "Delete Blank Pages…",
+       "keys": "",
+       "tip": "Delete Blank Pages"
+      },
+      {
+       "text": "Trim White Margins…",
+       "keys": "",
+       "tip": "Trim White Margins"
+      },
+      {
+       "text": "Find Duplicate Pages…",
+       "keys": "",
+       "tip": "Find Duplicate Pages"
+      },
+      {
+       "text": "Reverse Page Order",
+       "keys": "",
+       "tip": ""
+      }
+     ]
     }
    ]
   },
@@ -2024,6 +2111,11 @@
      "tip": "Spec Book Sections"
     },
     {
+     "text": "Make Spec Contents Clickable (Bid Prep)…",
+     "keys": "",
+     "tip": "Make Spec Contents Clickable (Bid Prep)"
+    },
+    {
      "text": "Search & Redact…",
      "keys": "",
      "tip": "Search & Redact"
@@ -2052,6 +2144,58 @@
      "text": "Auto Bookmark (Link Details)…",
      "keys": "",
      "tip": "Auto Bookmark (Link Details)"
+    },
+    {
+     "text": "Links",
+     "keys": "",
+     "tip": "",
+     "menu": [
+      {
+       "text": "All Links…",
+       "keys": "",
+       "tip": "All Links"
+      },
+      {
+       "text": "Draw a Link",
+       "keys": "",
+       "tip": ""
+      },
+      {
+       "text": "Link Words…",
+       "keys": "",
+       "tip": "Link Words"
+      },
+      {
+       "text": "Make Web Addresses Clickable",
+       "keys": "",
+       "tip": ""
+      },
+      {
+       "text": "Links From QR Codes & Barcodes",
+       "keys": "",
+       "tip": "Links From QR Codes & Barcodes"
+      },
+      {
+       "text": "Add a QR Code…",
+       "keys": "",
+       "tip": "Add a QR Code"
+      },
+      {
+       "text": "Remove All Web Links…",
+       "keys": "",
+       "tip": "Remove All Web Links"
+      }
+     ]
+    },
+    {
+     "text": "Tags, Reading Order & Alt Text…",
+     "keys": "",
+     "tip": "Tags, Reading Order & Alt Text"
+    },
+    {
+     "text": "Word Count…",
+     "keys": "",
+     "tip": "Word Count"
     }
    ]
   },
@@ -2126,6 +2270,11 @@
      "text": "Bid Submittal Checklist…",
      "keys": "",
      "tip": "Bid Submittal Checklist"
+    },
+    {
+     "text": "Bid Prep…",
+     "keys": "",
+     "tip": "Bid Prep"
     }
    ]
   },
@@ -2143,6 +2292,11 @@
      "text": "Tags vs Schedule Check…",
      "keys": "",
      "tip": "List tags drawn on the plans but not in the schedule, and the other way round."
+    },
+    {
+     "text": "Sealed Markup History…",
+     "keys": "",
+     "tip": "Sealed Markup History"
     },
     {
      "text": "Measurement Audit…",
@@ -2250,6 +2404,11 @@
      "text": "Local AI Models…",
      "keys": "",
      "tip": "Local AI Models"
+    },
+    {
+     "text": "AI Connection (Local, Claude or Another AI)…",
+     "keys": "",
+     "tip": "AI Connection (Local, Claude or Another AI)"
     },
     {
      "text": "RFI / Submittal Log",
@@ -2692,6 +2851,11 @@
      "text": "Welcome Tour",
      "keys": "",
      "tip": "A short walk around the screen."
+    },
+    {
+     "text": "Guided First Job (10 Minutes)",
+     "keys": "",
+     "tip": ""
     },
     {
      "text": "Open Practice Drawings",
@@ -3383,6 +3547,28 @@
      "tip": "Link Sheet References"
     }
    ],
+   "Clean Up": [
+    {
+     "label": "Blank Pages",
+     "action": "Delete Blank Pages…",
+     "tip": "Delete Blank Pages"
+    },
+    {
+     "label": "Trim White Margins",
+     "action": "Trim White Margins…",
+     "tip": "Trim White Margins"
+    },
+    {
+     "label": "Find Duplicate Pages",
+     "action": "Find Duplicate Pages…",
+     "tip": "Find Duplicate Pages"
+    },
+    {
+     "label": "Reverse Page Order",
+     "action": "Reverse Page Order",
+     "tip": "Reverse Page Order"
+    }
+   ],
    "Content": [
     {
      "label": "Edit Text",
@@ -3440,6 +3626,21 @@
      "label": "Add Dropdown",
      "action": "Add Dropdown",
      "tip": "Add Dropdown"
+    },
+    {
+     "label": "Add List Box",
+     "action": "Add List Box",
+     "tip": "Add List Box"
+    },
+    {
+     "label": "Add Radio Buttons",
+     "action": "Add Radio Buttons",
+     "tip": "Add Radio Buttons"
+    },
+    {
+     "label": "Add Signature Field",
+     "action": "Add Signature Field",
+     "tip": "Add Signature Field"
     },
     {
      "label": "Clear Form",
@@ -3538,11 +3739,58 @@
      "tip": "Check / Repair PDF"
     }
    ],
+   "Links": [
+    {
+     "label": "Links",
+     "action": "All Links…",
+     "tip": "All Links"
+    },
+    {
+     "label": "Draw a Link",
+     "action": "Draw a Link",
+     "tip": "Draw a Link"
+    },
+    {
+     "label": "Link Words",
+     "action": "Link Words…",
+     "tip": "Link Words"
+    },
+    {
+     "label": "Make Web Addresses Clickable",
+     "action": "Make Web Addresses Clickable",
+     "tip": "Make Web Addresses Clickable"
+    },
+    {
+     "label": "Links From QR Codes && Barcodes",
+     "action": "Links From QR Codes & Barcodes",
+     "tip": "Links From QR Codes & Barcodes"
+    },
+    {
+     "label": "Add a QR Code",
+     "action": "Add a QR Code…",
+     "tip": "Add a QR Code"
+    },
+    {
+     "label": "Remove All Web Links",
+     "action": "Remove All Web Links…",
+     "tip": "Remove All Web Links"
+    }
+   ],
    "Standards": [
     {
      "label": "Accessibility",
      "action": "Accessibility Check…",
      "tip": "Accessibility Check"
+    },
+    {
+     "label": "Tags, Reading Order && Alt Text",
+     "action": "Tags, Reading Order & Alt Text…",
+     "tip": "Tags, Reading Order & Alt Text"
+    },
+    {
+     "label": "Word Count",
+     "action": "Word Count…",
+     "tip": "Word Count"
     },
     {
      "label": "PDF/A",
@@ -3572,6 +3820,16 @@
      "label": "Strikeout",
      "action": "Strikeout",
      "tip": "Strikeout (K)"
+    },
+    {
+     "label": "Squiggly",
+     "action": "Squiggly",
+     "tip": "Squiggly"
+    },
+    {
+     "label": "Link",
+     "action": "Link",
+     "tip": "Link"
     }
    ],
    "Shapes": [
@@ -3641,6 +3899,11 @@
      "label": "Date Stamp",
      "action": "Date Stamp",
      "tip": "Date Stamp"
+    },
+    {
+     "label": "My Stamps",
+     "action": "My Stamps…",
+     "tip": "My Stamps"
     }
    ],
    "Cover": [
@@ -4259,6 +4522,11 @@
      "tip": "Bid Form Workbook"
     },
     {
+     "label": "From Excel",
+     "action": "Fill Bid Form from Excel…",
+     "tip": "Fill Bid Form from Excel"
+    },
+    {
      "label": "Builder's Risk",
      "action": "Builder's Risk Quote Request…",
      "tip": "Builder's Risk Quote Request"
@@ -4282,6 +4550,11 @@
      "label": "Export My Estimate",
      "action": "Export My Estimate…",
      "tip": "Export My Estimate"
+    },
+    {
+     "label": "Linked Bid Forms",
+     "action": "Linked Bid Forms…",
+     "tip": "Linked Bid Forms"
     },
     {
      "label": "Materials",
@@ -5172,6 +5445,11 @@
      "label": "Ask the Project",
      "action": "Ask the Project…",
      "tip": "Ask the Project"
+    },
+    {
+     "label": "Bid Prep",
+     "action": "Bid Prep…",
+     "tip": "Bid Prep"
     }
    ]
   },

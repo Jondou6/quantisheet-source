@@ -15,12 +15,17 @@
 // Someone else's protection isn't lifted: Remove Security, and changing a
 // protected file's protection, need its permissions password, and a
 // protected file is split only after Remove Security.
+//
+// Extract in the Pages window (Dec 9): tick pages there and Extract saves
+// them as a new PDF, in the order and turned the way they are shown, with
+// the same two checks. The PDF open here isn't changed.
 (function () {
   "use strict";
   const IN = "/job/protect-in.pdf", OUT = "/job/protect-out.pdf";
   const PARTS = "/job/split-parts", ZIP = "/job/split-parts.zip";
   let box = null, app = null, tab = "password", info = null, infoFor = null, busy = false;
   let made = [];                        // the last split's files: {name, bytes, pages}
+  let note = null;                      // where say() goes while the Pages window extracts
 
   const SVG = (d) => "<svg viewBox='0 0 24 24' width='24' height='24' aria-hidden='true' fill='none' " +
     "stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + d + "</svg>";
@@ -72,6 +77,10 @@
       "#qsProtect ul.parts li{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #eef2f1}" +
       "#qsProtect ul.parts li span{flex:1;word-break:break-word;font-size:14px}" +
       "#qsProtect .foot{padding:4px 14px 10px;font-size:12px;color:#5d6d69}" +
+      // Extract in the Pages window: what it did, above the buttons
+      "#qsPages .xmsg{padding:0 12px 8px;font:14px system-ui,sans-serif;color:#33443f}#qsPages .xmsg:empty{display:none}" +
+      "#qsPages .xmsg.warn{color:#b3261e;font-weight:600}#qsPages .xmsg.good{color:#0e6a60;font-weight:600}" +
+      "#qsPages .bar button:disabled{opacity:.45;cursor:default}" +
       "@media (max-width:699px){#qsProtect .box{width:100vw;height:100%;max-height:none;border-radius:0;" +
       "padding-bottom:env(safe-area-inset-bottom)}#qsProtect .tabs{padding-top:calc(10px + env(safe-area-inset-top))}}" +
       // the button beside Pages: an icon over its name on the iPad's rail
@@ -82,7 +91,7 @@
 
   function say(t, kind) {
     const m = box && box.querySelector(".msg");
-    if (!m) return;
+    if (!m) { if (note) note(t, kind); return; }
     m.textContent = t || "";
     m.classList.toggle("warn", kind === "warn");
     m.classList.toggle("good", kind === "good");
@@ -567,6 +576,95 @@
     });
     const file = bar.querySelector("[data-a=file]");
     if (file) file.after(b); else bar.appendChild(b);
+    addExtract(win, bar, b);
+  }
+
+  // Extract: the pages ticked in the Pages window (or, with none ticked,
+  // the picked one) saved as a new PDF - in the order and turned the way
+  // they are shown. Nothing is applied to the PDF open here.
+  function span1(nums) {                 // [2, 3, 4, 7] -> "2-4, 7"
+    const out = [];
+    for (let i = 0; i < nums.length; i++) {
+      let j = i;
+      while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++;
+      out.push(j > i ? nums[i] + "-" + nums[j] : String(nums[i]));
+      i = j;
+    }
+    return out.join(", ");
+  }
+  function addExtract(win, bar, after) {
+    const E = () => window.QSEdit || {};
+    const picks = () => {
+      const plan = (E().pagesPlan && E().pagesPlan()) || [];
+      const ticked = plan.filter((p) => p.sel);
+      if (ticked.length) return ticked;
+      const one = E().pagesPicked && E().pagesPicked();
+      return one ? [one] : [];
+    };
+    const x = document.createElement("button");
+    x.dataset.a = "qsextract";
+    x.title = "Save the ticked pages as a new PDF, as they are shown here. This PDF stays as it is.";
+    const msg = document.createElement("div");
+    msg.className = "xmsg";
+    msg.setAttribute("role", "status");
+    bar.before(msg);
+    const tell = (t, kind) => {
+      msg.textContent = t || "";
+      msg.classList.toggle("warn", kind === "warn");
+      msg.classList.toggle("good", kind === "good");
+    };
+    const label = () => {
+      const n = ((E().pagesPlan && E().pagesPlan()) || []).filter((p) => p.sel).length;
+      x.textContent = n ? "Extract " + n + " page" + (n > 1 ? "s" : "") : "Extract picked page";
+    };
+    win.addEventListener("qspagesticked", label);
+    label();
+    x.addEventListener("click", async () => {
+      if (busy) return;
+      const got = picks();
+      if (!got.length) return tell("Tick the pages to extract first.", "warn");
+      if (got.some((p) => p.from === undefined)) {
+        return tell("A new or inserted page isn't in this PDF yet. Apply first, then extract it.", "warn");
+      }
+      busy = true; x.disabled = true; note = tell;
+      try {
+        tell("Extracting…");
+        const { bytes, st } = await source();
+        if (st.encrypted) {
+          return tell("This PDF is protected: Remove Security first (Password & Split), then extract from the unlocked copy.", "warn");
+        }
+        const res = await call("extract_picked", { path: IN, out: OUT,
+          picks: got.map((p) => ({ page: p.from + 1, rotate: p.rotate || 0 })) }, { [IN]: bytes });
+        const out = await window.QSPy.readFile(OUT);
+        // PDF.js reads it against the PDF it came from: the pages, and how each is turned
+        tell("Checking it with a second PDF reader…");
+        const src = await pdfjsOpen(bytes);
+        let bad;
+        try {
+          bad = await checkPart(out, src, res.pages);
+          if (!bad) {
+            const d = await pdfjsOpen(out);
+            try {
+              for (let k = 0; k < res.pages.length && !bad; k++) {
+                const have = (await d.getPage(k + 1)).rotate;
+                if (((have % 360) + 360) % 360 !== res.rotations[k]) bad = "its page " + (k + 1) + " isn't turned as shown";
+              }
+            } finally { await d.destroy(); }
+          }
+        } finally { await src.destroy(); }
+        if (bad) return tell("The extracted pages didn't check out (" + bad + "), so nothing was saved.", "warn");
+        const which = span1(res.pages);
+        const name = baseName() + (which.length > 40 ? " - " + res.pages.length + " pages"
+          : " - page" + (res.pages.length > 1 ? "s " : " ") + which) + ".pdf";
+        download(out, name);
+        tell("Saved " + name + " (" + res.pages.length + " page" + (res.pages.length > 1 ? "s" : "") +
+             "), checked page by page by two PDF readers. This PDF is unchanged.", "good");
+      } catch (e) {
+        console.error("extract:", e);
+        tell((e && e.message) || "That didn't work.", "warn");
+      } finally { busy = false; x.disabled = false; note = null; }
+    });
+    after.after(x);
   }
 
   function start() {

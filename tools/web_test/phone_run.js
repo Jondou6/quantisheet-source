@@ -54,9 +54,9 @@ const say = (ok, what) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ')
 // the iPad's layout brought down to a phone (1.1.60-w6j): the website's
 // first five tools and More tools along the bottom, the rest in its sheet
 const WEBSITE = ['Open', 'Edit', 'Save PDF', 'Fill & Sign', 'Takeoff', 'More tools'];
-const MORE_TOOLS = ['Estimate', 'Service', 'Bid Tools', 'PDF Tools', 'Calculators'];
+const MORE_TOOLS = ['Estimate', 'Service', 'Bid Tools', 'Bid Prep', 'PDF Tools', 'Calculators'];
 const EDIT = ['Done', 'Select', 'Text', 'White-out', 'Redact', 'Find', 'Shapes', 'Draw', 'Highlight',
-  'Image', 'Delete', 'Save Job', 'Save PDF', 'Pages'];
+  'Image', 'Delete', 'Save Job', 'Save PDF', 'Pages', 'Password', 'More'];
 
 // the bar's buttons that show, in order, with their size
 function bar(page, id) {
@@ -80,10 +80,16 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   await page.goto(`http://127.0.0.1:${srv.address().port}/`);
   await page.waitForSelector('#qsWelcome', { timeout: 20000 });
   await page.waitForTimeout(1500);           // Estimate, Service, Bid Tools arrive
-  say(await page.evaluate(() => document.body.classList.contains('qsEditing')) && await page.isVisible('#qsEditDone'),
-      'Edit starts on, as on every screen; Done shows the main tools');
-  await page.tap('#qsEditDone');
+  // (Dec 9: the App Store's w6p started in Edit with no PDF open, its
+  // tools in the bottom bar's place, so Estimate couldn't be reached)
+  say(!(await page.evaluate(() => document.body.classList.contains('qsEditing'))) &&
+      !(await page.isVisible('#qsEditBar')) && await page.isVisible('#qsMoreTools'),
+      'first screen, no PDF: the main tools along the bottom, not the editing tools');
+  await page.tap('#qsWebEdit');
   await page.waitForTimeout(300);
+  say(!(await page.evaluate(() => document.body.classList.contains('qsEditing'))) &&
+      !(await page.isVisible('#qsEditBar')) && await page.isVisible('#qsMoreTools'),
+      'Edit tapped with no PDF: asks for one, the main tools stay');
   say(await page.evaluate(() => getComputedStyle(document.getElementById('toolbarContainer')).visibility === 'hidden'),
       'first screen: no empty "0 of 0" toolbar over it');
   let b = await bar(page, 'qsBottomBar');
@@ -116,10 +122,38 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   await page.waitForTimeout(300);
   await page.screenshot({ path: WORK + '/1-welcome.png' });
 
+  // a PDF opened from the main tools stays on the main tools
+  await page.tap('#qsMoreTools');
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { document.getElementById('qsToolSheet').hidden = true; });
   await page.setInputFiles('#fileInput', PLAN);
   await page.waitForFunction(() => window.PDFViewerApplication && window.PDFViewerApplication.pagesCount === 3 &&
     document.querySelector('.page canvas'), null, { timeout: 20000 });
   await page.waitForTimeout(800);
+  say(!(await page.evaluate(() => document.body.classList.contains('qsEditing'))) && await page.isVisible('#qsMoreTools') &&
+      !(await page.isVisible('#qsEditBar')),
+      'a PDF opened without asking for Edit: the main tools stay along the bottom');
+  await page.reload();
+  await page.waitForSelector('#qsWelcome', { timeout: 20000 });
+  await page.waitForTimeout(1500);
+  await page.tap('#qsWebEdit');
+  await page.waitForTimeout(300);
+  await page.setInputFiles('#fileInput', PLAN);
+  await page.waitForFunction(() => window.PDFViewerApplication && window.PDFViewerApplication.pagesCount === 3 &&
+    document.querySelector('.page canvas'), null, { timeout: 20000 });
+  await page.waitForTimeout(800);
+  say(await page.evaluate(() => document.body.classList.contains('qsEditing')) && await page.isVisible('#qsEditDone') &&
+      await page.isVisible('#qsEditMore'),
+      'Edit was tapped with no PDF: it comes on when the PDF opens, with Done and More tools on its bar');
+  await page.tap('#qsEditMore');
+  await page.waitForTimeout(300);
+  say(await page.isVisible('#qsToolSheet #qsWebEstimate') && await page.isVisible('#qsToolSheet #qsWebCalc'),
+      'while editing, More tools has Estimate and Calculators');
+  await page.evaluate(() => { document.getElementById('qsToolSheet').hidden = true; });
+  await page.tap('#qsEditDone');
+  await page.waitForTimeout(300);
+  say(!(await page.evaluate(() => document.body.classList.contains('qsEditing'))) && await page.isVisible('#qsMoreTools'),
+      'Done shows the main tools');
   const top = await page.evaluate(() => [...document.querySelectorAll('#toolbarContainer button, #toolbarContainer input')]
     .filter((x) => x.offsetParent && getComputedStyle(x).visibility !== 'hidden' && x.getBoundingClientRect().width)
     .map((x) => { const r = x.getBoundingClientRect(); return { id: x.id, w: r.width, h: r.height, r: r.right }; }));

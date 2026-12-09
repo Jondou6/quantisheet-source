@@ -418,6 +418,7 @@
     // the rest were out of reach in Edit (Dec 8 testing)
     const more = el("button", "qsEditMore", "More tools", "Bid Prep, Estimate, Service, Bid Tools, PDF Tools, Calculators", openTools);
     more.className = "qsPhoneOnly";
+    more.dataset.qsShort = "More";      // seven to a row: "More tools" was cut
     bar.appendChild(more);
     bar.addEventListener("scroll", () => edge(bar), { passive: true });
   }
@@ -429,6 +430,12 @@
     for (const id of ["select", "text", "whiteout", "redact"]) label(bar.querySelector("[data-edit=" + id + "]"), ICON[id]);
     for (const id of ["qsEditDone", "qsEditDelete", "qsEditJob", "qsEditSavePdf", "qsEditPages", "qsEditFindRedact"]) label(document.getElementById(id), ICON[id]);
     label(document.getElementById("qsEditMore"), ICON.qsMoreTools);
+    // Password & Split (web-protect.js) under its icon: "ssword & S" showed
+    const ps = document.querySelector("#qsEditProtect>span");
+    if (ps && on && ps.dataset.qsFull === undefined) {
+      ps.dataset.qsFull = ps.textContent;
+      ps.textContent = "Password";
+    }
     label(document.getElementById("qsPhShapes"), ICON.shapes);
     for (const m of [15, 9, 13]) label(document.getElementById("qsPj" + m), ICON[m]);
   }
@@ -686,6 +693,10 @@
       b.textContent = b.dataset.qsLabel;
       delete b.dataset.qsLabel;
       delete b.dataset.qsLabelId;
+    }
+    for (const sp of document.querySelectorAll("[data-qs-full]")) {
+      sp.textContent = sp.dataset.qsFull;
+      delete sp.dataset.qsFull;
     }
     const take = document.getElementById("qsTakeoffBtn");
     if (take) take.classList.remove("qsOn");

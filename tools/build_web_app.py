@@ -117,7 +117,7 @@ INDEX = """<!doctype html>
 # web-tablet.js). Part of the
 # web version's own number, so each stage is a new number even when the
 # desktop's hasn't moved.
-WEB_STAGE = "w6t"  # w6p (PDF Tools, iPad Fill & Sign) + Bid Prep, Make Searchable (OCR), Password & Split, redaction that keeps text
+WEB_STAGE = "w6u"  # w6t (w6p + Bid Prep, Make Searchable (OCR), Password & Split, redaction that keeps text) + a phone starts on its main tools, not in Edit
 
 
 def build_id():

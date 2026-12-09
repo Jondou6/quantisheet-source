@@ -353,3 +353,19 @@ def test_password_and_split_ship_and_send_nothing(tmp_path):
     # a second reader checks before any download; passwords aren't kept
     assert "checkProtected(" in js and "checkPart(" in js
     assert 'py.globals.set("_qs_args", "")' in js
+
+
+def test_pages_has_extract_for_the_ticked_pages():
+    """Extract in the Pages window (Dec 9): each page has a tick, and
+    Extract saves the ticked pages as a new PDF through the desktop's
+    code (extract_picked), checked by PDF.js before the download
+    (tools/web_test/extract_run.js plays it on a desktop, iPad and
+    iPhone)."""
+    edit = _read("web_app", "web-edit.js")
+    assert "label.tick" in edit and "QSEdit.pagesPicked" in edit
+    js = _read("web_app", "web-protect.js")
+    assert 'x.dataset.a = "qsextract"' in js
+    assert 'call("extract_picked"' in js and "checkPart(out, src" in js
+    from app import webapi
+    assert "extract_picked" in webapi.CALLS
+

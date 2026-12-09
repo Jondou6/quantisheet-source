@@ -107,6 +107,8 @@ tut("pages", "Editing PDFs", "Organize, combine and split pages", 3,
      "big thumbnail.",
      "Drag thumbnails to reorder. Select several with Ctrl or Shift, then "
      "Rotate, Duplicate, Delete or Reverse.",
+     "<b>Extract</b> saves the selected pages as a new PDF, in the order "
+     "and turned the way they are shown. The open PDF isn't changed.",
      "Click <b>Apply</b> - the whole change is one undo step, and each "
      "sheet keeps its scale.",
      "File > <b>Combine Files</b> joins PDFs and images into one PDF; "

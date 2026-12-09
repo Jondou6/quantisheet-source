@@ -206,6 +206,29 @@ def test_extract_pages_into_one_file(tmp_path):
     assert [_words(r, k)[1] for k in range(3)] == ["A-2", "A-5", "A-6"]
 
 
+def test_extract_the_pages_ticked_in_pages_as_shown(tmp_path):
+    """Extract in the Pages window (Dec 9): the ticked pages, in the order
+    shown there and turned as shown there; the source isn't changed."""
+    src = _pdf(tmp_path / "set.pdf", pages=8)
+    before = open(src, "rb").read()
+    out = str(tmp_path / "ticked.pdf")
+    got = _call("extract_picked", path=src, out=out, picks=[
+        {"page": 6, "rotate": 90}, {"page": 2, "rotate": 0},
+        {"page": 3, "rotate": 270}, {"page": 6, "rotate": 0}])
+    assert got["ok"], got
+    assert got["pages"] == [6, 2, 3] and got["rotations"] == [90, 0, 270]
+    r = PdfReader(out)
+    assert [_words(r, k)[1] for k in range(3)] == ["A-6", "A-2", "A-3"]
+    assert [r.pages[k].rotation for k in range(3)] == [90, 0, 270]
+    assert open(src, "rb").read() == before
+    for bad, why in (([], "Tick the pages"), ([{"page": 9}], "pages 1 to 8"),
+                     ([{"page": 1, "rotate": 45}], "quarter turn")):
+        got = _call("extract_picked", path=src, out=str(tmp_path / "no.pdf"),
+                    picks=bad)
+        assert not got["ok"] and why in got["error"], got
+        assert not os.path.exists(tmp_path / "no.pdf")
+
+
 def test_a_protected_pdf_is_not_split_into_unprotected_parts(tmp_path):
     src = _pdf(tmp_path / "theirs.pdf", pages=4, encrypt=dict(
         encryption=fitz.PDF_ENCRYPT_AES_128, owner_pw="their-owner",
@@ -215,6 +238,9 @@ def test_a_protected_pdf_is_not_split_into_unprotected_parts(tmp_path):
     assert not got["ok"] and "Remove Security first" in got["error"]
     assert not os.listdir(tmp_path / "parts") if os.path.isdir(tmp_path / "parts") else True
     got = _call("extract_part", path=src, out=str(tmp_path / "e.pdf"), pages="1")
+    assert not got["ok"] and "Remove Security first" in got["error"]
+    got = _call("extract_picked", path=src, out=str(tmp_path / "e.pdf"),
+                picks=[{"page": 1}])
     assert not got["ok"] and "Remove Security first" in got["error"]
 
 

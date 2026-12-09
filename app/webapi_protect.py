@@ -29,6 +29,9 @@ original had.
     split_parts  {path, out_dir, every? | by_bookmarks? | ranges?, base,
                   zip_path?}                    one PDF per part (and a .zip)
     extract_part {path, out, pages}        the pages, in one PDF
+    extract_picked {path, out, picks}      the pages ticked in Pages, in the
+                                          order and turned as shown there:
+                                          picks [{page, rotate}]
 """
 import os
 import re
@@ -319,6 +322,54 @@ def extract_part(path, out, pages):
         doc.close()
 
 
+def extract_picked(path, out, picks):
+    """The pages ticked in the Pages window (Dec 9), as one PDF: in the
+    order they are shown there and turned as they are shown there (`picks`
+    [{page: 1-based, rotate: extra degrees}]). Checked as extract_part's:
+    the count, each page's words, and each page's rotation."""
+    doc = _unprotected(path)
+    try:
+        n = doc.page_count
+        want = []
+        for p in picks or ():
+            page, rot = int(p.get("page") or 0), int(p.get("rotate") or 0)
+            if not 1 <= page <= n:
+                raise ValueError(f"Page {page}: this PDF has pages 1 to {n}.")
+            if rot % 90:
+                raise ValueError("A page turns a quarter turn at a time.")
+            if page - 1 not in [i for i, _r in want]:
+                want.append((page - 1, rot % 360))
+        if not want:
+            raise ValueError("Tick the pages to extract first.")
+        part = page_ops.extract_pages(doc, [i for i, _r in want])
+        try:
+            turned = []
+            for k, (i, rot) in enumerate(want):
+                turned.append((doc[i].rotation + rot) % 360)
+                if rot:
+                    part[k].set_rotation(turned[k])
+            part.save(out, garbage=safeio.gc_level(part), deflate=True)
+        finally:
+            part.close()
+        d = fitz.open(out)
+        try:
+            ok = d.page_count == len(want) and all(
+                d[k].get_text("text").split() ==
+                doc[i].get_text("text").split() and
+                d[k].rotation == turned[k]
+                for k, (i, _r) in enumerate(want))
+        finally:
+            d.close()
+        if not ok:
+            os.remove(out)
+            raise ValueError("The extracted pages didn't check out against "
+                             "the original; nothing was saved.")
+        return {"out": out, "pages": [i + 1 for i, _r in want],
+                "rotations": turned}
+    finally:
+        doc.close()
+
+
 CALLS = {"security_info": security_info, "protect": protect,
          "unprotect": unprotect, "split_parts": split_parts,
-         "extract_part": extract_part}
+         "extract_part": extract_part, "extract_picked": extract_picked}

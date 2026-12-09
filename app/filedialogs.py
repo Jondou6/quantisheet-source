@@ -75,10 +75,65 @@ def _wrap(fn, dir_pos, saving=False):
     return call
 
 
+PORTAL = "org.freedesktop.portal.Desktop"
+
+
+def portal_wanted(env=None):
+    """Linux: will Qt send Open and Save boxes to the desktop's portal?
+    It does inside a snap or Flatpak, and when the launcher asks for it
+    (packaging/linux/snap-launcher.sh)."""
+    env = os.environ if env is None else env
+    return bool(env.get("QT_QPA_PLATFORMTHEME", "").startswith(
+        "xdgdesktopportal") or env.get("SNAP")
+        or os.path.exists("/.flatpak-info"))
+
+
+def portal_there():
+    """Is the portal on this desktop's bus (running, or startable)?"""
+    try:
+        from PySide6.QtDBus import QDBusConnection
+        bus = QDBusConnection.sessionBus()
+        if not bus.isConnected():
+            return False
+        face = bus.interface()
+        if face.isServiceRegistered(PORTAL).value():
+            return True
+        return PORTAL in face.activatableServiceNames().value()
+    except Exception:                                     # noqa: BLE001
+        return False
+
+
+def use_own_boxes_without_portal(platform=None, wanted=None, there=None,
+                                 set_attribute=None):
+    """Linux (Chief's snap test, Dec 9): the snap sends Open and Save to
+    the desktop's portal, and on a desktop without one they failed
+    (QDBusError: org.freedesktop.portal.Desktop was not provided). There,
+    QuantiSheet uses Qt's own boxes instead. Returns True when it
+    switched."""
+    import sys
+    if not (platform or sys.platform).startswith("linux"):
+        return False
+    if not (portal_wanted if wanted is None else wanted)():
+        return False
+    if (portal_there if there is None else there)():
+        return False
+    if set_attribute is None:
+        from PySide6.QtCore import QCoreApplication, Qt
+        set_attribute = lambda: QCoreApplication.setAttribute(   # noqa: E731
+            Qt.ApplicationAttribute.AA_DontUseNativeDialogs, True)
+    set_attribute()
+    import logging
+    logging.getLogger("quantisheet").warning(
+        "no desktop portal on this system: using QuantiSheet's own Open "
+        "and Save boxes")
+    return True
+
+
 def install():
     global _DONE
     if _DONE:
         return
+    use_own_boxes_without_portal()
     for name in ("getOpenFileName", "getOpenFileNames", "getSaveFileName",
                  "getExistingDirectory"):
         fn = getattr(QFileDialog, name)
