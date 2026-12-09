@@ -63,7 +63,7 @@ android {
 
     androidResources {
         // already-compressed web files are stored as they are
-        noCompress += ["whl", "zip", "wasm", "png", "gif"]
+        noCompress += ["whl", "zip", "wasm", "png", "gif", "gz"]
     }
 
     bundle {

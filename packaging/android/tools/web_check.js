@@ -22,7 +22,9 @@ const { chromium } = require("playwright");
 
 const ANDROID = path.dirname(__dirname);
 const ASSETS = path.join(ANDROID, "app", "src", "main", "assets");
-const WEB = path.join(ASSETS, "web");
+// QS_WEB_DIR=/path/to/an/unpacked/web/build tries another web build than
+// the pinned one in the assets (before a re-pin)
+const WEB = process.env.QS_WEB_DIR || path.join(ASSETS, "web");
 const SAMPLE = path.join(ANDROID, "app", "src", "debug", "assets", "Sample Plan A101.pdf");
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith("--")) || path.join(ANDROID, "build", "web-check");
