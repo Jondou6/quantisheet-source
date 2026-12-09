@@ -54,8 +54,8 @@ final class FilesShareUITests: XCTestCase {
         XCTAssertTrue(qs.webViews["qsWebView"].waitForExistence(timeout: 40))
         qs.terminate()
 
-        files.launch()
-        sleep(4)
+        files.activate()
+        sleep(5)
         shot("files-start")
         dump(files, "files start")
         _ = tapFirst(files, ["Browse"], wait: 4)
@@ -70,9 +70,9 @@ final class FilesShareUITests: XCTestCase {
         // Files can take a while to notice a file put there from outside
         for _ in 0..<6 where !cell.waitForExistence(timeout: 8) {
             note("probe PDF not listed yet; reopening Files")
-            files.terminate(); files.launch(); sleep(4)
-            _ = tapFirst(files, ["Browse"], wait: 4); sleep(1)
-            _ = tapFirst(files, ["On My iPhone", "On My iPad"], wait: 4); sleep(3)
+            // out to Browse and back in, which makes Files list the folder again
+            _ = tapFirst(files, ["Browse"], wait: 4); sleep(2)
+            _ = tapFirst(files, ["On My iPhone", "On My iPad"], wait: 4); sleep(5)
         }
         XCTAssertTrue(cell.exists, "the probe PDF was not found in Files")
         guard cell.exists else { return }
@@ -97,10 +97,9 @@ final class FilesShareUITests: XCTestCase {
             note("QuantiSheet under Open With: \(pick.exists)")
             if pick.exists { pick.tap(); sleep(5); handed = qs.state == .runningForeground }
             if !handed {   // close that menu and hold again for Share
-                files.terminate(); files.launch(); sleep(3)
-                _ = tapFirst(files, ["Browse"], wait: 4); sleep(1)
-                _ = tapFirst(files, ["On My iPhone", "On My iPad"], wait: 4); sleep(2)
-                cell.press(forDuration: 1.3); sleep(2)
+                files.activate(); sleep(2)
+                files.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap(); sleep(2)
+                if cell.exists { cell.press(forDuration: 1.3); sleep(2) }
             }
         }
         // 2) Share, then the row of apps

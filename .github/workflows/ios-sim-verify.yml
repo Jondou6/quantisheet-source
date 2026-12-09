@@ -162,6 +162,9 @@ jobs:
           open(sys.argv[1], "wb").write(out)
           PY
               ls -la "$store"
+              # let Files notice the new file before the test starts
+              xcrun simctl launch "$udid" com.apple.DocumentsApp || true
+              sleep 15
             fi
             set +e
             # hard cap of 20 minutes per device (perl alarm; macOS has no timeout)
