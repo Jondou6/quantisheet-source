@@ -103,9 +103,8 @@ app, in which case they run in an interpreter and will be slower.
 - Amazon suggests apps stay at or under 50 MB and warns above that; the
   APK is a little over (the web build with Pyodide is 52 MB before
   compression). A warning, not a refusal.
-- Listing text is under `"amazon"` in `store/listing.json`; the same
-  screenshots and icon work (Amazon also wants a 114 px icon; scale the
-  512 px one).
+- The whole submission (steps, text, icons, screenshots in Amazon's
+  sizes) is in `store/amazon/`; start with `store/amazon/SUBMIT.md`.
 - Fire OS is older Android under the hood (Fire OS 8 = Android 11). The
   app needs Android 8.0+, and its web view is Amazon's, not Google's:
   **not tested on a Fire tablet**, so try the APK on one before submitting.

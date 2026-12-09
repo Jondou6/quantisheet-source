@@ -7,7 +7,7 @@
 // they are not captures of an Android device. The plan is made up
 // (tools/make_sample_pdf.py).
 //
-//   node packaging/android/tools/store_shots.js OUT_DIR
+//   node packaging/android/tools/store_shots.js OUT_DIR [amazon]
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -21,8 +21,18 @@ const SIZES = [
   { dir: "tablet10", w: 1280, h: 800, dpr: 2 },        // 2560 x 1600, on its side
 ];
 
+// Amazon Appstore: only 800x480, 1024x600, 1280x720, 1280x800, 1920x1080,
+// 1920x1200 and 2560x1600, either way up. Chosen with "amazon" as the
+// second argument.
+const AMAZON = [
+  { dir: "phone", w: 360, h: 640, dpr: 3 },            // 1080 x 1920
+  { dir: "tablet7", w: 600, h: 960, dpr: 2 },          // 1200 x 1920
+  { dir: "tablet10", w: 1280, h: 800, dpr: 2 },        // 2560 x 1600
+];
+
 async function main() {
   const out = process.argv[2];
+  if (process.argv[3] === "amazon") SIZES.splice(0, SIZES.length, ...AMAZON);
   if (!out) throw new Error("usage: store_shots.js OUT_DIR");
   const server = await serve();
   const base = "http://127.0.0.1:" + server.address().port;
