@@ -10,6 +10,8 @@ final class WebViewController: NSObject, ObservableObject {
     let webView: WKWebView
     let usesBundledWeb: Bool
     var isPageLoaded = false
+    /// PDFs being passed to the page right now
+    private var handoffs = 0
     weak var model: AppModel?
 
     private let chunkSize = 3 * 1024 * 1024
@@ -82,7 +84,18 @@ final class WebViewController: NSObject, ObservableObject {
             // (Jon, Dec 9, build 13: QuantiSheet came up on the start screen
             // with no PDF and no message). So check that the PDF really is
             // open afterwards, try once more, and say so if it still is not.
-            for attempt in 1...2 {
+            handoffs += 1
+            defer { handoffs -= 1 }
+            let tries = 3
+            for attempt in 1...tries {
+                // The page may be reloading: iOS often stops a page that sat
+                // in the background, and it starts again from the start
+                // screen. Wait for it, then send.
+                var waited = 0
+                while !isPageLoaded && waited < 120 {
+                    try? await Task.sleep(nanoseconds: 250_000_000); waited += 1
+                }
+                if waited > 0 { model?.logHandoff("waited \(waited / 4) s for the page") }
                 do {
                     try await sendPDF(name: name, data: data)
                     try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -93,17 +106,15 @@ final class WebViewController: NSObject, ObservableObject {
                     if pages > 0 { return }
                 } catch {
                     model?.logHandoff("try \(attempt): \(name) failed: \(error.localizedDescription)")
-                    if attempt == 2 {
+                    if attempt == tries {
                         model?.alertMessage = "\(name) couldn't be passed to QuantiSheet. \(error.localizedDescription)"
                         return
                     }
                 }
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
-            if model?.alertMessage == nil {
-                model?.alertMessage = "\(name) was handed to QuantiSheet but did not open. " +
-                    "Tap Open a PDF and pick it from Files, and please tell us this happened."
-            }
+            model?.alertMessage = "\(name) was handed to QuantiSheet but did not open. " +
+                "Tap Open a PDF and pick it from Files, and please tell us this happened."
         }
     }
 
@@ -151,8 +162,10 @@ extension WebViewController: WKNavigationDelegate {
     /// Without this the screen stays blank; load the app again and say why.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         model?.logHandoff("the page's process was stopped by iOS; reloading")
-        model?.alertMessage = "QuantiSheet had to restart its page, most likely because the PDF " +
-            "needed more memory than this device could give. Please open the PDF again."
+        if handoffs == 0 {
+            model?.alertMessage = "QuantiSheet had to restart its page, so the PDF that was open " +
+                "is closed. Please open it again."
+        }
         load()
     }
 

@@ -172,14 +172,14 @@ jobs:
               sleep 15
             fi
             set +e
-            # hard cap of 20 minutes per device (perl alarm; macOS has no timeout)
-            perl -e 'alarm shift; exec @ARGV' 1200 xcodebuild test-without-building \
+            # hard cap of 30 minutes per device (perl alarm; macOS has no timeout)
+            perl -e 'alarm shift; exec @ARGV' 1800 xcodebuild test-without-building \
               -project QuantiSheetiPad.xcodeproj -scheme QuantiSheetiPad \
               -destination "id=$udid" -derivedDataPath build/dd \
               -only-testing:QuantiSheetiPadUITests/$TESTS \
               -test-timeouts-enabled YES \
-              -default-test-execution-time-allowance 300 \
-              -maximum-test-execution-time-allowance 420 \
+              -default-test-execution-time-allowance 480 \
+              -maximum-test-execution-time-allowance 600 \
               -resultBundlePath "build/touch-$key.xcresult" \
               CODE_SIGNING_ALLOWED=NO > "shots/xcodebuild-$key.log" 2>&1
             rc=$?

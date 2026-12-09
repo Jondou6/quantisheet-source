@@ -48,12 +48,18 @@ final class FilesShareUITests: XCTestCase {
     }
 
     /// Files > On My iPhone > touch and hold the probe PDF. False if not found.
-    private func holdProbe() -> Bool {
+    private func holdProbe(warm: Bool = false) -> Bool {
         continueAfterFailure = true
         // make sure QuantiSheet is installed and registered, then leave it
         qs.launch()
         XCTAssertTrue(qs.webViews["qsWebView"].waitForExistence(timeout: 40))
-        qs.terminate()
+        if warm {
+            // leave QuantiSheet running in the background, as on a phone
+            // where it was used earlier
+            sleep(8); XCUIDevice.shared.press(.home); sleep(3)
+        } else {
+            qs.terminate()
+        }
         files.terminate()
         files.activate()
         sleep(5)
@@ -116,8 +122,12 @@ final class FilesShareUITests: XCTestCase {
         checkPDFOpened("open-with")
     }
 
-    func test2ShareSheet() throws {
-        guard holdProbe() else { return }
+    func test2ShareSheet() throws { try shareSheet(warm: false) }
+    /// QuantiSheet already running in the background (not started fresh)
+    func test3ShareSheetWarm() throws { try shareSheet(warm: true) }
+
+    private func shareSheet(warm: Bool) throws {
+        guard holdProbe(warm: warm) else { return }
         XCTAssertTrue(tapFirst(files, ["Share"], wait: 3), "no Share in the hold menu")
         sleep(5)
         shot("share-sheet")
