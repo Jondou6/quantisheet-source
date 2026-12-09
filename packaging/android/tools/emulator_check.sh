@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Runs on an Android emulator (android-build.yml): installs the debug build,
+# starts it, and checks the Java side that Chromium alone can't:
+#   1. the app starts and the bundled web build loads with no INTERNET
+#      permission (the bridge logs "QS ready")
+#   2. a PDF handed to the app reaches the page ("QS opened")
+#   3. Save PDF comes back to the app as a file ("QS export")
+# Pictures of each step go to $OUT (default emulator-shots/).
+set -u
+APK="$1"
+NAME="${2:-phone}"
+OUT="${OUT:-emulator-shots}"
+PKG=com.quantisheet.app.debug
+ACT=com.quantisheet.app.MainActivity
+mkdir -p "$OUT"
+fail=0
+
+shot() { adb exec-out screencap -p > "$OUT/$NAME-$1.png" || true; }
+wait_log() {   # wait_log "text" seconds
+  local i=0
+  while [ "$i" -lt "$2" ]; do
+    if adb logcat -d -s QuantiSheet:I | grep -q "$1"; then return 0; fi
+    sleep 2; i=$((i + 2))
+  done
+  return 1
+}
+check() {      # check "what" "text" seconds
+  if wait_log "$2" "$3"; then echo "  ok   $1"; else echo "  FAIL $1"; fail=1; fi
+}
+
+echo "== $NAME =="
+adb shell dumpsys webviewupdate | grep -i "current webview package" || true
+adb shell wm size; adb shell wm density
+adb install -r "$APK" || exit 1
+adb logcat -c
+adb shell am start -W -n "$PKG/$ACT" || exit 1
+check "the app starts and the bundled web build is ready" "QS ready qsWeb=true hasOpen=true" 180
+sleep 4; shot 1-start
+
+adb shell am start -W -n "$PKG/$ACT" --ez qsOpenSample true
+check "a PDF handed to the app opens in the page" "QS opened Sample Plan A101.pdf" 120
+sleep 5; shot 2-plan
+
+# Save PDF: the debug build presses the page's own button when asked
+adb shell am start -W -n "$PKG/$ACT" --ez qsTapSavePdf true
+check "Save PDF hands the app a file" "QS export Sample Plan A101.pdf" 120
+sleep 4; shot 3-saved
+
+echo "---- app log ----"
+adb logcat -d -s QuantiSheet:V | tail -n 60
+if adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG" | head -n 5 | grep -q .; then
+  echo "  FAIL the app crashed"; adb logcat -d -s AndroidRuntime:E | tail -n 40; fail=1
+fi
+exit $fail

@@ -1,0 +1,50 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1224 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1090 >>
+stream
+0 0 0 RG 0 0 0 rg
+BT /F2 28 Tf 60 724 Td (SAMPLE PLAN A101 - FLOOR PLAN) Tj ET
+BT /F1 16 Tf 60 696 Td (SCALE: 1/4" = 1'-0"   \(room is 40 ft x 24 ft\)) Tj ET
+6 w 160 180 720 432 re S
+4 w 520 612 m 520 322 l S
+1.5 w 160 142 m 880 142 l S
+BT /F1 16 Tf 500 120 Td (40'-0") Tj ET
+BT /F1 16 Tf 300 396 Td (OFFICE) Tj ET
+BT /F1 16 Tf 680 396 Td (SHOP) Tj ET
+1.5 w 964 480 m 964 486.6276 958.6276 492 952 492 c 945.3724 492 940 486.6276 940 480 c 940 473.3724 945.3724 468 952 468 c 958.6276 468 964 473.3724 964 480 c S
+1.5 w 1024 480 m 1024 486.6276 1018.6276 492 1012 492 c 1005.3724 492 1000 486.6276 1000 480 c 1000 473.3724 1005.3724 468 1012 468 c 1018.6276 468 1024 473.3724 1024 480 c S
+1.5 w 1084 480 m 1084 486.6276 1078.6276 492 1072 492 c 1065.3724 492 1060 486.6276 1060 480 c 1060 473.3724 1065.3724 468 1072 468 c 1078.6276 468 1084 473.3724 1084 480 c S
+1.5 w 1144 480 m 1144 486.6276 1138.6276 492 1132 492 c 1125.3724 492 1120 486.6276 1120 480 c 1120 473.3724 1125.3724 468 1132 468 c 1138.6276 468 1144 473.3724 1144 480 c S
+BT /F1 16 Tf 940 436 Td (FIXTURES \(COUNT\)) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000258 00000 n 
+0000001399 00000 n 
+0000001496 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1598
+%%EOF

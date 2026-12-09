@@ -1,0 +1,102 @@
+// QuantiSheet for Android (phone and tablet). No libraries: the Android
+// framework and the system WebView only, so nothing from Google Play
+// Services is needed (it runs the same on GrapheneOS and other Android
+// without Google apps).
+plugins {
+    id "com.android.application"
+}
+
+// versionName matches the bundled web build's desktop version (1.1.60-w6p).
+// versionCode: CI passes -PqsVersionCode=<run number>; Play needs each
+// upload's number to be higher than the last.
+def qsVersionCode = (findProperty("qsVersionCode") ?: "1") as Integer
+def qsVersionName = (findProperty("qsVersionName") ?: "1.1.60") as String
+
+// The upload key is never in the repository. CI writes it from secrets and
+// passes its place in these environment variables; without them the
+// release build is left unsigned.
+def ksFile = System.getenv("QS_ANDROID_KEYSTORE")
+def haveKey = ksFile != null && !ksFile.isEmpty() && file(ksFile).isFile()
+
+android {
+    namespace "com.quantisheet.app"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.quantisheet.app"
+        minSdk 26
+        targetSdk 36
+        versionCode qsVersionCode
+        versionName qsVersionName
+    }
+
+    signingConfigs {
+        if (haveKey) {
+            upload {
+                storeFile file(ksFile)
+                storePassword System.getenv("QS_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("QS_ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("QS_ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // The shell is a few small classes; leaving it unshrunk keeps
+            // the shipped code the same as the source, line for line.
+            minifyEnabled false
+            if (haveKey) {
+                signingConfig signingConfigs.upload
+            }
+        }
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        // already-compressed web files are stored as they are
+        noCompress += ["whl", "zip", "wasm", "png", "gif"]
+    }
+
+    bundle {
+        // one download for every phone and tablet: the app has no
+        // per-language or per-screen resources worth splitting
+        language { enableSplit = false }
+        density { enableSplit = false }
+        abi { enableSplit = false }
+    }
+
+    dependenciesInfo {
+        // no encrypted dependency list for Google in the APK or bundle
+        // (there are no dependencies; F-Droid and GrapheneOS users ask)
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    lint {
+        abortOnError true
+        checkReleaseBuilds true
+    }
+}
+
+// The build stops with a plain message if the web build was not fetched.
+tasks.register("qsCheckAssets") {
+    doLast {
+        def viewer = file("src/main/assets/web/pdfjs/web/viewer.html")
+        def bridge = file("src/main/assets/native/native-bridge.js")
+        if (!viewer.isFile() || !bridge.isFile()) {
+            throw new GradleException(
+                "The web build is not in app/src/main/assets yet. Run:\n" +
+                "    python3 packaging/android/tools/prepare_assets.py")
+        }
+    }
+}
+preBuild.dependsOn("qsCheckAssets")

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No cloud backup: the app's data (recent jobs, kept in the web view's
+     own storage) is never uploaded. Moving to a new phone by cable or
+     Wi-Fi direct, device to device, is left to Android's own rules. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </cloud-backup>
+</data-extraction-rules>

@@ -1,0 +1,18 @@
+// QuantiSheet for Android: a thin native shell (Java + the system WebView)
+// around the bundled QuantiSheet web build. See README.md.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "QuantiSheetAndroid"
+include(":app")

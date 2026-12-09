@@ -1,0 +1,11 @@
+# the pinned web build is fetched, not kept (tools/prepare_assets.py)
+app/src/main/assets/web/
+app/src/main/assets/native/native-bridge.js
+.gradle/
+build/
+app/build/
+local.properties
+# signing keys never go in the repository
+*.jks
+*.keystore
+keystore.properties

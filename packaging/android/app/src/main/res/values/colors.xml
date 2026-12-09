@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the web app's page colour, also behind the status bar -->
+    <color name="qs_page">#F6F8F7</color>
+    <!-- behind the launcher icon (the icon covers it) -->
+    <color name="qs_icon_red">#D2322D</color>
+</resources>
