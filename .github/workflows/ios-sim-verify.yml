@@ -162,6 +162,11 @@ jobs:
           open(sys.argv[1], "wb").write(out)
           PY
               ls -la "$store"
+              # more than one app group can hold a "File Provider Storage"; the
+              # first one found is not always On My iPhone's (Dec 9), so use all
+              find "$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Containers/Shared/AppGroup" -maxdepth 2 -name "File Provider Storage" | while read -r d; do
+                echo "storage: $d"; cp -n "$store/QS Share Probe.pdf" "$d/" 2>/dev/null || true
+              done
               # let Files notice the new file before the test starts
               xcrun simctl launch "$udid" com.apple.DocumentsApp || true
               sleep 15
