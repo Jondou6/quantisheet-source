@@ -128,6 +128,19 @@ jobs:
             echo "---- signature of $f ----"
             "$BT/apksigner" verify --print-certs "$f" || echo "(not signed)"
           done
+          for f in out/*.aab; do
+            echo "---- signature of $f ----"
+            if keytool -printcert -jarfile "$f" | grep -E "Owner:|SHA256:|Valid from"; then
+              jarsigner -verify "$f" | grep -E "jar verified|unsigned|error" || true
+            else
+              echo "(not signed)"
+            fi
+          done
+          if [ "${{ steps.key.outputs.signed }}" = "true" ]; then
+            "$BT/apksigner" verify out/app-release.apk
+            jarsigner -verify out/app-release.aab | grep -q "jar verified"
+            echo "QS-SIGNED: the release APK and bundle are signed with the upload key."
+          fi
 
       - name: Save lint report
         if: always()
