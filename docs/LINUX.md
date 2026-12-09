@@ -56,6 +56,11 @@ the one whose SHA-256 is
 `617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46`.
 Without it the AppImage is skipped and the other two are still made.
 
+The snap must be built on Ubuntu 24.04, its base: the build copies the
+system libraries the program needs (libGL, libxcb, Wayland) from the
+build computer into the snap, and stops if one would be missing. On a
+newer system the snap is skipped.
+
 A build runs on the distro it was made on and newer ones. Built on
 Ubuntu 24.04 it needs Ubuntu 24.04, Debian 13, Fedora 40 or newer. To
 reach older systems, build on an older one.

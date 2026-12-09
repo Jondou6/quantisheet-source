@@ -22,6 +22,43 @@ RECENT_SHOWN = 5          # recent files on the start page (Jon, Oct 18)
 CARD_HEIGHT = 72
 ROW_HEIGHT = 40
 
+# the first screen's cards: (menu command, title, subtitle, icon); a card
+# shows only when its command is there (main_window._build_start_page)
+START_CARDS = (
+    ("Open", "Open a PDF", "Drawings, specs or any PDF", "open"),
+    ("Open Project Folder", "Open a project folder",
+     "Every sheet of a job in one list", "folder"),
+    ("Compare", "Compare revisions",
+     "Overlay, changes and text in one window", "overlay"),
+    # the service desk and Back Office belong on the first
+    # screen too (review 2, Nov 4); each shows only when there
+    ("Service Work Order", "Service desk",
+     "Calls, dispatch, agreements, backflow tests", "crew"),
+    # the calculators need no drawing (chief, Dec 9: a user
+    # looked for them on the first screen)
+    ("Concrete Calculator", "Calculators",
+     "Concrete, block, roofing, rebar, steel - no PDF needed",
+     "measure_volume"),
+    ("QuantiSheet Back Office", "Back Office",
+     "Time, payables, job cost, payroll", "dollar"),
+    ("New From Form Library", "New from a form",
+     "RFIs, transmittals, daily reports", "form"),
+    ("Aerial Photo Page", "Aerial photo of a site",
+     "Free USGS photo, scaled for takeoff", "photo"),
+    ("Generate Set", "Generate a starter set",
+     "A brief in, ten sheets out", "layers"),
+    ("Scheduler (Gantt)", "Build a schedule",
+     "Gantt chart and critical path - no PDF needed", "gantt"),
+    ("Bid Tabs", "Bid tabs and pricing",
+     "Unit prices from public bids", "bidtabs"),
+    ("Command Search", "Find a command",
+     "Ctrl+K, then type", "command"),
+    ("Help Center & Tutorials", "Tutorials",
+     "Step-by-step, with Show Me (F1)", "info"),
+    ("Open Practice Drawings", "Practice drawings",
+     "A safe set to try every tool on", "layers"),
+)
+
 
 class StartCard(QToolButton):
     """A quick-start card: icon tile, bold title, grey subtitle. The labels

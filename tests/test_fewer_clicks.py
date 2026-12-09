@@ -811,6 +811,17 @@ def test_start_page_has_the_service_desk(win):
     assert any("Compare revisions" in t for t in labels)
 
 
+def test_start_page_has_the_calculators(win, monkeypatch):
+    # chief, Dec 9: the calculators open from the first screen, no PDF
+    w, _ = win
+    card = [c for c in w.start_page.cards if c.title.text() == "Calculators"]
+    assert len(card) == 1
+    got = []
+    monkeypatch.setattr(w, "calculators", lambda tab=0, show=True: got.append(tab))
+    card[0].click()
+    assert got == [0]
+
+
 def test_scales_read_in_their_own_process(tmp_path):
     # Nov 16: MuPDF holds Python's lock, so the scales of a big set are
     # read in another process; the rows are the same as read here

@@ -117,17 +117,16 @@ def test_export_drops_ignored_tracked_files(tmp_path):
     out = tmp_path / "out"
     gate = tmp_path / "release_onboard.py"
     gate.write_text("RELEASE = True\n", encoding="utf-8")
-    missing = public_source.export("HEAD", str(tmp_path / "no_gate"),
-                                   repo=str(repo))
-    assert not missing["ok"] and any("app/onboard.py: missing" in f
-                                     for f in missing["findings"])
-    result = public_source.export("HEAD", str(out), repo=str(repo),
-                                  add={"app/onboard.py": str(gate)})
+    # the sign-in gate stays private (Dec 9): it can't be added, and the
+    # export is complete without it
+    with pytest.raises(public_source.PublicSourceError):
+        public_source.export("HEAD", str(tmp_path / "with_gate"),
+                             repo=str(repo),
+                             add={"app/onboard.py": str(gate)})
+    result = public_source.export("HEAD", str(out), repo=str(repo))
     assert result["ok"], result["findings"]
     names = _names(out)
-    # the release's sign-in gate is in, never the copy git had
-    assert (out / "app" / "onboard.py").read_text(encoding="utf-8") == \
-        "RELEASE = True\n"
+    assert "app/onboard.py" not in names
     assert "ok.py" in names
     assert "PUBLIC_SOURCE_README.md" in names
     assert ".git" not in names
@@ -176,12 +175,9 @@ def test_export_head_passes_and_injection_fails(tmp_path):
     if not os.path.isdir(os.path.join(ROOT, ".git")):
         pytest.skip("not a git checkout (e.g. the owner's working folder)")
     out = tmp_path / "head"
-    gate = tmp_path / "onboard.py"
-    gate.write_text("# stand-in for the release's sign-in gate\n",
-                    encoding="utf-8")
     proc = subprocess.run(
         [sys.executable, os.path.join(ROOT, "tools", "public_source.py"),
-         "HEAD", str(out), "--add", f"app/onboard.py={gate}"],
+         "HEAD", str(out)],
         cwd=ROOT, capture_output=True, text=True)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "public source scan passed" in proc.stdout
@@ -190,9 +186,8 @@ def test_export_head_passes_and_injection_fails(tmp_path):
     names = _names(out)
     assert "PUBLIC_SOURCE_README.md" in names
     assert "tools/public_source_scrub.json" not in names
-    # tools/public_source.py REQUIRED_UNTRACKED: the release's sign-in
-    # gate is part of the corresponding source (passed with --add above)
-    assert "app/onboard.py" in names
+    # the sign-in gate holds built-in secrets and stays private (Dec 9)
+    assert "app/onboard.py" not in names
     assert "tools/unlock_code.py" not in names
     assert "app/issue_report.py" in names
     assert "installer/msix_identity.json" in names
@@ -233,11 +228,35 @@ def test_placeholder_user_paths_are_allowed(tmp_path):
                for f in public_source.scan(str(tmp_path)))
 
 
-def test_onboard_is_required_and_added(tmp_path):
-    """Owner's decision (Nov 4): the sign-in gate goes to testers too."""
-    assert "app/onboard.py" in public_source.REQUIRED_UNTRACKED
-    assert "app/onboard.py" in public_source.ALWAYS_EXACT   # not from git
+def test_onboard_stays_private_and_built_in_keys_are_flagged(tmp_path):
+    """Owner's decision (Dec 9, replacing Nov 4's): app/onboard.py never
+    goes public - it holds the unlock-code secret, the sign-in salt and
+    the domain fingerprint. A copy left in a snapshot fails the scan, and
+    so does any file with a key built in like those."""
+    assert "app/onboard.py" not in public_source.REQUIRED_UNTRACKED
+    assert "app/onboard.py" in public_source.ALWAYS_EXACT
+    assert public_source.exclude_reason("app/onboard.py", None)
     assert public_source.exclude_reason("tools/unlock_code.py", None)
+    snap = tmp_path / "snap"
+    (snap / "app").mkdir(parents=True)
+    (snap / "app" / "onboard.py").write_text("x = 1\n", encoding="utf-8")
+    hexkey = "9f" * 20
+    (snap / "app" / "gate.py").write_text(
+        f'_UNLOCK_SECRET = b"{hexkey}"\n'
+        f'SALT = bytes.fromhex("{hexkey}")\n'
+        '_S = b"\\x01\\x9f\\xa3\\x44\\x10\\x22\\x7e\\x5b"\n'
+        f'DOMAIN_FINGERPRINT: str = "{hexkey}"\n'
+        f'UPDATE_PUBKEY = "{hexkey}"\n'            # public: fine
+        'TOKEN_LABEL = "enableGuessAltTextNow"\n'   # a word: fine
+        'salt = os.urandom(16)\n', encoding="utf-8")
+    (snap / "cfg.json").write_text(
+        '{\n  "api_key": "sk-%s"\n}\n' % ("a1" * 12), encoding="utf-8")
+    found = public_source.scan(str(snap), scrub={"entries": []})
+    assert any(f.startswith("app/onboard.py: excluded path") for f in found)
+    keys = [f for f in found if "built-in key" in f]
+    assert [f.split(": built-in key ")[0] for f in keys] == [
+        "app/gate.py:1", "app/gate.py:2", "app/gate.py:4", "cfg.json:2"]
+    assert "(_UNLOCK_SECRET)" in keys[0] and "(api_key)" in keys[3]
 
 
 def test_the_old_update_folder_never_goes_public(tmp_path, monkeypatch):

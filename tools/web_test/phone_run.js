@@ -85,6 +85,18 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   say(!(await page.evaluate(() => document.body.classList.contains('qsEditing'))) &&
       !(await page.isVisible('#qsEditBar')) && await page.isVisible('#qsMoreTools'),
       'first screen, no PDF: the main tools along the bottom, not the editing tools');
+  // Calculators on the first screen, beside Service tools (chief, Dec 9)
+  const firstBtns = await page.evaluate(() => ['qsWebCalcBig', 'qsWebServiceBig'].map((id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return { t: document.getElementById(id).textContent, top: Math.round(r.top), h: r.height, left: r.left, right: r.right }; }));
+  say(firstBtns[0].t === 'Calculators' && firstBtns[1].t === 'Service tools' && firstBtns[0].top === firstBtns[1].top && firstBtns[0].right <= firstBtns[1].left &&
+      firstBtns.every((x) => x.h >= 44 && x.left >= 0 && x.right <= 390),
+      'first screen: Calculators beside Service tools, each 44 px tall ' + JSON.stringify(firstBtns));
+  await page.tap('#qsWebCalcBig');
+  await page.waitForTimeout(600);
+  say(await page.evaluate(() => !!document.querySelector('#qsCalc')), 'first screen: Calculators opens the calculators with no PDF');
+  await page.evaluate(() => { const x = document.querySelector('#qsCalc [data-x=close]'); if (x) x.click(); });
+  await page.waitForTimeout(300);
   await page.tap('#qsWebEdit');
   await page.waitForTimeout(300);
   say(!(await page.evaluate(() => document.body.classList.contains('qsEditing'))) &&

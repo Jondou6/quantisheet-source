@@ -36,6 +36,14 @@ datas = []
 datas += collect_data_files("pyhanko")
 datas += collect_data_files("pyhanko_certvalidator")
 datas += collect_data_files("pptx")        # its default slide template
+# time zones travel with the program: a snap or a bare Linux has no zone
+# files of its own, and pyhanko asks for one as it loads
+try:
+    import tzdata                                    # noqa: F401
+    hidden += collect_submodules("tzdata")
+    datas += collect_data_files("tzdata")
+except ImportError:
+    pass
 # the phone web app served by the relay
 datas += [(os.path.join(ROOT, "app", "collab", "web"),
            os.path.join("app", "collab", "web"))]

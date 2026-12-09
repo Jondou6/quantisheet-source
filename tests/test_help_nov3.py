@@ -900,7 +900,8 @@ def test_whats_new_1162():
                      "whats_new.json")
     s = json.load(open(p, encoding="utf-8"))["1.1.62"]
     for w in ("Help > About", "developer and publisher",
-              "Allstate Services LLC", "v1.1.62"):
+              "Allstate Services LLC", "v1.1.62", "Extract (Ctrl+E)",
+              "Calculators card"):
         assert w in s
     for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Edge", "Brave",
                 "Chief", "Beta", "Consensus", "Dougherty"):
