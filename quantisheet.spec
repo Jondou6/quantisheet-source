@@ -183,6 +183,10 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": "QuantiSheet",
             "CFBundleDisplayName": "QuantiSheet",
+            # the developer and publisher (Finder > Get Info shows this;
+            # the same name as Help > About, app/legal.py)
+            "NSHumanReadableCopyright":
+                "Copyright (C) 2026 Allstate Services LLC.",
             "CFBundleShortVersionString": _qs_version,
             "CFBundleVersion": (os.environ.get("QS_BUNDLE_VERSION") or
                                 _qs_version) if _mas else _qs_version,
