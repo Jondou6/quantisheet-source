@@ -67,7 +67,15 @@ final class FilesShareUITests: XCTestCase {
         // iOS 26: tapping a PDF in Files opens Apple's Preview app, so go
         // the other way a person can: touch and hold, then the menu.
         let cell = files.cells.matching(NSPredicate(format: "label BEGINSWITH 'QS Share Probe'")).firstMatch
-        XCTAssertTrue(cell.waitForExistence(timeout: 8), "the probe PDF was not found in Files")
+        // Files can take a while to notice a file put there from outside
+        for _ in 0..<6 where !cell.waitForExistence(timeout: 8) {
+            note("probe PDF not listed yet; reopening Files")
+            files.terminate(); files.launch(); sleep(4)
+            _ = tapFirst(files, ["Browse"], wait: 4); sleep(1)
+            _ = tapFirst(files, ["On My iPhone", "On My iPad"], wait: 4); sleep(3)
+        }
+        XCTAssertTrue(cell.exists, "the probe PDF was not found in Files")
+        guard cell.exists else { return }
         cell.press(forDuration: 1.3)
         sleep(2)
         shot("hold-menu")
