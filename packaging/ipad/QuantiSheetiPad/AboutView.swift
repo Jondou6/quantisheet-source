@@ -8,6 +8,9 @@ import SwiftUI
 /// like the web build's own link: v + version (iOS: v<version>-ios.<build>).
 enum BuildInfo {
     static let sourceRepo = "https://github.com/Jondou6/quantisheet-source"
+    /// The developer and publisher (the desktop's Help > About and the web
+    /// build's start screen show the same name).
+    static let developer = "Allstate Services LLC"
 
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -38,6 +41,8 @@ struct AboutView: View {
                 Section {
                     LabeledContent("App", value: "\(BuildInfo.version) (\(BuildInfo.build))")
                     LabeledContent("Web build", value: BuildInfo.webVersion)
+                    LabeledContent("Developer", value: BuildInfo.developer)
+                        .accessibilityIdentifier("qsAboutDeveloper")
                 }
                 Section("Source code (AGPL-3.0)") {
                     Text("QuantiSheet includes PyMuPDF, which is licensed under the GNU Affero " +
