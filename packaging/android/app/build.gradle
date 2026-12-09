@@ -6,11 +6,11 @@ plugins {
     id "com.android.application"
 }
 
-// versionName matches the bundled web build's desktop version (1.1.60-w6p).
+// versionName matches the bundled web build's desktop version (1.1.62-w6v).
 // versionCode: CI passes -PqsVersionCode=<run number>; Play needs each
 // upload's number to be higher than the last.
 def qsVersionCode = (findProperty("qsVersionCode") ?: "1") as Integer
-def qsVersionName = (findProperty("qsVersionName") ?: "1.1.60") as String
+def qsVersionName = (findProperty("qsVersionName") ?: "1.1.62") as String
 
 // The upload key is never in the repository. CI writes it from secrets and
 // passes its place in these environment variables; without them the

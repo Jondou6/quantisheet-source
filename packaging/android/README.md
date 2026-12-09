@@ -23,10 +23,11 @@ Android 8.0 (API 26) and later; built against and targeting Android 16
 
 ## The web build is bundled (offline)
 - `tools/prepare_assets.py` fills `app/src/main/assets/web` with the build
-  pinned by `packaging/ipad/web-manifest.sha256` (1.1.60-w6p), using the
+  pinned by `packaging/android/web-manifest.sha256` (1.1.62-w6v), using the
   iPhone and iPad app's own `fetch_web_bundle.py`: every file is fetched
   from https://quantisheet.com/app/ (or copied with `--source DIR`) and its
-  SHA-256 checked. Neither the web build nor Pyodide is kept in git.
+  SHA-256 checked. Files of the pin that the live site does not serve yet
+  are kept in `web-overlay/` and checked the same way. Neither the web build nor Pyodide is kept in git.
 - It also copies the iPhone and iPad app's `native-bridge.js`, unchanged.
   One bridge, two apps.
 

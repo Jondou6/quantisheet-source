@@ -24,7 +24,7 @@
  "contentRating": "Answer No or None to every question (a utility; no user content is shared, no purchases). Expected rating: Everyone / PEGI 3.",
  "targetAudience": "18 and over (a work tool; not directed at children)",
  "reviewNotes": "QuantiSheet is a construction takeoff and PDF editor that runs fully offline: the whole app (PDF.js and a WebAssembly Python engine) ships inside the package, and it has no INTERNET permission. No login is needed. To try it: tap Open a PDF and pick any PDF (a plan sheet works best), or open a PDF from Files with Open with, then QuantiSheet. Tap Takeoff, then Use it (or Calibrate) to set the scale, then Length and tap two points on the plan. Tap Edit for text, white-out and shapes. Save PDF saves over the original file when Android gives write access, or offers Save to device or Share. Source code (AGPL-3.0) is linked from the start screen.",
- "versionName": "1.1.60",
+ "versionName": "1.1.62",
  "amazon": {
   "shortDescription": "Construction takeoff and PDF editing on your plans. Works offline, with no account.",
   "keywords": "takeoff, construction, estimating, PDF editor, plans, blueprint, measure, markup, contractor, sign",

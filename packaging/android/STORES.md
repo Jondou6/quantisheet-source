@@ -44,8 +44,8 @@ Without them it still builds, unsigned.
 - The signing key is made and kept by the owner on his own PC. The
   direct download makes it permanent from the first day: every later
   direct-download update must be signed with the same key.
-- The first released build waits for the web build that fixes the phone
-  edit bar; 1.1.60-w6p is not shipped as it is.
+- The app is pinned to web build 1.1.62-w6v, which fixes the phone edit
+  bar. 1.1.60-w6p was never shipped.
 
 ### Order of work
 1. Signing key made, three secrets added (above).

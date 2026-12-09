@@ -1,5 +1,5 @@
 # QuantiSheet for Android (packaging/android): a thin Java + WebView shell
-# around the pinned web build, the same pin as the iPhone and iPad app.
+# around the pinned web build, pinned by packaging/android/web-manifest.sha256.
 #  - Every push to the "android" branch that touches the Android files (or
 #    a manual start): fetch and check the pinned web build, check the page
 #    side in Chromium, lint, build the debug APK, the release APK and the
@@ -15,7 +15,6 @@ on:
     branches: [android]
     paths:
       - "packaging/android/**"
-      - "packaging/ipad/web-manifest.sha256"
       - "packaging/ipad/QuantiSheetiPad/Web/native-bridge.js"
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
@@ -146,7 +145,7 @@ jobs:
 
       - name: Source tag to publish (AGPL-3.0)
         run: |
-          TAG="v1.1.60-android.${{ steps.ver.outputs.code }}"
+          TAG="v1.1.62-android.${{ steps.ver.outputs.code }}"
           echo "The About screen of this build links to the source tag $TAG."
           echo "Before the build is given to anyone, push that tag:"
           echo "  git fetch origin $GITHUB_SHA && git tag -a $TAG $GITHUB_SHA -m \"Corresponding source (GNU AGPL-3.0) for QuantiSheet build $TAG\" && git push origin $TAG"
