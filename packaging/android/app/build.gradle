@@ -84,6 +84,7 @@ android {
     lint {
         abortOnError true
         checkReleaseBuilds true
+        textReport true      // findings in the build log
     }
 }
 

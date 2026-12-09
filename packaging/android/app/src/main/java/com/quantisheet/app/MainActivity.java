@@ -217,10 +217,15 @@ public final class MainActivity extends Activity {
         handleIntent(intent);
     }
 
+    /**
+     * Android 12 and earlier only. Android 13 and later use the callback
+     * registered in onCreate (this method is no longer called there).
+     */
     @Override
     @SuppressWarnings("deprecation")
+    @SuppressLint("GestureBackNavigation")
     public void onBackPressed() {
-        moveTaskToBack(true);                  // Android 12 and earlier
+        moveTaskToBack(true);
     }
 
     @Override

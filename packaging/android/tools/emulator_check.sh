@@ -46,6 +46,24 @@ adb shell am start -W -n "$PKG/$ACT" --ez qsTapSavePdf true
 check "Save PDF hands the app a file" "QS export Sample Plan A101.pdf" 120
 sleep 4; shot 3-saved
 
+# The pictures, small, in the log too (base64 JPEG between the marks), for
+# reading a run where the artifact can't be fetched.
+if python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow 2>/dev/null; then
+  for f in "$OUT"/"$NAME"-*.png; do
+    python3 - "$f" <<'PY' || true
+import base64, io, sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+im.thumbnail((720, 720))
+buf = io.BytesIO()
+im.save(buf, "JPEG", quality=55)
+print("QSSHOT-BEGIN " + sys.argv[1])
+print(base64.b64encode(buf.getvalue()).decode())
+print("QSSHOT-END")
+PY
+  done
+fi
+
 echo "---- app log ----"
 adb logcat -d -s QuantiSheet:V | tail -n 60
 if adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime: Process: $PKG" | head -n 5 | grep -q .; then
