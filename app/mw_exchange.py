@@ -4,13 +4,27 @@ main_window.py, Nov 25).
 import fitz
 import os
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPainter
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QPainter, QTransform
 from PySide6.QtWidgets import (QApplication, QFileDialog, QInputDialog,
     QMessageBox)
 from . import annotate
 from .dmoney import c2 as _c2
 from .main_window import confirm_unprotected_copy, log, user_writable
+
+
+def _turn_paper(printer, page):
+    """Landscape paper for a sheet wider than tall, portrait otherwise
+    (as the sheet is seen, its /Rotate counted)."""
+    from PySide6.QtGui import QPageLayout
+    r = page.rect                        # already turned by /Rotate
+    want = QPageLayout.Landscape if r.width > r.height else \
+        QPageLayout.Portrait
+    try:
+        if printer.pageLayout().orientation() != want:
+            printer.setPageOrientation(want)
+    except Exception:                                     # noqa: BLE001
+        log.debug("printer kept its paper orientation", exc_info=True)
 
 
 class ExchangeMixin:
@@ -446,6 +460,10 @@ class ExchangeMixin:
                                             pages=pages))
         dpi = min(300, max(72, printer.resolution()))
         painter = QPainter()
+        # each sheet on paper turned its way: landscape sheets were
+        # printed on portrait paper using the top 40% (stress test, Dec 5)
+        if pages:
+            _turn_paper(printer, doc[pages[0]])
         if not painter.begin(printer):
             QMessageBox.warning(self, "Print", "Could not start printing.")
             return False
@@ -464,11 +482,17 @@ class ExchangeMixin:
                         printer.abort()
                         break
                 if n:
+                    _turn_paper(printer, doc[i])
                     printer.newPage()
                 pix = doc[i].get_pixmap(dpi=dpi, alpha=False)
                 img = QImage(pix.samples, pix.width, pix.height, pix.stride,
                              QImage.Format_RGB888)
-                area = painter.viewport()
+                area = QRect(0, 0, printer.width(), printer.height())
+                if (img.width() > img.height()) != \
+                        (area.width() > area.height()):
+                    # the printer kept the paper its own way: turn the
+                    # sheet to fill it instead
+                    img = img.transformed(QTransform().rotate(90))
                 size = img.size().scaled(area.size(), Qt.KeepAspectRatio)
                 painter.setViewport(area.x(), area.y(), size.width(),
                                     size.height())

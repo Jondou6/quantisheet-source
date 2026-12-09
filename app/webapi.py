@@ -26,6 +26,17 @@ The page calls one function, with JSON in and JSON out:
     bidform_extract {path, out, pages}   the bid form pages as their own PDF
     bidform_link_get {path}              the spreadsheet and pages a filled
                                          bid form was filled from
+    ocr_begin, ocr_tiles, ocr_add, ocr_finish, ocr_cancel
+                                         Make Searchable (OCR) (app/
+                                         webapi_ocr.py)
+    security_info, protect, unprotect, split_parts, extract_part, extract_picked
+                                         passwords and splitting (app/
+                                         webapi_protect.py)
+    bidprep_read  {path}                 Bid Prep: bid forms, insurance,
+                                         LDs, builder's risk, allowances,
+                                         alternates, unit prices, contents
+    bidprep_toc / bidprep_untoc {path, out}  contents made clickable / not
+    bidprep_packet {path, out, project?} the Bid Prep packet PDF
 
 Money comes back as text ("1234.50") so no cent is lost on the way to
 JavaScript.
@@ -513,6 +524,54 @@ def line_delete(path, out, ids):
         doc.close()
 
 
+# ---- Bid Prep (bidprep.py, Dec 8, Roger) ------------------------------------
+
+def bidprep_read(path):
+    """Bid Prep: the open spec book's bid forms, insurance, liquidated
+    damages, builder's risk, allowances, alternates and unit prices,
+    each with its pages, and its contents pages."""
+    from . import bidprep
+    doc = _raw(path)
+    try:
+        return bidprep.plain(bidprep.read(doc))
+    finally:
+        doc.close()
+
+
+def bidprep_toc(path, out):
+    """Make the contents rows open their sections (real PDF links)."""
+    from . import bidprep
+    doc = _raw(path)
+    try:
+        got = bidprep.toc_links(doc)
+        return dict(got, **_save(doc, out))
+    finally:
+        doc.close()
+
+
+def bidprep_untoc(path, out):
+    from . import bidprep
+    doc = _raw(path)
+    try:
+        n = bidprep.remove_toc_links(doc)
+        return dict({"removed": n}, **_save(doc, out))
+    finally:
+        doc.close()
+
+
+def bidprep_packet(path, out, project=""):
+    """The Bid Prep packet PDF: the cover, then the pages found."""
+    from . import bidprep
+    doc = _raw(path)
+    try:
+        rep = bidprep.read(doc)
+        bidprep.packet_pdf(doc, rep, out, project)
+        return {"out": out, "bytes": os.path.getsize(out),
+                "text": bidprep.text(rep, project)}
+    finally:
+        doc.close()
+
+
 CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
          "set_price": set_price,
          "proposal_get": proposal_get, "proposal_set": proposal_set,
@@ -523,7 +582,9 @@ CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
          "level_quote": level_quote, "level_board": level_board,
          "level_cell": level_cell,
          "assemblies_xlsx": assemblies_xlsx, "estimate_xlsx": estimate_xlsx,
-         "proposal_pdf": proposal_pdf}
+         "proposal_pdf": proposal_pdf,
+         "bidprep_read": bidprep_read, "bidprep_toc": bidprep_toc,
+         "bidprep_untoc": bidprep_untoc, "bidprep_packet": bidprep_packet}
 
 
 # ---- calculators (web stage W5): the desktop's own dialog, headless --------
@@ -1107,6 +1168,55 @@ CALLS.update({"bidform_pages": bidform_pages, "bidform_fill": bidform_fill,
               "bidform_link_get": bidform_link_get})
 
 
+# Make Searchable (OCR) (web-ocr.js; app/webapi_ocr.py), loaded the first
+# time it is used
+def _ocr_call(name):
+    def run(**kw):
+        from . import webapi_ocr
+        return webapi_ocr.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _ocr_call(n) for n in (
+    "ocr_begin", "ocr_tiles", "ocr_add", "ocr_finish", "ocr_cancel")})
+
+
+# Password Protect, Remove Security, Split and Extract (web-protect.js;
+# app/webapi_protect.py), loaded the first time one is used
+def _protect_call(name):
+    def run(**kw):
+        from . import webapi_protect
+        return webapi_protect.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _protect_call(n) for n in (
+    "security_info", "protect", "unprotect", "split_parts", "extract_part",
+    "extract_picked")})
+
+
+# ---- Redaction that keeps the page as text (webredact.py, Dec 8) ----------
+
+def redact_find(path, kind="Words or phrases", text="", whole_word=False,
+                case=False):
+    from . import webredact
+    return webredact.find(path, kind, text, whole_word, case)
+
+
+def redact_apply(path, out, boxes):
+    from . import webredact
+    return webredact.apply(path, out, boxes)
+
+
+def redact_kinds():
+    from . import webredact
+    return webredact.patterns()
+
+
+CALLS.update({"redact_find": redact_find, "redact_apply": redact_apply,
+              "redact_kinds": redact_kinds})
+
+
 def call(name, args_json="{}"):
     """The one entry the web page uses: JSON in, JSON out."""
     try:
@@ -1136,3 +1246,8 @@ def call(name, args_json="{}"):
         log.debug("web call %s failed", name, exc_info=True)
         return json.dumps({"ok": False, "error": str(e) or type(e).__name__,
                            "trace": traceback.format_exc()[-1500:]})
+
+
+# PDF Tools on the web (links, stamps, bookmarks, pages, tags): registers
+# its calls into CALLS (app/webapi_pdf.py)
+from . import webapi_pdf  # noqa: E402,F401

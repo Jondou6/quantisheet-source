@@ -304,3 +304,38 @@ def test_linked_bid_form_refills_inside_the_sandbox(sandbox, tmp_path,
     assert dirs and dirs[0] is None               # the container's temp
     assert set(os.listdir(work)) == before        # nothing left beside it
     assert open(out, "rb").read(5) == b"%PDF-"
+
+
+def test_files_open_through_finder_inside_the_sandbox(sandbox, tmp_path,
+                                                      monkeypatch):
+    """1.1.62 opens workbooks and draft emails with the `open` tool on a
+    Mac; the Mac App Store copy asks Finder through Qt instead."""
+    from PySide6.QtGui import QDesktopServices
+    from app import openfile
+    asked, started = [], []
+    monkeypatch.setattr(QDesktopServices, "openUrl",
+                        lambda url: asked.append(url.toLocalFile()) or True)
+    monkeypatch.setattr(openfile.subprocess, "Popen",
+                        lambda *a, **k: started.append(a))
+    f = tmp_path / "bid.xlsx"
+    f.write_bytes(b"x")
+    assert openfile.open_file(str(f), platform="darwin")
+    assert asked == [str(f)] and not started
+
+
+def test_good_copy_is_restored_inside_the_sandbox(sandbox, tmp_path):
+    """Restoring a good copy over a damaged PDF: the sandbox refuses a new
+    "(damaged).pdf" beside it, so that copy goes to QuantiSheet's own
+    backups folder and the PDF is written in place."""
+    from app import openerrors, settings
+    work = tmp_path / "job"
+    work.mkdir()
+    bad = work / "plan.pdf"
+    bad.write_bytes(b"damaged")
+    good = tmp_path / "good.pdf"
+    good.write_bytes(b"%PDF-good")
+    aside = openerrors.restore_copy(str(bad), str(good))
+    assert os.listdir(work) == ["plan.pdf"]
+    assert bad.read_bytes() == b"%PDF-good"
+    assert os.path.dirname(aside) == os.path.join(settings.DIR, "backups")
+    assert open(aside, "rb").read() == b"damaged"

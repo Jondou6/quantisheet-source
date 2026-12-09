@@ -1,26 +1,215 @@
-"""Build the QuantiSheet Features and How-To Guide PDF from guide_src.txt.
-Chromium (Playwright) renders it; pypdf adds the cover and bookmarks.
-menus.json (chapter 8) comes from: pytest tests/dump_menus_once.py on the PC.
-python3 build.py VERSION OUT.pdf"""
+"""Build the QuantiSheet Features and How-To Guide PDFs: one for Windows,
+one for Mac and one for iPad and iPhone.
+Chromium (Playwright) renders each; pypdf adds the cover and bookmarks.
+
+    python docs/guide/build.py all OUT_DIR        the four guides
+    python docs/guide/build.py windows OUT.pdf    one guide (windows, mac, linux, ios)
+    python docs/guide/build.py 1.1.61 OUT.pdf     the old form: Windows, that version
+    python docs/guide/build.py check              read every source, build nothing
+
+tools/build_guides.py does the whole job for a release (menus, the three
+PDFs, the copy the program ships). See README.md in this folder.
+
+platforms.json says, for each guide, which source it is written from, the
+version it covers and its "flags". A source line can be for some guides
+only:
+
+    [win] a line            only where the flag is set (win, mac, linux, desktop, ios)
+    [!mac] a line           only where it is not (also [!1.1.61]: before it)
+    [1.1.61] a line         only when the guide's version is 1.1.61 or later
+    [win 1.1.61] a line     both
+    {{store<w6s|words}}     iPad and iPhone: only while the App Store build
+                            ("store_build") is older than web stage w6s
+    @if mac ... @endif      the same, for a block of lines
+    some {{win|words}} here the same, inside a line
+
+So the Mac guide never lists a feature its version doesn't have yet: when
+the Mac build moves up, change its version in platforms.json and the
+lines appear. A "(1.1.61)" tag left in a guide for an older version stops
+the build.
+
+Chapter 8 (every menu command) comes from menus/<version>.json, the
+newest one not after the guide's version: pytest tests/dump_menus_once.py
+writes it (tools/build_guides.py runs that).
+
+    @img name.jpg | caption | width%     a picture from img/
+"""
+import base64
+import datetime
 import html
 import json
 import os
 import re
 import subprocess
 import sys
-
-import pypdf
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
 LOGO = os.path.join(HERE, "logo512.png")
+V = ""              # the version the guide being built covers
+P = {}              # its entry in platforms.json
+WORK = HERE         # where the pages are written while building
+# the developer and publisher (Jon, Dec 9), as Help > About names it
+PUBLISHER = "Allstate Services LLC"
 
 
 def _logo_uri():
-    import base64
     with open(LOGO, "rb") as f:
         return "data:image/png;base64," + base64.b64encode(f.read()).decode()
-V = sys.argv[1]
-OUT = sys.argv[2]
+
+
+def app_version():
+    ns = {}
+    with open(os.path.join(ROOT, "app", "__init__.py"), encoding="utf-8") as f:
+        exec(f.read(), ns)                                # noqa: S102
+    return ns["__version__"]
+
+
+def web_stage():
+    """WEB_STAGE in tools/build_web_app.py (the web build iPad and iPhone
+    run), read without importing it."""
+    with open(os.path.join(ROOT, "tools", "build_web_app.py"),
+              encoding="utf-8") as f:
+        m = re.search(r'^WEB_STAGE = "([^"]+)"', f.read(), re.M)
+    return m.group(1) if m else ""
+
+
+def platforms():
+    with open(os.path.join(HERE, "platforms.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def platform_version(p):
+    """"app": the program's version; "web": that and the web stage; or
+    the version written in platforms.json (a build that lags)."""
+    v = p["version"]
+    if v == "app":
+        return app_version()
+    if v == "web":
+        return f"{app_version()}-{web_stage()}"
+    return v
+
+
+def vkey(v):
+    """1.1.61 -> (1, 1, 61); 1.1.60-w6t -> (1, 1, 60) (the letters after
+    the dash are the web stage, compared apart)."""
+    return tuple(int(x) for x in re.findall(r"\d+", v.split("-")[0]))
+
+
+# ------------------------------------------------ lines for some guides only
+def _stage(v):
+    """1.1.60-w6p -> (3, "w6p"): web stages in the order they were made."""
+    st = v.split("-")[1] if "-" in v else v
+    return (len(st), st)
+
+
+def _holds(cond, flags, version):
+    for tok in cond.split():
+        no = tok.startswith("!")
+        tok = tok.lstrip("!")
+        if re.fullmatch(r"\d+(\.\d+)+", tok):
+            yes = vkey(version) >= vkey(tok)
+        elif tok.startswith("store<"):
+            # the App Store build (platforms.json "store_build") is older
+            # than this web stage: the tool is not in the store app yet
+            yes = _stage(P.get("store_build", version)) < _stage(tok[6:])
+        else:
+            yes = tok in flags
+        if yes == no:
+            return False
+    return True
+
+
+_COND = r"!?store<[a-z0-9]+|!?[a-z]+|!?\d+(?:\.\d+)+"
+_PREFIX = re.compile(rf"\[((?:{_COND})(?: (?:{_COND}))*)\] ")
+_INLINE = re.compile(rf"\{{\{{((?:{_COND})(?: (?:{_COND}))*)\|(.*?)\}}\}}")
+
+# on a Mac the same keys and words have other names
+MAC_WORDS = [
+    (r"\bCtrl\b", "Command"), (r"\bAlt\b", "Option"),
+    (r"\bCommand Prompt\b", "Terminal window"),
+    (r"\b(a|A) PC\b", r"\1 Mac"), (r"\bPCs\b", "Macs"), (r"\bPC\b", "Mac"),
+]
+
+
+# on Linux the keys are the same; a PC is "a computer"
+LINUX_WORDS = [
+    (r"\bCommand Prompt\b", "terminal"),
+    (r"\b(a|A) PC\b", r"\1 computer"), (r"\bPCs\b", "computers"),
+    (r"\bPC\b", "computer"),
+]
+
+
+def _mac_words(text, words=MAC_WORDS):
+    for a, b in words:
+        text = re.sub(a, b, text)
+    return text
+
+
+def for_platform(src, flags, version):
+    """The source with only this guide's lines, blocks and words. In the
+    Mac guide the keys and words get their Mac names, except in lines and
+    words written for the Mac itself ([mac], {{mac|...}}, @if mac)."""
+    # the guide whose words change (Mac or Linux), and its word list
+    mine = "mac" if "mac" in flags else "linux" if "linux" in flags else ""
+    mac, words = bool(mine), LINUX_WORDS if mine == "linux" else MAC_WORDS
+    out, stack = [], []
+
+    def own(cond):                # written for this platform: left as typed
+        return mine in cond.split()
+
+    for raw in src.splitlines():
+        line = raw.rstrip()
+        m = re.fullmatch(r"@if (.+)", line)
+        if m:
+            stack.append((_holds(m.group(1), flags, version), own(m.group(1))))
+            continue
+        if line == "@endif":
+            if not stack:
+                raise SystemExit("@endif without @if")
+            stack.pop()
+            continue
+        if not all(ok for ok, _ in stack):
+            continue
+        typed = any(o for _, o in stack)
+        m = _PREFIX.match(line)
+        if m:
+            if not _holds(m.group(1), flags, version):
+                continue
+            typed = typed or own(m.group(1))
+            line = line[m.end():]
+        kept = []
+
+        def piece(k):
+            if not _holds(k.group(1), flags, version):
+                return ""
+            if mac and own(k.group(1)):
+                kept.append(k.group(2))
+                return f"\x00{len(kept) - 1}\x00"
+            return k.group(2)
+        line = _INLINE.sub(piece, line)
+        if mac and not typed:
+            line = _mac_words(line, words)
+        line = re.sub(r"\x00(\d+)\x00", lambda k: kept[int(k.group(1))], line)
+        out.append(line)
+    if stack:
+        raise SystemExit("@if without @endif")
+    return "\n".join(out)
+
+
+def newer_tags(text, version):
+    """Version tags such as (1.1.61) that are later than this guide's
+    version: a feature the platform doesn't have yet."""
+    bad = []
+    for n, line in enumerate(text.splitlines(), 1):
+        for m in re.finditer(r"\b(\d+\.\d+\.\d+)\b", line):
+            if line.startswith("@") and not line.startswith("@h"):
+                continue
+            if vkey(m.group(1)) > vkey(version) and vkey(m.group(1))[0] == 1:
+                bad.append((n, m.group(1), line[:90]))
+    return bad
+
 
 CSS = """
 @page { size: Letter; margin: 0.95in 0.88in 0.9in 0.88in; }
@@ -61,6 +250,15 @@ thead { display: table-header-group; }
 .toc .row.sub { font-size: 9.8pt; padding-left: 22px; }
 .toc .row .n { color: #b8312b; font-weight: bold; }
 .dummy { break-after: page; }
+figure { margin: 10px 0 14px; text-align: center; break-inside: avoid; }
+figure img { max-width: 100%; max-height: 4.4in; border: 1px solid #e3d3d1;
+             border-radius: 4px; }
+figure.row { display: flex; gap: 10px; justify-content: center;
+             align-items: flex-start; }
+figure.row div { flex: 1; }
+figcaption { font-size: 8.8pt; color: #6d5e5c; margin-top: 4px; }
+.note { background: #fbf3f2; border-left: 3.2px solid #d23a33; padding: 8px 12px;
+        margin: 6px 0 12px; break-inside: avoid; }
 .wm { position: fixed; left: 50%; top: 50%; width: 4.6in; height: 4.6in;
       margin: -2.3in 0 0 -2.3in; opacity: 0.06; z-index: -1; }
 """
@@ -80,22 +278,48 @@ body { width: 8.5in; height: 11in; font-family: 'Liberation Sans', Arial, sans-s
         border-radius: 0.22in; box-shadow: 0 6px 18px rgba(80,0,0,.35); }
 .v { position: absolute; left: 0.9in; top: 9.45in; background: #fff; color: #a91d1d;
      font-weight: bold; font-size: 15pt; padding: 9px 16px; border-radius: 22px; }
-.c { position: absolute; left: 0.9in; top: 10.2in; font-size: 9.5pt; color: #ffe3e0; }
+.c { position: absolute; left: 0.9in; top: 10.1in; font-size: 9.5pt; color: #ffe3e0;
+     line-height: 1.5; }
 </style></head><body>
 <img class="logo" src="{LOGO}">
 <div class="k">QUANTISHEET</div>
 <div class="t">Features and<br>How-To Guide</div>
-<div class="s">Construction takeoff and estimating for Windows</div>
+<div class="s">{SUB}</div>
 <div class="v">Version {V}</div>
-<div class="c">Covers QuantiSheet through version {V}</div>
+<div class="c">{COVERS}<br>&copy; {YEAR} {PUBLISHER}</div>
 </body></html>"""
 
-FOOTER = ("<div style=\"width:100%;font-family:'Liberation Sans',Arial,sans-serif;"
-          "font-size:11px;color:#8a7d7c;padding:0 0.8in;\">"
-          "<div style=\"border-top:1px solid #e9dedd;padding-top:8px;display:flex;"
-          "justify-content:space-between;\"><span>QuantiSheet&nbsp; | &nbsp;"
-          "Features and How-To Guide&nbsp; | &nbsp;Version " + V +
-          "</span><span>Page <span class=\"pageNumber\"></span></span></div></div>")
+def footer():
+    return ("<div style=\"width:100%;font-family:'Liberation Sans',Arial,sans-serif;"
+            "font-size:11px;color:#8a7d7c;padding:0 0.8in;\">"
+            "<div style=\"border-top:1px solid #e9dedd;padding-top:8px;display:flex;"
+            "justify-content:space-between;\"><span>QuantiSheet&nbsp; | &nbsp;"
+            + html.escape(P.get("footer", "Features and How-To Guide"))
+            + "&nbsp; | &nbsp;Version " + V +
+            "</span><span>Page <span class=\"pageNumber\"></span></span></div></div>")
+
+
+def image_uri(name):
+    path = os.path.join(HERE, "img", name)
+    if not os.path.isfile(path):
+        raise SystemExit("picture not found: docs/guide/img/" + name)
+    kind = "png" if name.lower().endswith(".png") else "jpeg"
+    with open(path, "rb") as f:
+        return f"data:image/{kind};base64," + base64.b64encode(f.read()).decode()
+
+
+def figure(spec):
+    """@img a.jpg | caption | 60%   or, side by side,
+    @img a.jpg + b.jpg | caption | 30%"""
+    parts = [x.strip() for x in spec.split("|")]
+    names = [x.strip() for x in parts[0].split("+")]
+    cap = parts[1] if len(parts) > 1 else ""
+    width = parts[2] if len(parts) > 2 else ""
+    style = f' style="width:{width}"' if width else ""
+    imgs = "".join(f'<img src="{image_uri(n)}"{style} alt="{html.escape(cap)}">'
+                   for n in names)
+    return ('<figure>' + imgs + (f"<figcaption>{inline(cap)}</figcaption>"
+                                 if cap else "") + "</figure>")
 
 
 def inline(s):
@@ -103,7 +327,8 @@ def inline(s):
     s = re.sub(r"\[\[(.+?)\]\]", lambda m: f'<a href="{m.group(1)}">{m.group(1)}</a>', s)
     s = re.sub(r"`(.+?)`", r"<code>\1</code>", s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
-    return s.replace("{V}", V)
+    return s.replace("{V}", V).replace("{STORE}", P.get("store_build", ""))\
+        .replace("{PUBLISHER}", PUBLISHER)
 
 
 def parse(src):
@@ -139,6 +364,14 @@ def parse(src):
         if line == "@table":
             close()
             table = []
+            continue
+        if line.startswith("@img "):
+            close()
+            out.append(figure(line[5:]))
+            continue
+        if line.startswith("@note "):
+            close()
+            out.append(f'<div class="note">{inline(line[6:])}</div>')
             continue
         m = re.match(r"@h([123]) (.+)$", line)
         if m:
@@ -187,21 +420,22 @@ def page_html(body, toc, pages):
         rows.append(f'<a class="row {cls}" href="#{hid}"><span>'
                     f'{inline(title)}</span><span class="n">{num}</span></a>')
     return ("<!doctype html><html><head><meta charset='utf-8'><title>QuantiSheet "
-            f"Features and How-To Guide (Version {V})</title><style>{CSS}</style>"
+            f"{html.escape(P.get('title', 'Features and How-To Guide'))} (Version {V})</title><style>{CSS}</style>"
             "</head><body><img class='wm' src='" + _logo_uri() + "'>"
             "<div class='dummy'>&nbsp;</div>"
             "<div class='toc'><h1>Contents</h1>" + "".join(rows) + "</div>"
             + body + "</body></html>")
 
 
-def render(html_path, pdf_path, footer=True):
+def render(html_path, pdf_path, with_footer=True):
     js = os.path.join(HERE, "render.js")
     subprocess.run(["node", js, html_path, pdf_path, json.dumps(
-        FOOTER if footer else "")], check=True, cwd=HERE)
+        footer() if with_footer else "")], check=True, cwd=HERE)
 
 
 def heading_pages(pdf_path, toc):
     """id -> printed page number, from the PDF outline Chromium wrote."""
+    import pypdf
     r = pypdf.PdfReader(pdf_path)
     found = {}
 
@@ -210,11 +444,13 @@ def heading_pages(pdf_path, toc):
             if isinstance(it, list):
                 walk(it)
             else:
-                found.setdefault(it.title.strip(), r.get_destination_page_number(it) + 1)
+                found.setdefault(" ".join(it.title.split()),
+                                 r.get_destination_page_number(it) + 1)
     walk(r.outline)
     pages = {}
     for lvl, title, hid in toc:
         t = html.unescape(inline(title).replace("<b>", "").replace("</b>", ""))
+        t = " ".join(t.split())
         if t in found:
             pages[hid] = found[t]
         else:
@@ -276,30 +512,69 @@ PRODUCT_WORDS = [
 ]
 
 
+# commands whose own name has a product's name in it are printed as the
+# program shows them, so they can be found (the bid form commands, 1.1.61)
+KEEP_NAMES = ("Fill Bid Form from Excel",)
+
+
 def scrub(text):
     text = text.replace("&&", "&")
+    if any(k in text for k in KEEP_NAMES):
+        return re.sub(r"\s{2,}", " ", text).strip()
     for a, b in PRODUCT_WORDS:
         text = re.sub(a, b, text)
     return re.sub(r"\s{2,}", " ", text).strip()
 
 
-def command_reference(path):
+def menus_file(version):
+    """menus/<version>.json: the newest one not after this version."""
+    folder = os.path.join(HERE, "menus")
+    best = None
+    for name in os.listdir(folder) if os.path.isdir(folder) else []:
+        if not name.endswith(".json"):
+            continue
+        v = name[:-5]
+        if vkey(v) <= vkey(version) and (best is None or vkey(v) > vkey(best)):
+            best = v
+    return (os.path.join(folder, best + ".json"), best) if best else (None, None)
+
+
+def command_reference(path, mac=False, skip=()):
     """@-source lines for the chapter listing every menu and ribbon tab."""
     data = json.load(open(path, encoding="utf-8"))
-    out = ["@h1 8. Every command, menu by menu | commands",
-           "Every command in the menus, as the program shows them, with its "
-           "shortcut. Press **F10** (or Alt) to open the menus from the "
-           "keyboard, or type any of these names in **Ctrl+K**."]
+    out = ["@h1 8. Every command, menu by menu | commands"]
+    if mac:
+        out.append(
+            "Every command in the menus, with its shortcut. Type any of "
+            "these names in **Command+K** to find it. This list is read from "
+            "the program itself. On a Mac, About, Preferences and Quit are "
+            "under the **QuantiSheet** menu at the left of the menu bar, and "
+            "a command that needs something only Windows has says so when "
+            "you choose it.")
+    else:
+        out.append(
+            "Every command in the menus, as the program shows them, with its "
+            "shortcut. Press **F10** (or Alt) to open the menus from the "
+            "keyboard, or type any of these names in **Ctrl+K**.")
+
+    def keys(k):
+        if not mac:
+            return k
+        return (k.replace("Ctrl+", "Command+").replace("Alt+", "Option+")
+                .replace("Meta+", "Control+"))
+
+    def skipped(name):
+        return any(w.lower() in name.lower() for w in skip)
 
     def rows(items, prefix, acc):
         for it in items:
             name = scrub(it["text"]).replace("…", "").strip()
-            if not name:
+            if not name or skipped(name):
                 continue
             if it.get("menu"):
                 rows(it["menu"], prefix + [name], acc)
             else:
-                acc.append((" > ".join(prefix[1:]), name, it.get("keys", "")))
+                acc.append((" > ".join(prefix[1:]), name, keys(it.get("keys", ""))))
 
     for top in data["menus"]:
         title = scrub(top["text"]).strip()
@@ -310,9 +585,9 @@ def command_reference(path):
         out.append(f"@h2 {title} menu")
         out.append("@table")
         out.append("Command | Shortcut")
-        for sub, name, keys in acc:
+        for sub, name, k in acc:
             label = (sub + " > " + name) if sub else name
-            out.append(f"{label} | {keys}")
+            out.append(f"{label} | {k}")
         out.append("@endtable")
     out.append("@h2 Ribbon tabs")
     out.append("The ribbon groups the same commands by task. Each tab and its "
@@ -322,7 +597,7 @@ def command_reference(path):
         for g, btns in groups.items():
             names = [scrub(b.get("label") or b.get("action") or "")
                      .replace("\n", " ") for b in btns]
-            names = [n for n in names if n]
+            names = [n for n in names if n and not skipped(n)]
             if names:
                 parts.append(f"**{scrub(g)}:** " + ", ".join(names))
         if parts:
@@ -332,48 +607,117 @@ def command_reference(path):
     return "\n".join(out)
 
 
-def main():
-    src = open(os.path.join(HERE, "guide_src.txt"), encoding="utf-8").read()
-    menus = os.path.join(HERE, "menus.json")
-    if os.path.exists(menus):
-        src += "\n\n" + command_reference(menus)
+def source(name, version=None):
+    """The @-source of one guide (windows, mac, linux, ios), ready to parse:
+    only its lines, its words, and its command reference."""
+    global V, P
+    P = dict(platforms()[name])
+    V = version or platform_version(P)
+    flags = set(P.get("flags", []))
+    src = open(os.path.join(HERE, P["source"]), encoding="utf-8").read()
+    src = for_platform(src, flags, V)
+    bad = newer_tags(src, V)
+    if bad:
+        raise SystemExit(
+            f"{name} guide (version {V}) has features from a later version:\n"
+            + "\n".join(f"  line {n}: ({v}) {t}" for n, v, t in bad)
+            + "\nPut [" + bad[0][1] + "] in front of the line, or {{"
+            + bad[0][1] + "|...}} around the words.")
+    if P.get("menus"):
+        path, mv = menus_file(V)
+        if path:
+            src += "\n\n" + command_reference(
+                path, mac="mac" in flags, skip=P.get("menu_skip", ()))
+    return src
+
+
+def build(name, out, version=None):
+    """One guide's PDF. Returns its page count."""
+    global WORK
+    import pypdf
+    src = source(name, version)
     body, toc = parse(src)
-    pages = {}
-    for _ in range(3):
-        hp = os.path.join(HERE, "body.html")
-        open(hp, "w", encoding="utf-8").write(page_html(body, toc, pages))
-        render(hp, os.path.join(HERE, "body.pdf"))
-        new = heading_pages(os.path.join(HERE, "body.pdf"), toc)
-        if new == pages:
-            break
-        pages = new
-    cp = os.path.join(HERE, "cover.html")
-    open(cp, "w", encoding="utf-8").write(COVER.replace("{V}", V).replace("{LOGO}", _logo_uri()))
-    render(cp, os.path.join(HERE, "cover.pdf"), footer=False)
-    w = pypdf.PdfWriter()
-    w.append(os.path.join(HERE, "cover.pdf"))
-    b = pypdf.PdfReader(os.path.join(HERE, "body.pdf"))
-    for p in b.pages[1:]:
-        w.add_page(p)
-    linked = link_contents(w, pages)
-    # bookmarks
-    parent = None
-    w.add_outline_item("Contents", 1)
-    for lvl, title, hid in toc:
-        t = html.unescape(re.sub(r"<.+?>", "", inline(title)))
-        if hid not in pages:
-            continue
-        if lvl == 1:
-            parent = w.add_outline_item(t, pages[hid] - 1)
-        else:
-            w.add_outline_item(t, pages[hid] - 1, parent=parent)
-    w.add_metadata({"/Title": f"QuantiSheet Features and How-To Guide (Version {V})",
-                    "/Author": "QuantiSheet"})
-    w.page_mode = "/UseOutlines"
-    with open(OUT, "wb") as f:
-        w.write(f)
-    print("pages", len(w.pages), "contents links", linked, pages)
+    with tempfile.TemporaryDirectory() as WORK:
+        pages = {}
+        for _ in range(4):
+            hp = os.path.join(WORK, "body.html")
+            open(hp, "w", encoding="utf-8").write(page_html(body, toc, pages))
+            render(hp, os.path.join(WORK, "body.pdf"))
+            new = heading_pages(os.path.join(WORK, "body.pdf"), toc)
+            if new == pages:
+                break
+            pages = new
+        cp = os.path.join(WORK, "cover.html")
+        open(cp, "w", encoding="utf-8").write(
+            COVER.replace("{V}", V).replace("{LOGO}", _logo_uri())
+            .replace("{PUBLISHER}", PUBLISHER)
+            .replace("{YEAR}", str(datetime.date.today().year))
+            .replace("{SUB}", html.escape(P["subtitle"]))
+            .replace("{COVERS}", html.escape(
+                P.get("covers", "Covers QuantiSheet through version {V}")
+                .replace("{V}", V).replace("{STORE}", P.get("store_build", "")))))
+        render(cp, os.path.join(WORK, "cover.pdf"), with_footer=False)
+        w = pypdf.PdfWriter()
+        w.append(os.path.join(WORK, "cover.pdf"))
+        b = pypdf.PdfReader(os.path.join(WORK, "body.pdf"))
+        for p in b.pages[1:]:
+            w.add_page(p)
+        linked = link_contents(w, pages)
+        # bookmarks
+        parent = None
+        w.add_outline_item("Contents", 1)
+        for lvl, title, hid in toc:
+            t = html.unescape(re.sub(r"<.+?>", "", inline(title)))
+            if hid not in pages:
+                continue
+            if lvl == 1:
+                parent = w.add_outline_item(t, pages[hid] - 1)
+            else:
+                w.add_outline_item(t, pages[hid] - 1, parent=parent)
+        w.add_metadata({
+            "/Title": f"QuantiSheet {P.get('title', 'Features and How-To Guide')}"
+                      f" (Version {V})",
+            "/Author": "QuantiSheet"})
+        w.page_mode = "/UseOutlines"
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        with open(out, "wb") as f:
+            w.write(f)
+        n = len(w.pages)
+    print(f"{name}: version {V}, {n} pages, {linked} contents links -> {out}")
+    return n
+
+
+def build_all(out_dir):
+    made = {}
+    for name, p in platforms().items():
+        out = os.path.join(out_dir, p["file"])
+        build(name, out)
+        made[name] = out
+    return made
+
+
+def check():
+    """Every guide's source reads, with nothing from a later version."""
+    for name in platforms():
+        body, toc = parse(source(name))
+        print(f"{name}: version {V}, {len(toc)} contents rows, ok")
+
+
+def main(argv):
+    if len(argv) == 1 and argv[0] == "check":
+        return check()
+    if len(argv) != 2:
+        raise SystemExit(__doc__)
+    what, out = argv
+    if what == "all":
+        build_all(out)
+    elif what in platforms():
+        build(what, out)
+    elif re.fullmatch(r"\d+(\.\d+)+", what):
+        build("windows", out, version=what)
+    else:
+        raise SystemExit(__doc__)
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

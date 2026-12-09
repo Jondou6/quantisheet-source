@@ -17,8 +17,11 @@ from . import settings, version_label
 
 PUBLISHER = {
     "name": "QuantiSheet",                 # the name on the installers
-    # who the Terms are with and who holds the copyright (Jon, Nov 25)
-    "legal_name": "Jon Dougherty, All State Services LLC",
+    # the developer and publisher: who the Terms are with and who holds
+    # the copyright (Jon, Dec 9: the company, on every version). The
+    # installers, the web build (web_app/web-qs.js) and the store listings
+    # show this same name.
+    "legal_name": "Allstate Services LLC",
     "contact": "support@quantisheet.com",  # support email shown in About
     "website": "",
     "state": "",                          # governing-law state
@@ -73,6 +76,13 @@ def _pub():
     return p
 
 
+def developer():
+    """The developer and publisher's name, as Help > About, the installers
+    and the packages show it."""
+    p = _pub()
+    return p.get("legal_name") or p["name"]
+
+
 def _no_contact():
     """Where to ask when no support contact is set (Chief's r46 retest:
     the pages pointed at a contact Help > About didn't show)."""
@@ -81,6 +91,8 @@ def _no_contact():
         return "the support contact on QuantiSheet's Mac App Store page"
     if betalicense.is_store():
         return "the support contact on QuantiSheet's Microsoft Store page"
+    if betalicense.is_linux():
+        return "the support contact on quantisheet.com"
     return "the person or company who gave you QuantiSheet"
 
 
@@ -255,6 +267,24 @@ and in the folders you choose).</li>
 sent to an outside AI service. Your IT department can point QuantiSheet at
 an Ollama server on another computer (the AIHost setting); then the text
 the AI reads goes to that server.</li>
+<li><b>Claude with your own key</b>: off unless you turn it on in Review
+&gt; AI Connection and type your own Anthropic API key. Then the AI
+features send what they ask, including the document text they read, to
+Anthropic's API (api.anthropic.com) over HTTPS instead of the local model,
+under your Anthropic account and its terms. The key is kept on this
+computer, encrypted by the computer's own key store (Windows' encryption,
+the macOS Keychain or the Linux keyring); on a computer with none of these,
+the AI Connection window says before you save that the key will be kept
+unencrypted in QuantiSheet's settings file.</li>
+<li><b>Another AI service with your own key</b>: off unless you turn it
+on in Review &gt; AI Connection, pick a service (Grok, ChatGPT, Gemini,
+OpenRouter or any address you type) and type your own key for it. Then
+the AI features send what they ask, including the document text they
+read, to that service over HTTPS instead of the local model, under your
+account with that service and its terms. Each service's key is kept on
+this computer the same way. If you pick an AI program on
+this computer instead (such as LM Studio), nothing leaves the
+computer.</li>
 <li><b>Your name on your work</b>: markups, measurements and records
 carry the name set in QuantiSheet (your Windows user name unless you
 change it). It is saved inside the PDFs and job files, so anyone you give
@@ -325,14 +355,15 @@ itself goes only if you tick "Attach this drawing".</li>
 <p><b>Crash and freeze records</b> are written to your own data folder so
 the next start can offer a report. They are never sent by themselves.</p>
 <p><b>Backups</b> made with Tools &gt; Back Up My QuantiSheet Data (and the
-weekly copy in Documents\\QuantiSheet Backups) hold your settings,
+daily copy in Documents\\QuantiSheet Backups) hold your settings,
 signing key, carrier keys and Back Office data. They stay where they are
 saved; keep them somewhere private.</p>
 {_updates_html()}
 <p>IT can turn off the weather, site lookups, price indexes, DocuSign,
 Dropbox, Send with QuantiLink, package status and automatic error reports
 for everyone, each by its own setting or all at once (the OfflineMode
-setting){_updates_it()} and the AI features (DisableAI).</p>
+setting){_updates_it()}, the AI features (DisableAI) and Claude or
+another AI service with your own key (DisableCloudAI).</p>
 <h3>Deleting your data</h3>
 <p>Your drawings and job folders are yours and stay where you put them.
 QuantiSheet's own settings, recovery copies and price database are in
@@ -378,6 +409,11 @@ def _updates_html():
                 "in the program the error was. It never sends drawings, "
                 "job files, file or folder names, prices, email addresses "
                 "or the log.</p>")
+    if betalicense.is_linux():
+        return ("<p><b>Updates</b>: this copy never checks for, downloads "
+                "or installs updates. To update, download the newer "
+                "AppImage or .deb from quantisheet.com and use it in "
+                "place of this one; your settings and jobs stay.</p>")
     return ("<p><b>Updates</b>: this copy doesn't check for updates; ask "
             "the person or company who gave it to you.</p>")
 
@@ -429,6 +465,8 @@ THIRD_PARTY = [
     ("pywin32 (Windows)", "PSF license", "Outlook email"),
     ("PyObjC (macOS)", "MIT", "Keeping access to picked files in the "
      "Mac App Store copy"),
+    ("keyring (Mac and Linux)", "MIT", "Keeping keys in the system "
+     "keychain"),
     ("Tesseract OCR (optional)", "Apache 2.0", "Making scans searchable"),
     ("Ghostscript (optional)", "GNU AGPL v3", "PDF/A conversion"),
     ("Ollama and Llama 3.2 (optional)", "MIT; Llama 3.2 Community "
@@ -547,7 +585,9 @@ def about_html():
 <p>Drawings, PDF editing, markup, takeoff, estimating, scheduling and
 project control in one program.</p>
 {contact}
-<table cellspacing=0>{license_rows()}{rows}
+<table cellspacing=0>
+<tr><td style='padding:2px 16px 2px 0;color:#888'>Developer</td>
+<td>{html_escape(developer())}</td></tr>{license_rows()}{rows}
 <tr><td style='padding:2px 16px 2px 0;color:#888'>Settings and data</td>
 <td>{html_escape(settings.DIR)}</td></tr>
 <tr><td style='padding:2px 16px 2px 0;color:#888'>Terms</td>

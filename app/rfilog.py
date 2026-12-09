@@ -105,6 +105,7 @@ def add(doc, kind="RFI", **fields):
     it["kind"] = kind
     d["items"].append(it)
     write(doc, d)
+    tag_markup(doc, it)
     return it
 
 
@@ -112,20 +113,84 @@ def update(doc, item_id, **fields):
     d = read(doc)
     for it in d["items"]:
         if it.get("id") == item_id:
+            before = (it.get("page"), it.get("markup"))
             it.update(_clean(fields))
             write(doc, d)
+            if before != (it.get("page"), it.get("markup")):
+                tag_markup(doc, dict(it, page=before[0], markup=before[1]),
+                           remove=True)         # linked somewhere else now
+            tag_markup(doc, it)
             return it
     return None
 
 
 def delete(doc, item_id):
     d = read(doc)
+    gone = [it for it in d["items"] if it.get("id") == item_id]
     keep = [it for it in d["items"] if it.get("id") != item_id]
     if len(keep) == len(d["items"]):
         return False
     d["items"] = keep
     write(doc, d)
+    for it in gone:
+        tag_markup(doc, it, remove=True)
     return True
+
+
+# ---- the markup shows its item's number and status ---------------------------
+# (plan item 18, step 4) The markup an RFI or submittal was raised from
+# carries "[RFI-003 · Open]" as the first line of its comment, kept in step
+# whenever the item is added, changed or deleted, so the Markups List and
+# the note on the drawing say where the question stands.
+import re                                                   # noqa: E402
+
+TAG = re.compile(r"^\[(?:RFI|SUB)-\d+ · [^\]\n]*\]\n?")
+
+
+def tag_of_item(it):
+    return f"[{it.get('number')} · {it.get('status') or 'Open'}]"
+
+
+def tag_markup(doc, it, remove=False):
+    """Write (or take off) the item's tag on its linked markup. Returns
+    True when the markup's comment changed. Never raises: a markup that
+    was deleted since just has nothing to tag."""
+    ref, pno = it.get("markup"), it.get("page")
+    if not isinstance(ref, dict) or not isinstance(pno, int):
+        return False
+    try:
+        from . import annotate
+        if not 0 <= pno < doc.page_count:
+            return False
+        page = doc[pno]                 # kept: the markup lives on it
+        found = annotate.find_annots(page, ref)
+        if not found:
+            return False
+        a = found[0]
+        info = a.info or {}
+        old = info.get("content") or ""
+        m = TAG.match(old)
+        if m and it.get("number") and \
+                not m.group(0).startswith(f"[{it['number']} "):
+            if remove:
+                return False            # another item's tag: leave it
+        body = TAG.sub("", old, count=1)
+        new = body if remove else \
+            tag_of_item(it) + ("\n" + body if body else "")
+        if new == old:
+            return False
+        a.set_info(content=new)
+        a.update()
+        return True
+    except Exception:                                     # noqa: BLE001
+        log.warning("markup tag not written", exc_info=True)
+        return False
+
+
+def sync_markups(doc):
+    """Bring every linked markup's tag up to date (for logs made before
+    tags existed). Returns how many markups changed."""
+    return sum(1 for it in items(doc) if tag_markup(doc, it))
 
 
 def is_open(it):
@@ -161,7 +226,7 @@ def from_markup(doc, pno, annot):
     """Fields for an RFI raised from a markup on page `pno`."""
     from . import annotate, sheets
     info = annot.info or {}
-    text = (info.get("content") or "").strip()
+    text = TAG.sub("", info.get("content") or "", count=1).strip()
     subj = info.get("subject") or ""
     if subj.startswith(annotate.TAKEOFF + ":"):
         subj = (subj.split(":", 5) + [""] * 6)[4]

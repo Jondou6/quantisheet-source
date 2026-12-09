@@ -362,17 +362,13 @@ class _FakeOllama(BaseHTTPRequestHandler):
 def test_through_the_local_ai_connection(tmp_path, monkeypatch):
     """The real local-AI path (app/ai/review.py: this computer only, no
     proxy) to an Ollama-shaped server on localhost."""
-    from app.ai import review
+    from app.ai import cloud, review
     srv = HTTPServer(("127.0.0.1", 0), _FakeOllama)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         monkeypatch.setattr(review, "HOST",
                             f"http://127.0.0.1:{srv.server_port}")
-        try:            # the Mac branch has no online AI (app/ai/cloud.py)
-            from app.ai import cloud
-            monkeypatch.setattr(cloud, "enabled", lambda: False)
-        except ImportError:
-            pass
+        monkeypatch.setattr(cloud, "enabled", lambda: False)
         monkeypatch.setattr(review._ollama, "__defaults__",
                             (review.MODEL, review.HOST, False))
         words = [(n, "Line " + chr(75 + k) + " work", q, u, p)
@@ -487,14 +483,9 @@ def test_swapped_spreadsheet_rows_go_on_the_right_lines(tmp_path):
 
 
 def test_ai_box_says_where_the_text_goes(monkeypatch):
-    from app.ai import review
+    from app.ai import cloud, review
     if hasattr(review, "privacy_note"):      # the shared wording (PR 29)
         assert BF.ai_words() == (review.short_name(), review.privacy_note())
-        return
-    try:
-        from app.ai import cloud
-    except ImportError:        # the Mac branch: only the local AI exists
-        assert BF.ai_words() == ("Local AI", "Nothing leaves this PC.")
         return
     monkeypatch.setattr(cloud, "enabled", lambda: False)
     assert BF.ai_words() == ("Local AI", "Nothing leaves this PC.")
@@ -535,10 +526,8 @@ def test_web_calls(tmp_path):
 def test_ai_helper_goes_to_the_picked_ai_not_the_local_one(monkeypatch):
     # Chief, Dec 7 (read from the code): with Claude picked, does the bid
     # form's AI helper still call the local AI? It goes through
-    # review._ollama, which hands the prompt to the picked AI. Only where
-    # the online AI choices exist (PR 29; not on the Mac branch).
-    cloud = pytest.importorskip("app.ai.cloud")
-    from app.ai import review
+    # review._ollama, which hands the prompt to the picked AI.
+    from app.ai import cloud, review
     sent = []
     monkeypatch.setattr(cloud, "enabled", lambda: True)
     monkeypatch.setattr(cloud, "complete", lambda p, json_mode=False:

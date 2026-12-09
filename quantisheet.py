@@ -51,6 +51,12 @@ def main():
     if _is_browser(sys.argv[1:]):
         from app import browserhost
         return browserhost.main()
+    if sys.argv[1:2] == ["mcp"]:
+        # an AI assistant started us as its MCP server: stdin/stdout are
+        # its pipes, so no console is borrowed (app/mcp_server.py)
+        _convert_old_files()
+        from app import mcp_server
+        return mcp_server.main(sys.argv[2:])
     _convert_old_files()
     args = [a for a in sys.argv[1:] if a != "--new-window"]   # File > New
     # files and folders for the window: one or several PDFs, a zipped

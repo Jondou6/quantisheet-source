@@ -106,13 +106,76 @@ class ContactDialog(QDialog):
         self.accept()
 
 
+class BulkDialog(QDialog):
+    """Edit Selected: tick a field to change it on every selected
+    company; an unticked field is left as each company has it."""
+
+    def __init__(self, parent=None, count=0):
+        super().__init__(parent)
+        self.setWindowTitle("Edit Selected Companies")
+        v = QVBoxLayout(self)
+        top = QLabel(f"Tick what to change on the <b>{count}</b> selected "
+                     "companies. Anything not ticked stays as it is.")
+        top.setWordWrap(True)
+        v.addWidget(top)
+        form = QFormLayout()
+        self.rows = {}
+        for key, label in (("division", "CSI division"), ("trade", "Trade"),
+                           ("type", "Type"), ("city", "City"),
+                           ("state", "State"),
+                           ("prequal", "Prequalification"),
+                           ("favorite", "★ Favorite"),
+                           ("certs", "Add certification")):
+            if key == "division":
+                w = QComboBox()
+                w.addItems(DIVISIONS)
+            elif key == "prequal":
+                w = QComboBox()
+                w.addItems(subdir.PREQUAL)
+            elif key == "favorite":
+                w = QComboBox()
+                w.addItems(["Yes", "No"])
+            elif key == "certs":
+                w = QComboBox()
+                w.addItems(subdir.CERTS)
+            else:
+                w = QLineEdit()
+            tick = QCheckBox(label)
+            w.setEnabled(False)
+            tick.toggled.connect(w.setEnabled)
+            form.addRow(tick, w)
+            self.rows[key] = (tick, w)
+        v.addLayout(form)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+
+    def values(self):
+        """(changes, certifications to add) for the ticked rows."""
+        changes, certs = {}, []
+        for key, (tick, w) in self.rows.items():
+            if not tick.isChecked():
+                continue
+            val = w.currentText() if isinstance(w, QComboBox) \
+                else w.text().strip()
+            if key == "certs":
+                certs.append(val)
+            elif key == "favorite":
+                changes[key] = val == "Yes"
+            else:
+                changes[key] = val
+        return changes, certs
+
+
 class DirectoryWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         v = QVBoxLayout(self)
         row = QHBoxLayout()
         self.text = QLineEdit()
-        self.text.setPlaceholderText("Search company, contact, trade, city…")
+        self.text.setPlaceholderText("Search company, contact, trade, city, "
+                                     "phone… (close spellings count)")
         self.text.setClearButtonEnabled(True)
         # filter 250 ms after the last keystroke, not per keystroke over a
         # 36,000-company list (review 3b C5)
@@ -150,6 +213,10 @@ class DirectoryWidget(QWidget):
         for label, icon, fn, tip in (
                 ("New", "new", self.add, "Add a company"),
                 ("Edit", "edit", self.edit, "Edit the selected company"),
+                ("Edit Selected…", "edit", self.edit_many,
+                 "Change the division, trade, state and more on every "
+                 "selected company at once (Ctrl or Shift+click to "
+                 "select several)"),
                 ("★ Favorite", "star", self.favorite,
                  "Favorites are listed first and offered first for bids"),
                 ("Delete", "delete", self.delete, ""),
@@ -185,6 +252,7 @@ class DirectoryWidget(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.table.setSortingEnabled(True)
         self.table.horizontalHeader().setSectionResizeMode(
             1, QHeaderView.Stretch)
@@ -243,7 +311,10 @@ class DirectoryWidget(QWidget):
                                 "; ".join(bits) + more + "</span>")
         else:
             self.alerts.setText("")
+        meant = subdir.did_you_mean(self.text.text(), self.contacts) \
+            if rows and self.text.text().strip() else ""
         self.note.setText(
+            (f"Showing {meant}. " if meant else "") +
             f"{len(rows)} of {len(self.contacts)} contacts. Kept only on this "
             f"computer ({subdir.path()}) - never in the program or an "
             "installer.")
@@ -255,6 +326,12 @@ class DirectoryWidget(QWidget):
             return None
         return subdir.get(self.table.item(r, 0).data(Qt.UserRole),
                           self.contacts)
+
+    def selected_ids(self):
+        """Every selected row's contact id, top to bottom."""
+        rows = sorted({i.row() for i in self.table.selectedIndexes()})
+        return [self.table.item(r, 0).data(Qt.UserRole) for r in rows
+                if self.table.item(r, 0) is not None]
 
     def _reload(self):
         self.contacts = subdir.load()
@@ -284,7 +361,34 @@ class DirectoryWidget(QWidget):
         self._reload()
         return out
 
+    def edit_many(self, changes=None, add_certs=None):
+        """Change the same fields on every selected company."""
+        ids = self.selected_ids()
+        if not ids:
+            QMessageBox.information(
+                self, "Company Directory",
+                "Select the companies first. Ctrl+click or Shift+click "
+                "selects several, Ctrl+A selects the whole list shown.")
+            return 0
+        if changes is None:
+            dlg = BulkDialog(self, len(ids))
+            if not dlg.exec():
+                return 0
+            changes, add_certs = dlg.values()
+        if not changes and not add_certs:
+            return 0
+        n = subdir.update_many(ids, changes, add_certs or ())
+        self._reload()
+        return n
+
     def favorite(self):
+        ids = self.selected_ids()
+        if len(ids) > 1:                # several: all on, or all off
+            picked = [subdir.get(i, self.contacts) for i in ids]
+            on = not all(c and c.get("favorite") for c in picked)
+            subdir.update_many(ids, {"favorite": on})
+            self._reload()
+            return on
         c = self.selected()
         if c is None:
             return None
@@ -293,6 +397,16 @@ class DirectoryWidget(QWidget):
         return on
 
     def delete(self, confirm=True):
+        ids = self.selected_ids()
+        if len(ids) > 1:
+            if confirm and QMessageBox.question(
+                    self, "Company Directory",
+                    f"Delete the {len(ids)} selected companies? This "
+                    "can't be undone.") != QMessageBox.Yes:
+                return 0
+            n = subdir.remove_many(ids)
+            self._reload()
+            return n
         c = self.selected()
         if c is None:
             return 0

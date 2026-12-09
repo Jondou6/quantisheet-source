@@ -29,6 +29,21 @@ class NeedScale(RuntimeError):
     pass
 
 
+def low_confidence_note(cands):
+    """A plain warning when nearly everything found is a guess: on an
+    aerial site plan Review Takeoff proposed 26 "walls" at 0.40-0.55
+    (stress test, Dec 5). "" otherwise."""
+    found = [c for c in cands if not c.get("missing")]
+    if len(found) < 3:
+        return ""
+    low = sum(1 for c in found if c.get("conf", 0) < 0.6)
+    if low < 0.8 * len(found):
+        return ""
+    return (f"{low} of {len(found)} finds are low confidence (under 0.60). "
+            "This sheet may not be a floor plan (a site plan, an aerial or "
+            "a detail) - reject what isn't real, or press Cancel.")
+
+
 def _room_conf(r):
     if r.get("per_tag"):
         return 0.7
@@ -264,6 +279,12 @@ if QDialog is not None:
             self.items = review_order(cands)
             self.setWindowTitle("Auto Takeoff - review (lowest confidence first)")
             lay = QVBoxLayout(self)
+            warn = low_confidence_note(self.items)
+            if warn:
+                w = QLabel(warn)
+                w.setWordWrap(True)
+                w.setStyleSheet("color:#8a5a00")
+                lay.addWidget(w)
             self.info = QLabel("")
             lay.addWidget(self.info)
             t = self.table = QTableWidget(len(self.items), len(self.COLS))

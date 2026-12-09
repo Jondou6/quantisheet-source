@@ -77,6 +77,9 @@ S_LAST = "update_last_check"          # epoch seconds of the last attempt
 S_SKIP = "update_skip_version"        # "1.0.3": don't offer this one
 S_WAITING = "update_waiting"          # {"version", "notes"} offered, not in
 S_SEEN = "update_seen_version"        # the version that last ran
+S_FETCHING = "update_fetching"        # an automatic download is under way
+#                                       (left set = QuantiSheet was closed
+#                                       before it finished: check again)
 S_READY = "update_ready"              # downloaded and checked, installs on
 #                                       close / next start (Dec 3, Jon)
 
@@ -195,6 +198,10 @@ def due(now=None):
         last = float(settings.get(S_LAST) or 0)
     except (TypeError, ValueError):
         last = 0.0
+    # Dec 4: QuantiSheet was closed while an update was still downloading -
+    # the next start picks it up again instead of waiting a day
+    if settings.get(S_FETCHING):
+        return True
     # a clock set back (last in the future) counts as due
     return last <= 0 or last > now or now - last >= INTERVAL
 

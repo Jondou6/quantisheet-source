@@ -122,6 +122,12 @@ class GenerateSetDialog(QDialog):
         from .genset import brief
 
         def done(up):
+            from .ai import review
+            if up and review.where() != "pc":
+                self.ai.setText(f"AI: {review.ai_name()} reads the brief and "
+                                "writes the project notes. "
+                                + review.privacy_note())
+                return
             self.ai.setText("Local AI: running - it reads the brief and "
                             "writes the project notes." if up else
                             "Local AI: not running - the brief is read by "

@@ -12,6 +12,23 @@ OUT_DIR (default web_app/dist) gets:
     web-qs.js            this web version's own page script
     web-edit.js          full PDF editing (text, white-out, redact, shapes,
                          pages), with pdf-lib.min.js (pdf-lib 1.17.1, MIT)
+    web-redact.js        redaction that keeps the page as text (the
+                         desktop's, run by the PDF engine) and Search & Redact
+    web-sign.js          Fill & Sign: signature, initials, text, check
+                         marks and the date, placed with a finger
+    web-phone.js         the phone layout (under 700 px): the same tools in
+                         touch-sized bars along the top and bottom
+    web-tablet.js        the iPad layout: the desktop's, sized for fingers
+    web-pdf.js           PDF Tools: links, stamps, bookmarks, page clean-up
+                         and accessibility, with the desktop's own code
+    web-ocr.js           Make Searchable (OCR): scanned pages read on the
+                         device (ocr/: tesseract.js 7, Apache-2.0, with its
+                         English data), written by the desktop's OCR code
+    web-protect.js       Password & Split: password protect, remove
+                         security, split and extract (the desktop's code)
+    web-bidprep.js       Bid Prep: the spec book's bid forms, insurance,
+                         LDs, builder's risk, allowances, alternates and
+                         unit prices with their pages; clickable contents
 and release/web/quantisheet-web-<version>.zip beside it.
 
 Nothing in it talks to a server: the PDF is opened from the device and
@@ -31,8 +48,10 @@ OLD_LINES = ('  <script src="../../core.js"></script>\n'
              '  <script src="../../viewer-qs.js"></script>\n'
              '  <script src="../../takeoff.js"></script>\n')
 SCRIPTS = ("pdf-lib.min.js", "web-qs.js", "takeoff.js", "web-edit.js",
-           "web-jobs.js", "web-py.js", "web-estimate.js", "web-bid.js",
-           "web-calc.js")
+           "web-redact.js", "web-jobs.js", "web-py.js", "web-estimate.js", "web-bid.js",
+           "web-calc.js", "web-pdf.js", "web-bidprep.js",
+           "web-sign.js", "web-phone.js", "web-tablet.js",
+           "web-ocr.js", "web-protect.js")
 
 # Web stage W3: the desktop's own estimating code, run in the browser by
 # Pyodide 0.29.5 (Python 3.13, WebAssembly) with PyMuPDF 1.26.3. The
@@ -58,13 +77,18 @@ PYODIDE_SHA = {
 # wheels Chief adds later are taken when present (their sha256 in README)
 # loaded only when a tool needs them (the revision tracker's sheet
 # alignment): numpy and OpenCV, from the same release (sha256 below)
+# segno (pure Python, BSD-3-Clause) draws QR codes for PDF Tools > Add a
+# QR Code; from PyPI, installed from this folder the first time it's used
 PYODIDE_OPTIONAL = ("numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
-                    "opencv_python-4.11.0.86-cp313-cp313-pyemscripten_2025_0_wasm32.whl")
+                    "opencv_python-4.11.0.86-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+                    "segno-1.6.6-py3-none-any.whl")
 PYODIDE_SHA_OPTIONAL = {
     "numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl":
         "800c98edc0c864dfa49f07005680c699b4b42b84eae1f8cb19d35b3634e7f05c",
     "opencv_python-4.11.0.86-cp313-cp313-pyemscripten_2025_0_wasm32.whl":
         "eb9feb15145b633f2bdc7e9a4758d73dab5be2904d34433391c86e8734c033d9",
+    "segno-1.6.6-py3-none-any.whl":
+        "28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7",
 }
 CORE_FILES = ("pyodide.js", "pyodide.mjs", "pyodide.asm.js", "pyodide.asm.wasm",
               "python_stdlib.zip", "pyodide-lock.json")
@@ -89,13 +113,36 @@ INDEX = """<!doctype html>
 
 
 # The web stage (Jon's order, Dec 1: W1 editing, W2 jobs, W3 estimate, W4
-# bid tools, W5 the rest). Part of the web version's own number, so each
-# stage is a new number even when the desktop's hasn't moved.
-WEB_STAGE = "w5k"
+# bid tools, W5 the rest; W6 the phone and iPad layouts, web-phone.js and
+# web-tablet.js). Part of the
+# web version's own number, so each stage is a new number even when the
+# desktop's hasn't moved.
+WEB_STAGE = "w6u"  # w6t (w6p + Bid Prep, Make Searchable (OCR), Password & Split, redaction that keeps text) + a phone starts on its main tools, not in Edit
+
+
+def build_id():
+    """The commit the build is made from (git short sha, "-changes" when
+    the folder has uncommitted changes); "" outside git."""
+    import subprocess
+    try:
+        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
+                             capture_output=True, text=True, check=True
+                             ).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain",
+                                "--untracked-files=no"], cwd=ROOT,
+                               capture_output=True, text=True, check=True
+                               ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    return sha + ("-changes" if dirty else "")
 
 
 def web_version():
-    return f"{version()}-{WEB_STAGE}"
+    """1.1.60-w6l-<commit>: the stage (QS_WEB_STAGE or --stage overrides
+    WEB_STAGE, for a test build) and the commit it was built from."""
+    stage = os.environ.get("QS_WEB_STAGE") or WEB_STAGE
+    bid = build_id()
+    return f"{version()}-{stage}" + (f"-{bid}" if bid else "")
 
 
 def version():
@@ -116,6 +163,12 @@ def viewer_page(text):
         "<!-- Open in QuantiSheet: the only change to Mozilla's viewer page -->",
         "<!-- QuantiSheet on the web: the only change to Mozilla's viewer "
         "page -->")
+    # the page reaches under an iPhone's home bar and notch; the toolbar
+    # and the bottom bars pad themselves by the safe area (env(...))
+    vp = 'content="width=device-width, initial-scale=1, maximum-scale=1"'
+    if vp not in text:
+        raise SystemExit("viewer.html: the viewport line moved; update build_web_app.py")
+    text = text.replace(vp, vp[:-1] + ', viewport-fit=cover"')
     if "<title>" in text:
         start = text.index("<title>")
         end = text.index("</title>", start)
@@ -127,18 +180,31 @@ def build(out):
     if os.path.isdir(out):
         shutil.rmtree(out)
     os.makedirs(out)
-    shutil.copytree(os.path.join(EXT, "pdfjs"), os.path.join(out, "pdfjs"))
+    for need in ("pdf.mjs", "pdf.worker.mjs"):
+        if not os.path.isfile(os.path.join(EXT, "pdfjs", "build", need)):
+            raise SystemExit(f"browser_extension/pdfjs/build/{need} is "
+                             "missing: the viewer can't open a PDF without "
+                             "it (PDF.js 4.10.38)")
+    shutil.copytree(os.path.join(EXT, "pdfjs"), os.path.join(out, "pdfjs"),
+                    ignore=shutil.ignore_patterns("*.map"))
     viewer = os.path.join(out, "pdfjs", "web", "viewer.html")
     with open(viewer, encoding="utf-8") as f:
         text = viewer_page(f.read())
     with open(viewer, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     shutil.copy2(os.path.join(EXT, "takeoff.js"), out)
-    for name in ("web-qs.js", "web-edit.js", "web-jobs.js", "web-py.js",
-                 "web-estimate.js", "web-bid.js", "web-calc.js", "pdf-lib.min.js",
+    for name in ("web-qs.js", "web-edit.js", "web-redact.js", "web-jobs.js",
+                 "web-py.js",
+                 "web-estimate.js", "web-bid.js", "web-calc.js", "web-pdf.js",
+                 "web-bidprep.js",
+                 "web-sign.js",
+                 "web-phone.js", "web-tablet.js", "web-ocr.js",
+                 "web-protect.js",
+                 "pdf-lib.min.js",
                  "pdf-lib.LICENSE.md"):
         shutil.copy2(os.path.join(ROOT, "web_app", name), out)
     has_py = py_files(out)
+    has_ocr = has_py and ocr_files(out)
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(INDEX)
     with open(os.path.join(out, "version.json"), "w", encoding="utf-8") as f:
@@ -148,11 +214,17 @@ def build(out):
             info["estimate"] = True
             info["packages"] = ["sqlite3"]
             # loaded when a tool asks (web-py.js ensure)
+            have = [n for n in PYODIDE_OPTIONAL
+                    if os.path.isfile(os.path.join(out, "pyodide", n))]
             info["later"] = [{"numpy": "numpy", "opencv_python":
-                              "opencv-python"}[n.split("-")[0]]
-                             for n in PYODIDE_OPTIONAL
-                             if os.path.isfile(os.path.join(out, "pyodide",
-                                                            n))]
+                              "opencv-python", "segno": "segno"}[
+                                  n.split("-")[0]] for n in have]
+            # pure-Python wheels that aren't Pyodide packages: installed
+            # from the file (web-py.js ensure)
+            info["wheels"] = {n.split("-")[0]: n for n in have
+                              if n.endswith("-py3-none-any.whl")}
+        if has_ocr:
+            info["ocr"] = True             # web-ocr.js: Make Searchable
         json.dump(info, f)
     check_public(out)
     return out
@@ -306,7 +378,11 @@ def py_files(out):
     src = pyodide_dir()
     core = os.path.join(src, PYODIDE_CORE)
     if not os.path.isfile(core):
-        print("note: no Pyodide files in", src, "- Estimate left out")
+        print(f"note: {PYODIDE_CORE} isn't in {src} - Estimate and Fill Bid "
+              "Form are left out of this build. Put the Pyodide files "
+              "there (or set QS_PYODIDE to their folder): "
+              f"https://github.com/pyodide/pyodide/releases/download/0.29.5/"
+              f"{PYODIDE_CORE} and the wheels listed in PYODIDE_SHA.")
         return False
     dest = os.path.join(out, "pyodide")
     os.makedirs(dest)
@@ -347,6 +423,84 @@ def py_files(out):
     return True
 
 
+# Make Searchable (OCR, Dec 8): Tesseract in the browser, from npm's own
+# packages (npm pack tesseract.js@7.0.0 tesseract.js-core@7.0.0
+# @tesseract.js-data/eng@1.0.0), kept out of git like Pyodide: they come
+# from QS_OCR (default _incoming/ocr/), checked against these sha256 (the
+# same files as npm's sha512 integrity). Licenses: tesseract.js and
+# tesseract.js-core Apache-2.0; the English data is Google's tessdata_best
+# (Apache-2.0), integerised by the tesseract.js project (its package says
+# MIT). Every file the page loads is here: the page never asks a CDN.
+OCR_SHA = {
+    "tesseract.js-7.0.0.tgz":
+        "9a93bf51c3387f945d10a24bf8b3a4bf2e45c7c7161b8242aafbaf9d3c4b606a",
+    "tesseract.js-core-7.0.0.tgz":
+        "ba584355515eaff877552022853c0e71f2cb70466e759d1d6940484929718ee0",
+    "tesseract.js-data-eng-1.0.0.tgz":
+        "c9bddf2e2f0a214ac7918f3f4a3caf45e09ce8674fe26662ae7787ac8927f7bb",
+}
+# (package, file in it, where it goes under ocr/)
+OCR_FILES = (
+    ("tesseract.js-7.0.0.tgz", "package/dist/tesseract.min.js",
+     "tesseract.min.js"),
+    ("tesseract.js-7.0.0.tgz", "package/dist/worker.min.js", "worker.min.js"),
+    ("tesseract.js-7.0.0.tgz", "package/LICENSE.md",
+     "LICENSE-tesseract.js.txt"),
+    # the LSTM-only cores (the English data has no legacy model): with
+    # SIMD (current Safari, Chrome, Edge, Firefox) and without
+    ("tesseract.js-core-7.0.0.tgz", "package/tesseract-core-simd-lstm.wasm.js",
+     "core/tesseract-core-simd-lstm.wasm.js"),
+    ("tesseract.js-core-7.0.0.tgz", "package/tesseract-core-lstm.wasm.js",
+     "core/tesseract-core-lstm.wasm.js"),
+    ("tesseract.js-core-7.0.0.tgz", "package/LICENSE",
+     "LICENSE-tesseract.js-core.txt"),
+    ("tesseract.js-data-eng-1.0.0.tgz",
+     "package/4.0.0_best_int/eng.traineddata.gz", "lang/eng.traineddata.gz"),
+)
+OCR_NOTICE = """Make Searchable (OCR) in QuantiSheet on the web reads scanned pages
+on the device with these, unchanged from npm:
+
+tesseract.js 7.0.0        Apache-2.0   LICENSE-tesseract.js.txt
+tesseract.js-core 7.0.0   Apache-2.0   LICENSE-tesseract.js-core.txt
+  (Tesseract OCR 5, Apache-2.0, built for WebAssembly)
+lang/eng.traineddata.gz   from @tesseract.js-data/eng 1.0.0: Google's
+  tessdata_best English model (Apache-2.0,
+  https://github.com/tesseract-ocr/tessdata_best), integerised by the
+  tesseract.js project
+"""
+
+
+def ocr_dir():
+    return os.environ.get("QS_OCR") or os.path.join(ROOT, "_incoming", "ocr")
+
+
+def ocr_files(out):
+    """ocr/ (the checked Tesseract files) beside the page. Without them
+    the page still works; Make Searchable then says it isn't in this
+    build."""
+    import tarfile
+    src = ocr_dir()
+    if not all(os.path.isfile(os.path.join(src, n)) for n in OCR_SHA):
+        print("note: no OCR files in", src, "- Make Searchable left out")
+        return False
+    for name, want in OCR_SHA.items():
+        if _sha(os.path.join(src, name)) != want:
+            raise SystemExit(f"{name}: sha256 doesn't match - not built")
+    dest = os.path.join(out, "ocr")
+    for pkg, member, rel in OCR_FILES:
+        with tarfile.open(os.path.join(src, pkg), "r:gz") as t:
+            m = t.getmember(member)
+            if not m.isfile():
+                raise SystemExit(f"{pkg}: {member} isn't a file")
+            path = os.path.join(dest, *rel.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with t.extractfile(m) as f, open(path, "wb") as g:
+                shutil.copyfileobj(f, g)
+    with open(os.path.join(dest, "NOTICE.txt"), "w", encoding="utf-8") as f:
+        f.write(OCR_NOTICE)
+    return True
+
+
 def zip_it(out):
     rel = os.path.join(ROOT, "release", "web")
     os.makedirs(rel, exist_ok=True)
@@ -363,6 +517,10 @@ def main(argv):
     if "--no-estimate" in argv:          # a build without the engine
         argv = [a for a in argv if a != "--no-estimate"]
         os.environ["QS_PYODIDE"] = os.path.join(ROOT, "_no_pyodide_")
+    if "--stage" in argv:                # a test build: --stage w6s
+        k = argv.index("--stage")
+        os.environ["QS_WEB_STAGE"] = argv[k + 1]
+        argv = argv[:k] + argv[k + 2:]
     out = argv[0] if argv else os.path.join(ROOT, "web_app", "dist")
     build(out)
     size = sum(os.path.getsize(os.path.join(b, f))

@@ -43,3 +43,31 @@ def test_getting_better_is_not_a_regression():
     now["scales"]["x"]["2"] = ["check", '1" = 10\'']
     assert g.compare(BASE, now) == []
     assert g.summary(now) == "rooms 3/3, x scales 3/3"
+
+
+def test_report_gives_the_numbers_and_names_nothing(tmp_path):
+    now = _copy(BASE)
+    now["scales"] = {"example job name": {
+        "1": ["ok", '1/4" = 1\'-0"'], "2": ["none", None],
+        "3": ["check", '1" = 20\''], "4": ["none", None]}}
+    why = {"example job name": {"2": "nts", "4": ""}}
+    text = g.report(now, why=why, day="December 8, 2026", version="9.9.9")
+    assert "December 8, 2026" in text and "QuantiSheet 9.9.9" in text
+    assert "| Rooms checked | 3 |" in text
+    assert "| Within the allowed difference | 2 (67%) |" in text
+    assert "| Typical difference (median) | 3.0% |" in text
+    assert "| Largest difference | 20.0% |" in text
+    # 4 sheets: 2 read, 1 not to scale, 1 missed -> 2 of the 3 that have one
+    assert "| Set A | 4 | 2 | 1 | 1 | 67% |" in text
+    assert "example job name" not in text
+    for room in ("101", "102", "103"):
+        assert f" {room} " not in text
+    p = g.write_report(now, str(tmp_path / "out" / "r.md"))
+    assert open(p, encoding="utf-8").read().startswith(
+        "# QuantiSheet takeoff accuracy")
+
+
+def test_report_says_so_when_nothing_was_measured():
+    text = g.report({"rooms": None, "scales": {}}, why={},
+                    day="December 8, 2026")
+    assert text.count("Not measured in this run") == 2

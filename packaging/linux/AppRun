@@ -1,0 +1,4 @@
+#!/bin/sh
+# Starts QuantiSheet from inside the AppImage (tools/build_linux.py).
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/lib/quantisheet/QuantiSheet" "$@"

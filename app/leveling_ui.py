@@ -151,9 +151,10 @@ class LevelingDialog(QDialog):
         b.clicked.connect(lambda: self.export())
         b = bb.addButton("Read a Proposal with AI…",
                          QDialogButtonBox.ActionRole)
+        from .ai import review
         b.setToolTip("For a proposal with lines that weren't read or that "
-                     "don't add up: the AI on this PC reads it (nothing "
-                     "leaves the computer). Only values found in the quote "
+                     f"don't add up: {review.ai_name()} reads it "
+                     f"({review.privacy_note()}) Only values found in the quote "
                      "word for word are offered, and you accept each one")
         b.clicked.connect(lambda: self.read_with_ai())
         bb.rejected.connect(self.reject)

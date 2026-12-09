@@ -1283,6 +1283,16 @@ def check(path_or_doc, sheet, plan):
 
 # ---- the whole job -------------------------------------------------------------------
 
+def _clear_own(doc):
+    """Take off the boxes an earlier fill put on (qs_...), so filling a
+    filled form again reads it as it was blank: their amounts aren't
+    taken for words printed on the form, nor do they split its cells."""
+    for page in doc:
+        for w in list(page.widgets() or []):
+            if (w.field_name or "").startswith("qs_"):
+                page.delete_widget(w)
+
+
 def run(pdf_path, sheet_path, out_path, pages=None, ai=None, only_form=False):
     """Spreadsheet -> filled bid form PDF -> math check. pages: 0-based
     form pages (default: found). only_form: save just the form's pages.
@@ -1293,6 +1303,7 @@ def run(pdf_path, sheet_path, out_path, pages=None, ai=None, only_form=False):
     if doc.needs_pass:
         raise FillError("That PDF is password-protected. Open it with the "
                         "password and save a copy first.")
+    _clear_own(doc)
     if pages is None:
         pages = guess_form_pages(doc, len(sheet["items"]))
     form = find_lines(doc, pages)
@@ -1622,6 +1633,14 @@ def final_words(c):
     return "base bid" if alts and t == base else "total"
 
 
+def base_words(c):
+    """The form's Total line, named for the screen: "Base bid" when
+    alternates sit under it, so it isn't read as the whole bid."""
+    kinds = {a["kind"] for a in c.get("after") or []}
+    return "Base bid" if kinds & {"alt", "item"} and "markup" not in kinds \
+        else "Total"
+
+
 def summary(res):
     """Plain words for the screen: what was filled and the math check."""
     c = res["check"]
@@ -1630,7 +1649,8 @@ def summary(res):
     pages = ", ".join(str(p + 1) for p in res["form"]["pages"])
     s = (f"Filled {filled} line(s) on page(s) {pages}"
          + (f"; {printed} already printed on the form" if printed else "")
-         + f". Total {money(c['total_pdf'] if c['total_pdf'] is not None else c['total_sum'])}.")
+         + f". {base_words(c)} "
+         f"{money(c['total_pdf'] if c['total_pdf'] is not None else c['total_sum'])}.")
     if c["ok"]:
         s += (" Math checked: every line's quantity x unit price matches, "
               "and the total is the sum of the lines"
@@ -1640,7 +1660,7 @@ def summary(res):
         s += " Check these before sending:\n- " + "\n- ".join(c["problems"])
     rows = [a for a in c.get("after") or [] if a["amount_pdf"] is not None]
     if rows:
-        s += "\nUnder the total: " + "; ".join(
+        s += f"\nUnder the {base_words(c).lower()}: " + "; ".join(
             f"{a['label'][:50]} {money(a['amount_pdf'])}" for a in rows) + "."
     if c.get("notes"):
         s += "\nGood to know:\n- " + "\n- ".join(c["notes"])

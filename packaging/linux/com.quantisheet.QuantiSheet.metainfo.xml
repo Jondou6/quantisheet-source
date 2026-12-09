@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.quantisheet.QuantiSheet</id>
+  <name>QuantiSheet</name>
+  <summary>Construction takeoff and PDF editing</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <developer id="com.quantisheet">
+    <name>Allstate Services LLC</name>
+  </developer>
+  <description>
+    <p>QuantiSheet is a construction takeoff and PDF editor. Open any plan PDF, set its scale and take off lengths, areas and counts right on the drawing. The quantities add up by sheet and for the job.</p>
+    <p>Edit the PDF itself: add text, white-out, shapes, highlights, clouds and pictures, compare two revisions of a sheet, and add, remove or reorder pages. Fill in forms and sign.</p>
+    <p>Beyond takeoff: estimates and cost books, bid tabs, a Gantt scheduler, RFI and transmittal forms, and a service desk for work orders.</p>
+    <p>Your plans stay on your computer. QuantiSheet needs no account and works with no internet connection.</p>
+  </description>
+  <launchable type="desktop-id">com.quantisheet.QuantiSheet.desktop</launchable>
+  <url type="homepage">https://quantisheet.com/</url>
+  <url type="vcs-browser">https://github.com/Jondou6/quantisheet-source</url>
+  <update_contact>support_AT_quantisheet.com</update_contact>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>quantisheet</binary>
+    <mediatype>application/pdf</mediatype>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

@@ -8,6 +8,7 @@ from ..annotate import apply_op, KINDS  # noqa: F401  (re-exported)
 
 # ops that only add something, so order does not matter
 COMMUTATIVE = {"add_highlight", "add_underline", "add_strike", "add_rect",
+               "add_squiggly",
                "add_ellipse", "add_cloud", "add_count", "add_stamp",
                "add_text", "add_note"}
 # ops that change or remove existing content

@@ -7,11 +7,20 @@ doesn't give the secret away. A plain value from an older version is
 encrypted the first time it is read.
 
 protect()/unprotect() do the same for raw bytes (the signing key's
-passphrase). On macOS (Dec 4, Mac port) the same calls encrypt with
-AES-256-GCM under a random key kept in the user's login Keychain
-(app/mackeychain.py); values are stored as "keychain:<base64>". On other
-systems (Linux) there is no DPAPI: values stay as they were, and a
-warning is logged once.
+passphrase). Off Windows there is no DPAPI.
+
+Off Windows (Mac, Linux; Dec 7, chief's test of PR 29: AI keys sat in
+settings.json as plain text there), set_secret()/get_secret() keep the
+value in the system's own keychain instead - the macOS Keychain or the
+Linux Secret Service - through the `keyring` package, and settings only
+hold "keyring:<name>". Where neither exists (no keyring package, or a
+Linux PC with no keyring running) values stay as they were, a warning is
+logged once, and storage() says so, so the program can tell the user
+before it saves a key that way.
+
+On macOS (Dec 4, Mac port) the same calls encrypt with AES-256-GCM under a
+random key kept in the user's login Keychain (app/mackeychain.py); values
+are stored as "keychain:<base64>", and `keyring` is not used there.
 """
 import base64
 import logging
@@ -22,7 +31,10 @@ from . import settings
 log = logging.getLogger(__name__)
 PREFIX = "dpapi:"
 MAC_PREFIX = "keychain:"
+KEYRING_PREFIX = "keyring:"
+KEYRING_SERVICE = "QuantiSheet"
 _warned = set()
+_keyring_cache = []
 
 
 class _DPAPI:
@@ -104,14 +116,53 @@ def prefix():
 
 
 def available():
+    """Can raw bytes be encrypted (protect/unprotect)? Windows only."""
     return _backend() is not None
+
+
+def _keyring():
+    """The `keyring` module when the system has a real keychain behind it
+    (macOS Keychain, Secret Service), else None. Never on Windows, where
+    DPAPI is used as before."""
+    if sys.platform == "win32":
+        return None
+    if not _keyring_cache:
+        found = None
+        try:
+            import keyring
+            kr = keyring.get_keyring()
+            mod = type(kr).__module__
+            if (getattr(kr, "priority", 0) or 0) > 0 and not (
+                    mod.startswith("keyring.backends.fail")
+                    or mod.startswith("keyring.backends.null")
+                    or mod.startswith("keyrings.alt")):     # plain files
+                found = keyring
+        except Exception:
+            log.info("no system keychain for secrets", exc_info=True)
+        _keyring_cache.append(found)
+    return _keyring_cache[0]
+
+
+def storage():
+    """Where set_secret() keeps values: "windows" (DPAPI), "keychain"
+    (macOS Keychain / Secret Service), or None (not encrypted)."""
+    if available():
+        return "keychain" if _backend() is _MacKeychain else "windows"
+    if _keyring() is not None:
+        return "keychain"
+    return None
+
+
+def encrypted():
+    """True when set_secret() keeps values encrypted on this computer."""
+    return storage() is not None
 
 
 def _warn(what):
     if what not in _warned:
         _warned.add(what)
-        log.warning("%s is not encrypted: Windows DPAPI isn't available on "
-                    "this system, so it is stored as before.", what)
+        log.warning("%s is not encrypted: this system has neither Windows "
+                    "DPAPI nor a keychain, so it is stored as before.", what)
 
 
 def protect(data, what="secret"):
@@ -132,6 +183,18 @@ def unprotect(blob):
 
 def set_secret(key, value):
     value = value or ""
+    kr = None if available() else _keyring()
+    if kr is not None:
+        if value:
+            kr.set_password(KEYRING_SERVICE, key, value)
+            settings.set(key, KEYRING_PREFIX + key)
+        else:
+            try:
+                kr.delete_password(KEYRING_SERVICE, key)
+            except Exception:
+                pass                       # nothing was saved
+            settings.set(key, "")
+        return
     if not value:
         settings.set(key, "")
         return
@@ -161,7 +224,19 @@ def get_secret(key):
                 log.warning("could not decrypt %s (another user or "
                             "computer?)", key, exc_info=True)
                 return ""
-    if available():                     # plain value from an older version
+    if raw.startswith(KEYRING_PREFIX):
+        kr = _keyring()
+        if kr is None:
+            log.warning("%s is in a system keychain that isn't available "
+                        "now", key)
+            return ""
+        try:
+            return kr.get_password(KEYRING_SERVICE, key) or ""
+        except Exception:
+            log.warning("could not read %s from the keychain", key,
+                        exc_info=True)
+            return ""
+    if encrypted():                     # plain value from an older version
         set_secret(key, raw)
     else:
         _warn(key)

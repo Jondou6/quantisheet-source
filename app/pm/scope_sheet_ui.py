@@ -1231,8 +1231,9 @@ class ClarificationsBox(QWidget):
                                 "Pending rows")
         self.imp_btn.clicked.connect(lambda: self.import_from_proposal())
         self.ai_btn = QPushButton("Import with AI…")
-        self.ai_btn.setToolTip("Read the proposal with the AI on this PC "
-                               "(nothing leaves the computer). Only what "
+        from ..ai import review
+        self.ai_btn.setToolTip(f"Read the proposal with {review.ai_name()}"
+                               f" ({review.privacy_note()}) Only what "
                                "is in the quote word for word is offered, "
                                "and you accept each one")
         self.ai_btn.clicked.connect(

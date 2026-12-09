@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog,
 
 from . import bidform_xl as BX
 from .dmoney import c2 as _c2
+from .openfile import open_file as _open_file
 
 
 

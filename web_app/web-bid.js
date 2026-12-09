@@ -11,6 +11,10 @@
 //   Revisions        a newer set or addendum against this one: each
 //                    changed sheet's quantity and bid price change
 //   Pre-bid          sheets reviewed, markups and clouds accounted for
+//   Bid Form from Excel  the estimator's completed spreadsheet put on the
+//                    owner's bid form in this PDF (typed or scanned), the
+//                    PDF's own math, a line-by-line check; the bid form
+//                    pages saved as a file of their own
 (function () {
   "use strict";
   const JOB = "/job/job.pdf", NEXT = "/job/job-next.pdf";
@@ -20,10 +24,11 @@
 
   function W() { return window.QSWeb || {}; }
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
-  function money(v) {
+  function money(v, most) {
+    // most: up to this many decimals (a unit price such as $10.0575)
     if (v === null || v === undefined || v === "") return "";
     const n = Number(v);
-    return (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: most || 2 });
   }
 
   function css() {
@@ -49,6 +54,13 @@
       "#qsBid .red{background:#fad6d2}#qsBid .yel{background:#fff1bd}#qsBid .grn{background:#d6f1de}#qsBid .gry{background:#ebebeb}" +
       "#qsBid select.dec{height:26px}#qsBid input.note{width:100%;min-width:120px;height:26px}" +
       "#qsBid .gap{padding:6px 8px;margin:3px 0;border-radius:4px}" +
+      "#qsBid .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}" +
+      "#qsBid .ph{display:none;font-size:11px;color:#b3261e}" +
+      "#qsBid .ask{position:sticky;top:0;z-index:2;background:#fff1bd;border:1px solid #c9a227;border-radius:6px;padding:10px;margin:6px 0}" +
+      "#qsBid .ask button{height:30px;margin:6px 6px 0 0;padding:0 10px;border:1px solid #0e6a60;border-radius:4px;background:#fff;" +
+      "color:#0e6a60;font:600 13px system-ui,sans-serif}" +
+      "@media (max-width:700px){#qsBid .w{display:none}#qsBid .ph{display:block}#qsBid table{font-size:11px}#qsBid .body{padding:0 6px 8px}" +
+      "#qsBid td,#qsBid th{padding:4px 2px}}" +
       "#qsBid .drop{border:2px dashed #9fb3b0;border-radius:6px;padding:10px;text-align:center;color:#4d5f5c;margin:6px 0}";
     document.head.appendChild(s);
   }
@@ -91,11 +103,11 @@
     } finally { busy = false; }
   }
 
-  function pickFile(kind, multiple) {
+  function pickFile(kind, multiple, accept) {
     return new Promise((res) => {
       const i = document.createElement("input");
       i.type = "file";
-      i.accept = "application/pdf,.pdf";
+      i.accept = accept || "application/pdf,.pdf";
       i.multiple = !!multiple;
       i.style.display = "none";
       i.addEventListener("change", async () => {
@@ -331,8 +343,210 @@
     return go();
   }
 
+  // ---- Bid Form from Excel ----------------------------------------------------
+  function download(bytes, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+
+  function jobName() {
+    return ((W().name && W().name()) || "bid form.pdf").replace(/\.pdf$/i, "");
+  }
+
+  async function formTab(body, top) {
+    top.innerHTML = "<button data-a='pick'>Spreadsheet…</button><span class='fn'></span>" +
+      "<label style='font-size:13px'>Form pages <input class='pg' style='width:90px;height:26px' placeholder='found'></label>" +
+      "<button data-a='find'>Find Bid Form</button><button data-a='go'>Fill &amp; Check</button>" +
+      "<button data-a='own'>Bid Form Pages as Own File</button>" +
+      "<button data-a='linked' style='display:none'>Fill from Linked Excel</button>";
+    const fn = top.querySelector(".fn"), pg = top.querySelector(".pg");
+    const linkedBtn = top.querySelector("[data-a=linked]");
+    let linked = null;
+    fn.textContent = files.sheet ? files.sheet.name : "No spreadsheet picked";
+    if (st.formPages) pg.value = st.formPages;
+    pg.onchange = () => { st.formPages = pg.value.trim(); };
+    const sheetPath = async () => (files.sheet ? putFile(files.sheet) : null);
+    const find = () => run(async () => {
+      await window.QSPy.ensure(["numpy"], say);
+      say("Looking for the bid form…");
+      const r = await call("bidform_pages", { sheet: await sheetPath() });
+      if (!r.pages.length) return say("No bid form found. Type its pages (like 13-14).", true);
+      pg.value = st.formPages = ranges(r.pages);
+      say("Bid form on page(s) " + pg.value + " (found by " + r.how + ").");
+      return r;
+    });
+    const SHEETS = ".xlsx,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv";
+    top.querySelector("[data-a=pick]").onclick = async () => {
+      const f = await pickSheet();
+      if (f) { files.sheet = f; fn.textContent = f.name; }
+    };
+    top.querySelector("[data-a=find]").onclick = find;
+    const fill = (note) => run(async () => {
+      if (!files.sheet) return say("Pick the completed spreadsheet first.", true);
+      await window.QSPy.ensure(["numpy"], say);
+      say(note || "Putting the prices on the bid form and checking the math…");
+      const r = await call("bidform_fill", { out: NEXT, sheet: await sheetPath(), pages: pg.value.trim(),
+                                             remember: true, sheet_name: files.sheet.name });
+      // as the desktop asks before saving: a failed check puts nothing in
+      // the job (what Save Job / Save PDF would save) unless confirmed
+      if (!r.math_ok) {
+        drawCheck(r);
+        say(r.problems.length + " thing(s) don't add up - see the red lines.", true);
+        if (!(await confirmIn(body, "The math check found " + r.problems.length + " problem(s). Put these prices on the bid form anyway?",
+                              "Put on the Form Anyway", "Don't"))) {
+          say("Nothing was put on the bid form. Fix the spreadsheet and Fill & Check again.", true);
+          r.kept = false;
+          return r;
+        }
+      }
+      const next = await window.QSPy.readFile(NEXT);
+      if (window.QSEdit && window.QSEdit.reloadBytes) await window.QSEdit.reloadBytes(next);
+      showLinked({ sheet: files.sheet.name, pages: r.pages });
+      pg.value = st.formPages = ranges(r.pages);
+      say(r.math_ok ? "Filled and checked: every line and the total add up." +
+        (r.notes && r.notes.length ? " See \"Good to know\" below." : "") +
+        " Save Job keeps it." :
+        "Put on the form with " + r.problems.length + " thing(s) to check - see the red lines.", !r.math_ok);
+      drawCheck(r);
+      return r;
+    });
+    // a yes/no in the page (confirm() doesn't work in every app's web view)
+    function confirmIn(where, text, yes, no) {
+      return new Promise((res) => {
+        const d = document.createElement("div");
+        d.className = "ask";
+        d.innerHTML = "<div>" + esc(text) + "</div><button data-y>" + esc(yes) + "</button><button data-n>" + esc(no) + "</button>";
+        d.querySelector("[data-y]").onclick = () => { d.remove(); res(true); };
+        d.querySelector("[data-n]").onclick = () => { d.remove(); res(false); };
+        where.prepend(d);
+        where.scrollTop = 0;
+      });
+    }
+    function drawCheck(r) {
+      // on a phone the extra columns go (.w): item, description and the two
+      // amounts stay; a line that doesn't add up is red with its reason
+      // under the description (.ph)
+      let h = "<p style='white-space:pre-wrap'>" + esc(r.summary) + "</p><table><tr><th class='w'>Page</th><th>Item</th>" +
+        "<th>Description</th><th class='n w'>Qty</th><th class='w'>Unit</th><th class='n'>Unit price</th><th class='n'>Extended</th>" +
+        "<th class='n w'>Qty x price</th><th class='n w'>Spreadsheet</th><th class='w'>Check</th></tr>";
+      for (const x of r.lines) {
+        h += "<tr class='" + (x.ok ? (x.printed ? "gry" : "grn") : "red") + "'><td class='n w'>" + x.page +
+          "</td><td style='white-space:nowrap'>" + esc(x.no) + "</td><td>" + esc(x.desc) +
+          (x.note && !x.ok ? "<div class='ph'>" + esc(x.note) + "</div>" : "") + "</td><td class='n w'>" +
+          esc(Number(x.qty).toLocaleString()) + "</td><td class='w'>" + esc(x.unit) + "</td><td class='n'>" + money(x.price, 6) +
+          "</td><td class='n'>" + money(x.ext_pdf) + "</td><td class='n w'>" + money(x.ext_calc) + "</td><td class='n w'>" +
+          money(x.ext_sheet) + "</td><td class='w'>" + (x.ok ? "OK" : "<b>Check</b>") +
+          (x.note ? "<span class='w'>" + esc(" - " + x.note) + "</span>" : "") + "</td></tr>";
+      }
+      h += "<tr><td class='w'></td><td></td><td><b>Total</b></td><td class='w'></td><td class='w'></td><td></td><td class='n'><b>" +
+        money(r.total_pdf) + "</b></td><td class='n w'><b>" + money(r.total_sum) + "</b></td><td class='n w'><b>" +
+        money(r.total_sheet) + "</b></td><td class='w'>" + (r.math_ok ? "OK" : "") + "</td></tr>";
+      // the rows under the total: subtotal, markups, alternates, grand total
+      for (const x of r.after || []) {
+        h += "<tr class='" + (x.ok ? "grn" : "red") + "'><td class='n w'>" + x.page + "</td><td>" + esc(x.no) + "</td><td>" +
+          esc(x.label) + (x.note && !x.ok ? "<div class='ph'>" + esc(x.note) + "</div>" : "") +
+          "</td><td class='w'></td><td class='w'></td><td></td><td class='n'>" + money(x.amount_pdf) + "</td><td class='n w'>" +
+          money(x.amount_calc) + "</td><td class='n w'>" + money(x.amount_sheet) + "</td><td class='w'>" +
+          (x.ok ? "OK" : "<b>Check</b>") + "</td></tr>";
+      }
+      h += "</table>";
+      body.innerHTML = "<div class='scroll'>" + h + "</div>";
+    }
+    top.querySelector("[data-a=go]").onclick = () => fill();
+    // Linked Excel: the filled bid form remembers its spreadsheet and pages.
+    // Where the browser can keep a file (desktop Chrome, Edge) one tap
+    // reads it again; on iPhone and iPad the Files picker opens (a page
+    // can't watch or re-read a file there) and the rest is automatic.
+    function showLinked(l) {
+      linked = l;
+      linkedBtn.style.display = l && l.sheet ? "" : "none";
+      if (l && l.sheet) {
+        linkedBtn.title = "Linked to " + l.sheet;
+        if (!files.sheet) fn.textContent = "Linked to " + l.sheet;
+        if (!pg.value.trim() && l.pages && l.pages.length) pg.value = st.formPages = ranges(l.pages);
+      }
+    }
+    linkedBtn.onclick = async () => {
+      if (!linked) return;
+      if (linked.pages && linked.pages.length) pg.value = st.formPages = ranges(linked.pages);
+      const f = (await kept(linked.sheet)) || (await pickSheet());
+      if (!f) return;
+      if (f.name !== linked.sheet) say("Note: this bid form was linked to " + linked.sheet + "; filling from " + f.name + ".");
+      files.sheet = f; fn.textContent = f.name;
+      const r = await fill("Filling from the linked spreadsheet " + f.name + "…");
+      if (r && r.kept !== false) say((r.math_ok ? "Updated from " + f.name + ": " + (r.final_words || "total") + " " + money(r.final_total != null ? r.final_total : r.total_pdf) + ", math checked." :
+        "Updated from " + f.name + " - " + r.problems.length + " thing(s) to check (red lines).") + " Save Job keeps it.", !r.math_ok);
+    };
+    async function pickSheet() {
+      if (window.showOpenFilePicker) {
+        try {
+          const [h] = await window.showOpenFilePicker({ types: [{ description: "Spreadsheet",
+            accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx", ".xlsm"], "text/csv": [".csv"] } }] });
+          await keep(h);
+          return fromFile(await h.getFile());
+        } catch (e) { if (e && e.name === "AbortError") return null; }
+      }
+      const [f] = await pickFile("sheet", false, SHEETS);
+      return f || null;
+    }
+    async function fromFile(file) {
+      return { name: file.name, path: "/job/sheet-0-" + file.name.replace(/[^\w.\- ]/g, "_"),
+               bytes: new Uint8Array(await file.arrayBuffer()) };
+    }
+    function db() {
+      return new Promise((res, rej) => {
+        const q = indexedDB.open("qs-linked-sheets", 1);
+        q.onupgradeneeded = () => q.result.createObjectStore("h");
+        q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+      });
+    }
+    async function keep(h) {
+      try { const d = await db(); d.transaction("h", "readwrite").objectStore("h").put(h, h.name); } catch (e) { /* not kept */ }
+    }
+    async function kept(name) {
+      try {
+        const d = await db();
+        const h = await new Promise((res) => { const q = d.transaction("h").objectStore("h").get(name);
+          q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
+        if (!h || !h.getFile) return null;
+        if ((await h.queryPermission({ mode: "read" })) !== "granted" &&
+            (await h.requestPermission({ mode: "read" })) !== "granted") return null;
+        return fromFile(await h.getFile());
+      } catch (e) { return null; }
+    }
+    call("bidform_link_get", {}).then((r) => showLinked(r.link)).catch(() => null);
+    top.querySelector("[data-a=own]").onclick = () => run(async () => {
+      if (!pg.value.trim()) { busy = false; await find(); busy = true; }
+      if (!pg.value.trim()) return null;
+      const out = "/job/bid-form-pages.pdf";
+      const r = await call("bidform_extract", { out, pages: pg.value.trim() });
+      download(await window.QSPy.readFile(out), jobName() + " - Bid Form.pdf");
+      say("Saved page(s) " + ranges(r.pages) + " as their own file.");
+      return r;
+    });
+    body.innerHTML = "<p>Open the bid form PDF (or the whole spec book) in QuantiSheet, pick the completed spreadsheet, then " +
+      "Fill &amp; Check. The unit prices and extended amounts go on the form - into its own boxes, or new ones in the blank " +
+      "cells of a scanned form - and the form does its own math: each extended amount is quantity x unit price and the total " +
+      "adds them up. Then every line is checked against the spreadsheet. Both files stay on this device.</p>";
+    return { find };
+  }
+
+  function ranges(pages) {
+    const out = [];
+    for (const p of pages) {
+      const last = out[out.length - 1];
+      if (last && p === last[1] + 1) last[1] = p; else out.push([p, p]);
+    }
+    return out.map(([a, b]) => (a === b ? "" + a : a + "-" + b)).join(", ");
+  }
+
   const TABS = [["spec", "Spec Checklist", specTab], ["level", "Leveling Board", levelTab],
-                ["rev", "Revisions", revTab], ["prebid", "Pre-bid", prebidTab]];
+                ["rev", "Revisions", revTab], ["prebid", "Pre-bid", prebidTab],
+                ["form", "Bid Form from Excel", formTab]];
 
   function showTab(t) {
     tab = t;
@@ -370,7 +584,7 @@
     if (est) {
       const b = est.cloneNode(false);
       b.id = "qsWebBid"; b.textContent = "Bid Tools";
-      b.title = "Spec checklist, leveling board, revisions and pre-bid check for this job";
+      b.title = "Spec checklist, leveling board, revisions, pre-bid check and bid form from Excel for this job";
       b.addEventListener("click", () => open());
       est.after(b);
     }

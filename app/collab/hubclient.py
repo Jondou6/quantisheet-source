@@ -26,8 +26,15 @@ class HubClientError(RuntimeError):
 
 def default_url():
     from .. import policy
-    return (policy.get("RelayURL") or settings.get("hub_url") or
-            settings.get("collab_relay") or "ws://127.0.0.1:8765").strip()
+    from .relaycert import own_relay_url
+    # an old ws:// address of this PC's own relay, saved before Start
+    # Relay made its certificate, is upgraded to wss:// (relaycert)
+    return own_relay_url(
+        policy.get("RelayURL") or settings.get("hub_url") or
+        settings.get("collab_relay") or
+        # this PC's own relay: wss:// once Start Relay made its
+        # certificate (relaycert), else the old plain address
+        settings.get("relay_local_url") or "ws://127.0.0.1:8765").strip()
 
 
 def default_token():
@@ -53,6 +60,48 @@ def web_base(url=None):
     return url
 
 
+def _on_ui_thread():
+    """True when called on the Qt window thread (a QApplication exists)."""
+    import sys
+    import threading
+    if "PySide6.QtCore" not in sys.modules:
+        return False
+    try:
+        from PySide6.QtCore import QCoreApplication, QThread
+        app = QCoreApplication.instance()
+        return app is not None and QThread.currentThread() is app.thread()
+    except Exception:                                     # noqa: BLE001
+        return threading.current_thread() is threading.main_thread()
+
+
+def _off_ui(fn):
+    """fn() run on a worker thread when called on the window's thread, so
+    a slow network step can't freeze the window: it keeps repainting
+    (user input waits, so nothing else starts meanwhile). Elsewhere fn()
+    just runs. Returns fn()'s result or raises what it raised."""
+    if not _on_ui_thread():
+        return fn()
+    import threading
+    from PySide6.QtCore import QEventLoop, QCoreApplication
+    out = {}
+
+    def work():
+        try:
+            out["result"] = fn()
+        except BaseException as e:                        # noqa: BLE001
+            out["error"] = e
+
+    t = threading.Thread(target=work, daemon=True, name="relay-probe")
+    t.start()
+    while t.is_alive():
+        QCoreApplication.processEvents(
+            QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents, 50)
+        t.join(0.02)
+    if "error" in out:
+        raise out["error"]
+    return out.get("result")
+
+
 class HubClient:
     def __init__(self, url=None, token=None, timeout=60):
         self.url = url or default_url()
@@ -72,7 +121,17 @@ class HubClient:
         except InsecureRelay as e:
             raise HubClientError(str(e))
         from . import pin               # PR 16: pinned relay certificate
-        ctx = pin.context(self.url)
+        # Dec 5 (Chief's PR 19 re-check): pin.context() probes the relay
+        # (up to 8 s), so it runs off the window's thread, and whatever it
+        # raises (PinMismatch, a refused or timed-out connection, a TLS
+        # error) comes out as HubClientError like every other failure here
+        try:
+            ctx = _off_ui(lambda: pin.context(self.url))
+        except pin.PinMismatch as e:
+            raise HubClientError(str(e)) from e
+        except Exception as e:                            # noqa: BLE001
+            raise HubClientError(f"Can't reach the relay at {self.url} "
+                                 f"({e}).") from e
 
         def open_(headers):
             kw = {"ssl": ctx} if ctx is not None else {}
@@ -81,7 +140,7 @@ class HubClient:
                          additional_headers=headers, **kw).__enter__()
             if ctx is not None:
                 try:
-                    pin.check_socket(ws.socket)
+                    pin.check_socket(ws.socket, self.url)
                 except pin.PinMismatch:
                     ws.close()
                     raise

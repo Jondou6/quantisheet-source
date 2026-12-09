@@ -167,6 +167,12 @@
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
+    <policy name="DisableCloudAI" class="Both" displayName="$(string.DisableCloudAI)" explainText="$(string.DisableCloudAI_Help)" key="Software\Policies\QuantiSheet" valueName="DisableCloudAI">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
     <policy name="DisableUpdateCheck" class="Both" displayName="$(string.DisableUpdateCheck)" explainText="$(string.DisableUpdateCheck_Help)" key="Software\Policies\QuantiSheet" valueName="DisableUpdateCheck">
       <parentCategory ref="Internet" />
       <supportedOn ref="SUPPORTED_QuantiSheet" />

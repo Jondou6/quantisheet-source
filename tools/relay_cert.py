@@ -24,7 +24,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 # Same lifetime the app uses for its own self-signed signing certificate
 # (app/sign/signer.py). A public CA would use a shorter one; this is private.
-DEFAULT_DAYS = 825
+DEFAULT_DAYS = 397   # Dec 5: iPhones refuse more than 825 days
 DEFAULT_CN = "quantisheet-relay"
 DEFAULT_BITS = 2048
 CERT_EXTS = (".crt", ".cer", ".pem")
@@ -115,8 +115,11 @@ def generate(cert_path, key_path, *, cn=DEFAULT_CN, sans=(), days=DEFAULT_DAYS,
     """
     if not cn or any(c in cn for c in "\r\n\x00"):
         raise ValueError("The certificate name is empty or has a newline.")
-    if days < 1 or days > 8250:
-        raise ValueError("days must be from 1 to 8250.")
+    if days < 1 or days > 825:
+        # Apple devices refuse a server certificate valid for more than
+        # 825 days (NotAfter - NotBefore), so a longer one can't be used
+        raise ValueError("days must be from 1 to 825 (iPhones and Macs "
+                         "refuse a longer certificate).")
     if bits not in (2048, 3072, 4096):
         raise ValueError("bits must be 2048, 3072 or 4096.")
     cert_path = os.path.abspath(cert_path)
@@ -142,15 +145,16 @@ def generate(cert_path, key_path, *, cn=DEFAULT_CN, sans=(), days=DEFAULT_DAYS,
         x509.NameAttribute(NameOID.ORGANIZATION_NAME, "QuantiSheet"),
         x509.NameAttribute(NameOID.COMMON_NAME, cn),
     ])
-    now = datetime.datetime.now(datetime.timezone.utc)
+    start = datetime.datetime.now(datetime.timezone.utc) - \
+        datetime.timedelta(minutes=5)
     cert = (
         x509.CertificateBuilder()
         .subject_name(subject)
         .issuer_name(subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
-        .not_valid_before(now - datetime.timedelta(minutes=5))
-        .not_valid_after(now + datetime.timedelta(days=days))
+        .not_valid_before(start)
+        .not_valid_after(start + datetime.timedelta(days=days))
         .add_extension(x509.BasicConstraints(ca=False, path_length=None),
                        critical=True)
         .add_extension(x509.KeyUsage(

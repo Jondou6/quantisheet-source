@@ -135,13 +135,16 @@ _SCALE_WORD = re.compile(r"\bSCALE\b", re.I)
 # NONE, NTS, or a NONE the OCR cut short ("SCALE: N"): a real scale
 # starts with a digit
 _AFTER_NONE = re.compile(r"\s*:?\s*NONE\b|\s*:\s*N[A-Z]{0,2}\b", re.I)
-_AFTER_SKIP = re.compile(r"\s*:?\s*AS\s+(SHOWN|NOTED)\b", re.I)
+_AFTER_SKIP = re.compile(r"\s*:?\s*AS\s+(SHOWN|NOTED|INDICATED)\b", re.I)
 _BEFORE_SKIP = re.compile(r"NOT\s+TO\s+$", re.I)
+_NO_BEFORE = re.compile(r"(?:^|[^A-Z])NO\s+$")
+# the title block's own line: the scale is on the views, if anywhere
+_AS_SHOWN = re.compile(r"SCALE\s*:?\s*AS\s+(SHOWN|NOTED|INDICATED)\b", re.I)
 
 
 def scale_none(text):
-    """How many views say SCALE: NONE, when every scale note on the sheet
-    says so (0 if any note could be a real scale: a bare 'SCALE:' whose
+    """How many views say SCALE: NONE (or NO SCALE), when every scale note
+    on the sheet says so (0 if any note could be a real scale: a bare 'SCALE:' whose
     value wasn't read, or a graphic scale). The title block's SHEET SCALE:
     AS SHOWN and NOT TO SCALE don't count either way. The words may be on
     separate lines of the sheet's text (SCALE: / NONE)."""
@@ -155,6 +158,9 @@ def scale_none(text):
         before = flat[max(0, m.start() - 9):m.start()].upper()
         if _AFTER_NONE.match(after):
             n += 1
+        elif _NO_BEFORE.search(before) and \
+                not after.lstrip().startswith(":"):
+            n += 1               # Dec 4: details titled "NO SCALE"
         elif after.lstrip().startswith(":") or before.endswith("GRAPHIC "):
             return 0             # a scale note that isn't NONE
         # else the word in a sentence ("Do not scale this document")
@@ -244,6 +250,67 @@ def graphic_labels(text):
         if 2 * n in nums or nums.count(n) > 1:
             return (f'1" = {n}\'', 72.0 / n, "ft")
     return None
+
+
+_BAR_NUM = re.compile(r"^(\d{1,3})(?:'|FT\.?|FEET)?$", re.I)
+BAR_STEPS = (1, 2, 4, 5, 8, 10, 16, 20, 25, 30, 40, 50, 60, 80, 100, 200)
+BAR_TOL = 0.06
+
+
+def bar_scale(words):
+    """(label, pt per ft, 'ft') measured from a graphic scale bar's own
+    labels: "0", N and 2N (or more) printed along one line at even steps,
+    so N feet is the distance from 0 to N on the sheet. Works without a
+    GRAPHIC SCALE title and on a sheet turned either way (C-7's 0-10-20'
+    bar wasn't read, stress test Dec 5). None when no such row."""
+    labs = []
+    for w in words or ():
+        t = str(w[4]).strip()
+        m = _BAR_NUM.match(t)
+        if m:
+            # the tick is under the number, not under a ' or FT after it
+            dx, dy = w[2] - w[0], w[3] - w[1]
+            share = len(m.group(1)) / len(t)
+            if dx >= dy:
+                cx, cy = w[0] + dx * share / 2, (w[1] + w[3]) / 2
+            else:                          # turned text runs down
+                cx, cy = (w[0] + w[2]) / 2, w[1] + dy * share / 2
+            labs.append((int(m.group(1)), cx, cy, max(1.0, min(dx, dy))))
+    zeros = [x for x in labs if x[0] == 0]
+    best = None
+    for z in zeros:
+        for n, x, y, h in labs:
+            if n not in BAR_STEPS:
+                continue
+            for axis in (0, 1):            # along x, or along y (turned)
+                off = abs(y - z[2]) if axis == 0 else abs(x - z[1])
+                if off > 0.6 * max(h, z[3]):
+                    continue
+                d = (x - z[1]) if axis == 0 else (y - z[2])
+                if abs(d) < 4 * min(h, z[3]):
+                    continue
+                more = 0
+                for k, x2, y2, h2 in labs:
+                    if k <= n or k % n:
+                        continue
+                    off2 = abs(y2 - z[2]) if axis == 0 else abs(x2 - z[1])
+                    d2 = (x2 - z[1]) if axis == 0 else (y2 - z[2])
+                    if off2 <= 0.6 * max(h2, z[3]) and d2 * d > 0 and \
+                            abs(abs(d2) / abs(d) - k / n) <= BAR_TOL * k / n:
+                        more += 1
+                if not more:
+                    continue
+                ppu = abs(d) / n
+                if not 0.3 <= ppu <= 100:
+                    continue
+                if best is None or more > best[0]:
+                    best = (more, ppu)
+    if best is None:
+        return None
+    snap = _snap(best[1])
+    if snap:
+        return (snap[0], snap[1], "ft")
+    return (takeoff.scale_text(best[1], "ft"), best[1], "ft")
 
 
 def dimension_scale(page, words=None):
@@ -485,8 +552,10 @@ _ZOOM_CIVIL = re.compile(r"SCALE\W{0,4}1\W{0,3}=\W{0,3}(5|\d{1,3}0)\b",
 
 def detect(doc, pages=None, use_ocr=True, progress=None):
     """One row per page: {page, label, ppu, unit, source ('text', 'ocr',
-    'civil', 'graphic', 'close-up', 'dimensions' or ''), existing (ppu already set or None), dims {ppu, n,
-    agree}, status ('ok', 'check', 'none'), note}."""
+    'civil', 'graphic', 'bar', 'close-up', 'dimensions' or ''), existing (ppu already set or None), dims {ppu, n,
+    agree}, status ('ok', 'check', 'none'), note, and for status 'none'
+    sometimes why: 'nts' (the sheet says it isn't to scale) or 'as_shown'
+    (the title block says AS SHOWN and no view has a scale)}."""
     from . import sheets
     have = annotate.read_scales(doc)
     pages = list(pages if pages is not None else range(doc.page_count))
@@ -556,6 +625,14 @@ def detect(doc, pages=None, use_ocr=True, progress=None):
                 found = [c for c in map(graphic_labels, near_graphic) if c]
                 if found:
                     sc, src = min(found, key=lambda c: -c[1]), "graphic"
+        if sc is None:
+            bw = list(page.get_text("words", textpage=tp)) if has_text \
+                else []
+            bw += [(r.x0, r.y0, r.x1, r.y1, t)          # drawn as outlines
+                   for r, t in ocr_words.get(pno, []) or []]
+            civ = bar_scale(bw)
+            if civ:
+                sc, src = civ, "bar"
         if sc is None and has_text and use_ocr:
             civ = zoom_scale(page)
             if civ:
@@ -571,9 +648,12 @@ def detect(doc, pages=None, use_ocr=True, progress=None):
             if none_n:
                 # Nov 25 (a civil set's detail sheets): it said "no scale
                 # found - set it by hand", which is the wrong advice
+                words = "SCALE: NONE" if re.search(
+                    r"SCALE\s*:?\s*N", " ".join(text.split()), re.I) \
+                    else "NO SCALE"
                 note = (f"{none_n} detail{'s' if none_n > 1 else ''} on "
-                        f"this sheet say{'' if none_n > 1 else 's'} SCALE: "
-                        "NONE (not to scale) - don't measure from it")
+                        f"this sheet say{'' if none_n > 1 else 's'} "
+                        f"{words} (not to scale) - don't measure from it")
         agree = None
         if sc and dims["ppu"] and sc[2] == "ft":
             agree = abs(dims["ppu"] / sc[1] - 1) <= AGREE_TOL
@@ -617,6 +697,11 @@ def detect(doc, pages=None, use_ocr=True, progress=None):
                 row["note"] = ("read from the graphic scale's labels (first "
                                "division taken as 1\") - check it against "
                                "the bar or a known dimension")
+            elif src == "bar" and not agree:
+                row["status"] = "check"
+                row["note"] = ("measured from the graphic scale bar (its "
+                               "0 and the next labels) - check it with a "
+                               "known dimension")
             elif src == "close-up" and not agree:
                 row["status"] = "check"
                 row["note"] = ("read close up beside the graphic scale (OCR)"
@@ -636,6 +721,16 @@ def detect(doc, pages=None, use_ocr=True, progress=None):
                        note=f"no scale written; {dims['n']} dimension strings agree")
         elif not row["note"]:
             row["note"] = "no scale found - set it by hand (Calibrate)"
+            if _AS_SHOWN.search(" ".join(text.split())):
+                # Dec 4: legends, notes, one-line diagrams - the title
+                # block says AS SHOWN and no view has a scale
+                row["why"] = "as_shown"
+                row["note"] = ("the title block says scale AS SHOWN, but no "
+                               "view on this sheet has a scale printed (a "
+                               "legend, notes or diagram sheet has none) - "
+                               "Calibrate only if you need to measure here")
+        if nts:
+            row["why"] = "nts"
         rows.append(row)
     return rows
 
