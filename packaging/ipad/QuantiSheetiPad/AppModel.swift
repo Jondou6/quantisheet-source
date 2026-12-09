@@ -49,6 +49,15 @@ final class AppModel: ObservableObject {
     private(set) var pendingPDFs: [(name: String, data: Data)] = []
     weak var web: WebViewController?
 
+    /// What happened to the last few PDFs iOS handed over. Shown in About,
+    /// kept only in memory on this device, so a tester can screenshot it.
+    @Published private(set) var handoffLog: [String] = []
+    func logHandoff(_ line: String) {
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+        handoffLog.append("\(f.string(from: Date())) \(line)")
+        if handoffLog.count > 30 { handoffLog.removeFirst(handoffLog.count - 30) }
+    }
+
     static let maxOpenBytes = 1_500 * 1024 * 1024
 
     func attach(_ controller: WebViewController) {
@@ -60,8 +69,9 @@ final class AppModel: ObservableObject {
     /// own container (Documents/Inbox, tmp) is a copy; anywhere else (another
     /// app's folder, iCloud Drive, a file provider) is the original.
     func receive(_ url: URL, inPlace: Bool? = nil) {
-        guard url.isFileURL else { return }
+        guard url.isFileURL else { logHandoff("got a link that is not a file: \(url.scheme ?? "?")"); return }
         let scoped = url.startAccessingSecurityScopedResource()
+        logHandoff("iOS handed over \(url.lastPathComponent) (in app's own folder: \(Self.isInsideAppContainer(url)), access granted: \(scoped))")
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
         var data: Data?
@@ -78,6 +88,7 @@ final class AppModel: ObservableObject {
         }
         if let coordError { readError = coordError }
 
+        logHandoff("read \(data?.count ?? -1) bytes" + (readError.map { ", error: \($0.localizedDescription)" } ?? ""))
         guard let bytes = data else {
             alertMessage = "QuantiSheet couldn't read \(url.lastPathComponent)." +
                 (readError.map { "\n\($0.localizedDescription)" } ?? "")
@@ -104,7 +115,10 @@ final class AppModel: ObservableObject {
     }
 
     func flushPending() {
-        guard let web, web.isPageLoaded else { return }
+        guard let web, web.isPageLoaded else {
+            if !pendingPDFs.isEmpty { logHandoff("waiting for the page to finish loading") }
+            return
+        }
         let items = pendingPDFs
         pendingPDFs.removeAll()
         for item in items {
@@ -138,7 +152,7 @@ final class AppModel: ObservableObject {
             web?.isPageLoaded = true
             flushPending()
         case "opened":
-            break
+            logHandoff("page says opened: \(dict["name"] as? String ?? "?")")
         case "foreignDoc":
             // the web app opened a PDF by itself: Save PDF no longer means
             // the file iOS handed over
@@ -152,6 +166,7 @@ final class AppModel: ObservableObject {
         case "openError":
             let name = dict["name"] as? String ?? "The PDF"
             let message = dict["message"] as? String ?? ""
+            logHandoff("page says open error: \(message)")
             alertMessage = "\(name) couldn't be opened. \(message)"
         case "exportBegin":
             if let id = dict["id"] as? String {

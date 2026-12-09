@@ -34,6 +34,7 @@ enum BuildInfo {
 
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var model: AppModel
 
     var body: some View {
         NavigationStack {
@@ -56,6 +57,14 @@ struct AboutView: View {
                         .accessibilityIdentifier("qsAboutWebSource")
                     Link("GNU AGPL-3.0 licence text",
                          destination: URL(string: "https://www.gnu.org/licenses/agpl-3.0.html")!)
+                }
+                if !model.handoffLog.isEmpty {
+                    Section("PDFs opened from other apps (this session)") {
+                        Text(model.handoffLog.joined(separator: "\n"))
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("qsAboutHandoffLog")
+                    }
                 }
                 Section("Other open-source parts") {
                     Text("PDF.js (Apache-2.0), pdf-lib (MIT), Pyodide (MPL-2.0), " +

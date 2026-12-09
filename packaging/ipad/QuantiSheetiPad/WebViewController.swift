@@ -77,26 +77,52 @@ final class WebViewController: NSObject, ObservableObject {
     /// PDFViewerApplication.open({ data }).
     func openPDF(name: String, data: Data) {
         Task { @MainActor in
-            do {
-                _ = try await webView.callAsyncJavaScript(
-                    "window.QSNativeBridge.openBegin(name)",
-                    arguments: ["name": name], in: nil, contentWorld: .page)
-                var offset = 0
-                while offset < data.count {
-                    let end = min(offset + chunkSize, data.count)
-                    let b64 = data.subdata(in: offset..<end).base64EncodedString()
-                    _ = try await webView.callAsyncJavaScript(
-                        "window.QSNativeBridge.openChunk(b64)",
-                        arguments: ["b64": b64], in: nil, contentWorld: .page)
-                    offset = end
+            // A real phone can be slower than the simulator: the page may
+            // still be starting, or reset itself, right after the hand-off
+            // (Jon, Dec 9, build 13: QuantiSheet came up on the start screen
+            // with no PDF and no message). So check that the PDF really is
+            // open afterwards, try once more, and say so if it still is not.
+            for attempt in 1...2 {
+                do {
+                    try await sendPDF(name: name, data: data)
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    let pages = try await webView.callAsyncJavaScript(
+                        "const a = window.PDFViewerApplication; return (a && a.pdfDocument) ? a.pagesCount : 0",
+                        arguments: [:], in: nil, contentWorld: .page) as? Int ?? 0
+                    model?.logHandoff("try \(attempt): \(name) open in the page with \(pages) pages")
+                    if pages > 0 { return }
+                } catch {
+                    model?.logHandoff("try \(attempt): \(name) failed: \(error.localizedDescription)")
+                    if attempt == 2 {
+                        model?.alertMessage = "\(name) couldn't be passed to QuantiSheet. \(error.localizedDescription)"
+                        return
+                    }
                 }
-                _ = try await webView.callAsyncJavaScript(
-                    "await window.QSNativeBridge.openEnd()",
-                    arguments: [:], in: nil, contentWorld: .page)
-            } catch {
-                model?.alertMessage = "\(name) couldn't be passed to QuantiSheet. \(error.localizedDescription)"
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+            if model?.alertMessage == nil {
+                model?.alertMessage = "\(name) was handed to QuantiSheet but did not open. " +
+                    "Tap Open a PDF and pick it from Files, and please tell us this happened."
             }
         }
+    }
+
+    private func sendPDF(name: String, data: Data) async throws {
+        _ = try await webView.callAsyncJavaScript(
+            "window.QSNativeBridge.openBegin(name)",
+            arguments: ["name": name], in: nil, contentWorld: .page)
+        var offset = 0
+        while offset < data.count {
+            let end = min(offset + chunkSize, data.count)
+            let b64 = data.subdata(in: offset..<end).base64EncodedString()
+            _ = try await webView.callAsyncJavaScript(
+                "window.QSNativeBridge.openChunk(b64)",
+                arguments: ["b64": b64], in: nil, contentWorld: .page)
+            offset = end
+        }
+        _ = try await webView.callAsyncJavaScript(
+            "await window.QSNativeBridge.openEnd()",
+            arguments: [:], in: nil, contentWorld: .page)
     }
 }
 
@@ -119,6 +145,15 @@ extension WebViewController: WKNavigationDelegate {
                 self.model?.flushPending()
             }
         }
+    }
+
+    /// iOS stopped the page's process (usually memory, on a large PDF).
+    /// Without this the screen stays blank; load the app again and say why.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        model?.logHandoff("the page's process was stopped by iOS; reloading")
+        model?.alertMessage = "QuantiSheet had to restart its page, most likely because the PDF " +
+            "needed more memory than this device could give. Please open the PDF again."
+        load()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
