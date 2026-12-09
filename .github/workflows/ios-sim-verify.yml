@@ -21,7 +21,7 @@ on:
       mode:
         description: "touch: the touch tests on three devices; store: App Store screenshots (6.9-inch iPhone, 13-inch iPad)"
         type: choice
-        options: [touch, store]
+        options: [touch, share, store]
         default: touch
 
 permissions:
@@ -124,7 +124,13 @@ jobs:
         run: |
           mkdir -p shots
           status=0
-          for key in iphone16pro iphonese ipadair11 ipadpro13; do
+          DEVICES="iphone16pro iphonese ipadair11 ipadpro13"
+          TESTS="TouchUITests"
+          # mode=share: the real Files -> share sheet -> QuantiSheet path, one iPhone
+          if [ "${{ github.event.inputs.mode }}" = "share" ]; then
+            DEVICES="iphone16pro"; TESTS="FilesShareUITests"
+          fi
+          for key in $DEVICES; do
             var="SIM_$(echo $key | tr a-z A-Z)"
             udid="${!var}"
             [ -z "$udid" ] && { echo "skip $key"; continue; }
@@ -132,12 +138,37 @@ jobs:
             xcrun simctl bootstatus "$udid" -b
             # a fresh install every time
             xcrun simctl uninstall "$udid" com.quantisheet.app 2>/dev/null || true
+            if [ "$TESTS" = "FilesShareUITests" ]; then
+              # a PDF in the Files app's "On My iPhone"
+              xcrun simctl launch "$udid" com.apple.DocumentsApp || true
+              sleep 8
+              xcrun simctl terminate "$udid" com.apple.DocumentsApp || true
+              store=$(find "$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Containers/Shared/AppGroup" -maxdepth 2 -name "File Provider Storage" | head -n 1)
+              echo "Files storage: ${store:-NOT FOUND}"
+              python3 - "$store/QS Share Probe.pdf" <<'PY'
+          import sys
+          objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                  b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+                  None, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+          stream = b"BT /F1 24 Tf 72 700 Td (QS SHARE PROBE PLAN) Tj ET"
+          objs[3] = b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream"
+          out = b"%PDF-1.4\n"; offs = []
+          for i, o in enumerate(objs, 1):
+              offs.append(len(out)); out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+          x = len(out)
+          out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+          for o in offs: out += b"%010d 00000 n \n" % o
+          out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, x)
+          open(sys.argv[1], "wb").write(out)
+          PY
+              ls -la "$store"
+            fi
             set +e
             # hard cap of 20 minutes per device (perl alarm; macOS has no timeout)
             perl -e 'alarm shift; exec @ARGV' 1200 xcodebuild test-without-building \
               -project QuantiSheetiPad.xcodeproj -scheme QuantiSheetiPad \
               -destination "id=$udid" -derivedDataPath build/dd \
-              -only-testing:QuantiSheetiPadUITests/TouchUITests \
+              -only-testing:QuantiSheetiPadUITests/$TESTS \
               -test-timeouts-enabled YES \
               -default-test-execution-time-allowance 300 \
               -maximum-test-execution-time-allowance 420 \
@@ -146,7 +177,7 @@ jobs:
             rc=$?
             set -e
             echo "$key: xcodebuild test rc=$rc" | tee -a shots/summary.txt
-            grep -E "\[touch\]|Test Case .*(passed|failed)|error:" "shots/xcodebuild-$key.log" | tee -a shots/summary.txt || true
+            grep -E "\[touch\]|\[share\]|Test Case .*(passed|failed)|error:" "shots/xcodebuild-$key.log" | tee -a shots/summary.txt || true
             [ $rc -ne 0 ] && status=1
             mkdir -p "shots/$key"
             xcrun xcresulttool export attachments --path "build/touch-$key.xcresult" \

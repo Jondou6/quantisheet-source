@@ -134,7 +134,7 @@ jobs:
           # StoreShotsUITests only makes App Store pictures (ios-sim-verify
           # mode=store); it is not a check, and a screenshot timeout in it
           # stopped build 9 (Dec 8)
-          SKIP_TAPS="-skip-testing:QuantiSheetiPadUITests/StoreShotsUITests"
+          SKIP_TAPS="-skip-testing:QuantiSheetiPadUITests/StoreShotsUITests -skip-testing:QuantiSheetiPadUITests/FilesShareUITests"
           if [ "${{ github.event.inputs.skip_tap_tests }}" = "true" ]; then
             SKIP_TAPS="$SKIP_TAPS -skip-testing:QuantiSheetiPadUITests/TouchUITests"
             echo "::warning::finger-tap tests skipped for this build (approved for build 7)"
@@ -156,7 +156,7 @@ jobs:
           # StoreShotsUITests only makes App Store pictures (ios-sim-verify
           # mode=store); it is not a check, and a screenshot timeout in it
           # stopped build 9 (Dec 8)
-          SKIP_TAPS="-skip-testing:QuantiSheetiPadUITests/StoreShotsUITests"
+          SKIP_TAPS="-skip-testing:QuantiSheetiPadUITests/StoreShotsUITests -skip-testing:QuantiSheetiPadUITests/FilesShareUITests"
           if [ "${{ github.event.inputs.skip_tap_tests }}" = "true" ]; then
             SKIP_TAPS="$SKIP_TAPS -skip-testing:QuantiSheetiPadUITests/TouchUITests"
           fi
