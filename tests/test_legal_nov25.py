@@ -58,17 +58,17 @@ def test_third_party_list_has_what_ships():
 
 
 def test_publisher_and_contact_are_filled_in():
-    """Jon, Nov 25: the Terms are with "Jon Dougherty, All State Services
+    """Jon, Dec 9: the Terms are with the company, "Allstate Services
     LLC"; support is support@quantisheet.com; the governing state stays
     generic until his attorney decides; installers keep "QuantiSheet"."""
     t = legal.terms_html()
-    assert 'Jon Dougherty, All State Services LLC ("we")' in t
+    assert 'Allstate Services LLC ("we")' in t
     assert "Questions: support@quantisheet.com." in t
     assert "principal place of business" in t
     assert "support@quantisheet.com" in legal.privacy_html()
     a = legal.about_html()
     assert "mailto:support@quantisheet.com" in a
-    assert "© 2026 Jon Dougherty, All State Services LLC." in a
+    assert "© 2026 Allstate Services LLC." in a
     assert legal._pub()["name"] == "QuantiSheet"
 
 
