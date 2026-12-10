@@ -47,6 +47,14 @@ Without them it still builds, unsigned.
 - The app is pinned to web build 1.1.62-w6v, which fixes the phone edit
   bar. 1.1.60-w6p was never shipped.
 
+### Real-device check (10 Dec 2026)
+Firebase Test Lab, Robo test, signed build 11, free plan: passed with no
+crash on a Pixel 9 (Android 15), Galaxy S23 (Android 15), Galaxy Tab S9
+(Android 14) and a Fujitsu F-01L (Android 8.1). On the F-01L the crawl
+stopped after 3 screens: Test Lab's old phones carry an old web view, and
+the PDF viewer needs Chromium 119 or later. From build 12 the app says so
+at start and asks the user to update "Android System WebView".
+
 ### Order of work
 1. Signing key made, three secrets added (above).
 2. Fixed web build pinned; Android checks and emulator runs pass again.

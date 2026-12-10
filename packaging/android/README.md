@@ -21,6 +21,11 @@ app's data is off.
 Android 8.0 (API 26) and later; built against and targeting Android 16
 (API 36), which Google Play requires for new apps since 31 August 2026.
 
+The bundled PDF viewer needs a web view based on Chromium 119 or later
+("Android System WebView", updated through the app store). On an older
+one the app says so at start instead of showing a blank page
+(`checkWebViewVersion` in `MainActivity.java`).
+
 ## The web build is bundled (offline)
 - `tools/prepare_assets.py` fills `app/src/main/assets/web` with the build
   pinned by `packaging/android/web-manifest.sha256` (1.1.62-w6v), using the

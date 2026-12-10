@@ -205,6 +205,7 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (assets.bundleAvailable()) {
             web.loadUrl(WebAssets.START_URL);
+            checkWebViewVersion();
         } else {
             alert("This copy of QuantiSheet was built without its web files, so it can't start.");
         }
@@ -238,6 +239,63 @@ public final class MainActivity extends Activity {
             web = null;
         }
         super.onDestroy();
+    }
+
+    /**
+     * The bundled PDF viewer (PDF.js 4.10) needs a web view based on
+     * Chromium 119 or later. Android updates the web view through the app
+     * store, apart from the system; on a device where it never was updated
+     * the page stays blank, so say what to do instead.
+     */
+    private static final int MIN_WEBVIEW = 119;
+
+    private void checkWebViewVersion() {
+        String name = "";
+        String pkg = "";
+        try {
+            PackageInfo info = WebView.getCurrentWebViewPackage();
+            if (info != null) {
+                name = info.versionName == null ? "" : info.versionName;
+                pkg = info.packageName == null ? "" : info.packageName;
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "QS webview version unknown: " + e);
+        }
+        int major = webViewMajor(name);
+        Log.i(TAG, "QS webview " + pkg + " " + name);
+        final String shown = name.isEmpty() ? "unknown" : name;
+        if (major > 0 && major < MIN_WEBVIEW) {
+            webViewTooOld(shown);
+            return;
+        }
+        // Version not readable, or something else kept the page from starting.
+        main.postDelayed(() -> {
+            boolean ready;
+            synchronized (readyLock) { ready = pageReady; }
+            if (!ready && !isFinishing()) {
+                Log.w(TAG, "QS not ready after 30 s, webview " + shown);
+                if (major <= 0) webViewTooOld(shown);
+            }
+        }, 30000);
+    }
+
+    /** "119.0.6045.66" gives 119; 0 when it can't be read. */
+    static int webViewMajor(String versionName) {
+        if (versionName == null) return 0;
+        int n = 0, i = 0;
+        while (i < versionName.length() && Character.isDigit(versionName.charAt(i)) && n < 100000) {
+            n = n * 10 + (versionName.charAt(i) - '0');
+            i++;
+        }
+        return n;
+    }
+
+    private void webViewTooOld(String version) {
+        Log.w(TAG, "QS webview too old: " + version);
+        alert("QuantiSheet needs a newer \"Android System WebView\" than this device has "
+                + "(version " + version + "; it needs " + MIN_WEBVIEW + " or later).\n\n"
+                + "Update \"Android System WebView\" (on some devices, \"Chrome\") in your "
+                + "app store, then open QuantiSheet again.");
     }
 
     private void setPageReady(boolean ready) {
