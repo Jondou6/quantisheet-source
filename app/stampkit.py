@@ -8,7 +8,11 @@ where that folder lives in the browser's own storage:
               signature. White can be made see-through.
     text      words in a box, with blanks filled in when the stamp is
               placed: {date} {time} {name} {company} {page} {job}
-              ("RECEIVED {date} by {name}")
+              ("RECEIVED {date} by {name}"), and two that count up by
+              themselves each time the stamp is placed (Dec 10): {number}
+              (1, 2, 3; {number:3} gives 001) and {letter} (A, B ... Z,
+              AA). The stamp keeps where it has got to ("next"), and
+              set_next() starts it somewhere else.
     area      a box cut from a drawing (Snapshot > Make a Stamp)
 
 A stamp is placed as a real PDF stamp (a /Stamp annotation with the
@@ -33,7 +37,11 @@ MAX_PICTURE = 2_000_000           # bytes, after conversion to PNG
 MAX_SIDE = 1600                   # pixels: bigger pictures are shrunk
 BLANKS = (("{date}", "today's date"), ("{time}", "the time"),
           ("{name}", "your name"), ("{company}", "your company"),
-          ("{page}", "the page number"), ("{job}", "the job name"))
+          ("{page}", "the page number"), ("{job}", "the job name"),
+          ("{number}", "a number that counts up"),
+          ("{letter}", "a letter that counts up"))
+_COUNTER = re.compile(r"\{(number(?::\d)?|letter)\}", re.I)
+MAX_NEXT = 999_999
 COLORS = {"Red": "#C0201B", "Blue": "#1E4FB0", "Green": "#1E7A3C",
           "Black": "#202020", "Orange": "#C2570C", "Purple": "#6B3FA0"}
 # ready-made text stamps for construction, offered on first use
@@ -227,6 +235,74 @@ def change_text(stamp_id, text=None, color=None):
     raise StampError("Only word stamps can be changed this way.")
 
 
+def counts(stamp):
+    """True for a word stamp with {number} or {letter} in it."""
+    return bool(stamp) and stamp.get("kind") == "text" and \
+        bool(_COUNTER.search(stamp.get("text") or ""))
+
+
+def next_number(stamp):
+    """The number the stamp will show the next time it is placed."""
+    try:
+        n = int(stamp.get("next", 1))
+    except (TypeError, ValueError):
+        n = 1
+    return max(1, min(MAX_NEXT, n))
+
+
+def set_next(stamp_id, n):
+    """Start a counting stamp at `n` (a number, or a letter such as "D")."""
+    if isinstance(n, str) and re.fullmatch(r"[A-Za-z]{1,2}", n.strip()):
+        n = number_of(n.strip())
+    try:
+        n = int(str(n).strip())
+    except (TypeError, ValueError):
+        raise StampError("Type a number, or a letter such as D.") from None
+    if not 1 <= n <= MAX_NEXT:
+        raise StampError(f"Pick a number from 1 to {MAX_NEXT:,}.")
+    items = library()
+    for s in items:
+        if s["id"] == stamp_id:
+            if not counts(s):
+                raise StampError("This stamp has no {number} or {letter} "
+                                 "in its words, so it does not count.")
+            s["next"] = n
+            _save(items)
+            return s
+    raise StampError("That stamp isn't in the library any more.")
+
+
+def _advance(stamp_id):
+    """A counting stamp was placed: the next one shows one more."""
+    items = library()
+    for s in items:
+        if s["id"] == stamp_id and counts(s):
+            s["next"] = min(MAX_NEXT, next_number(s) + 1)
+            try:
+                _save(items)
+            except OSError:
+                log.warning("couldn't save the stamp's count", exc_info=True)
+            return s["next"]
+    return None
+
+
+def letters(n):
+    """1 -> A, 26 -> Z, 27 -> AA (as spreadsheet columns count)."""
+    n, out = max(1, int(n)), ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        out = chr(65 + r) + out
+    return out
+
+
+def number_of(text):
+    """A -> 1, Z -> 26, AA -> 27."""
+    n = 0
+    for ch in str(text).upper():
+        n = n * 26 + (ord(ch) - 64)
+    return n
+
+
 def remove(stamp_id):
     items = library()
     keep = [s for s in items if s["id"] != stamp_id]
@@ -255,8 +331,10 @@ def move(stamp_id, delta):
 
 # ---- filling in and drawing -----------------------------------------------------
 
-def fill(text, name=None, when=None, page=None, job=None, company=None):
-    """The words with every blank filled in."""
+def fill(text, name=None, when=None, page=None, job=None, company=None,
+         number=1):
+    """The words with every blank filled in. `number` is what a counting
+    stamp has got to."""
     when = when or datetime.datetime.now()
     vals = {"{date}": when.strftime("%b %d, %Y").replace(" 0", " "),
             "{time}": when.strftime("%I:%M %p").lstrip("0"),
@@ -265,6 +343,14 @@ def fill(text, name=None, when=None, page=None, job=None, company=None):
             "{page}": str(page) if page is not None else "",
             "{job}": job or ""}
     out = str(text or "")
+
+    def count(m):
+        what = m.group(1).lower()
+        if what == "letter":
+            return letters(number)
+        pad = int(what[7:]) if ":" in what else 0
+        return str(max(1, int(number))).zfill(pad)
+    out = _COUNTER.sub(count, out)
     for k, v in vals.items():
         out = re.sub(re.escape(k), lambda _m, v=v: str(v or ""), out,
                      flags=re.I)
@@ -316,6 +402,7 @@ def picture(stamp, **blanks):
     """(png bytes, natural width, height in points) for a library stamp,
     blanks filled in."""
     if stamp.get("kind") == "text":
+        blanks.setdefault("number", next_number(stamp))
         return text_png(fill(stamp.get("text", ""), **blanks),
                         stamp.get("color") or "#C0201B")
     path = os.path.join(folder(), os.path.basename(stamp.get("file") or ""))
@@ -356,8 +443,18 @@ def payload(stamp, rect, rotation=0, **blanks):
     if "standard" in stamp:
         return {"rect": list(fitz.Rect(rect).normalize()),
                 "stamp": int(stamp["standard"]), "subject": stamp["name"]}
+    counting = counts(stamp)
+    if counting:
+        # the library's own copy says where the count has got to (the one
+        # passed in may be an older copy, kept for "keep using this stamp")
+        try:
+            stamp = find(stamp["id"])
+        except StampError:
+            pass
     png, w, h = picture(stamp, **blanks)
     r = fit_rect(rect, w, h, rotation)
+    if counting:
+        _advance(stamp["id"])
     return {"rect": list(r), "image": base64.b64encode(png).decode("ascii"),
             "subject": stamp["name"][:100]}
 

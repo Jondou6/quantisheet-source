@@ -11,8 +11,8 @@ its standard input and output, one message per line, the way MCP's stdio
 transport does - there is no network port, so nothing outside the PC can
 reach it, and the assistant reaches only what it asks for here.
 
-What it can do (all read-only in this first version: it never changes a
-file):
+What it can do. Started as above it only reads; it never changes a
+file:
   pdf_info              pages, sheet sizes, title, markup and takeoff counts
   search_text           find words in a PDF, with the page and a snippet
   page_text             the text of one page
@@ -21,6 +21,23 @@ file):
   takeoff_quantities    measured quantities grouped the way the Takeoff
                         panel groups them (subject, kind, unit), with totals
   search_prices         items in the price database (cost books)
+  find_text             where words are on the pages (for placing a markup)
+  page_lines            one page's lines of text with their positions
+
+Started with --allow-changes (Dec 10: the AI can change the job, the
+competitor review's gap 2) it can also:
+  make_changes          add notes, text, clouds and other shapes, draw
+                        measurements, edit or delete markups, name sheets
+                        and set scales (app/aichange.py has the list)
+  list_changes          what the AI has changed in a PDF, newest first
+  undo_change           take one of those changes back out of the file
+
+Every change is saved into the PDF with the AI as its author, logged for
+Review > AI Changes in QuantiSheet, and can be undone from there or with
+undo_change. A measurement the AI draws waits for a person to accept it
+and is in no total until then. A PDF that is open in QuantiSheet is not
+changed (the open window would not know); the person types the request
+in that window instead.
 
 --folder limits it to PDFs under those folders (any number). Without one
 it reads any PDF path the assistant names, as the person running it
@@ -89,6 +106,22 @@ TOOLS = [
                     "totals. Measurements still waiting for review are "
                     "listed apart and left out of the totals.",
      "inputSchema": _schema({"path": PATH}, ["path"])},
+    {"name": "find_text",
+     "description": "Where a word or phrase is on the pages of a PDF: the "
+                    "page and the rectangle [x0, y0, x1, y1] in points "
+                    "from the page's top-left corner. Use it to place a "
+                    "markup.",
+     "inputSchema": _schema({
+         "path": PATH,
+         "query": {"type": "string", "minLength": 1},
+         "page": {"type": "integer", "minimum": 1}}, ["path", "query"])},
+    {"name": "page_lines",
+     "description": "One page's lines of text with where each is: [x0, y0, "
+                    "x1, y1, text], in points from the page's top-left "
+                    "corner, plus the page's size and takeoff scale.",
+     "inputSchema": _schema({"path": PATH,
+                             "page": {"type": "integer", "minimum": 1}},
+                            ["path", "page"])},
     {"name": "search_prices",
      "description": "Search the price database (cost books) by words in "
                     "the code or description. Returns unit, material, "
@@ -100,10 +133,53 @@ TOOLS = [
 ]
 
 
+def _change_tools():
+    from . import aichange
+    return [
+        {"name": "make_changes",
+         "description": "Change a PDF for the user: add notes, text and "
+                        "shapes, draw takeoff measurements, edit or delete "
+                        "markups, name sheets, set scales. Only make "
+                        "changes the user asked for. The changes are "
+                        "saved into the file, logged, and can be undone "
+                        "with undo_change; tell the user what was changed "
+                        "and that Review > AI Changes in QuantiSheet lists "
+                        "and undoes it. Measurements wait for the user to "
+                        "accept them in QuantiSheet. Set preview true to "
+                        "check the changes without making them.\n\n"
+                        + aichange.VOCABULARY,
+         "inputSchema": _schema({
+             "path": PATH,
+             "changes": {"type": "array", "minItems": 1,
+                         "maxItems": aichange.MAX_ACTIONS,
+                         "items": {"type": "object"}},
+             "request": {"type": "string",
+                         "description": "What the user asked for, in "
+                                        "their words (kept in the log)."},
+             "preview": {"type": "boolean", "default": False}},
+             ["path", "changes"])},
+        {"name": "list_changes",
+         "description": "What the AI has changed in a PDF, newest first: "
+                        "when, the request, each change, and whether it "
+                        "was undone.",
+         "inputSchema": _schema({"path": PATH}, ["path"])},
+        {"name": "undo_change",
+         "description": "Take one AI change back out of a PDF (the newest "
+                        "one unless change_id names another from "
+                        "list_changes).",
+         "inputSchema": _schema({"path": PATH,
+                                 "change_id": {"type": "string"}},
+                                ["path"])},
+    ]
+
+
 class Server:
-    def __init__(self, folders=()):
+    def __init__(self, folders=(), allow_changes=False):
         self.folders = [os.path.normcase(os.path.realpath(f))
                         for f in folders]
+        self.allow_changes = bool(allow_changes)
+        self.client = ""             # the assistant's name, once it says
+        self.tools = TOOLS + (_change_tools() if self.allow_changes else [])
 
     # -- files
     def _pdf_path(self, path):
@@ -204,7 +280,7 @@ class Server:
             doc.close()
 
     def list_markups(self, path, page=None):
-        from . import annotate
+        from . import aichange, annotate
         doc = self._open(path)
         try:
             only = None if page is None else self._page(doc, page)
@@ -217,7 +293,8 @@ class Server:
                     subj = info.get("subject", "")
                     if annotate.is_label(doc, a):
                         continue
-                    item = {"page": pno + 1, "kind": a.type[1],
+                    item = {"id": aichange.markup_id(pno, a),
+                            "page": pno + 1, "kind": a.type[1],
                             "subject": subj,
                             "comment": info.get("content", ""),
                             "author": info.get("title", ""),
@@ -269,6 +346,174 @@ class Server:
         finally:
             doc.close()
 
+    def find_text(self, path, query, page=None):
+        from . import aichange
+        doc = self._open(path)
+        try:
+            only = None if page is None else self._page(doc, page)
+            try:
+                return aichange.find_text(doc, query, only)
+            except aichange.ChangeError as e:
+                raise ToolError(str(e)) from None
+        finally:
+            doc.close()
+
+    def page_lines(self, path, page):
+        from . import aichange
+        doc = self._open(path)
+        try:
+            pno = self._page(doc, page)
+            pg = doc[pno]
+            own = aichange.own_rect(pg)
+            return {"page": page,
+                    "size": [round(own.width), round(own.height)],
+                    "scale": aichange.scale_words(doc, pno),
+                    "lines": aichange.page_lines(pg, most=1500)}
+        finally:
+            doc.close()
+
+    # -- changes (only with --allow-changes)
+    def _open_to_change(self, path):
+        """The document, and its real path, for a change. Refused when it
+        is open in QuantiSheet or can't be written."""
+        from . import jobsafe
+        doc = self._open(path)
+        p = doc.name
+        try:
+            who = jobsafe.who_has(p)
+        except Exception:                                 # noqa: BLE001
+            who = None
+        if who is None:
+            try:
+                from . import aichange
+                who = aichange.open_in_app(p) or None
+            except Exception:                             # noqa: BLE001
+                who = None
+        if who is not None:
+            doc.close()
+            raise ToolError(
+                "That PDF is open in QuantiSheet, so it wasn't changed "
+                "(the open window would overwrite the change). The user "
+                "can type the request there - Review > Ask AI to Make "
+                "Changes - or close the PDF and ask again.")
+        if not os.access(p, os.W_OK):
+            doc.close()
+            raise ToolError("That PDF is read-only.")
+        return doc, p
+
+    @staticmethod
+    def _write(doc, path):
+        """Save the changed document over its file: added to the end when
+        the PDF allows it (earlier signatures stay as they were), else
+        rewritten through a temporary file beside it."""
+        import fitz
+        try:
+            if doc.can_save_incrementally():
+                doc.saveIncr()
+                return
+        except Exception:                                 # noqa: BLE001
+            log.warning("incremental save failed", exc_info=True)
+        tmp = path + ".qsai.tmp"
+        try:
+            doc.save(tmp, garbage=0, deflate=True,
+                     encryption=fitz.PDF_ENCRYPT_KEEP)
+            doc.close()
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+
+    def make_changes(self, path, changes, request="", preview=False):
+        from . import aichange
+        doc, p = self._open_to_change(path)
+        try:
+            by = aichange.by_line(self.client)
+            try:
+                items = aichange.resolve(doc, changes, by)
+            except aichange.ChangeError as e:
+                raise ToolError(str(e)) from None
+            cant = [{"change": it["n"], "why": it["error"]}
+                    for it in items if not it["ok"]]
+            ready = [it for it in items if it["ok"]]
+            if preview or not ready:
+                return {"changed": False, "preview": bool(preview),
+                        "would_do": [it["text"] for it in ready],
+                        "cant": cant}
+            key = aichange.doc_key(doc, p)
+            step = aichange.apply(doc, ready, request, by)
+            if not step["changes"]:
+                return {"changed": False, "cant": cant + [
+                    {"change": t, "why": "QuantiSheet couldn't make it."}
+                    for t in step.get("failed", [])]}
+            try:
+                self._write(doc, p)
+            except Exception as e:                        # noqa: BLE001
+                log.warning("AI change not saved", exc_info=True)
+                raise ToolError("The change couldn't be saved to the file "
+                                f"({e.__class__.__name__}). Nothing was "
+                                "changed.") from None
+            aichange.record_step(key, step, os.path.basename(p))
+            out = {"changed": True, "change_id": step["id"],
+                   "did": step["changes"], "cant": cant,
+                   "undo": "undo_change takes this back; in QuantiSheet, "
+                           "Review > AI Changes lists it."}
+            if step.get("failed"):
+                out["failed"] = step["failed"]
+            if any(it.get("do") == "add_measurement" for it in ready):
+                out["note"] = ("The measurements wait for the user to "
+                               "accept them in QuantiSheet (Takeoff > "
+                               "Check Takeoff) and are in no total until "
+                               "then.")
+            return out
+        finally:
+            if not doc.is_closed:
+                doc.close()
+
+    def list_changes(self, path):
+        from . import aichange
+        doc = self._open(path)
+        try:
+            steps = aichange.read_log(aichange.doc_key(doc, doc.name))
+        finally:
+            doc.close()
+        return {"changes": [aichange.public_step(s)
+                            for s in reversed(steps)]}
+
+    def undo_change(self, path, change_id=None):
+        from . import aichange
+        doc, p = self._open_to_change(path)
+        try:
+            key = aichange.doc_key(doc, p)
+            steps = [s for s in aichange.read_log(key) if not s.get("undone")]
+            if change_id:
+                steps = [s for s in steps if s.get("id") == change_id]
+            if not steps:
+                raise ToolError("There is no AI change to undo in that "
+                                "PDF." if not change_id else
+                                "No change with that id is waiting to be "
+                                "undone (see list_changes).")
+            step = steps[-1]
+            res = aichange.undo(doc, step)
+            if not (res["undone"] or res["partly"]):
+                return {"undone": False, "notes": res["notes"] or [
+                    "Nothing of that change is left in the file."]}
+            try:
+                self._write(doc, p)
+            except Exception as e:                        # noqa: BLE001
+                log.warning("undo not saved", exc_info=True)
+                raise ToolError("The undo couldn't be saved to the file "
+                                f"({e.__class__.__name__}).") from None
+            aichange.mark_undone(key, step["id"], res["partly"])
+            return {"undone": True, "partly": res["partly"],
+                    "took_back": step.get("changes", []),
+                    "notes": res["notes"]}
+        finally:
+            if not doc.is_closed:
+                doc.close()
+
     def search_prices(self, query, limit=25):
         from . import pricedb
         words = [w for w in (query or "").lower().split() if w][:8]
@@ -301,12 +546,14 @@ class Server:
 
     # -- protocol
     def call_tool(self, name, args):
-        fn = {t["name"]: getattr(self, t["name"]) for t in TOOLS}.get(name)
+        fn = {t["name"]: getattr(self, t["name"])
+              for t in self.tools}.get(name)
         if fn is None:
             raise ToolError(f"No tool named {name!r}.")
         if not isinstance(args, dict):
             raise ToolError("Arguments must be an object.")
-        schema = next(t for t in TOOLS if t["name"] == name)["inputSchema"]
+        schema = next(t for t in self.tools
+                      if t["name"] == name)["inputSchema"]
         allowed = set(schema["properties"])
         extra = set(args) - allowed
         if extra:
@@ -321,6 +568,10 @@ class Server:
                 raise ToolError(f"{k} must be a whole number.")
             if want == "string" and not isinstance(v, str):
                 raise ToolError(f"{k} must be text.")
+            if want == "array" and not isinstance(v, list):
+                raise ToolError(f"{k} must be a list.")
+            if want == "boolean" and not isinstance(v, bool):
+                raise ToolError(f"{k} must be true or false.")
             lo = schema["properties"][k].get("minimum")
             hi = schema["properties"][k].get("maximum")
             if want == "integer" and ((lo is not None and v < lo) or
@@ -341,6 +592,12 @@ class Server:
             asked = params.get("protocolVersion")
             ver = asked if asked in PROTOCOL_VERSIONS else \
                 PROTOCOL_VERSIONS[0]
+            info = params.get("clientInfo") if isinstance(params, dict) \
+                else None
+            if isinstance(info, dict):
+                name = info.get("title") or info.get("name")
+                if isinstance(name, str):
+                    self.client = _client_name(name)
             return _result(mid, {
                 "protocolVersion": ver,
                 "capabilities": {"tools": {"listChanged": False}},
@@ -350,11 +607,16 @@ class Server:
                     "QuantiSheet reads construction PDFs on this computer: "
                     "drawings, specs, markups and takeoff quantities, and "
                     "searches its price database. Paths are full file "
-                    "paths; pages count from 1. Nothing is changed.")})
+                    "paths; pages count from 1. " + (
+                        "It can also change a PDF with make_changes: only "
+                        "when the user asks for a change, and tell them "
+                        "what was changed. Every change is logged and "
+                        "undo_change takes it back."
+                        if self.allow_changes else "Nothing is changed."))})
         if method == "ping":
             return _result(mid, {})
         if method == "tools/list":
-            return _result(mid, {"tools": TOOLS})
+            return _result(mid, {"tools": self.tools})
         if method == "tools/call":
             if not isinstance(params, dict):
                 return _error(mid, -32602, "Invalid params")
@@ -376,6 +638,19 @@ class Server:
                              "text": json.dumps(out, ensure_ascii=False)}],
                 "structuredContent": out, "isError": False})
         return _error(mid, -32601, f"Method not found: {method}")
+
+
+def _client_name(name):
+    """The assistant's name for the author line of what it changes:
+    "claude-ai" and "Claude Desktop" read "Claude"."""
+    n = " ".join(str(name).split())[:40]
+    low = n.lower()
+    for key, nice in (("claude", "Claude"), ("chatgpt", "ChatGPT"),
+                      ("gemini", "Gemini"), ("copilot", "Copilot"),
+                      ("cursor", "Cursor")):
+        if key in low:
+            return nice
+    return n
 
 
 def _result(mid, result):
@@ -421,9 +696,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="quantisheet mcp",
         description="Let an AI assistant (MCP client) read PDFs, markups, "
-                    "takeoff quantities and prices through QuantiSheet.")
+                    "takeoff quantities and prices through QuantiSheet, "
+                    "and - with --allow-changes - change them.")
     ap.add_argument("--folder", action="append", default=[],
                     help="only PDFs under this folder (repeat for more)")
+    ap.add_argument("--allow-changes", action="store_true",
+                    help="let the assistant change PDFs too: add markups "
+                         "and measurements, edit or delete markups, name "
+                         "sheets, set scales. Every change is logged and "
+                         "can be undone (Review > AI Changes)")
     a = ap.parse_args(list(argv or []))
     # stdout carries the protocol: every log line goes to stderr
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
@@ -456,7 +737,7 @@ def main(argv=None):
         stdin = io.BufferedReader(stdin)
     # nothing else may write to the protocol's stream
     sys.stdout = sys.stderr
-    return serve(stdin, stdout, Server(a.folder))
+    return serve(stdin, stdout, Server(a.folder, a.allow_changes))
 
 
 if __name__ == "__main__":

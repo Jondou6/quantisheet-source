@@ -1,4 +1,5 @@
-# The three Features and How-To Guides (Windows, Mac, iPad and iPhone),
+# The Features and How-To Guides (Windows, Mac, Linux, iPad and iPhone,
+# Android),
 # made again whenever the version, the guide sources or the web stage
 # change. The PDFs are kept as this run's "feature-guides" download.
 # The same command runs on a PC: python tools/build_guides.py
@@ -40,7 +41,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: The guides are up to date with this version
         run: python -m pytest -q tests/test_guides.py
-      - name: Build the three guides
+      - name: Build the guides
         env:
           QT_QPA_PLATFORM: offscreen
         run: python tools/build_guides.py out/guides --no-ship

@@ -56,7 +56,7 @@ const say = (ok, what) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ')
 const WEBSITE = ['Open', 'Edit', 'Save PDF', 'Fill & Sign', 'Takeoff', 'More tools'];
 const MORE_TOOLS = ['Estimate', 'Service', 'Bid Tools', 'Bid Prep', 'PDF Tools', 'Calculators'];
 const EDIT = ['Done', 'Select', 'Text', 'White-out', 'Redact', 'Find', 'Shapes', 'Draw', 'Highlight',
-  'Image', 'Delete', 'Save Job', 'Save PDF', 'Pages', 'Password', 'More'];
+  'Image', 'Delete', 'Undo', 'Redo', 'Save Job', 'Save PDF', 'Pages', 'Password', 'More'];
 
 // the bar's buttons that show, in order, with their size
 function bar(page, id) {

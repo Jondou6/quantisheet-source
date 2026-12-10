@@ -305,7 +305,8 @@ class ImportPriceListDialog(QDialog):
             return False
         if not priceimport.normalize_code(text):
             QMessageBox.warning(self, "Needs code", f"{text!r} isn't a CSI "
-                                "code (e.g. 03 31 13 or 03 31 13.35).")
+                                "code (e.g. 03 31 13 or 03 31 13.35) or a "
+                                "line number (03 31 13.35 0300).")
             return False
         self.fixes[self.needs_rows[row]["index"]] = text
         self.refresh()

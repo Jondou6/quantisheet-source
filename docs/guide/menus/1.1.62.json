@@ -139,6 +139,11 @@
        "text": "Import Markups (PDF or XFDF)…",
        "keys": "",
        "tip": "Import Markups (PDF or XFDF)"
+      },
+      {
+       "text": "Merge Another Company's Markups…",
+       "keys": "",
+       "tip": "Merge Another Company's Markups"
       }
      ]
     },
@@ -1804,6 +1809,11 @@
      "text": "Export to Sage 300 Job Cost (CSV)…",
      "keys": "",
      "tip": "Preview the rows, then save the import file and an undo (reversal) file next to it."
+    },
+    {
+     "text": "Export Budget to Procore (Excel)…",
+     "keys": "",
+     "tip": "Export Budget to Procore (Excel)"
     },
     {
      "text": "Link Quantities to Excel…",
@@ -4575,6 +4585,11 @@
      "label": "Sage 300",
      "action": "Export to Sage 300 Job Cost (CSV)…",
      "tip": "Export to Sage 300 Job Cost (CSV)\nPreview the rows, then save the import file and an undo (reversal) file next to it."
+    },
+    {
+     "label": "Procore",
+     "action": "Export Budget to Procore (Excel)…",
+     "tip": "Export Budget to Procore (Excel)"
     }
    ],
    "Civil Takeoff": [

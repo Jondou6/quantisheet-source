@@ -37,7 +37,11 @@ def test_privacy_names_everything_that_can_leave_the_computer():
                "rates": "BLS", "docusign": "DocuSign", "dropbox": "Dropbox",
                "quantilink": "QuantiLink", "ai": "AI features",
                "packages": "Package status",
-               "cloudai": "Claude with your own key"}[cat]
+               "procore": "Procore link",
+               "review": "Reviews with people outside the office",
+               "accounting": "Accounting and supplier links",
+               "cloudai": "Claude with your own key",
+               "clouddrives": "OneDrive, SharePoint and Google Drive"}[cat]
         assert key in p, cat
 
 

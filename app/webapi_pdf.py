@@ -9,8 +9,12 @@ write `out` (the page reloads with it, so Save Job keeps the change).
 Nothing here talks to a server.
 """
 import base64
+import logging
+import os
 
 from . import webapi
+
+log = logging.getLogger(__name__)
 
 
 def _doc(path):
@@ -148,7 +152,10 @@ def stamps_list():
     out = []
     for s in stampkit.library() + stampkit.standard():
         out.append({"id": s["id"], "name": s["name"], "kind": s["kind"],
-                    "text": s.get("text", ""), "preview": _preview(s)})
+                    "text": s.get("text", ""), "preview": _preview(s),
+                    # a stamp that counts up: what the next one will show
+                    "next": (stampkit.next_number(s)
+                             if stampkit.counts(s) else None)})
     return {"stamps": out,
             "colors": list(stampkit.COLORS),
             "blanks": [list(b) for b in stampkit.BLANKS[:4]]}
@@ -167,6 +174,12 @@ def stamp_add_picture(name, file, clear=True):
         data = f.read()
     s = stampkit.add_picture(name, data, see_through_white=bool(clear))
     return {"id": s["id"]}
+
+
+def stamp_set_next(id, next):  # noqa: A002 - the page's words
+    """Start a counting stamp ({number} or {letter}) somewhere else."""
+    from . import stampkit
+    return {"next": stampkit.next_number(stampkit.set_next(id, next))}
 
 
 def stamp_remove(id):  # noqa: A002 - the page's word
@@ -301,6 +314,87 @@ def pages_trim(path, out, pages=None):
     return _save(doc, out, count=len(done))
 
 
+def pages_straighten(path, out, pages=None):
+    """Straighten Scanned Pages (scan_straighten.py), all pages or the
+    0-based ones given."""
+    from . import scan_straighten
+    doc = _doc(path)
+    res = scan_straighten.straighten(doc, pages)
+    if not res["done"]:
+        return {"count": 0, "lines": scan_straighten.summary(res),
+                "unchanged": True}
+    return _save(doc, out, count=len(res["done"]),
+                 lines=scan_straighten.summary(res))
+
+
+def compare_overlay(path, other, out, open_is_newer=True, max_pages=60):
+    """Compare Revisions (overlay.py, as Review > Compare Revisions on a
+    computer): the open PDF against another issue of the same set. Sheets
+    are paired by sheet number, lined up, and written as a new PDF at
+    `out` with the older drawing red, the newer green and each change
+    clouded. The open PDF itself is only read. -> {"rows": [{"sheet",
+    "what", "changes", "pct"}], "pages", "changed", "left_out"}."""
+    import fitz
+    from . import overlay
+    if not other or not os.path.isfile(other):
+        raise ValueError("Pick the other issue of the set first.")
+    here = _doc(path)
+    try:
+        there = fitz.open(other)
+    except Exception:
+        raise ValueError("That file isn't a PDF QuantiSheet can open.")
+    if there.needs_pass:
+        raise ValueError("The other PDF has a password. Remove it first "
+                         "(Password & Split).")
+    old, new = (there, here) if open_is_newer else (here, there)
+    pairs = overlay.pair_pages(old, new, True)
+    left_out = max(0, len(pairs) - int(max_pages))
+    results = []
+    for i, j, sheet in pairs[:int(max_pages)]:
+        r = {"old": i, "new": j, "sheet": sheet, "align": overlay.IDENTITY,
+             "changes": [], "changed_pct": 0.0}
+        if i is not None and j is not None:
+            try:
+                r["align"] = overlay.align(old[i], new[j])
+                r["changes"], r["changed_pct"] = overlay.changes(
+                    old[i], new[j], r["align"])
+            except Exception:
+                log.exception("comparing %s", sheet)
+                r["failed"] = True
+        results.append(r)
+    doc = overlay.overlay_document(old, new, results)
+    rows = []
+    for k, r in enumerate(results):
+        i, j = r["old"], r["new"]
+        what = ("added sheet" if i is None else "removed sheet" if j is None
+                else "could not be lined up" if r.get("failed")
+                else "no change found" if not r["changes"]
+                else f"{len(r['changes'])} change(s)")
+        rows.append({"sheet": r["sheet"] or
+                     f"Page {(j if j is not None else i) + 1}",
+                     "what": what, "changes": len(r["changes"]),
+                     "pct": round(float(r["changed_pct"]), 1),
+                     "page": k + 1})
+    doc.save(out, garbage=3, deflate=True)
+    pages = doc.page_count
+    doc.close()
+    there.close()
+    return {"rows": rows, "pages": pages, "left_out": left_out,
+            "changed": sum(1 for r in rows if r["changes"] or
+                           "sheet" in r["what"])}
+
+
+def toolset_read(file):
+    """A Bluebeam .btx (or a .qstools) tool set file for the web Tool
+    Chest (web-tools.js): {"sets": {name: [tool]}, "skipped": n}."""
+    from . import toolchest
+    try:
+        got = toolchest.read_sets(file)
+    except toolchest.ToolSetError as e:
+        raise ValueError(str(e)) from None
+    return {"sets": got["sets"], "skipped": got.get("skipped", 0)}
+
+
 def pages_duplicates(path):
     from . import pageclean
     return {"groups": pageclean.duplicates(_doc(path))}
@@ -380,10 +474,12 @@ webapi.CALLS.update({
     "link_add": link_add, "qr_add": qr_add,
     "stamps_list": stamps_list, "stamp_add_text": stamp_add_text,
     "stamp_add_picture": stamp_add_picture, "stamp_remove": stamp_remove,
-    "stamp_place": stamp_place,
+    "stamp_place": stamp_place, "stamp_set_next": stamp_set_next,
     "bm_get": bm_get, "bm_text": bm_text, "bm_op": bm_op,
     "pages_blank": pages_blank, "pages_delete": pages_delete,
     "pages_trim": pages_trim, "pages_duplicates": pages_duplicates,
+    "pages_straighten": pages_straighten,
+    "compare_overlay": compare_overlay, "toolset_read": toolset_read,
     "pages_reverse": pages_reverse, "word_count": word_count,
     "tags_get": tags_get, "tag_picture": tag_picture, "tags_set": tags_set,
 })

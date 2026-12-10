@@ -148,7 +148,7 @@ class OrganizeDialog(QDialog):
                          (f" ({tip})" if tip else ""))
             if tip:
                 b.setShortcut(tip)
-            b.clicked.connect(fn)
+            b.clicked.connect(lambda _=False, f=fn: f())
             bar.addWidget(b)
         bar.addStretch()
         self.info = QLabel()

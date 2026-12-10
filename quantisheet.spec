@@ -28,6 +28,9 @@ hidden += ["manifold3d"]
 # finds them through app's own imports (checked in the 1.1.46 build)
 hidden += ["PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
            "PySide6.QtPrintSupport", "PySide6.QtNetwork"]  # one window
+# View > Read Aloud (Dec 10): Qt's speech part and its voices plugins
+# (SAPI / WinRT on Windows, AVSpeech on macOS, Speech Dispatcher on Linux)
+hidden += ["PySide6.QtTextToSpeech"]
 hidden += ["websockets", "websockets.asyncio.client",
            "websockets.asyncio.server", "websockets.legacy.server",
            "websockets.legacy.client"]

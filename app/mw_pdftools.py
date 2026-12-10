@@ -54,7 +54,8 @@ RIBBON_GROUPS = [
      ("Pages", "Clean Up", [("Delete Blank Pages", "Blank Pages",
                              "page_delete"),
                             ["Trim White Margins", "Find Duplicate Pages",
-                             "Reverse Page Order"]])),
+                             "Reverse Page Order"],
+                            ["Straighten Scanned Pages"]])),
     (("Document", "Standards"),
      ("Document", "Links", [("All Links", "Links", "link"),
                             ["Draw a Link", "Link Words",
@@ -120,6 +121,8 @@ class PdfToolsMixin:
         self._act(cl, "Find Duplicate Pages…", None,
                   self.find_duplicate_pages)
         self._act(cl, "Reverse Page Order", None, self.reverse_pages)
+        self._act(cl, "Straighten Scanned Pages…", None,
+                  self.straighten_scans)
 
     def _pdftools_document_menu(self, dm):
         dm.addSeparator()
@@ -289,6 +292,53 @@ class PdfToolsMixin:
         return self._pdftools_change(
             lambda: pageclean.delete_pages(v.doc, blank),
             f"Deleted {len(blank)} blank page(s)")
+
+    def straighten_scans(self, all_pages=None, show=True):
+        """Pages > Clean Up Pages > Straighten Scanned Pages (Dec 10): turn
+        scanned pages that went through the scanner crooked level, as one
+        undoable step. Returns scan_straighten's result."""
+        from . import scan_straighten
+        v = self._view
+        if not v or self._collab_blocked("Straightening pages"):
+            return None
+        try:
+            from . import ocr_quality
+            ocr_quality._need_opencv()
+        except Exception as ex:                          # noqa: BLE001
+            QMessageBox.information(self, "Straighten Scanned Pages", str(ex))
+            return None
+        if all_pages is None:
+            pick, ok = QInputDialog.getItem(
+                self, "Straighten Scanned Pages",
+                "Turn scanned pages that are tilted level (the picture is "
+                "turned, not re-made, so nothing gets blurrier).\n"
+                "Pages with markups or measurements are left alone.\n\n"
+                "Straighten:",
+                ["Every scanned page", "This page"], 0, False)
+            if not ok:
+                return None
+            all_pages = pick == "Every scanned page"
+        pages = list(range(v.doc.page_count)) if all_pages else [v.page]
+        over = max(len(pages) - scan_straighten.LIMIT, 0)
+        res = self._pdftools_change(
+            lambda: scan_straighten.straighten(v.doc, pages),
+            "Straightened scanned pages")
+        if res is None:
+            return None
+        lines = scan_straighten.summary(res)
+        if over:
+            lines.append(f"Only the first {scan_straighten.LIMIT} pages were "
+                         f"looked at ({over} more were not).")
+        if res["done"]:
+            lines.append("Undo puts them back.")
+            self._flash(f"Straightened {len(res['done'])} scanned page(s) · "
+                        "Undo puts them back")
+        else:
+            self._flash("No scanned page needed straightening")
+        if show:
+            QMessageBox.information(self, "Straighten Scanned Pages",
+                                    "\n".join(lines))
+        return res
 
     def trim_white_margins(self, all_pages=None):
         from . import pageclean

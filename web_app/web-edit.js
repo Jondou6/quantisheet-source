@@ -640,6 +640,7 @@
       "#qsEditBar button{height:28px;padding:0 9px;border:1px solid #9fb3b0;border-radius:4px;" +
       "background:#fff;color:#1d2b29;font:600 13px system-ui,sans-serif;cursor:pointer}" +
       "#qsEditBar button.on{background:#0e6a60;color:#fff;border-color:#0e6a60}" +
+      "#qsEditBar button:disabled{opacity:.45;cursor:default}" +
       "#qsEditBar select,#qsEditBar input{height:28px;font:13px system-ui,sans-serif}" +
       "#qsEditBar input[type=number]{width:52px}" +
       "#qsEditBar .qsSep{width:1px;height:22px;background:#c9d3d1;margin:0 2px}" +
@@ -746,6 +747,14 @@
     del.title = "Delete the text or shape picked";
     del.addEventListener("click", deleteSel);
     bar.appendChild(del);
+    for (const [id, label, tip, fn] of [
+      ["qsEditUndo", "Undo", "Undo the last edit or page change (Ctrl+Z)", () => QSEdit.undo()],
+      ["qsEditRedo", "Redo", "Redo what was undone (Ctrl+Y)", () => QSEdit.redo()]]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.id = id; b.textContent = label; b.title = tip; b.disabled = true;
+      b.addEventListener("click", fn);
+      bar.appendChild(b);
+    }
     bar.appendChild(sep());
     const jobBtn = document.createElement("button");
     jobBtn.type = "button"; jobBtn.id = "qsEditJob"; jobBtn.textContent = "Save Job";
@@ -786,6 +795,19 @@
         deleteSel();
       }
       if (e.key === "Escape" && !editor) setTool(isFs(tool) ? "fs" : null);
+      // Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z (Command on a Mac or an iPad
+      // keyboard), unless a box is being typed in or a takeoff is underway
+      const k = (e.key || "").toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === "z" || k === "y") && !editor &&
+          !/INPUT|SELECT|TEXTAREA/.test((e.target && e.target.tagName) || "") &&
+          !(e.target && e.target.isContentEditable)) {
+        const back = k === "z" && !e.shiftKey;
+        if (back ? QSEdit.canUndo() : QSEdit.canRedo()) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (back) QSEdit.undo(); else QSEdit.redo();
+        }
+      }
     });
   }
 
@@ -1728,11 +1750,182 @@
     changed();
   }
 
-  function changed() {
-    const n = edits.texts.length + edits.shapes.length;
-    if (n && !/Save PDF/.test((document.getElementById("qsEditNote") || {}).textContent || "")) {
-      // (the tool's own hint stays; Save PDF writes the edits)
+  // ---- undo and redo ------------------------------------------------------
+  // (Dec 10: the phone and tablet had none.) One list, in the order things
+  // were done, of three kinds of step:
+  //   e  an edit made here (text, shape, white-out, redaction box, a
+  //      signature or filled text): the edits as they were before it
+  //   p  a step of PDF.js's own tools (Draw, Highlight, Image), undone by
+  //      PDF.js itself
+  //   d  a change to the whole PDF (Pages' Apply, a moved page, a stamp,
+  //      OCR...): the PDF, the edits and the takeoff as they were before
+  // changed() is called after every edit; it notes the step when the
+  // edits really differ from what was last seen.
+  const hist = { undo: [], redo: [], last: "", busy: false, ui: null, pdfjsCan: false, pdfjsRedo: false };
+  const KEEP_STEPS = 200;
+  // (words of the PDF that were only picked, not changed, are no edit)
+  function snap() { return JSON.stringify({ texts: edits.texts.filter(real), shapes: edits.shapes }); }
+  hist.last = snap();
+  // copies of the whole PDF kept for Undo: less on a phone or tablet
+  function keepBytes() {
+    const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    return (coarse ? 64 : 160) * 1024 * 1024;
+  }
+  function trimHist() {
+    for (const list of [hist.undo, hist.redo]) {
+      while (list.length > KEEP_STEPS) list.shift();
+      // the newest whole-PDF copies are kept; a step older than a copy
+      // that had to go can't be reached, so the list starts after it
+      let total = 0;
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].k !== "d") continue;
+        total += list[i].bytes.length;
+        if (total > keepBytes()) { list.splice(0, i + 1); break; }
+      }
     }
+  }
+  function note(entry) {
+    hist.undo.push(entry);
+    hist.redo.length = 0;
+    trimHist();
+    showHist();
+  }
+  function changed() {
+    if (hist.busy) return;
+    const cur = snap();
+    if (cur === hist.last) return;
+    note({ k: "e", state: hist.last });
+    hist.last = cur;
+  }
+  function putEdits(text) {
+    const d = JSON.parse(text);
+    edits.texts = d.texts || [];
+    edits.shapes = d.shapes || [];
+    hist.last = snap();
+    sel = null;
+    drag = null;
+    boxDrag = null;
+    fsEditNext = null;
+    for (const t of edits.texts.concat(edits.shapes)) if (t.id >= nextId) nextId = t.id + 1;
+    drawAll();
+  }
+  function showHist() {
+    const can = { qsEditUndo: QSEdit.canUndo(), qsEditRedo: QSEdit.canRedo(),
+                  qsSignUndo: QSEdit.canUndo(), qsSignRedo: QSEdit.canRedo() };
+    for (const [id, ok] of Object.entries(can)) {
+      const b = document.getElementById(id);
+      if (b) { b.disabled = !ok; b.setAttribute("aria-disabled", ok ? "false" : "true"); }
+    }
+    document.dispatchEvent(new CustomEvent("qsedithistory", { detail: { undo: can.qsEditUndo, redo: can.qsEditRedo } }));
+  }
+  // the PDF as it is now with PDF.js's own drawings in it, the edits and
+  // the takeoff: what a whole-PDF step goes back to
+  async function docState(what) {
+    const doc = app.pdfDocument;
+    const bytes = doc.annotationStorage.size > 0 ? await doc.saveDocument() : await doc.getData();
+    return { k: "d", what: what || "the change to the PDF", bytes, state: snap(), page: app.page,
+             takeoff: takeoffNow() };
+  }
+  async function putDoc(d) {
+    await reload(d.bytes.slice(), null, true);
+    if (d.takeoff && window.QSTakeoff && window.QSTakeoff.restore) window.QSTakeoff.restore(d.takeoff);
+    putEdits(d.state);
+    if (d.page && app.pdfDocument && d.page <= app.pdfDocument.numPages) app.page = d.page;
+  }
+  function dropPdfjs() {
+    for (const list of [hist.undo, hist.redo]) {
+      for (let i = list.length - 1; i >= 0; i--) if (list[i].k === "p") list.splice(i, 1);
+    }
+  }
+  function takeoffNow() {
+    return window.QSTakeoff && window.QSTakeoff.snapshot ? window.QSTakeoff.snapshot() : null;
+  }
+  // PDF.js's steps that no longer exist (it joins some, and drops them
+  // all when the PDF is loaded again) are passed over
+  function usable(list, pdfjsHas) {
+    while (list.length && list[list.length - 1].k === "p" && !pdfjsHas()) list.pop();
+    return list.length ? list[list.length - 1] : null;
+  }
+  async function step(back) {
+    if (hist.busy || !app || !app.pdfDocument) return false;
+    closeEditor(true);
+    changed();                          // anything not noted yet is its own step
+    const from = back ? hist.undo : hist.redo, to = back ? hist.redo : hist.undo;
+    const e = usable(from, () => (back ? hist.pdfjsCan : hist.pdfjsRedo));
+    if (!e) { showHist(); say(back ? "Nothing to undo." : "Nothing to redo."); return false; }
+    hist.busy = true;
+    try {
+      let told = back ? "Undone." : "Redone.";
+      if (e.k === "e") {
+        to.push({ k: "e", state: snap() });
+        putEdits(e.state);
+      } else if (e.k === "p") {
+        to.push(Object.assign({}, e));
+        for (let i = 0; i < (e.n || 1); i++) { if (back) hist.ui.undo(); else hist.ui.redo(); }
+      } else {
+        const now = await docState(e.what);
+        await putDoc(e);
+        // PDF.js starts over with the PDF: its own steps are gone
+        dropPdfjs();
+        to.push(now);
+        told = (back ? "Undone: " : "Redone: ") + e.what + ".";
+      }
+      from.splice(from.indexOf(e), 1);
+      trimHist();
+      say(told);
+      if (window.QSWeb && window.QSWeb.tell && e.k === "d") window.QSWeb.tell(told);
+      return true;
+    } catch (err) {
+      console.error("undo:", err);
+      say("That step couldn't be " + (back ? "undone" : "redone") + ": " + (err && err.message));
+      return false;
+    } finally {
+      hist.busy = false;
+      showHist();
+    }
+  }
+  QSEdit.undo = () => step(true);
+  QSEdit.redo = () => step(false);
+  QSEdit.canUndo = () => hist.undo.some((x) => x.k !== "p" || hist.pdfjsCan) || snap() !== hist.last;
+  QSEdit.canRedo = () => hist.redo.some((x) => x.k !== "p" || hist.pdfjsRedo);
+  QSEdit.history = () => ({ undo: hist.undo.map((x) => x.k), redo: hist.redo.map((x) => x.k) });
+  function clearHist() {
+    hist.undo.length = 0;
+    hist.redo.length = 0;
+    hist.last = snap();
+    showHist();
+  }
+  // PDF.js's tools: each undoable step of theirs is noted in the list
+  function watchPdfjs() {
+    app.eventBus._on("annotationeditoruimanager", ({ uiManager }) => {
+      hist.ui = uiManager;
+      hist.pdfjsCan = hist.pdfjsRedo = false;
+      const add = uiManager.addCommands.bind(uiManager);
+      uiManager.addCommands = (params) => {
+        add(params);
+        if (hist.busy || !params) return;
+        const top = hist.undo[hist.undo.length - 1];
+        // PDF.js keeps one step for a run of the same change (a colour
+        // dragged through many values): one step here too
+        if (params.overwriteIfSameType && top && top.k === "p" && top.type === params.type) return;
+        // a drawing is one step: PDF.js keeps one for each stroke and one
+        // more when the drawing is finished (type 41 is a stroke)
+        if (top && top.k === "p" && top.type === 41 && !top.done &&
+            (params.type === 41 || params.type === undefined)) {
+          top.n = (top.n || 1) + 1;
+          if (params.type === undefined) top.done = true;
+          hist.redo.length = 0;
+          return;
+        }
+        note({ k: "p", type: params.type });
+      };
+    });
+    app.eventBus._on("annotationeditorstateschanged", (e) => {
+      const d = (e && e.details) || {};
+      if ("hasSomethingToUndo" in d) hist.pdfjsCan = !!d.hasSomethingToUndo;
+      if ("hasSomethingToRedo" in d) hist.pdfjsRedo = !!d.hasSomethingToRedo;
+      showHist();
+    });
   }
 
   // ---- saving ------------------------------------------------------------
@@ -1812,7 +2005,7 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     return report;
   };
-  QSEdit.reloadBytes = (bytes) => reload(bytes);
+  QSEdit.reloadBytes = (bytes, what) => reload(bytes, what);
   QSEdit.has = () => hasEdits() || (app && app.pdfDocument && app.pdfDocument.annotationStorage.size > 0);
   QSEdit.edits = edits;
   QSEdit.setTool = (t, keepSel) => setTool(t, keepSel);
@@ -1838,7 +2031,22 @@
   };
 
   // reload the PDF from new bytes, keeping its name and its takeoff
-  async function reload(bytes) {
+  // what: the step's name for Undo ("the page changes"); quiet: no step
+  // is noted (Undo and Redo themselves); takeoff: the takeoff as it was
+  // before the caller moved it to the new pages
+  async function reload(bytes, what, quiet, takeoff) {
+    let before = null;
+    if (!quiet && !hist.busy && app.pdfDocument) {
+      try { before = await docState(what); } catch (e) { console.error("undo copy:", e); }
+    }
+    if (before) {
+      if (takeoff) before.takeoff = takeoff;
+      note(before);
+      // PDF.js starts over with the PDF: its own steps can't be reached
+      dropPdfjs();
+    } else if (!quiet && !hist.busy) {
+      clearHist();
+    }
     QSEdit.reloading = true;
     edits.texts = [];
     edits.shapes = [];
@@ -1855,6 +2063,8 @@
     } finally {
       QSEdit.reloading = false;
     }
+    hist.last = snap();
+    showHist();
     return keepPage;
   }
 
@@ -2163,12 +2373,13 @@
         const { bytes } = await bake();
         const out = await applyPages(bytes, plan, extra);
         const order = plan.map((p) => (p.from !== undefined ? p.from : null));
+        const tk = takeoffNow();
         if (window.QSTakeoff && typeof window.QSTakeoff.remapPages === "function") {
           window.QSTakeoff.remapPages(order);
         }
         wrap.remove();
-        await reload(out);
-        say("Pages changed. Save PDF keeps them.");
+        await reload(out, "the page changes", false, tk);
+        say("Pages changed. Save PDF keeps them. Undo puts them back.");
       } catch (e) {
         console.error("pages:", e);
         go.disabled = false;
@@ -2201,10 +2412,11 @@
       plan.splice(to, 0, p);
       const { bytes } = await bake();
       const out = await applyPages(bytes, plan, null);
+      const tk = takeoffNow();
       if (window.QSTakeoff && typeof window.QSTakeoff.remapPages === "function") {
         window.QSTakeoff.remapPages(plan.map((q) => q.from));
       }
-      await reload(out);
+      await reload(out, "the moved page", false, tk);
       app.page = to + 1;
       say("Page " + (from + 1) + " moved to " + (to + 1) + ". Save PDF keeps the new order.");
       if (window.QSWeb) window.QSWeb.tell("Page " + (from + 1) + " moved to " + (to + 1) + ".");
@@ -2405,8 +2617,10 @@
     }, true);
     app.eventBus.on("documentloaded", () => {
       textCache.clear();
-      if (!QSEdit.reloading) { edits.texts = []; edits.shapes = []; sel = null; }
+      if (!QSEdit.reloading) { edits.texts = []; edits.shapes = []; sel = null; clearHist(); }
     });
+    watchPdfjs();
+    showHist();
   }
 
   document.addEventListener("webviewerloaded", () => {

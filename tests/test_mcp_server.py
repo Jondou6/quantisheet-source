@@ -72,8 +72,10 @@ def test_handshake_and_tool_list():
     names = [t["name"] for t in s.handle(
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         ["result"]["tools"]]
+    # read-only unless started with --allow-changes (tests/test_aichange.py)
     assert names == ["pdf_info", "search_text", "page_text", "list_markups",
-                     "takeoff_quantities", "search_prices"]
+                     "takeoff_quantities", "find_text", "page_lines",
+                     "search_prices"]
     assert s.handle({"jsonrpc": "2.0", "id": 3, "method": "ping"}) == \
         {"jsonrpc": "2.0", "id": 3, "result": {}}
     assert s.handle({"jsonrpc": "2.0", "id": 4, "method": "nope"})[

@@ -92,7 +92,11 @@
         const d = JSON.parse(new TextDecoder().decode(v.content));
         const out = {};
         for (const [k, sc] of Object.entries(d || {})) {
-          if (sc && sc.ppu > 0 && typeof sc.unit === "string") out[k] = { ppu: sc.ppu, unit: sc.unit, name: "" };
+          if (sc && sc.ppu > 0 && typeof sc.unit === "string") {
+            out[k] = { ppu: sc.ppu, unit: sc.unit, name: "" };
+            // a separate vertical scale set on a computer stays with the page
+            if (sc.ppu_y > 0 && sc.ppu_y !== sc.ppu) { out[k].ppu_y = sc.ppu_y; out[k].y_axis = sc.y_axis === "x" ? "x" : "y"; }
+          }
         }
         return out;
       }

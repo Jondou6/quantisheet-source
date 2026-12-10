@@ -38,14 +38,23 @@ def _num(x):
     return s if s not in ("", "-0") else "0"
 
 
-def _measure(ppu, unit):
+def _measure(ppu, unit, ppu_y=None, y_axis="y"):
+    """`ppu_y` (Dec 10): a separate vertical scale, written as the
+    standard's /Y with /CYX 1 (both axes in the same unit). `y_axis` "x":
+    the sheet's vertical runs along the PDF's x (a page on its side)."""
     lin, area = UNIT_LABEL.get(unit, (unit, "sq " + unit))
     fmt = ("<</Type/NumberFormat/U({u})/C {c}/F/D/D 100"
            "/RT( )/SS( )>>")
+    two = bool(ppu_y and ppu_y > 0 and abs(ppu_y - ppu) > 1e-9 * ppu)
+    px, py = (ppu_y, ppu) if two and y_axis == "x" else (ppu, ppu_y)
     return ("<</Type/Measure/Subtype/RL/R({r})"
-            "/X[{x}]/D[{d}]/A[{a}]>>").format(
-        r=ratio_text(ppu, unit),
-        x=fmt.format(u=lin, c=_num(1.0 / ppu)),     # points -> unit
+            "/X[{x}]{y}/D[{d}]/A[{a}]>>").format(
+        r=ratio_text(ppu, unit) + (
+            " horizontal, " + ratio_text(ppu_y, unit) + " vertical"
+            if two else ""),
+        x=fmt.format(u=lin, c=_num(1.0 / px)),      # points -> unit
+        y=("/Y[" + fmt.format(u=lin, c=_num(1.0 / py)) + "]/CYX 1"
+           if two else ""),
         d=fmt.format(u=lin, c="1"),
         a=fmt.format(u=area, c="1"))
 
@@ -74,11 +83,14 @@ def sync_page(doc, pno, entry):
                            .format(b=_bbox(page, v["rect"]),
                                    n=str(v.get("name", "Viewport"))[:40]
                                    .replace("(", "[").replace(")", "]"),
-                                   m=_measure(v["ppu"], v.get("unit", "ft"))))
+                                   m=_measure(v["ppu"], v.get("unit", "ft"),
+                                              v.get("ppu_y"),
+                                              v.get("y_axis", "y"))))
         if (entry or {}).get("ppu", 0) > 0:
             vps.append("<</Type/Viewport/BBox{b}/Name(Sheet scale)/Measure{m}>>"
                        .format(b=_bbox(page), m=_measure(
-                           entry["ppu"], entry.get("unit", "ft"))))
+                           entry["ppu"], entry.get("unit", "ft"),
+                           entry.get("ppu_y"), entry.get("y_axis", "y"))))
         doc.xref_set_key(page.xref, "VP", "[" + "".join(vps) + "]" if vps
                          else "null")
         return True

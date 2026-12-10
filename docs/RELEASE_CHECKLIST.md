@@ -4,15 +4,20 @@
 1. Back up: `python tools/backup_folder.py <label>`.
 2. Full test suite on the PC (`tool tests_timed 1500 tests -q`): 0 failed.
 3. Bump `app/__init__.py` and `installer/version_info.txt`.
-   Then bring the three Features and How-To Guides up to date (Jon, Dec 9:
+   Then bring the Features and How-To Guides up to date (Jon, Dec 9:
    every update): add the version's new features to
    `docs/guide/guide_src.txt` (and `guide_src_ios.txt` when the web build
    changed), and run `python tools/build_guides.py`. It reads this
-   version's menus, makes the Windows, Mac and iPad/iPhone PDFs in
-   `release\guides\`, and puts the Windows one in `app/data/help/` so the
-   build ships it. `tests/test_guides.py` fails until this is done. When
-   Apple approves a newer Mac or iPad/iPhone build, change its version in
-   `docs/guide/platforms.json` and run it again (`docs/guide/README.md`).
+   version's menus, makes the Windows, Mac, Linux, iPad/iPhone and Android
+   PDFs in
+   `release\guides\`, puts the Windows, Mac and Linux ones in
+   `app/data/help/` (Help opens the one for the computer it is on) and the
+   iPad/iPhone and Android ones in `web_app/help/` (the web app's guide
+   button; the Android app opens the Android one).
+   `tests/test_guides.py` fails until this is done. When Apple approves a
+   newer Mac or iPad/iPhone build, or a newer Android app is released,
+   change its version in `docs/guide/platforms.json` and run it again
+   (`docs/guide/README.md`).
 4. `python tools/build_installer.py start`, then `status` until done. The
    built program's own check must show every line `ok`, including
    "drawing process" and "generate set: 9 sheets, Modulor ...".

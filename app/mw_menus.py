@@ -50,6 +50,10 @@ class MenusMixin(PdfToolsMixin):
         # Open from / Save to Dropbox (hidden when IT turns Dropbox off)
         from . import dropbox_ui
         dropbox_ui.add_actions(self, cs)
+        # OneDrive, SharePoint and Google Drive (hidden when IT turns
+        # them off)
+        from . import clouddrive_ui
+        clouddrive_ui.add_actions(self, cs)
         self._act(cs, "Version History…", None, self.show_versions)
         f.addSeparator()
         new = f.addMenu("Create")
@@ -60,10 +64,18 @@ class MenusMixin(PdfToolsMixin):
         self._act(new, "Create PDF From File…", None, self.create_pdf, False)
         self._act(new, "Combine Files…", None, self.combine_files, False)
         imp = f.addMenu("Import")
+        self._act(imp, "Import AutoCAD DWG…", None, lambda: self.import_dwg(),
+                  False)
         self._act(imp, "Import AutoCAD DXF…", None, lambda: self.import_dxf(),
                   False)
         self._act(imp, "Import Markups (PDF or XFDF)…", None,
                   self.import_markups)
+
+        def _merge_review():
+            from . import review_merge
+            return review_merge.merge(self)
+        self._act(imp, "Merge Another Company's Markups…", None,
+                  _merge_review)
         exp = f.addMenu("Export To")
         self._act(exp, "Word Document (.docx)…", None,
                   lambda: self.export_as("docx"))
@@ -192,6 +204,26 @@ class MenusMixin(PdfToolsMixin):
         self.thin_action.toggled.connect(self.set_thin_lines)
         v.addAction(self.thin_action)
         v.addSeparator()
+        # Read Aloud (Dec 10): the page said by the computer's own voice
+        ra = v.addMenu("Read Aloud")
+
+        def _reader():
+            from . import readaloud_ui
+            return readaloud_ui.reader(self)
+        self._act(ra, "Read This Page", "Ctrl+Alt+V",
+                  lambda: _reader().read_page())
+        self._act(ra, "Read to the End of the Document", None,
+                  lambda: _reader().read_to_end())
+        self._act(ra, "Read Selected Text", None,
+                  lambda: _reader().read_selection())
+        ra.addSeparator()
+        self._act(ra, "Pause / Resume Reading", "Ctrl+Alt+P",
+                  lambda: _reader().pause(), False)
+        self._act(ra, "Stop Reading", "Ctrl+Alt+E",
+                  lambda: _reader().stop(), False)
+        ra.addSeparator()
+        self._act(ra, "Voice and Speed…", None,
+                  lambda: _reader().settings_dialog(), False)
         tm = v.addMenu("Theme")
         tg = QActionGroup(self)
         from . import theme as _theme
@@ -360,10 +392,22 @@ class MenusMixin(PdfToolsMixin):
                 lambda checked=False, k=key: self.set_captions(k))
             self._caption_group.addAction(act)
         self._act(t, "Viewports on This Page…", None, self.manage_viewports)
+        self._act(t, "Separate Vertical Scale…", None,
+                  lambda: __import__("app.vscale_ui", fromlist=["x"])
+                  .open_dialog(self))
+        self._act(t, "Flooring Layout…", None,
+                  lambda: __import__("app.floorlayout_ui", fromlist=["x"])
+                  .open_dialog(self))
+        self._act(t, "3D Check View…", None,
+                  lambda: __import__("app.view3d_ui", fromlist=["x"])
+                  .open_dialog(self))
         t.addSeparator()
         self._act(t, "Takeoff Standard…", None, self.takeoff_standard)
         t.addSeparator()
         self._act(t, "Count by Label…", None, self.auto_count_label)
+        self._act(t, "Count From a Typed List…", None,
+                  lambda: __import__("app.typed_count_ui", fromlist=["x"])
+                  .open_dialog(self))
         from . import takeoff_assist_ui as _tau
         self._act(t, "Count Several Symbols…", None,
                   lambda: _tau.count_several(self))
@@ -392,6 +436,9 @@ class MenusMixin(PdfToolsMixin):
         self.trace_follow_act = a
         self._act(t, "Trade Takeoff (Pipe, Duct, Devices, Roof, Rebar, "
                   "Earthwork)…", "Ctrl+Alt+T", self.trade_takeoff)
+        self._act(t, "Count Fittings on Drawn Runs…", None,
+                  lambda: __import__("app.runfittings_ui", fromlist=["x"])
+                  .open_dialog(self))
         self._act(t, "Check Takeoff…", "Ctrl+Alt+K", self.check_takeoff)
         self.roof_act = self._act(t, "Roof Plan Takeoff…", None,
                                   self.roof_takeoff)
@@ -513,6 +560,9 @@ class MenusMixin(PdfToolsMixin):
         self.unpriced_act = a
         self._act(t, "Create Proposal…", "Ctrl+Shift+B",
                   lambda: self.create_proposal())
+        self._act(t, "Client Page…", None,
+                  lambda: __import__("app.clientpage_ui", fromlist=["x"])
+                  .open_dialog(self), False)
         self._act(t, "Export Bid Package…", None,
                   lambda: self.export_bid_package())
         t.addSeparator()
@@ -527,6 +577,11 @@ class MenusMixin(PdfToolsMixin):
         self._act(t, "Export Quantities (CSV)…", None, self.export_quantities)
         self._act(t, "Export to Sage 300 Job Cost (CSV)…", None,
                   self.export_sage)
+
+        def _procore():
+            from . import procore_ui
+            return procore_ui.export_budget(self)
+        self._act(t, "Export Budget to Procore (Excel)…", None, _procore)
         self._act(t, "Link Quantities to Excel…", None, self.link_excel)
         from .estimating import ui as estimating_tools      # r36 features
         estimating_tools.add_menu(self, t)
@@ -663,7 +718,16 @@ class MenusMixin(PdfToolsMixin):
         self._act(r, "Bid-Day Spec Checklist…", None,
                   lambda: self.spec_checklist())
         self._act(r, "AI: Translate Markups…", None, self.translate_markups)
+        self._act(r, "AI: Translate Document…", None,
+                  lambda: self.translate_document())
         self._act(r, "AI: Find RFIs && Questions…", None, self.ai_find_rfis)
+        # Dec 10: the AI can change the job from a typed request
+        self._act(r, "Ask AI to Make Changes…", None,
+                  lambda: self.ai_make_changes())
+        self._act(r, "AI Changes (See and Undo)…", None,
+                  lambda: self.ai_changes())
+        from . import aichange_ui
+        aichange_ui.install(self)
         self._act(r, "Local AI Models…", None, lambda: self.ai_models(),
                   False)
         self._act(r, "AI Connection (Local, Claude or Another AI)…", None,
@@ -1071,6 +1135,7 @@ class MenusMixin(PdfToolsMixin):
             ("Estimating Dashboard", "Dashboard", "panels"),
             ("Bid Board", "Bid Board", "list"),
             ("Export to Sage 300 Job Cost (CSV)", "Sage 300", "export"),
+            ("Export Budget to Procore (Excel)", "Procore", "export"),
         ))
         missing += self._ribbon_put("Estimate", "Civil Estimate", (
             ("Assembly Library (CivilBid codes)", "CivilBid Library",

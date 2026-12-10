@@ -50,7 +50,7 @@ def test_whats_new_111():
         assert w in s
     assert "Adobe" not in s and "Bluebeam" not in s
     from app import __version__
-    assert __version__ == "1.1.62"
+    assert __version__ == "1.1.63"
 
 
 def test_whats_new_112():
@@ -905,4 +905,19 @@ def test_whats_new_1162():
         assert w in s
     for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Edge", "Brave",
                 "Chief", "Beta", "Consensus", "Dougherty"):
+        assert bad not in s
+
+
+def test_whats_new_1163():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.63"]
+    # no address spelled out: the public build's scan stops on any e-mail
+    # address in the program's data (tools/build_installer.py, EMAIL_OK)
+    assert "@" not in s
+    for w in ("Report an Issue", "QuantiSheet support", "Help > About",
+              "v1.1.63"):
+        assert w in s
+    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chief", "Beta",
+                "Consensus", "Dougherty", "hotmail"):
         assert bad not in s

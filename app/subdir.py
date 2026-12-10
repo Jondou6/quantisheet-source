@@ -602,3 +602,90 @@ def for_package(rec, contacts=None):
                                                   .lower())):
             out.append(c)
     return out
+
+
+# ---- a directory that fills itself: companies already on a job ----------
+
+def _blank(c):
+    return {"company": "", "contact": "", "email": "", "phone": "",
+            "trade": "", "division": "", "type": "", "source": ""}
+
+
+def from_project(store):
+    """Every company named on the job - the project team, the bidders on
+    its bid packages, commitments and direct costs - as directory rows,
+    one per company, with the contact, email, phone and trade the job
+    knows (the first found is kept, later mentions fill the blanks)."""
+    found, order = {}, []
+    job = getattr(store, "name", "") or "a job"
+
+    def see(company, **f):
+        company = " ".join(str(company or "").split())
+        k = _company_key(company)
+        if not k:
+            return
+        if k not in found:
+            found[k] = dict(_blank({}), company=company,
+                            source=f"From {job}")
+            order.append(k)
+        row = found[k]
+        for name, v in f.items():
+            v = " ".join(str(v or "").split())
+            if v and not row.get(name):
+                row[name] = v
+
+    people = {}
+    for m in store.list("member"):
+        role = m.get("role") or ""
+        if role in ("Owner", "Architect", "Engineer", "Inspector"):
+            continue                       # not companies you buy from
+        nm = str(m.get("name") or "").strip()
+        if m.get("company"):
+            see(m["company"], contact=nm, email=m.get("email"),
+                phone=m.get("phone"), trade=m.get("trade"),
+                type="Supplier" if role == "Supplier" else "Subcontractor")
+            people[nm.lower()] = m["company"]
+    for r in store.list("bidpkg"):
+        trade = r.get("trades") or r.get("title") or ""
+        for b in r.get("bidders") or []:
+            see(b.get("company"), contact=b.get("contact"),
+                email=(b.get("email") or "").split(";")[0],
+                phone=b.get("phone"), trade=trade, type="Subcontractor",
+                division=_div(trade))
+    for coll, typ in (("commitment", ""), ("cost", "")):
+        for r in store.list(coll):
+            v = str(r.get("vendor") or "").strip()
+            if not v or "@" in v or v == "(from accounting)":
+                continue
+            # a person from the team stands for their company
+            see(people.get(v.lower(), v),
+                type="Supplier" if r.get("type") == "Purchase Order"
+                else typ, division=_div(r.get("cost_code")))
+    return [found[k] for k in order]
+
+
+def new_from_project(store, contacts=None):
+    """from_project() without the companies already in the directory."""
+    have = {_company_key(c.get("company"))
+            for c in (load() if contacts is None else contacts)}
+    return [c for c in from_project(store)
+            if _company_key(c["company"]) not in have]
+
+
+def add_from_project(store, rows=None):
+    """Add the job's new companies (or the given ones of them) to the
+    directory. Returns how many were added."""
+    rows = new_from_project(store) if rows is None else rows
+    have = {_company_key(c.get("company")) for c in load()}
+    rows = [r for r in rows if _company_key(r.get("company")) not in have]
+    if not rows:
+        return 0
+    cs = load()
+    for r in rows:
+        c = {f: r.get(f, "") for f in FIELDS}
+        c["state"] = _state(c.get("state"))
+        c["division"] = _div(c.get("division")) or ""
+        c["id"] = _new_id()
+        cs.append(c)
+    save(cs)
+    return len(rows)

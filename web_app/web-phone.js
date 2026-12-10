@@ -31,7 +31,7 @@
   // the website's toolbar order: the first five on the bottom row, the
   // rest in More tools
   const VIEW = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
-                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebBidPrep", "qsWebPdf", "qsWebCalc"];
+                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebBidPrep", "qsWebPdf", "qsWebTranslate", "qsWebCalc"];
   const MAIN = 5;
   const SHAPES = ["rect", "ellipse", "line", "arrow"];
   // the icons, shared with the iPad's layout (web-tablet.js)
@@ -48,6 +48,8 @@
     13: SVG("<rect x='3' y='4' width='18' height='16' rx='2'/><circle cx='9' cy='9' r='1.8'/>" +
             "<path d='M3 17l5-5 4 4 3-3 6 6'/>"),
     qsEditDelete: SVG("<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'/>"),
+    qsEditUndo: SVG("<path d='M9 14L4 9l5-5'/><path d='M4 9h10a6 6 0 0 1 0 12h-3'/>"),
+    qsEditRedo: SVG("<path d='M15 14l5-5-5-5'/><path d='M20 9H10a6 6 0 0 0 0 12h3'/>"),
     qsEditJob: SVG("<path d='M12 3v11M7 9l5 5 5-5M4 19h16'/>"),
     qsEditPages: SVG("<path d='M8 3h11v14H8zM5 7v14h11'/>"),
     qsEditFindRedact: SVG("<circle cx='10' cy='10' r='6'/><path d='M14.5 14.5L20 20'/><rect x='7' y='8.5' width='6' height='3' fill='currentColor' stroke='none'/>"),
@@ -65,6 +67,7 @@
     qsWebBid: SVG("<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4V3h6v1M8 10h8M8 14h8M8 18h5'/>"),
     qsWebBidPrep: SVG("<path d='M6 3h9l3 3v15H6z'/><path d='M9 9l1.5 1.5L13 8M9 14l1.5 1.5L13 13M15 9h0M15 14h0'/>"),
     qsWebPdf: SVG("<path d='M7 3h7l4 4v14H7z'/><path d='M14 3v4h4M10 12h5M10 16h5'/>"),
+    qsWebTranslate: SVG("<path d='M3 18l4-11 4 11M4.5 14h5'/><path d='M13 12h5m-2-2l2 2-2 2'/><path d='M15 5h6M18 5c0 3-1.5 5-3 6M16.5 8c.8 1.5 2 2.5 4 3'/>"),
     qsWebCalc: SVG("<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M8 6h8v4H8zM8 14h1M12 14h1M16 14h0M8 18h1M12 18h1'/>")
   };
   if (typeof window !== "undefined") window.QSIcons = ICON;
@@ -428,7 +431,7 @@
     const bar = document.getElementById("qsEditBar");
     if (!bar) return;
     for (const id of ["select", "text", "whiteout", "redact"]) label(bar.querySelector("[data-edit=" + id + "]"), ICON[id]);
-    for (const id of ["qsEditDone", "qsEditDelete", "qsEditJob", "qsEditSavePdf", "qsEditPages", "qsEditFindRedact"]) label(document.getElementById(id), ICON[id]);
+    for (const id of ["qsEditDone", "qsEditDelete", "qsEditUndo", "qsEditRedo", "qsEditJob", "qsEditSavePdf", "qsEditPages", "qsEditFindRedact"]) label(document.getElementById(id), ICON[id]);
     label(document.getElementById("qsEditMore"), ICON.qsMoreTools);
     // Password & Split (web-protect.js) under its icon: "ssword & S" showed
     const ps = document.querySelector("#qsEditProtect>span");
@@ -559,6 +562,8 @@
        () => app.eventBus.dispatch("rotatecw", { source: window })],
       ["Service tools", "Work orders, agreements, refrigerant log", false,
        () => window.QSCalc && window.QSCalc.openService()],
+      ["Features & How-To Guide", "Every tool and how to use it", false,
+       () => window.QSWeb && window.QSWeb.openGuide && window.QSWeb.openGuide()],
       ["Document properties", "", true, () => click("documentProperties")]];
     for (const [t, title, needPdf, f] of items) {
       if (t === "Service tools" && !(window.QSCalc && window.QSCalc.openService)) continue;
@@ -723,7 +728,7 @@
                 el("button", "qsZoomIn", "+", "Zoom in", () => app.pdfDocument && app.zoomIn()));
     document.body.appendChild(zoom);
     // More tools: the website's tools after the first five, in a sheet
-    toolsBtn = el("button", "qsMoreTools", "More tools", "Estimate, Service, Bid Tools, PDF Tools, Calculators", openTools);
+    toolsBtn = el("button", "qsMoreTools", "More tools", "Estimate, Service, Bid Tools, PDF Tools, Translate, Calculators", openTools);
     label(toolsBtn, ICON.qsMoreTools);
     const ts = el("div", "qsToolSheet");
     ts.hidden = true;

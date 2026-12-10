@@ -99,7 +99,7 @@ def test_field_page_never_puts_the_key_in_an_address():
 def test_service_worker_is_bumped_and_never_caches_hub_data():
     with open(os.path.join(WEB, "sw.js"), encoding="utf-8") as fh:
         sw = fh.read()
-    assert "quantisheet-v5" in sw and "quantisheet-v4" not in sw
+    assert "quantisheet-v6" in sw and "quantisheet-v5" not in sw
     assert "indexOf('/hub/')" in sw
 
 

@@ -42,3 +42,5 @@ outlook_addin_proof/manifest.xml
 web_app/dist/
 # the guide builder's page printer (npm install playwright)
 node_modules/
+.wrangler/
+/_incoming/

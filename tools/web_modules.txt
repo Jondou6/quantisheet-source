@@ -82,6 +82,9 @@ app.ocr
 app.oldnames
 app.overlay
 app.pageclean
+app.scan_straighten
+app.scan_check
+app.ocr_quality
 app.pagetools
 app.pdflinks
 app.pdfmeasure
@@ -126,6 +129,7 @@ app.styles
 app.takeoff
 app.textio
 app.theme
+app.translate_doc
 app.units
 app.updatecheck
 app.vocab
@@ -134,6 +138,7 @@ app.webapi
 app.webapi_ocr
 app.webapi_pdf
 app.webapi_protect
+app.webapi_translate
 app.webmarks
 app.webqt
 app.webredact
@@ -205,3 +210,7 @@ app.service.warranty_ui
 app.service.workorder
 app.service.workorder_ui
 app.backoffice_hook
+# Tool Chest on the web (web-tools.js, Dec 10): tool set files, Bluebeam .btx
+app.toolchest
+app.btx
+app.view3d

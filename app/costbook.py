@@ -732,6 +732,11 @@ def install_shipped():
         done.append(n)
     if done:
         pricedb.set_meta("shipped", marks)
+        try:
+            from . import statewages
+            statewages.reapply()      # states you added, kept
+        except Exception:
+            log.warning("added states not put back", exc_info=True)
     if settings.get("default_costbook") is None:
         name = next((b for b in pricedb.book_names()
                      if b.startswith(STARTER)), None)

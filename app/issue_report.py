@@ -21,7 +21,8 @@ import os
 import tempfile
 import zipfile
 
-SUPPORT_EMAIL = "jondou6@hotmail.com"
+# the support address Help > About gives (Jon, Dec 10: not a personal one)
+SUPPORT_EMAIL = "support@quantisheet.com"
 MAX_ATTACH_MB = 20            # a bigger drawing isn't offered as attachment
 
 

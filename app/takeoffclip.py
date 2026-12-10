@@ -50,8 +50,8 @@ def _items_for(v):
                 if m["type"] == "volume":
                     sc = v.scale(at=[fitz.Point(q) for q in
                                      found[0].vertices or []])
-                    area = takeoff.polygon_area([fitz.Point(q) for q in
-                                                 found[0].vertices]) / \
+                    area = takeoff.polygon_area(takeoff.real_pts(
+                        [fitz.Point(q) for q in found[0].vertices], sc)) / \
                         sc["ppu"] ** 2 if sc else 0
                     meta["depth"] = (m["value"] / area) if area else None
             out.append((kind, payload, meta))
