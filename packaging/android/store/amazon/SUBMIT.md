@@ -11,7 +11,7 @@ https://developer.amazon.com/docs/app-submission/add-store-listing-information.h
   possible on a Fire tablet (Fire OS uses Amazon's web view, not Google's;
   the app has never run on one).
 - The source tag for the build is pushed (AGPL-3.0; the About box links to
-  it): for build 11, `v1.1.62-android.12` at commit ccab3f6.
+  it): for build 12, `v1.1.62-android.12` at commit ccab3f6.
 
 ## 1. Account
 - https://developer.amazon.com/ : a free Amazon developer account.
