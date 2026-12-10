@@ -114,8 +114,21 @@ def main():
     vers = asc.get(f"/v1/apps/{aid}/appStoreVersions", **{"filter[platform]": "IOS",
                                                            "filter[appStoreState]": "PREPARE_FOR_SUBMISSION"})["data"]
     if not vers:
-        print("  no version in Prepare for Submission")
-        return
+        # the last version is on sale: start the next one (it can be deleted
+        # again in App Store Connect; nothing is submitted)
+        print(f"  no version in Prepare for Submission; creating {L['versionString']}")
+        ok, r = send("POST", "/v1/appStoreVersions", {"data": {
+            "type": "appStoreVersions",
+            "attributes": {"platform": "IOS", "versionString": L["versionString"],
+                           "copyright": L["copyright"], "releaseType": "MANUAL"},
+            "relationships": {"app": {"data": {"type": "apps", "id": aid}}}}})
+        if not ok:
+            return
+        vers = asc.get(f"/v1/apps/{aid}/appStoreVersions", **{"filter[platform]": "IOS",
+                       "filter[appStoreState]": "PREPARE_FOR_SUBMISSION"})["data"]
+        if not vers:
+            print("  the new version did not show up")
+            return
     v = vers[0]
     # the version must match the build's CFBundleShortVersionString to attach it
     patch("appStoreVersions", v["id"], {"versionString": L["versionString"],
@@ -126,6 +139,8 @@ def main():
                 "description": L["description"], "keywords": L["keywords"],
                 "promotionalText": L["promotionalText"], "supportUrl": L["supportUrl"],
                 "marketingUrl": L["marketingUrl"]})
+            if L.get("whatsNew"):   # only allowed on an update, so on its own
+                patch("appStoreVersionLocalizations", loc["id"], {"whatsNew": L["whatsNew"]})
 
     print("BUILD")
     bl = asc.get("/v1/builds", **{"filter[app]": aid, "filter[version]": L["build"],

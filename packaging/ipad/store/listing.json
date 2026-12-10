@@ -15,5 +15,6 @@
  "contentRights": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
  "reviewNotes": "QuantiSheet is a construction takeoff and PDF editor that runs fully offline: the whole app (PDF.js and a WebAssembly Python engine) ships inside the bundle, and nothing is downloaded or uploaded. No login is needed. To try it: tap Open a PDF and pick any PDF (a plan sheet works best), or open a PDF from Files or Mail with Share, then QuantiSheet. Tap Takeoff, then Use it (or Calibrate) to set the scale, then Length and tap two points on the plan. Tap Edit for text, white-out and shapes; Save PDF saves over the original file when it was opened in place, or offers Save to Files. Service tools on the start screen open the work order and service forms; they need no PDF. Source code (AGPL-3.0) is linked from the start screen and the About screen.",
  "versionString": "1.1.62",
- "build": "14"
+ "build": "14",
+ "whatsNew": "- Opening a PDF from Mail or another app is more reliable, and the app now tells you if a PDF could not be opened.\n- iPhone starts on the main tools: Open, Edit, Takeoff and More tools.\n- Calculators open from the start screen without a PDF.\n- New: Bid Prep, OCR for scanned plans, Password and Split.\n- Larger buttons on iPad."
 }
