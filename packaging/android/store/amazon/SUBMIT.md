@@ -11,7 +11,7 @@ https://developer.amazon.com/docs/app-submission/add-store-listing-information.h
   possible on a Fire tablet (Fire OS uses Amazon's web view, not Google's;
   the app has never run on one).
 - The source tag for the build is pushed (AGPL-3.0; the About box links to
-  it): for build 11, `v1.1.62-android.11` at commit 73e69b7 (tag pushed).
+  it): for build 11, `v1.1.62-android.12` at commit ccab3f6.
 
 ## 1. Account
 - https://developer.amazon.com/ : a free Amazon developer account.
@@ -28,8 +28,8 @@ https://developer.amazon.com/docs/app-submission/add-store-listing-information.h
 
 ## 3. Upload the app file
 - File: `app-release.apk` from the Android build's artifact
-  "QuantiSheet-android" (build 11: 53,731,762 bytes, SHA-256
-  fdde5d176cd58dcd0d7979e3a964cb204443f3af18030fffe2b1130617fc42ce).
+  "QuantiSheet-android" (build 12: 53,732,686 bytes, SHA-256
+  2379cb6b2352fb87b7bcf034f5ec3404bcd60ba842a54965e1efd2418c9afc34).
 - Amazon warns that the file is over 50 MB. It is a warning; the limit is
   2.5 GB. Continue.
 - Amazon removes our signature and signs with its own key for the account.
