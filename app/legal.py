@@ -17,8 +17,9 @@ from . import __version__, settings
 
 PUBLISHER = {
     "name": "QuantiSheet",                 # the name on the installers
-    # who the Terms are with and who holds the copyright (Jon, Nov 25)
-    "legal_name": "Jon Dougherty, All State Services LLC",
+    # the developer and publisher: who the Terms are with and who holds
+    # the copyright (Jon, Dec 9: the company, on every version)
+    "legal_name": "Allstate Services LLC",
     "contact": "support@quantisheet.com",  # support email shown in About
     "website": "",
     "state": "",                          # governing-law state
