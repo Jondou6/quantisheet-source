@@ -47,13 +47,21 @@ Without them it still builds, unsigned.
 - The app is pinned to web build 1.1.62-w6v, which fixes the phone edit
   bar. 1.1.60-w6p was never shipped.
 
-### Real-device check (10 Dec 2026)
-Firebase Test Lab, Robo test, signed build 11, free plan: passed with no
+### Real-device check and first release (10 Dec 2026)
+Firebase Test Lab, Robo test, free plan. Signed build 11 passed with no
 crash on a Pixel 9 (Android 15), Galaxy S23 (Android 15), Galaxy Tab S9
-(Android 14) and a Fujitsu F-01L (Android 8.1). On the F-01L the crawl
-stopped after 3 screens: Test Lab's old phones carry an old web view, and
-the PDF viewer needs Chromium 119 or later. From build 12 the app says so
-at start and asks the user to update "Android System WebView".
+(Android 14) and a Fujitsu F-01L (Android 8.1). On the F-01L the first
+crawl stopped after 3 screens; the re-run with build 12 went through 9
+screens (start, file picker, Service, About) and its web view is Chrome
+138, so the short first crawl was not reproduced and was not an old web
+view. Build 12 still checks the web view at start (the PDF viewer needs
+Chromium 119 or later) and says so if it is older.
+
+Released as build 12 (tag `v1.1.62-android.12`, commit ccab3f6):
+- Direct download: https://quantisheet.com/#android (the APK is a release
+  asset on Jondou6/quantisheet-source).
+- Amazon Appstore: submitted for review, Fire tablets, Fire TV off.
+- Google Play: waits for the company's D-U-N-S number.
 
 ### Order of work
 1. Signing key made, three secrets added (above).
