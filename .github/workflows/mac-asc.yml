@@ -2,7 +2,8 @@
 # emails or names. A push shows the state (read-only). Started by hand
 # with "write_listing" it fills in the macOS version from
 # .github/asc/mac_listing.json (and the screenshots from an earlier
-# Mac App Store build run). It never submits anything for review.
+# Mac App Store build run). It submits or cancels a review only when
+# started by hand with review_action, after Jon's yes on the exact build.
 name: Mac App Store Connect status
 on:
   push:
@@ -18,6 +19,15 @@ on:
         description: "Add the newest Mac build to the internal TestFlight groups"
         type: boolean
         default: false
+      review_action:
+        description: "App Review, macOS (needs Jon's yes on the exact build): cancel takes the version out of review; submit sends it in"
+        type: choice
+        options: [none, cancel, submit]
+        default: none
+      confirm_build:
+        description: "For submit: the Mac build number that must be attached"
+        type: string
+        default: ""
       external_build:
         description: "Mac build number to add to the external tester groups AND send to TestFlight beta review (needs Jon's yes)"
         type: string
@@ -68,11 +78,22 @@ jobs:
               for i in range(0, len(raw), 50000):
                   print(f"PNGPART {f} {i} " + raw[i:i + 50000])
           PY
+      - name: Take the macOS version out of App Review (by hand only)
+        if: github.event_name == 'workflow_dispatch' && inputs.review_action == 'cancel'
+        env:
+          ACTION: cancel
+        run: python .github/asc/mac_submit.py
       - name: Write the macOS listing
         if: github.event_name == 'workflow_dispatch' && inputs.write_listing
         env:
           SHOTS_DIR: shots
         run: python .github/asc/mac_listing.py
+      - name: Submit the macOS version for App Review (by hand only)
+        if: github.event_name == 'workflow_dispatch' && inputs.review_action == 'submit'
+        env:
+          ACTION: submit
+          CONFIRM_BUILD: ${{ inputs.confirm_build }}
+        run: python .github/asc/mac_submit.py
       - name: Read the macOS listing state
         if: always()
         run: python .github/asc/mac_status.py
