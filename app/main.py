@@ -603,6 +603,24 @@ def _smoke_sandbox(step, holder):
         return [len(raw), os.path.realpath(path) == os.path.realpath(p)]
     step("sandbox: file bookmarks", bookmark)
 
+    def guide():
+        """Help > Features & How-To Guide opens the Mac guide in a tab
+        (Jon, Dec 10: it didn't open in the TestFlight copy)."""
+        from . import helpcenter
+        src = helpcenter.guide_source()
+        w = holder["w"]
+        path = w.open_guide(show=False)
+        if not path:
+            raise RuntimeError(f"guide not opened (in the app: {src}, "
+                               f"there: {os.path.isfile(src)})")
+        v = w._view
+        if os.path.realpath(v._path) != os.path.realpath(path):
+            raise RuntimeError(f"guide copied to {path} but not shown")
+        return [os.path.basename(src), v.doc.page_count,
+                oct(os.stat(src).st_mode & 0o777),
+                getattr(os.stat(src), "st_flags", None)]
+    step("sandbox: features guide opens", guide)
+
     def local_server():
         s = socket.socket()
         try:
