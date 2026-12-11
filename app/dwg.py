@@ -99,6 +99,16 @@ def to_dxf(path, folder):
         raise DwgError("This file isn't an AutoCAD DWG drawing.")
     found = converter()
     if not found:
+        try:
+            from . import macstore
+            store = macstore.is_store_build()
+        except Exception:                                 # noqa: BLE001
+            store = False
+        if store:
+            raise DwgError(
+                "Opening a DWG isn't part of the Mac App Store version (it "
+                "can't use a converter program). Save the drawing as DXF "
+                "in any CAD program and use Import AutoCAD DXF.")
         raise DwgError(HOW)
     kind, exe = found
     os.makedirs(folder, exist_ok=True)

@@ -339,3 +339,16 @@ def test_good_copy_is_restored_inside_the_sandbox(sandbox, tmp_path):
     assert bad.read_bytes() == b"%PDF-good"
     assert os.path.dirname(aside) == os.path.join(settings.DIR, "backups")
     assert open(aside, "rb").read() == b"damaged"
+
+
+def test_store_copy_has_no_dwg_converter(store, tmp_path, monkeypatch):
+    """App Sandbox: no outside converter program, and the message says to
+    use DXF instead of telling the person to install one."""
+    from app import dwg
+    monkeypatch.setattr(dwg.shutil, "which", lambda name: "/usr/bin/" + name)
+    assert dwg.converter() is None
+    f = tmp_path / "a.dwg"
+    f.write_bytes(b"AC1027" + b"\0" * 200)
+    with pytest.raises(dwg.DwgError) as e:
+        dwg.to_dxf(str(f), str(tmp_path / "out"))
+    assert "Mac App Store" in str(e.value) and "DXF" in str(e.value)
