@@ -62,16 +62,42 @@ const read = (page) => page.waitForFunction(() => /Read \d+ page/.test((document
     say(true, 'desktop: a Bid Prep button beside Bid Tools');
     await page.click('#qsWebBidPrep');
     await read(page);
-    const items = await page.$$eval('#qsBidPrep .item', (els) => els.map((e) => [e.className, e.querySelector('.t').firstChild.textContent]));
-    say(items.length === 8 && items.slice(0, 7).every((x) => /found/.test(x[0]) && !/notfound/.test(x[0])),
-        'desktop: the 7 items are found, then the contents ' + JSON.stringify(items));
+    // Dec 11: the twelve bid facts as cards, each with its badge, the
+    // answer in a line and its page; what isn't in the book folded
+    const cards = await page.$$eval('#qsBidPrep .card', (els) => els.map((e) => [e.dataset.k, e.querySelector('.badge').textContent,
+      e.querySelector('.ans').textContent]));
+    say(cards.length === 10 && cards[0][0] === 'contract_time' && cards.every((c) => c[1] && c[2]),
+        'desktop: a card for each fact the book answers ' + JSON.stringify(cards.map((c) => c[0])));
+    const ld = cards.find((c) => c[0] === 'ld') || [];
     const body = await page.textContent('#qsBidPrep .body');
-    say(/\$1,500\.00 per calendar day/.test(body) && /Addendum 1/.test(body) && /\$2,000\.00 per calendar day/.test(body), 'desktop: the LD amounts, the addendum named');
-    say(/no text QuantiSheet can read/.test(body), 'desktop: the scanned page is said in red');
-    say(/00 41 13 Bid Form/.test(body) && /01 21 00 Allowances/.test(body) && /Unit Price 1: Rock excavation/.test(body), 'desktop: bid form, allowances, unit prices with sections');
+    say(ld[1] === 'Answered' && ld[2] === '$2,000 per day.' && /Changed by Addendum 1/.test(body) && /\$1,500 per day/.test(body),
+        'desktop: liquidated damages is Answered, $2,000 per day, changed by Addendum 1 (was $1,500) ' + JSON.stringify(ld));
+    say(/no text QuantiSheet can read/.test(body), 'desktop: the scanned page is said once, in the note');
+    say(/Bid Form/.test(body) && /Allowance 1: Include the sum of \$25,000/.test(body) && /Unit Price 1: Rock excavation/.test(body),
+        'desktop: bid form, allowances, unit prices listed on their cards');
+    const look = await page.evaluate(() => {
+      const q = (s) => document.querySelector('#qsBidPrep ' + s);
+      const cs = [...document.querySelectorAll('#qsBidPrep .card')];
+      const xs = new Set(cs.map((c) => Math.round(c.getBoundingClientRect().left)));
+      const gone = q('details.gone');
+      return { ocr: !!q('.warnbox [data-a=ocr]'), main: [...document.querySelectorAll('#qsBidPrep button.main')].map((b) => b.dataset.a),
+        stats: q('.stats').textContent, wide: q('.body').scrollWidth <= q('.body').clientWidth + 1, cols: xs.size,
+        gone: gone ? gone.querySelector('summary').textContent : '', goneOpen: gone ? gone.open : null,
+        sum: (q('.sum') || {}).textContent || '', also: [...document.querySelectorAll('#qsBidPrep .card details')].every((d) => !d.open),
+        note: getComputedStyle(q('.warnbox b')).color, red: /NOT FOUND|Not found/.test(q('.body').textContent) };
+    });
+    say(look.cols === 2, 'desktop: the cards are in two columns (' + look.cols + ')');
+    say(/Not in this book \(2\)/.test(look.gone) && /Bids due/.test(look.gone) && /Retainage/.test(look.gone) && look.goneOpen === false,
+        'desktop: what is not in the book is folded into one line ' + JSON.stringify(look.gone));
+    say(/^Contract time: 300 calendar days\./.test(look.sum), 'desktop: a summary in plain words leads ' + JSON.stringify(look.sum.slice(0, 80)));
+    say(look.also && !look.red, 'desktop: "where else it is mentioned" is folded, and no red NOT FOUND');
+    say(look.ocr, 'desktop: the scan note offers Read the Scanned Pages (OCR)');
+    say(look.main.length === 1 && look.main[0] === 'pdf', 'desktop: one filled button, the packet PDF');
+    say(/9 answered/.test(look.stats) && /2 not in this book/.test(look.stats) && /20 page\(s\) read/.test(look.stats) && look.wide,
+        'desktop: the counts by badge are shown and nothing runs off the side ' + JSON.stringify(look.stats));
     await shot(page, 'web-desktop-1-bid-prep.png');
     // a page button goes to the page
-    await page.click('#qsBidPrep .item:nth-child(5) button.pg');
+    await page.click('#qsBidPrep .card[data-k=contract_time] button.pg');
     await page.waitForFunction(() => !document.getElementById('qsBidPrep'));
     await page.waitForTimeout(600);
     say(await page.evaluate(() => window.PDFViewerApplication.page) === 9, 'desktop: tapping p. 9 goes to page 9');
@@ -144,9 +170,18 @@ const read = (page) => page.waitForFunction(() => /Read \d+ page/.test((document
     const small = await page.$$eval('#qsBidPrep button', (bs) => bs.filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).length);
     say(small === 0, 'iPhone: every button is at least 40px tall');
     await shot(page, 'iphone-2-bid-prep.png');
-    await page.evaluate(() => document.querySelector('#qsBidPrep .item:nth-child(5)').scrollIntoView());
+    const phone = await page.evaluate(() => {
+      const cs = [...document.querySelectorAll('#qsBidPrep .card')];
+      const chips = [...document.querySelectorAll('#qsBidPrep button.pg')].filter((b) => b.offsetParent);
+      return { cols: new Set(cs.map((c) => Math.round(c.getBoundingClientRect().left))).size,
+        chip: Math.min(...chips.map((b) => b.getBoundingClientRect().height)),
+        wide: document.querySelector('#qsBidPrep .body').scrollWidth <= document.querySelector('#qsBidPrep .body').clientWidth + 1 };
+    });
+    say(phone.cols === 1 && phone.wide, 'iPhone: the cards are in one column and nothing runs off the side');
+    say(phone.chip >= 44, 'iPhone: every page chip is at least 44px tall (' + Math.round(phone.chip) + 'px)');
+    await page.evaluate(() => document.querySelector('#qsBidPrep .card[data-k=ld]').scrollIntoView());
     await shot(page, 'iphone-3-bid-prep-ld.png');
-    await page.tap('#qsBidPrep .item:nth-child(5) button.pg');
+    await page.tap('#qsBidPrep .card[data-k=contract_time] button.pg');
     await page.waitForTimeout(800);
     say(await page.evaluate(() => window.PDFViewerApplication.page) === 9, 'iPhone: tapping p. 9 goes to page 9');
     say(errs.length === 0, 'iPhone: no errors ' + errs.slice(0, 3).join(' | '));
@@ -162,6 +197,13 @@ const read = (page) => page.waitForFunction(() => /Read \d+ page/.test((document
     await page.tap('#qsBidPrepMenu');
     await read(page);
     say(true, 'iPad: Bid Prep from the >> menu reads the book');
+    const pad = await page.evaluate(() => {
+      const cs = [...document.querySelectorAll('#qsBidPrep .card')];
+      const chips = [...document.querySelectorAll('#qsBidPrep button.pg')].filter((b) => b.offsetParent);
+      return { cols: new Set(cs.map((c) => Math.round(c.getBoundingClientRect().left))).size,
+        chip: Math.min(...chips.map((b) => b.getBoundingClientRect().height)) };
+    });
+    say(pad.cols === 2 && pad.chip >= 44, 'iPad: two columns of cards, chips at least 44px tall ' + JSON.stringify(pad));
     await shot(page, 'ipad-2-bid-prep.png');
     say(errs.length === 0, 'iPad: no errors ' + errs.slice(0, 3).join(' | '));
     await ctx.close();

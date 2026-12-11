@@ -15,6 +15,7 @@ source "$VENV/bin/activate"
 echo "== installing =="
 python -m pip install --upgrade pip wheel
 pip install -r requirements.txt
+python tools/fetch_voice.py   # Lily, Read Aloud's voice (92 MB, once)
 pip install "pyinstaller>=6.3,<7" pytest
 
 echo "== testing =="

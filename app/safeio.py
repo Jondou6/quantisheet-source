@@ -4,8 +4,12 @@ atomic_save(doc, path)  - save a PDF (PyMuPDF document) to a temp file in the
                           same folder, flush it to disk, then swap it in. If
                           anything fails the old file is untouched.
 atomic_write(path, data) - the same for bytes or text.
-backup_once(path)       - copy a file to <file>.bak once per session, before
-                          it is changed in place (incremental saves).
+backup_once(path)       - copy a file once per session, before it is changed
+                          in place, into this computer's own backup folder
+                          (never beside the file: Dec 11).
+replace_file(tmp, path) - swap a finished temp file in, waiting out a brief
+                          lock and writing over the file when Windows won't
+                          swap it; FileInUseError when it truly can't.
 """
 import logging
 import os
@@ -95,15 +99,111 @@ def atomic_write(path, data, encoding="utf-8"):
     return path
 
 
-def backup_once(path):
-    """Copy `path` to `path`.bak once per session (before an in-place
-    save). Returns the backup path, or None if skipped or not possible."""
+BACKUP_DIR = "save_backups"
+BACKUP_DAYS = 30
+TMP_EXT = ".quantisheet-tmp"
+STALE_TMP_SECONDS = 600
+_pruned = False
+
+
+def _key(path):
+    import hashlib
+    p = os.path.normcase(os.path.abspath(os.fspath(path)))
+    return hashlib.sha1(p.encode("utf-8")).hexdigest()[:16]
+
+
+def backup_dir(path):
+    """This computer's folder for safety copies of `path` (the data
+    folder, save_backups). Nothing is kept beside the file itself: a
+    shared job folder filled up with .bak files (Dec 11)."""
+    from . import settings
+    return os.path.join(settings.DIR, BACKUP_DIR, _key(path))
+
+
+def backup_path(path):
+    """Where the copy from before this session's first in-place save of
+    `path` is kept."""
+    return os.path.join(backup_dir(path), os.path.basename(os.fspath(path)))
+
+
+def _is_pdf(path):
+    try:
+        with open(path, "rb") as f:
+            return b"%PDF" in f.read(1024)
+    except OSError:
+        return False
+
+
+def _prune_backups():
+    """Once a session: drop safety copies older than BACKUP_DAYS."""
+    global _pruned
+    if _pruned:
+        return
+    _pruned = True
+    import time
+    from . import settings
+    root = os.path.join(settings.DIR, BACKUP_DIR)
+    old = time.time() - BACKUP_DAYS * 86400
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return
+    for n in names:
+        d = os.path.join(root, n)
+        try:
+            files = [os.path.join(d, f) for f in os.listdir(d)]
+            if files and all(os.path.getmtime(f) < old for f in files):
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def tidy_beside(path):
+    """Take what older versions left beside `path` out of its folder: the
+    "<name>.pdf.bak" copy moves into this computer's backup folder (kept,
+    as "earlier <name>"), and a temp file from a save that failed long
+    ago is removed. Never raises. Returns what was tidied."""
+    import time
     path = os.fspath(path)
-    key = os.path.normcase(os.path.abspath(path))
-    if key in _BACKED_UP or not os.path.isfile(path):
-        return None
+    done = []
     bak = path + ".bak"
     try:
+        if os.path.isfile(bak) and _is_pdf(bak):
+            d = backup_dir(path)
+            os.makedirs(d, exist_ok=True)
+            dst = os.path.join(d, "earlier " + os.path.basename(path))
+            t = _tmp(dst)
+            shutil.copy2(bak, t)
+            os.replace(t, dst)
+            os.remove(bak)
+            done.append(bak)
+    except OSError:
+        log.info("couldn't move %s into the backup folder", bak,
+                 exc_info=True)
+    tmp = path + TMP_EXT
+    try:
+        if os.path.isfile(tmp) and \
+                time.time() - os.path.getmtime(tmp) > STALE_TMP_SECONDS:
+            os.remove(tmp)
+            done.append(tmp)
+    except OSError:
+        log.info("couldn't remove %s", tmp, exc_info=True)
+    return done
+
+
+def backup_once(path, force=False):
+    """Copy `path` into this computer's backup folder once per session
+    (before an in-place save; `force` = again, before the file is written
+    over). Returns the backup path, or None if skipped or not possible."""
+    path = os.fspath(path)
+    key = os.path.normcase(os.path.abspath(path))
+    if (key in _BACKED_UP and not force) or not os.path.isfile(path):
+        return None
+    _prune_backups()
+    tidy_beside(path)
+    bak = backup_path(path)
+    try:
+        os.makedirs(os.path.dirname(bak), exist_ok=True)
         tmp = _tmp(bak)
         shutil.copy2(path, tmp)
         os.replace(tmp, bak)
@@ -113,6 +213,80 @@ def backup_once(path):
         return None
     _BACKED_UP.add(key)
     return bak
+
+
+def remove_quietly(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def in_use_message(path, detail=""):
+    return (f"{os.path.basename(path)} couldn't be saved over. It is open "
+            "in another program or by another person, or this folder "
+            "doesn't let the file be changed. Your changes are still "
+            "here and the file on disk is as it was.\n\nClose it in the "
+            "other program (another PDF reader, a preview pane, an email it is "
+            "attached to) and save again, or use Save As to save under "
+            "another name." + (f"\n\n({detail})" if detail else ""))
+
+
+def replace_file(tmp, path, tries=8, pause=0.05):
+    """Put the finished file `tmp` in place of `path`.
+
+    Windows refuses the swap (WinError 5 / 32) while anything has `path`
+    open: this program a moment after closing it, a virus scanner or the
+    search indexer right after a write, a preview pane, a network share
+    that is slow to let go. So: try for about two seconds, then write the
+    saved bytes over the file where it is (that works while others only
+    read it), with a copy of the old file kept in this computer's backup
+    folder first and put back if the write fails part-way.
+
+    Raises FileInUseError when the file can't be written at all; `path`
+    is then as it was, and `tmp` is left for the caller (who removes
+    it)."""
+    import gc
+    import time
+    last = None
+    for attempt in range(tries):
+        try:
+            os.replace(tmp, path)
+            return "swapped"
+        except PermissionError as e:
+            last = e
+            gc.collect()
+            time.sleep(pause * (attempt + 1))
+    log.warning("could not replace %s (in use: %s); writing over it",
+                path, last)
+    try:
+        dst = open(path, "r+b")
+    except OSError as e:
+        raise FileInUseError(in_use_message(path, e.strerror or str(e))) \
+            from e
+    bak = backup_once(path, force=True)
+    try:
+        with dst, open(tmp, "rb") as src:
+            shutil.copyfileobj(src, dst, 1 << 20)
+            dst.truncate()
+            dst.flush()
+            try:
+                os.fsync(dst.fileno())
+            except OSError:
+                pass
+    except OSError as e:
+        note = ""
+        if bak:
+            try:                       # put the old file back
+                with open(bak, "rb") as src, open(path, "r+b") as dst2:
+                    shutil.copyfileobj(src, dst2, 1 << 20)
+                    dst2.truncate()
+            except OSError:
+                note = f" A copy of the file from before is at {bak}."
+        raise FileInUseError(in_use_message(
+            path, (e.strerror or str(e)) + note)) from e
+    remove_quietly(tmp)
+    return "written over"
 
 
 # ---- keeping a document's password protection on copies (S7) -------------

@@ -110,8 +110,10 @@ def repair(path, out=None):
 
 
 # ---- good copies of a damaged file (stress test, Dec 5) --------------------
-# QuantiSheet keeps "<name>.pdf.bak" (before the first in-place save of a
-# session) and automatic revisions in "<name>.pdf.versions". When the file
+# QuantiSheet keeps a copy from before the first in-place save of a
+# session and automatic revisions, both in this computer's data folder
+# (before Dec 11: "<name>.pdf.bak" and "<name>.pdf.versions" beside the
+# file, still looked for). When the file
 # itself opens damaged, those are offered before a repair.
 
 def _reads_whole(path):
@@ -136,11 +138,15 @@ def good_copies(path):
     import datetime
     import json
     out = []
-    bak = path + ".bak"
-    if os.path.isfile(bak) and _reads_whole(bak):
-        out.append({"kind": "backup", "path": bak,
-                    "when": os.path.getmtime(bak)})
-    vdir = path + ".versions"
+    from . import safeio, versions
+    d = safeio.backup_dir(path)
+    name = os.path.basename(path)
+    for bak in (os.path.join(d, name), os.path.join(d, "earlier " + name),
+                path + ".bak"):       # ".bak" beside it: before Dec 11
+        if os.path.isfile(bak) and _reads_whole(bak):
+            out.append({"kind": "backup", "path": bak,
+                        "when": os.path.getmtime(bak)})
+    vdir = versions.find_dir(path) or ""
     try:
         with open(os.path.join(vdir, "index.json"), encoding="utf-8") as f:
             revs = json.load(f).get("revisions") or []

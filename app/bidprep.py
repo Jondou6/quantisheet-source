@@ -80,7 +80,12 @@ _WITH_BID = re.compile(
     r"subcontractors\b|\bsubcontractor\s+list\b|\bdebarment\b|"
     r"\bdrug[\s-]*free\b|\be[\s-]*verify\b|\biran\b|\bbuy\s+american\b|"
     r"\bnon[\s-]*segregated\b|\bstatement\s+of\s+(?:the\s+)?(?:bidder['’]?s?\s+)?"
-    r"qualifications?\b|\blobbying\b", re.I)
+    r"qualifications?\b|\blobbying\b|"
+    # the bid form's supplements (MasterSpec 00 43 xx): "Allowance Form",
+    # "Alternates Form", "Unit Prices Form", "Bid Form Supplement"
+    r"^\s*(?:allowances?|alternates?|unit\s+prices?)\s+forms?\s*$|"
+    r"\bbid\s+form\s+supplements?\b|\bbid\s+submittal\s+checklist\b",
+    re.I)
 # forms used after the bid: their questions and blanks ("Is proposed change
 # an alternate bid?" on a Change Order form) are not the bid's terms
 _AFTER = re.compile(
@@ -371,7 +376,8 @@ def read(doc, progress=None):
     return read_pages(texts, lines, rows, pics, expected=n)
 
 
-def read_pages(texts, lines, rows=None, pictures=None, expected=None):
+def read_pages(texts, lines, rows=None, pictures=None, expected=None,
+               facts=True):
     """The report, from each page's text, specs-style lines [(y, text)]
     and rows (for the table of contents; None leaves it out):
 
@@ -408,6 +414,7 @@ def read_pages(texts, lines, rows=None, pictures=None, expected=None):
     toc = _toc(rows, sections, flat, docs, lines) if rows is not None else \
         {"pages": [], "entries": [], "unlinked": []}
     toc_pages = set(toc["pages"])
+    scans = _scan_runs(no_text, toc)
     after = set()
     for p in range(n):
         pt = part_of.get(p)
@@ -467,6 +474,7 @@ def read_pages(texts, lines, rows=None, pictures=None, expected=None):
         _values(it, key, flat, near, toc_pages | after, where)
         rx = _MENTION[key]
         valued = {v["page"] for v in it["values"]}
+        valued.update(h["start"] for h in heads)
         for p, t in enumerate(flat):
             if p in own or p in toc_pages or p in valued or p in after:
                 continue
@@ -482,12 +490,21 @@ def read_pages(texts, lines, rows=None, pictures=None, expected=None):
                 w = where(s["start"])
             s["where"] = s.get("where") or w
         _status(it, n, no_text)
+        it["headline"] = _headline(it)
+        it["advice"] = _advice(it, parts, no_text)
         items.append(it)
     rep = {"pages": n, "no_text": no_text, "sections": sections,
            "docs": [{"title": d["title"], "start": d["start"],
                      "end": d["end"]} for d in docs],
            "addenda": addenda, "toc": toc, "items": items,
-           "warning": _scan_warning(n, no_text), "error": ""}
+           "warning": _scan_warning(n, no_text, scans), "error": "",
+           "scans": scans,
+           "where": [where(p) for p in range(n)],
+           "parts": [{"number": pt.get("number", ""),
+                      "title": pt.get("title", ""),
+                      "name": pt.get("name", ""), "start": pt["start"],
+                      "end": pt["end"], "how": pt.get("how", "")}
+                     for pt in parts]}
     exp = n if expected is None else expected
     if n == 0 or n < exp:
         rep["error"] = (
@@ -501,12 +518,69 @@ def read_pages(texts, lines, rows=None, pictures=None, expected=None):
                 it["status"] = NOT_READ
                 it["summary"] = ("NOT READ: the pages weren't read, so this "
                                  "wasn't checked.")
+                it["advice"] = []
+    if facts:
+        # the twelve bid facts (bidfacts.py), read from these same pages:
+        # the window, the web, the packet and Ask the Project all show them
+        from . import bidfacts
+        rep["_texts"] = texts
+        rep["facts"] = bidfacts.facts(texts, rep)
+        del rep["_texts"]
     return rep
 
 
-def _scan_warning(n, no_text):
+def _scan_runs(no_text, toc):
+    """The scanned pages as runs, each named from the contents page when
+    it can be: [{"start", "end", "name", "number"}]. A section the
+    contents lists between the last one found before the run and the
+    first one found after it is what was scanned ("02 10 00 Geotechnical
+    Report" bound in as pictures): it is given the run as its page, so
+    the contents no longer calls it "not in this file"."""
+    out = []
+    ent = toc.get("entries") or []
+    for a, b in _runs(no_text):
+        run = {"start": a, "end": b, "name": "", "number": ""}
+        lo = [i for i, e in enumerate(ent)
+              if e.get("target") is not None and e["target"] < a]
+        hi = [i for i, e in enumerate(ent)
+              if e.get("target") is not None and e["target"] > b]
+        i0 = max(lo, key=lambda i: ent[i]["target"]) if lo else -1
+        i1 = min(hi, key=lambda i: ent[i]["target"]) if hi else len(ent)
+        if lo and hi and i0 < i1:      # found sections on both sides
+            gone = [e for e in ent[i0 + 1:i1] if e.get("target") is None]
+            if gone and len(gone) <= max(3, b - a + 1):
+                for e in gone:
+                    e["scan"] = [a, b]
+                if len(gone) == 1:
+                    gone[0]["target"], gone[0]["how"] = a, "scanned"
+                first = gone[0]
+                run["number"] = first.get("number") or ""
+                run["name"] = (f"{first.get('number') or ''} " + " ".join(
+                    w if w.isupper() and len(w) < 4 else w.capitalize()
+                    for w in (first.get("title") or "").split())).strip()
+                if len(gone) > 1:
+                    run["name"] += f" and {len(gone) - 1} more"
+        out.append(run)
+    if any(r["name"] for r in out):
+        toc["unlinked"] = [e for e in ent if e.get("target") is None]
+    return out
+
+
+def _scan_warning(n, no_text, scans=()):
     if not no_text:
         return ""
+    named = {(r["start"], r["end"]): r["name"] for r in scans if r["name"]}
+    if named and len(no_text) < n:
+        runs = "; ".join(
+            page_range(a, b) + (": " + named[(a, b)] if (a, b) in named
+                                else "")
+            for a, b in _runs(no_text)[:8])
+        more = "..." if len(_runs(no_text)) > 8 else ""
+        return (f"{len(no_text)} of {n} pages have no text QuantiSheet can "
+                f"read (scanned: {runs}{more}). Anything on those pages is "
+                "not found below. Make them searchable (OCR, Document > "
+                "Make Searchable on Windows) and run Bid Prep again, or "
+                "read them yourself.")
     if len(no_text) >= n:
         return ("None of this PDF's pages has text QuantiSheet can read: it "
                 "is a scan. Nothing below was read. Make it searchable "
@@ -857,7 +931,12 @@ def _head_of(t, key):
         c = re.search(r"[:]\s+\S+\s+\S+", h)
         if c and _NUM_HEAD.match(h):
             h = h[:c.start()]
-        if rx.search(h):
+        w = rx.search(h)
+        # "4. Note Construction Change Directive numbers, alternate
+        # numbers, Change Order": the item's word in lower case inside a
+        # list of things is a sentence, not the item's heading
+        if w and not (w.group(0)[:1].islower() and "," in h and
+                      not h.isupper()):
             return h
     m = _RUN_IN.match(t)
     if m and rx.search(m.group(2)) and len(m.group(2).split()) <= 10:
@@ -875,8 +954,16 @@ def _head_of(t, key):
                                   _BR_STRONG.search(m.group(1)) or
                                   re.fullmatch(r"property\s+insurance",
                                                m.group(1), re.I)):
-            return t[:m.end()].strip() + (
-                " " + t[m.end():].strip()[:60] if t[m.end():].strip() else "")
+            rest = t[m.end():].strip()
+            if len(rest.split()) > 6 or re.match(
+                    r"(?:provide|include|submit|coordinate|comply|refer|"
+                    r"see|furnish|show|list|identify|indicate)\b", rest,
+                    re.I):
+                return None           # "Allowances: Provide a separate
+                                      # line item in the schedule of
+                                      # values for each allowance" is an
+                                      # instruction: a mention
+            return t[:m.end()].strip() + (" " + rest if rest else "")
     return None
 
 
@@ -921,7 +1008,8 @@ def _headings(key, lines, own, toc_pages, part_of=None, flat=None):
                                  ln[i + 1][1]):
                 t = ln[i + 1][1].strip() + " " + t   # the number read
                                                      # after its heading
-            if not rx.search(t) or _FILLER.search(t):
+            if not rx.search(t) or _FILLER.search(t) or \
+                    _POINTER.search(t):
                 continue
             if i and abs(ln[i - 1][0] - y) < 0.01 and re.fullmatch(
                     r"\s*\(?[a-z]{1,3}[.)]\s*", ln[i - 1][1]):
@@ -974,6 +1062,13 @@ def _headings(key, lines, own, toc_pages, part_of=None, flat=None):
 
 
 _FILLER = re.compile(r"^\s*(?:see|refer|as\s+specified|per)\b", re.I)
+# "1. Division 01 Section "Product Allowances"." / "A. Section 01 21 00
+# Allowances for ..." under Related Requirements: a pointer to the
+# item's place, not the place (Dec 11, Jon's library book)
+_POINTER = re.compile(r"^\s*(?:(?:\d{1,3}(?:\.\d{1,3})*\.?|[A-Za-z]\.)\s+)?"
+                      r"(?:Division\s+\d{1,2}\s+Section\b|Divisions?\s+"
+                      r"\d{1,2}\b[^.]{0,30}\bSections?\b|Section\s+\d{2,6}"
+                      r"(?:\s?\d{2}){0,2}\b|Sections?\s+[\"\u201c])", re.I)
 
 
 def _bid_form_pages(it, lines, flat, own, toc_pages, part_of):
@@ -1188,6 +1283,11 @@ def _values(it, key, flat, own, toc_pages, where):
                     continue
                 for m in _ALLOW_AMT.finditer(flat[p]):
                     amt = (m.group(1) or m.group(2)).replace(" ", "")
+                    # already in a numbered allowance's own line ("Allowance
+                    # 1: ... Include the sum of $1,500 for ...")
+                    if any(v["page"] == p and amt in v["text"].replace(
+                            "$ ", "$") for v in vals):
+                        continue
                     put(f"Allowance amount {amt}", p, m)
     vals.sort(key=lambda v: v["page"])
 
@@ -1261,6 +1361,161 @@ def _status(it, n, no_text):
     it["summary"] = ("NOT FOUND in the pages QuantiSheet could read." +
                      scans + " Check the bid documents or ask before bid "
                      "day.")
+
+
+# ---- the answer in a line, and what to do when there isn't one -----------
+_ANY_MONEY = re.compile(_MONEY)
+_NUM_OF = re.compile(r"^(?:(?:Add|Deduct)\s+)?(?:Allowance|Alternate|Unit "
+                     r"Price)\s+(\w+):")
+
+
+def _money(t):
+    try:
+        return float(re.sub(r"[^\d.]", "", t).rstrip("."))
+    except ValueError:
+        return None
+
+
+def _fmt(x):
+    from .dmoney import c2
+    return f"${c2(x):,.2f}" if x != int(x) else f"${int(x):,}"
+
+
+def _headline(it):
+    """The item's answer in a line, from what was read ("" when nothing
+    short can be said): "$1,500.00 per calendar day", "3 allowances,
+    $14,000 in total", "Owner provides builder's risk; deductible
+    $10,000". Only words and sums of what is listed under the item."""
+    key, vals, secs = it["key"], it["values"], it["sections"]
+    if key == "bid_forms":
+        main = [s for s in secs if s.get("how") != "with bid"]
+        more = len(secs) - len(main)
+        bits = []
+        if main:
+            bits.append("Bid form on " + ", ".join(
+                page_range(s["start"], s["end"]) for s in main[:3]) +
+                ("..." if len(main) > 3 else ""))
+        if more:
+            bits.append(f"{more} {'more ' if main else ''}form(s) that go in "
+                        "with the bid")
+        return "; ".join(bits)
+    if key == "ld":
+        seen = []
+        for v in vals:
+            # an addendum's amount says so: it replaces the book's
+            t = v["text"] + (f" ({v['where'].split(' - ')[0]})"
+                             if (v.get("where") or "").startswith("Addendum")
+                             else "")
+            if t not in seen:
+                seen.append(t)
+        return "; ".join(seen[:3]) + (" ..." if len(seen) > 3 else "")
+    if key == "builders_risk":
+        seen = []
+        for v in vals:
+            t = v["text"][:1].lower() + v["text"][1:] if seen else v["text"]
+            if t.lower() not in [x.lower() for x in seen]:
+                seen.append(t)
+        return "; ".join(seen[:3])
+    if key == "insurance":
+        return f"{len(vals)} limit(s) read off the pages" if vals else ""
+    # the numbered ones: each number once, however many places list it
+    nums, amounts = [], {}
+    for v in vals:
+        m = _NUM_OF.match(v["text"])
+        if not m:
+            continue
+        no = m.group(1).upper()
+        if no not in nums:
+            nums.append(no)
+        if key == "allowances" and no not in amounts:
+            a = _ANY_MONEY.search(v["text"])
+            if a and _money(a.group(0)) is not None:
+                amounts[no] = _money(a.group(0))
+    word = {"allowances": "allowance", "alternates": "alternate",
+            "unit_prices": "unit price"}[key]
+    if nums:
+        h = f"{len(nums)} {word}{'s' if len(nums) != 1 else ''}"
+        if key == "allowances" and len(amounts) == len(nums):
+            h += f", {_fmt(sum(amounts.values()))} in total"
+        return h
+    if key == "allowances":
+        loose = []
+        for v in vals:
+            if v["text"].startswith("Allowance amount "):
+                a = v["text"][len("Allowance amount "):]
+                if a not in loose:
+                    loose.append(a)
+        if loose:
+            return "Amounts stated: " + ", ".join(loose[:4]) + \
+                (" ..." if len(loose) > 4 else "")
+    return ""
+
+
+# where the pages send the reader: "liquidated damages as stated in the
+# Agreement", "insurance as required by the Supplementary Conditions"
+_POINTS_TO = re.compile(
+    r"\b(?:as\s+)?(?:stated|set\s+forth|specified|provided|indicated|"
+    r"described|required|stipulated|defined|established)\s+(?:in|by|"
+    r"under)\s+(?:the\s+)?((?:Supplementary|Supplemental|General|Special)"
+    r"\s+Conditions|Agreement|Instructions\s+to\s+Bidders|Contract(?!\s+"
+    r"Documents)|Bid\s+Form|Invitation\s+to\s+Bid)\b", re.I)
+_USUALLY = {
+    "bid_forms": "The bid form is sometimes its own file from the owner: "
+                 "check the bid documents.",
+    "insurance": "Usually in the Supplementary Conditions or a section "
+                 "named Insurance Requirements (00 73 16).",
+    "ld": "Usually in the Agreement or the Supplementary Conditions.",
+    "builders_risk": "Usually in the insurance article of the General "
+                     "Conditions or in the Supplementary Conditions.",
+    "allowances": "Not every job has them: check the bid form and "
+                  "Division 01.",
+    "alternates": "Not every job has them: check the bid form and "
+                  "Division 01.",
+    "unit_prices": "Not every job has them: check the bid form and "
+                   "Division 01.",
+}
+
+
+def _advice(it, parts, no_text):
+    """What to do next when the item has no answer, as [{"text", "page"
+    (or None)}]: where the pages themselves point ("as stated in the
+    Agreement" - and whether that document is in the file), the scanned
+    pages that might hold it, and where the item usually is. Nothing for
+    an item with an answer."""
+    key, out = it["key"], []
+    answered = bool(it["values"]) if key in ("ld", "builders_risk") else \
+        bool(it["sections"] or it["values"])
+    if answered:
+        return out
+    seen = set()
+    for m in it["mentions"]:
+        g = _POINTS_TO.search(m["quote"])
+        if not g:
+            continue
+        name = " ".join(g.group(1).split()).title().replace(" To ", " to ")
+        if name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        rx = re.compile(r"\b" + r"\s+".join(map(re.escape, name.split())) +
+                        r"\b", re.I)
+        there = next((pt for pt in sorted(parts, key=lambda x: x["start"])
+                      if rx.search(pt["title"] or "") and not re.search(
+                          r"\bform\b|supplement", pt["title"] or "", re.I)
+                      or (name == "Bid Form" and rx.search(
+                          pt["title"] or ""))), None)
+        if there:
+            out.append({"text": f"Page {m['page'] + 1} says it is in the "
+                        f"{name}: {page_range(there['start'], there['end'])}"
+                        " of this file.", "page": there["start"]})
+        else:
+            out.append({"text": f"Page {m['page'] + 1} says it is in the "
+                        f"{name}, which wasn't found in the pages read"
+                        + (" (it may be one of the scanned pages)."
+                           if no_text else ": ask for it."),
+                        "page": m["page"]})
+    if not it["sections"] and not it["values"] and not seen:
+        out.append({"text": _USUALLY[key], "page": None})
+    return out
 
 
 def _addenda(lines):
@@ -1644,8 +1899,29 @@ def lines(report):
         out.append((0, f"{a['label']} is in this file "
                        f"({page_range(a['start'], a['end'])}) - it can change "
                        "anything below.", a["start"]))
-    for it in report["items"]:
+    cards = (report.get("facts") or {}).get("cards")
+    if cards:
+        # the answers, as the cards show them
+        fx = report["facts"]
+        if fx.get("summary"):
+            out.append((0, fx["summary"], None))
+        for c in cards:
+            where = f", page {c['page'] + 1}" if c["page"] is not None else ""
+            out.append((1, f"{c['label']}: {c['answer']} ({c['badge']}"
+                           f"{where})", c["page"]))
+            ch = c.get("changed")
+            if ch:
+                out.append((2, f"Changed by {ch['by']}; was {ch['was']}",
+                            None))
+            if c["where"]:
+                out.append((2, c["where"], None))
+            for r in c["rows"]:
+                out.append((2, f"{r['text']} - page {r['page'] + 1}",
+                            r["page"]))
+    for it in ([] if cards else report["items"]):
         out.append((1, f"{it['label']}: {it['summary']}", None))
+        if it.get("headline"):
+            out.append((2, it["headline"], None))
         for s in it["sections"]:
             name = " ".join(x for x in (s["number"], s["title"]) if x)
             if s.get("where"):
@@ -1661,6 +1937,8 @@ def lines(report):
             more = (f" and {it['mentions_total'] - 25} more"
                     if it["mentions_total"] > 25 else "")
             out.append((2, f"Also mentioned on page(s) {pgs}{more}", None))
+        for a in it.get("advice") or []:
+            out.append((2, "Next: " + a["text"], a["page"]))
     t = report.get("toc") or {}
     if t.get("pages"):
         ok = len(t["entries"]) - len(t["unlinked"])
@@ -1687,65 +1965,449 @@ def text(report, project=""):
                       "(PDF pages). Check every item in the book.", ""] + body)
 
 
-def packet_pdf(doc, report, path, project=""):
-    """Bid Prep packet: a cover listing every item (found, not found,
-    pages), then the pages themselves copied whole - each item's own
-    sections and the pages its values were read on - bookmarked by item.
-    Returns path."""
-    import fitz
-    out = fitz.open()
-    cover_pages = [out.new_page(width=612, height=792)]
-    y = [50]
+# the packet's cover: Helvetica holds Latin-1 only, so the book's curly
+# quotes and dashes are written plain (they printed as dots, Dec 11)
+_PLAIN = {"‘": "'", "’": "'", "‚": "'", "“": '"',
+          "”": '"', "„": '"', "–": "-", "—": "-",
+          "‒": "-", "‐": "-", "‑": "-", "…": "...",
+          "•": "-", " ": " ", "′": "'", "″": '"',
+          "·": "-", "ﬁ": "fi", "ﬂ": "fl"}
+_INK = (0.09, 0.10, 0.12)
+_MUTED = (0.38, 0.40, 0.45)
+_RULE = (0.86, 0.88, 0.90)
+_GREEN = (0.055, 0.416, 0.376)                 # the app's green
+_TONE = {FOUND: ((0.07, 0.50, 0.33), (0.90, 0.96, 0.92), "FOUND"),
+         MENTIONED: ((0.69, 0.42, 0.02), (0.99, 0.95, 0.84),
+                     "ONLY MENTIONED"),
+         NOT_FOUND: ((0.76, 0.16, 0.12), (0.99, 0.91, 0.90), "NOT FOUND"),
+         NOT_READ: ((0.76, 0.16, 0.12), (0.99, 0.91, 0.90), "NOT READ")}
 
-    def line(t, size=9, bold=False, indent=0, color=(0, 0, 0)):
-        words, cur = t.split(), ""
-        width = int((540 - indent) / (size * 0.5))
-        rows = []
-        for w in words:
-            if len(cur) + len(w) + 1 > width and cur:
-                rows.append(cur)
-                cur = w
-            else:
-                cur = (cur + " " + w).strip()
-        rows.append(cur)
-        for r in rows:
-            if y[0] > 750:
-                cover_pages.append(out.new_page(width=612, height=792))
-                y[0] = 50
-            cover_pages[-1].insert_text((36 + indent, y[0]), r, fontsize=size,
-                                        fontname="hebo" if bold else "helv",
-                                        color=color)
-            y[0] += size + 4
 
-    line("BID PREP" + (f" - {project}" if project else ""), 15, True)
-    line("Page numbers are the spec book's own (PDF) pages. The pages "
-         "themselves follow this cover, bookmarked. Check every item in "
-         "the book.", 8)
-    y[0] += 4
-    red = (0.72, 0.1, 0.1)
-    for lvl, t, _p in lines(report):
-        if lvl == 0:
-            line(t, 9, True, 0, red)
-        elif lvl == 1:
-            y[0] += 4
-            miss = "NOT FOUND" in t
-            line(t, 10, True, 0, red if miss else (0, 0, 0))
-        else:
-            line("- " + t, 8.5, False, 12)
-    toc = [[1, "Bid Prep summary", 1]]
-    for it in report["items"]:
-        spans = [(s["start"], s["end"]) for s in it["sections"]]
-        spans += [(v["page"], v["page"]) for v in it["values"]]
-        pages = sorted({p for a, b in spans for p in range(a, b + 1)
-                        if 0 <= p < doc.page_count})
-        if not pages:
+def _latin(t):
+    t = "".join(_PLAIN.get(c, c) for c in str(t or ""))
+    return "".join(c if ord(c) < 256 else "?" for c in t)
+
+
+_BADGE_TONE = {                    # badge -> (ink, soft fill)
+    "answered": ((0.05, 0.42, 0.28), (0.90, 0.96, 0.92)),
+    "blank_for_bidder": (_GREEN, (0.89, 0.95, 0.94)),
+    "needs_check": ((0.60, 0.27, 0.03), (0.99, 0.94, 0.86)),
+    "not_in_book": (_MUTED, (0.945, 0.95, 0.955)),
+}
+_PURPLE = ((0.29, 0.21, 0.71), (0.935, 0.925, 0.985))   # the scan note
+
+
+def packet_pages(report, n_pages):
+    """The spec book pages the packet carries after its summary, by
+    fact: [(card, [(first, last), ...])] - the pages each answer was
+    read on, and for the forms and schedules (bid forms, allowances,
+    alternates, unit prices, insurance) their whole sections. Nothing
+    is carried for what isn't in the book."""
+    items = {i["key"]: i for i in report["items"]}
+    out = []
+    for c in (report.get("facts") or {}).get("cards") or []:
+        if c["status"] == "not_in_book":
             continue
-        toc.append([1, it["label"], out.page_count + 1])
-        for a, b in _runs(pages):
+        spans = [(p, p) for p in c["pages"]]
+        spans += [(r["page"], r["page"]) for r in c["rows"]]
+        if c["key"] in ("bid_forms", "allowances", "alternates",
+                        "unit_prices", "insurance"):
+            spans += [(s["start"], min(s["end"], s["start"] + 39))
+                      for s in items.get(c["key"], {}).get("sections", [])]
+        pages = sorted({p for a, b in spans for p in range(a, b + 1)
+                        if 0 <= p < n_pages})
+        if pages:
+            out.append((c, _runs(pages)))
+    return out
+
+
+def packet_pdf(doc, report, path, project="", today=None):
+    """Bid Prep packet, one PDF to hand on:
+
+      1. the cover (always one page): the job, "At a glance" in plain
+         words, and a table - Item | Answer | Page | Status - whose page
+         numbers are links;
+      2. one section per item: the answer, the words it was read from,
+         and for allowances, alternates, insurance and the forms a small
+         table; what isn't in the book in one block with where to look;
+      3. the book's contents as a table - Section | Title | Page - by
+         division, the page a link when the packet carries it;
+      4. the pages themselves, copied whole and bookmarked by item.
+
+    Returns path."""
+    import datetime
+    import fitz
+    if not report.get("facts"):
+        from . import bidfacts
+        texts = [doc[i].get_text("text") or "" for i in range(doc.page_count)]
+        report = dict(report)
+        report["_texts"] = texts
+        report["facts"] = bidfacts.facts(texts, report)
+    fx = report["facts"]
+    cards = fx["cards"]
+    W, H, L, R = 612, 792, 48, 564
+    TOP, BOTTOM = 54, 742
+    width = lambda t, size, font="helv": fitz.get_text_length(  # noqa: E731
+        t, fontname=font, fontsize=size)
+    ops, y, pg = [[]], [TOP], [0]
+
+    def wrap(t, size, font, w, most=None):
+        rows, cur = [], ""
+        for word in _latin(t).split():
+            while width(word, size, font) > w:         # one long word
+                k = len(word)
+                while k > 1 and width(word[:k], size, font) > w:
+                    k -= 1
+                if cur:
+                    rows.append(cur)
+                    cur = ""
+                rows.append(word[:k])
+                word = word[k:]
+            if cur and width(cur + " " + word, size, font) > w:
+                rows.append(cur)
+                cur = word
+            else:
+                cur = (cur + " " + word).strip()
+        if cur or not rows:
+            rows.append(cur)
+        if most and len(rows) > most:
+            rows = rows[:most]
+            last = rows[-1]
+            while last and width(last + "...", size, font) > w:
+                last = last[:-1]
+            rows[-1] = last.rstrip() + "..."
+        return rows
+
+    def page_break():
+        ops.append([])
+        pg[0] += 1
+        y[0] = TOP
+
+    def need(h):
+        if y[0] + h > BOTTOM:
+            page_break()
+
+    def text(x, t, size=9, font="helv", color=_INK, yy=None):
+        ops[pg[0]].append(("text", x, y[0] if yy is None else yy, _latin(t),
+                           size, font, color))
+
+    def para(t, size=9, font="helv", color=_INK, x=L, w=None, lead=None,
+             keep=1, most=None):
+        rows = wrap(t, size, font, (R - x) if w is None else w, most)
+        lead = lead or size * 1.38
+        need(lead * min(len(rows), max(keep, 1)))
+        for r in rows:
+            need(lead)
+            y[0] += lead
+            text(x, r, size, font, color, y[0] - lead * 0.28)
+        return len(rows)
+
+    def line(x0, x1, color=_RULE, w=0.6, yy=None):
+        yy = y[0] if yy is None else yy
+        ops[pg[0]].append(("line", x0, yy, x1, yy, color, w))
+
+    def pill(x1, yy, word, tone):
+        """A badge whose right edge is x1 and baseline yy."""
+        ink, soft = tone
+        pw = width(word, 7, "hebo") + 14
+        ops[pg[0]].append(("pill", x1 - pw, yy - 9, x1, yy + 4, soft))
+        text(x1 - pw + 7, word, 7, "hebo", ink, yy)
+        return pw
+
+    def ref(x1, yy, page, size=8.5):
+        """A page number, right edge x1: a link when the packet has the
+        page."""
+        t = f"p. {page + 1}"
+        rw = width(t, size, "hebo")
+        at = first_at.get(page)
+        text(x1 - rw, t, size, "hebo", _GREEN if at is not None else _MUTED,
+             yy)
+        if at is not None:
+            ops[pg[0]].append(("link", x1 - rw - 3, yy - 9, x1 + 2, yy + 3,
+                               at))
+
+    # ---- the pages that follow, and where each lands -------------------
+    carried = packet_pages(report, doc.page_count)
+    order = []
+    for _c, runs in carried:
+        for a, b in runs:
+            order.extend(range(a, b + 1))
+    first_at = {}
+    for i, p in enumerate(order):
+        first_at.setdefault(p, i)
+
+    # ---- 1. the cover ------------------------------------------------------
+    text(L, "BID PREP SUMMARY", 8.5, "hebo", _GREEN, TOP + 2)
+    day = (today or datetime.date.today())
+    stamp = f"{day.strftime('%B')} {day.day}, {day.year}"
+    text(R - width(stamp, 8.5), stamp, 8.5, "helv", _MUTED, TOP + 2)
+    y[0] = TOP + 12
+    para(project or "Spec book", 19, "hebo", lead=24, most=2)
+    who = fx.get("people") or {}
+    said = [f"{k.capitalize()}: {who[k]}" for k in ("owner", "architect",
+                                                     "engineer") if who.get(k)]
+    if said:
+        para("   |   ".join(said), 9, "helv", _MUTED, lead=12.5, most=2)
+    y[0] += 8
+    text(L, "AT A GLANCE", 7.5, "hebo", _MUTED, y[0] + 8)
+    y[0] += 12
+    para(fx.get("summary") or "Nothing was read from this book.", 10,
+         "helv", _INK, lead=14, most=5)
+    y[0] += 8
+
+    def panel(title, body, tone, most=2):
+        ink, soft = tone
+        rows = wrap(body, 8.5, "helv", R - L - 26, most) if body else []
+        trows = wrap(title, 9, "hebo", R - L - 26, 2)
+        h = 9 + 12.5 * len(trows) + 11.4 * len(rows) + 5
+        need(h)
+        ops[pg[0]].append(("box", L, y[0], R, y[0] + h, soft, None))
+        yy = y[0] + 6
+        for r in trows:
+            yy += 12.5
+            text(L + 12, r, 9, "hebo", ink, yy - 3)
+        for r in rows:
+            yy += 11.4
+            text(L + 12, r, 8.5, "helv", _INK, yy - 3)
+        y[0] += h + 6
+
+    for msg, tone in ((report.get("error"), ((0.70, 0.15, 0.12),
+                                             (0.99, 0.93, 0.92))),
+                      (report.get("warning"), _PURPLE)):
+        if msg:
+            at = msg.find("). ") + 1 if "). " in msg else msg.find(". ")
+            head, rest = (msg[:at + 1], msg[at + 2:]) if at > 0 else (msg, "")
+            panel(head, rest.replace(" (OCR, Document > Make Searchable on "
+                                     "Windows)", " (OCR)"), tone)
+    adds = report.get("addenda", [])
+    if adds:
+        panel(", ".join(a["label"] for a in adds[:4]) + (" is" if len(adds)
+              == 1 else " are") + " in this file", "An answer an addendum "
+              "changes says so below.", _BADGE_TONE["needs_check"], 1)
+    y[0] += 4
+    # the table: Item | Answer | Page | Status
+    XA, XP, XS = L + 112, R - 104, R            # answer from, page to, end
+    text(L, "ITEM", 7.5, "hebo", _MUTED, y[0] + 9)
+    text(XA, "ANSWER", 7.5, "hebo", _MUTED, y[0] + 9)
+    text(XP - width("PAGE", 7.5, "hebo"), "PAGE", 7.5, "hebo", _MUTED,
+         y[0] + 9)
+    text(XS - width("STATUS", 7.5, "hebo"), "STATUS", 7.5, "hebo", _MUTED,
+         y[0] + 9)
+    y[0] += 14
+    line(L, R, _INK, 0.8)
+    # the rows share what is left of the page: one line each when tight
+    room = BOTTOM - y[0] - 26
+    two = room >= len(cards) * 30
+    for c in cards:
+        rows = wrap(c["answer"], 9, "helv", XP - 44 - XA, 2 if two else 1)
+        h = 9 + 11.6 * len(rows) + 5
+        y0 = y[0]
+        text(L, c["label"], 9, "hebo", _INK, y0 + 16)
+        for i, r in enumerate(rows):
+            text(XA, r, 9, "helv", _INK if c["status"] != "not_in_book"
+                 else _MUTED, y0 + 16 + 11.6 * i)
+        if c["page"] is not None:
+            ref(XP, y0 + 16, c["page"])
+        else:
+            text(XP - width("-", 8.5), "-", 8.5, "helv", _MUTED, y0 + 16)
+        pill(XS, y0 + 15.5, c["badge"], _BADGE_TONE[c["status"]])
+        y[0] = y0 + h
+        line(L, R, (0.91, 0.92, 0.93), 0.5)
+    y[0] += 14
+    para(f"{report['pages']} page(s) read. Page numbers are the spec book's "
+         "own PDF pages; a green one opens that page in this packet. Every "
+         "answer is words found on a page: check it in the book.", 8,
+         "helv", _MUTED, lead=10.6, most=3)
+    cover_pages = len(ops)
+
+    # ---- 2. one section per item ---------------------------------------------
+    page_break()
+    text(L, "THE ANSWERS", 8.5, "hebo", _GREEN, TOP + 2)
+    y[0] = TOP + 16
+
+    def table(rows):
+        """A small table: what | page."""
+        for r in rows:
+            trs = wrap(r["text"], 9, "helv", R - 56 - (L + 12), 3)
+            need(12 * len(trs) + 6)
+            y0 = y[0]
+            for i, tr in enumerate(trs):
+                text(L + 12, tr, 9, "helv", _INK, y0 + 12 + 12 * i)
+            ref(R, y0 + 12, r["page"])
+            y[0] = y0 + 12 * len(trs) + 5
+            line(L + 12, R, (0.93, 0.94, 0.95), 0.4)
+        y[0] += 3
+
+    for c in cards:
+        if c["status"] == "not_in_book":
+            continue
+        ink = _BADGE_TONE[c["status"]][0]
+        need(74)
+        line(L, R, _RULE, 0.8)
+        y[0] += 20
+        text(L, c["label"], 12, "hebo", _INK, y[0] - 4)
+        pill(R, y[0] - 5.6, c["badge"], _BADGE_TONE[c["status"]])
+        y[0] += 3
+        para(c["answer"], 10.5, "hebo", _INK if c["status"] == "answered"
+             else ink, lead=14.5, most=6)
+        ch = c.get("changed")
+        if ch:
+            para(f"Changed by {ch['by']}. Was: {ch['was']}.", 8.5, "hebo",
+                 _BADGE_TONE["needs_check"][0], lead=12)
+        if c["where"]:
+            para(c["where"], 8.5, "helv", _MUTED, lead=11.6, most=4)
+        if c["rows"]:
+            y[0] += 2
+            table(c["rows"])
+        elif c["quote"]:
+            y[0] += 3
+            q = wrap('"' + c["quote"] + '"', 8.5, "heit", R - L - 14, 6)
+            need(11.4 * len(q) + 4)
+            y0 = y[0]
+            for i, r in enumerate(q):
+                text(L + 12, r, 8.5, "heit", _MUTED, y0 + 9.5 + 11.4 * i)
+            ops[pg[0]].append(("box", L, y0 + 1, L + 2.2, y0 + 11.4 * len(q)
+                               + 2, (0.82, 0.84, 0.86), None))
+            y[0] = y0 + 11.4 * len(q) + 4
+        if c["pages"]:
+            need(16)
+            y[0] += 13
+            x = L
+            text(x, "Read on", 8, "helv", _MUTED, y[0] - 2)
+            x += width("Read on", 8) + 6
+            for p in c["pages"]:
+                t = f"p. {p + 1}"
+                ref(x + width(t, 8.5, "hebo"), y[0] - 2, p)
+                x += width(t, 8.5, "hebo") + 9
+        y[0] += 12
+    gone = [c for c in cards if c["status"] == "not_in_book"]
+    if gone:
+        need(40 + 14 * min(len(gone), 3))
+        line(L, R, _RULE, 0.8)
+        y[0] += 20
+        text(L, "Not in this book", 12, "hebo", _INK, y[0] - 4)
+        pill(R, y[0] - 5.6, f"{len(gone)} item{'s' if len(gone) != 1 else ''}",
+             _BADGE_TONE["not_in_book"])
+        y[0] += 4
+        for c in gone:
+            lab = c["label"] + ":  "
+            lw = width(lab, 9, "hebo")
+            trs = wrap(c["where"], 9, "helv", R - L - lw, 3)
+            need(12 * len(trs) + 3)
+            text(L, lab, 9, "hebo", _INK, y[0] + 11)
+            for i, tr in enumerate(trs):
+                text(L + lw, tr, 9, "helv", _MUTED, y[0] + 11 + 12 * i)
+            y[0] += 12 * len(trs) + 3
+
+    # ---- 3. the book's contents, as a table -----------------------------------
+    t = report.get("toc") or {}
+    ent = (t.get("entries") or [])[:600]
+    if ent:
+        page_break()
+        text(L, "SPEC BOOK CONTENTS", 8.5, "hebo", _GREEN, TOP + 2)
+        y[0] = TOP + 10
+        para(f"{len(ent)} section(s) listed on "
+             f"{page_range(t['pages'][0], t['pages'][-1])} of the book. A "
+             "green page number opens that page in this packet; the others "
+             "are the book's own page numbers.", 8, "helv", _MUTED,
+             lead=10.6)
+        XT = L + 70
+
+        def heads():
+            y[0] += 8
+            text(L, "SECTION", 7.5, "hebo", _MUTED, y[0] + 9)
+            text(XT, "TITLE", 7.5, "hebo", _MUTED, y[0] + 9)
+            text(R - width("PAGE", 7.5, "hebo"), "PAGE", 7.5, "hebo",
+                 _MUTED, y[0] + 9)
+            y[0] += 14
+            line(L, R, _INK, 0.8)
+        heads()
+        div = None
+        for e in ent:
+            num = e.get("number") or ""
+            d = re.sub(r"\D", "", num)[:2]
+            trs = wrap(" ".join(
+                w if w.isupper() and len(w) < 4 else w.capitalize()
+                for w in (e.get("title") or "").split()) or "-", 9, "helv",
+                R - 74 - XT, 2)
+            if y[0] + 12 * len(trs) + 6 + (16 if d != div else 0) > BOTTOM:
+                page_break()
+                heads()
+            if d and d != div:
+                div = d
+                y[0] += 4
+                ops[pg[0]].append(("box", L, y[0], R, y[0] + 14,
+                                   (0.955, 0.96, 0.965), None))
+                text(L + 4, f"DIVISION {d}", 7.5, "hebo", _MUTED, y[0] + 10)
+                y[0] += 14
+            y0 = y[0]
+            text(L, num, 9, "hebo", _INK, y0 + 12)
+            for i, tr in enumerate(trs):
+                text(XT, tr, 9, "helv", _INK, y0 + 12 + 12 * i)
+            if e.get("target") is not None and e.get("how") != "scanned":
+                ref(R, y0 + 12, e["target"])
+            else:
+                # not an error: bound somewhere else, or as pictures
+                word = (f"scanned, p. {e['scan'][0] + 1}-{e['scan'][1] + 1}"
+                        if e.get("scan") else "Other volume")
+                text(R - width(word, 8, "heit"), word, 8, "heit", _MUTED,
+                     y0 + 12)
+            y[0] = y0 + 12 * len(trs) + 5
+            line(L, R, (0.93, 0.94, 0.95), 0.4)
+
+    # ---- draw it ---------------------------------------------------------
+    out = fitz.open()
+    n_cover = len(ops)
+    foot = _latin("Bid Prep" + (f" - {project}" if project else ""))
+    while width(foot, 7.5) > 380:
+        foot = foot[:-4].rstrip() + "..."
+    links = []
+    for i, page_ops in enumerate(ops):
+        page = out.new_page(width=W, height=H)
+        sh = page.new_shape()
+        for op in page_ops:
+            if op[0] == "box":
+                sh.draw_rect(fitz.Rect(*op[1:5]))
+                sh.finish(fill=op[5], color=op[6], width=0.5 if op[6] else 0)
+            elif op[0] == "pill":
+                r = fitz.Rect(*op[1:5])
+                sh.draw_rect(r, radius=0.5)
+                sh.finish(fill=op[5], color=None, width=0)
+            elif op[0] == "line":
+                sh.draw_line((op[1], op[2]), (op[3], op[4]))
+                sh.finish(color=op[5], width=op[6])
+        sh.draw_line((L, H - 40), (R, H - 40))
+        sh.finish(color=_RULE, width=0.6)
+        sh.commit()
+        for op in page_ops:
+            if op[0] == "text":
+                page.insert_text((op[1], op[2]), op[3], fontsize=op[4],
+                                 fontname=op[5], color=op[6])
+            elif op[0] == "link":
+                links.append((i, op[1:5], op[5]))
+        page.insert_text((L, H - 28), foot, fontsize=7.5, fontname="helv",
+                         color=_MUTED)
+        num = f"Summary page {i + 1} of {n_cover}"
+        page.insert_text((R - width(num, 7.5), H - 28), num, fontsize=7.5,
+                         fontname="helv", color=_MUTED)
+    toc = [[1, "Bid Prep summary", 1]]
+    if n_cover > cover_pages:
+        toc.append([1, "The answers", cover_pages + 1])
+    for c, runs in carried:
+        toc.append([1, c["label"], out.page_count + 1])
+        for a, b in runs:
             toc.append([2, f"Spec book {page_range(a, b)}",
                         out.page_count + 1])
             out.insert_pdf(doc, from_page=a, to_page=b, annots=False)
+    for i, rect, at in links:
+        if n_cover + at < out.page_count:
+            out[i].insert_link({"kind": fitz.LINK_GOTO,
+                                "from": fitz.Rect(*rect),
+                                "page": n_cover + at,
+                                "to": fitz.Point(0, 0)})
     out.set_toc(toc)
+    out.set_metadata({"title": _latin("Bid Prep" + (
+        f" - {project}" if project else "")), "creator": "QuantiSheet"})
     out.save(path, garbage=3, deflate=True)
     out.close()
     return path

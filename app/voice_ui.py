@@ -55,10 +55,37 @@ class VoiceControl(QObject):
         elif state in ("error", "stopped"):
             self._set_button(False)
         if state == "error":
-            from PySide6.QtWidgets import QMessageBox
-            QMessageBox.information(self.win, "Voice Commands", msg)
+            self._error_box(msg, self.listener.error_kind)
         elif msg:
             self.win._flash("🎤 " + msg)
+
+    def _error_box(self, msg, kind=""):
+        """Says why Voice couldn't start, with a button to the Windows
+        setting that fixes it and Try Again."""
+        from PySide6.QtWidgets import QMessageBox
+        box = QMessageBox(QMessageBox.Information, "Voice Commands", msg,
+                          QMessageBox.NoButton, self.win)
+        page = voice.SETTINGS_PAGE.get(kind)
+        opens = again = None
+        if page:
+            opens = box.addButton(page[0], QMessageBox.ActionRole)
+        if kind:
+            again = box.addButton("Try Again", QMessageBox.AcceptRole)
+        box.addButton(QMessageBox.Close)
+        box.exec()
+        hit = box.clickedButton()
+        if hit is not None and hit is opens:
+            self.open_settings(page[1])
+        elif hit is not None and hit is again:
+            self.listener.start()
+
+    @staticmethod
+    def open_settings(uri):
+        import os
+        try:
+            os.startfile(uri)                               # noqa: S606
+        except (OSError, AttributeError):
+            pass
 
     def _on_heard(self, text, conf, grammar):
         if not voice.accept(text, conf, grammar):

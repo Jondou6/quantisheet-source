@@ -192,8 +192,11 @@ class RoutinesDialog(QDialog):
             bar.setLabelText(f"Question {i + 1} of {n}: {q[:70]}")
             QApplication.processEvents()
             return not bar.wasCanceled()
+        from . import bidfacts
+        facts = d.facts() if any(bidfacts.for_questions(q) for q in qs) \
+            else None
         self.results = ar.run(qs, chunks, ask=ask, use_ai=use_ai,
-                              progress=step)
+                              progress=step, facts=facts)
         bar.setValue(len(qs))
         job = ""
         path = getattr(getattr(d, "win", None), "_path", "") or ""
@@ -201,9 +204,7 @@ class RoutinesDialog(QDialog):
             job = os.path.splitext(os.path.basename(path))[0]
         self.report.setPlainText(ar.report_text(
             self.pick.currentText() or "Questions", self.results, job))
-        found = sum(1 for r in self.results if r["hits"])
-        self.state.setText(f"{found} of {len(self.results)} found "
-                           "something.")
+        self.state.setText(ar.counts_text(self.results))
         return self.results
 
     def copy(self):

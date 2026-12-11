@@ -47,6 +47,9 @@ OUT_DIR (default web_app/dist) gets:
     web-bidprep.js       Bid Prep: the spec book's bid forms, insurance,
                          LDs, builder's risk, allowances, alternates and
                          unit prices with their pages; clickable contents
+    web-ask.js           Ask the Project: a question in plain words
+                         answered from the open PDF - the figure, its
+                         sentence and its page (app/askproject.py)
 and release/web/quantisheet-web-<version>.zip beside it.
 
 Nothing in it talks to a server: the PDF is opened from the device and
@@ -68,7 +71,7 @@ OLD_LINES = ('  <script src="../../core.js"></script>\n'
              '  <script src="../../takeoff.js"></script>\n')
 SCRIPTS = ("pdf-lib.min.js", "web-qs.js", "takeoff.js", "web-edit.js",
            "web-redact.js", "web-jobs.js", "web-py.js", "web-estimate.js", "web-bid.js",
-           "web-calc.js", "web-pdf.js", "web-bidprep.js",
+           "web-calc.js", "web-pdf.js", "web-bidprep.js", "web-ask.js",
            "web-sign.js", "web-phone.js", "web-tablet.js",
            "web-ocr.js", "web-protect.js", "web-review.js",
            "web-translate.js", "web-tools.js", "web-read.js",
@@ -138,7 +141,7 @@ INDEX = """<!doctype html>
 # web-tablet.js). Part of the
 # web version's own number, so each stage is a new number even when the
 # desktop's hasn't moved.
-WEB_STAGE = "w6y"  # w6x (Review with others; Undo and Redo; Straighten Scanned Pages; stamps that count up) + Translate Document (web-translate.js): a translated copy, made on the device
+WEB_STAGE = "w6zb"  # w6za + Ask the Project (the answer read from the open PDF, with its sentence and page); w6za was: w6z + Read Aloud picks the device's British voice; w6z was: w6y (Translate Document) + edits to a PDF its owner locked are saved in an unlocked marked-up copy, after it asks
 
 
 def build_id():
@@ -222,7 +225,7 @@ def build(out):
     for name in ("web-qs.js", "web-edit.js", "web-redact.js", "web-jobs.js",
                  "web-py.js",
                  "web-estimate.js", "web-bid.js", "web-calc.js", "web-pdf.js",
-                 "web-bidprep.js",
+                 "web-bidprep.js", "web-ask.js",
                  "web-sign.js",
                  "web-phone.js", "web-tablet.js", "web-ocr.js",
                  "web-protect.js", "web-review.js", "web-translate.js",

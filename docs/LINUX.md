@@ -41,6 +41,7 @@ On Linux, or in Ubuntu under WSL on the Windows PC:
     python3.12 -m venv .venv && . .venv/bin/activate
     pip install -r requirements.txt "pyinstaller>=6.3,<7"
     python tools/install_modulor.py
+    python tools/fetch_voice.py        # Lily, Read Aloud's voice (92 MB, once)
     python tools/build_linux.py --runtime /path/to/runtime-x86_64
 
 Build from a clean checkout of the public source (no `app/onboard.py`).

@@ -87,7 +87,8 @@ def test_run_without_an_ai_gives_passages(cfg):
     assert "[1] Specs p.2: WARRANTY." in text
     assert "3. Where is the helicopter pad?\n   Not found in the project "\
         "documents." in text
-    assert "2 of 3 questions found something." in text
+    assert ("3 questions: 1 answered, 0 for you to fill in, 0 to check, "
+            "2 not in the documents.") in text
     stop = ar.run(["What is the warranty?", "Bid bond?"], CHUNKS,
                   use_ai=False, progress=lambda i, n, q: i < 1)
     assert len(stop) == 1
@@ -108,9 +109,10 @@ def test_run_with_a_stand_in_ai(cfg):
     assert ar.spoken(res[0]) == "Twenty years, no dollar limit."
     plain = ar.run(["What is the roofing warranty?"], CHUNKS,
                    use_ai=False)[0]
-    assert ar.spoken(plain).startswith("The best match, from Specs p.2: "
-                                       "WARRANTY.")
-    assert "Nothing in the project" in ar.spoken(
+    assert ar.spoken(plain) == "Warranty, twenty year (Specs p.2)."
+    assert "   Warranty: twenty year (Specs p.2)." in \
+        ar.report_text("S", [plain])
+    assert ap.NOT_FOUND == ar.spoken(
         ap.answer("helicopter?", CHUNKS, use_ai=False))
 
     def broken(prompt):
@@ -173,6 +175,10 @@ def test_dialogs(cfg, win, tmp_path, monkeypatch):
     win.open_path(path)
     voice = Voice()
     monkeypatch.setattr(readaloud_ui, "_engine", lambda name=None: voice)
+    # the stand-in is the computer's voice: Lily (when her model is on
+    # this computer) would be picked ahead of it
+    monkeypatch.setattr(readaloud_ui.readaloud_lily, "available",
+                        lambda: False)
     win._reader = None
     dlg = askproject_ui.AskDialog(win, win._view.doc, None)
     dlg.use_ai.setChecked(False)
@@ -182,8 +188,9 @@ def test_dialogs(cfg, win, tmp_path, monkeypatch):
     dlg.speak.setChecked(True)
     assert settings.get("ask_speak") is True
     dlg.ask("What is the roofing warranty?")
-    assert dlg.spoken.startswith("The best match, from ")
-    assert voice.said and "best match" in voice.said[0]
+    # the answer read from the page is what's said, not a whole passage
+    assert dlg.spoken.startswith("Warranty, twenty year (")
+    assert voice.said and "twenty year" in voice.said[0]
     # the AI's answer is what gets said when there is one
     voice.said.clear()
     dlg.use_ai.setChecked(True)
@@ -201,7 +208,8 @@ def test_dialogs(cfg, win, tmp_path, monkeypatch):
                            "Where is the helicopter pad?")
     assert sets.save() and "Roof and money" in ar.routines()
     res = sets.run()
-    assert len(res) == 3 and sets.state.text() == "2 of 3 found something."
+    assert len(res) == 3 and sets.state.text().startswith(
+        "3 questions: 1 answered")
     rep = sets.report.toPlainText()
     assert rep.startswith("Roof and money - Job 3059 specs")
     assert "warranty covering the membrane" in rep

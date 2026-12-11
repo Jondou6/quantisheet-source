@@ -247,6 +247,9 @@
       tell("Saving the PDF with your edits…");
       return window.QSEdit.save(fileName).then((r) => {
         if (r && r.redact && window.QSRedact) tell(window.QSRedact.savedText(r.redact));
+        if (r && r.unlocked) {
+          tell("Saved your edits as an unlocked copy, " + r.savedAs + ". The locked PDF you opened wasn't changed.");
+        }
         if (r && r.covered) {
           tell("Saved. " + r.covered + " changed text" + (r.covered > 1 ? "s were" : " was") +
                " covered with white (the old words are still in the file there).");
@@ -419,6 +422,8 @@
     qsPdfMenu: "<path d='M4 1.7h5l3.3 3.3v9.3H4z'/><path d='M9 1.7V5h3.3'/><path d='M6.2 8h4M6.2 10.2h4M6.2 12.4h2.4'/>",
     // a clipboard with a check
     qsBidPrepMenu: "<path d='M5.6 2.7H3.7v11.6h8.6V2.7h-1.9'/><path d='M5.6 1.7h4.8v2.2H5.6z'/><path d='M5.9 9.1l1.6 1.6 2.8-3.2'/>",
+    // a speech bubble with a question mark
+    qsAskMenu: "<path d='M2.2 2.7h11.6v8.2H7.4l-3 2.6v-2.6H2.2z'/><path d='M6.7 5.9a1.4 1.4 0 1 1 2.1 1.2c-.5.3-.7.6-.7 1M8.1 9.3h0'/>",
     // a scan frame round lines of words
     qsOcrMenu: "<path d='M1.7 4.6V1.7h2.9M11.4 1.7h2.9v2.9M14.3 11.4v2.9h-2.9M4.6 14.3H1.7v-2.9'/><path d='M4.6 5.8h6.8M4.6 8h6.8M4.6 10.2h4.2'/>",
     // a letter A and an arrow

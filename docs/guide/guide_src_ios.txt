@@ -67,6 +67,7 @@ QuantiSheet on an iPad or iPhone opens a plan or any other PDF, measures lengths
 - **Bid Tools**: Spec Checklist, Leveling Board, Revisions and Pre-bid.
 - **Bid Form from Excel**: your completed spreadsheet put on the owner's bid form, with every line checked.{{store<w6s| **Next update.**}}
 - **Bid Prep**: the spec book's bid forms, insurance, liquidated damages, builder's risk, allowances, alternates and unit prices with their pages.{{store<w6t| **Next update.**}}
+- **Ask the Project**: a question about the open PDF in plain words ("contract time", "liquidated damages"), answered with the figure, its sentence and its page.{{store<w6zb| **Next update.**}}
 - **Calculators**: concrete, brick and block, roofing, rebar, beam, column, footing, metal studs, steel, earthwork, aggregate, drywall and paint.
 @h2 Service
 - The service desk: work orders, agreements, maintenance checklists, the refrigerant log, the flat-rate pricebook, quotes and the rest, 19 windows in all.
@@ -75,7 +76,7 @@ QuantiSheet on an iPad or iPhone opens a plan or any other PDF, measures lengths
 @h2 On an iPhone
 - **Top bar:** thumbnails, find, page up, the page number, page down, **Fit** and **More** (the three dots).
 - **Bottom bar:** **Open**, **Edit**, **Save PDF**, **Fill & Sign**, **Takeoff** and **More tools**.
-- **More tools** opens a sheet with Estimate, Service, Bid Tools, Bid Prep, PDF Tools and Calculators.
+- **More tools** opens a sheet with Estimate, Service, Bid Tools, Bid Prep, {{!store<w6zb|Ask the Project, }}PDF Tools and Calculators.
 [ios] - **More** (top right) opens a sheet with zoom, **Pages**, **Save Job**, **Print**, first and last page, rotate, **Service tools** and document properties.
 [android] - **More** (top right) opens a sheet with zoom, **Pages**, **Save Job**, first and last page, rotate, **Service tools** and document properties. **Print** is listed there too, but the Android app cannot print (see 4.3).
 - **Zoom:** the minus and plus buttons at the lower right of the page, a pinch, or a double tap to zoom in and back.
@@ -85,7 +86,7 @@ QuantiSheet on an iPad or iPhone opens a plan or any other PDF, measures lengths
 [android] @img android-phone-edit.jpg | Phone: the editing tools in the bottom bar's place | 30%
 @h2 On an iPad
 - **Top row:** the thumbnails button, then **Open**, **Edit**, **Save PDF**, **Fill & Sign**, **Takeoff**, **Estimate**, **Service** and **Bid Tools** as plain words. Search, save and the **>>** menu are small icons at the right.
-- **>> menu:** Print, first page, last page, rotate, Bid Prep, PDF Tools, Make Searchable, Translate Document and document properties.{{android| Print is listed, but the Android app cannot print (see 4.3).}}
+- **>> menu:** Print, first page, last page, rotate, Bid Prep, {{!store<w6zb|Ask the Project, }}PDF Tools, Make Searchable, Translate Document and document properties.{{android| Print is listed, but the Android app cannot print (see 4.3).}}
 - **Edit on:** a rail of tools down the left side. The picked tool's options (shapes, font, size, colour) show in one strip under the top row.
 - **Takeoff on:** the takeoff column on the right.
 - **Zoom and pages:** at the lower right of the page.
@@ -131,6 +132,7 @@ Tap **Edit**. The tools show along the bottom on an iPhone and down the left sid
 - **Select** picks something you added, to move it; **Delete** removes it.
 - {{store<w6x|**Next update.** }}**Undo** takes back the last step and **Redo** puts it back, one step at a time, in the order you worked: text you typed or changed, a shape, a white-out or redaction box, a drawing, a highlight, a picture, a move, a delete. With a keyboard, Ctrl+Z and Ctrl+Y do the same (Command on an Apple keyboard). Opening another PDF starts the list again.
 - Tap **Done** when you finish, then **Save PDF** or **Save Job**.
+- {{store<w6z|**Next update.** }}**A PDF locked by its owner** (it opens without a password, but its owner set it so it can't be changed): **Save PDF** and **Save Job** ask first, then save your edits in a new, unlocked copy. Save PDF names it with "(marked up)". The locked PDF you opened is not changed. Only do this if you're allowed to mark up the document. A PDF that needs a password to open is not unlocked this way: use **Password & Split > Remove Security** with its permissions password.
 @h2 4.5 Change the PDF's own words | h45
 1. Tap **Edit**, then **Text**.
 1. Tap the words. They get a box with a handle at each corner, and **Edit** and **Delete** above it.
@@ -162,7 +164,7 @@ A swipe still scrolls the page while a tool is picked; only a tap places somethi
 @endif
 - **Find & Redact**{{store<w6s| (next update)}} (**Find** in the editing tools): find words or phrases, phone numbers, emails, Social Security numbers, card numbers or dates across the PDF. Each match gets a Redact box you can check, move or delete before you save.
 - The saved file is read back and checked before it is offered{{store<w6s| (next update)}}. If anything that was under a box is still in the file, the save stops with "Nothing was saved".
-- A PDF locked with a password is refused; remove its security first.
+- {{store<w6z|A PDF locked with a password is refused; remove its security first.}}{{!store<w6z|A PDF that needs a password to open is refused; remove its security first. One locked only against changes is redacted in an unlocked copy, after it asks.}}
 @h2 4.9 Password and split | h49
 {{store<w6s|**Next update.** }}Tap **Password & Split** in the editing tools (iPhone: also **More**, after Pages).
 - **Password Protect:** a password to open the PDF, limits on printing, copying and editing with a separate permissions password, or both. It saves a new protected copy; the open PDF is not changed.
@@ -188,7 +190,7 @@ OCR is a best guess, in English only for now. It can misread a letter (I for l, 
 - **Pages:** delete blank pages, trim white margins, find duplicates, reverse the order, count the words.
 - {{store<w6x|**Next update.** }}**Pages > Straighten Scanned Pages** turns scanned pages that went through the scanner crooked level. The scan is turned, not re-made, so it gets no blurrier. It lists each page with its tilt before and after. Pages with markups are left alone, and **Undo** in the editing tools puts the pages back. The first time, it loads its measuring tool (about 13 MB), which takes a moment.
 - {{store<w6y|**Next update.** }}**Pages > Compare Revisions** compares the open PDF with another issue of the same set. Pick the other PDF and say which is newer. Sheets are paired by sheet number and lined up, and you get a list of the sheets that changed and a comparison PDF to save: the older drawing red, the newer green, what did not change dark, and a cloud on each change. Everything runs on the device and the open PDF is only read. Up to 60 sheets at a time; a large set takes a few minutes on a phone.
-- {{store<w6y|**Next update.** }}**Pages > Read Aloud** opens a small bar at the bottom of the screen. **This Page** reads the page's words out loud with the device's own voice, **To the End** carries on page by page and shows the page being read, and **Pause** and **Stop** do what they say. Pick a voice and a speed; they are kept on the device. Nothing is sent anywhere. A scanned page has no words until Make Searchable has run. If the device's browser has no voice, the bar says so.
+- {{store<w6y|**Next update.** }}**Pages > Read Aloud** opens a small bar at the bottom of the screen. **This Page** reads the page's words out loud with the device's own voice{{!store<w6za|, a British English one when the device has one (on an iPhone or iPad that is Daniel, or a better British voice you downloaded in Settings > Accessibility)}}, **To the End** carries on page by page and shows the page being read, and **Pause** and **Stop** do what they say. Pick a voice and a speed; they are kept on the device. Nothing is sent anywhere. A scanned page has no words until Make Searchable has run. If the device's browser has no voice, the bar says so.{{!store<w6za| Lily, the natural British voice in QuantiSheet for Windows, Mac and Linux, is not in this version: a phone's browser makes her voice too slowly to read without stopping.}}
 - **Accessibility:** the title and language, the tags in reading order, and descriptions for pictures (alt text).
 @h2 4.12 Estimate | h412
 1. Tap **Estimate** (iPhone: **More tools > Estimate**). The first time it takes a moment while the estimating engine loads.
@@ -213,15 +215,15 @@ Tap **Bid Tools** (iPhone: **More tools > Bid Tools**). Files you pick here, suc
 1. **Save Job** keeps the filled form. **Bid Form Pages as Own File** saves only the form's pages.
 If the PDF was filled before from a linked spreadsheet on a computer, the window says which spreadsheet it is linked to and which pages, so one tap fills it again. No AI fills or checks anything. Check the filled form against the owner's instructions before it goes out.
 @h2 4.15 Bid Prep | h415
-{{store<w6t|**Next update.** }}Open the spec book and tap **Bid Prep** (iPhone: **More tools**; iPad: the **>>** menu or the takeoff column). It lists, each with the pages it is on:
-- the bid forms, including supplements, affidavits and certifications;
-- insurance requirements, with the limits read off those pages;
-- liquidated damages, every amount per day as printed;
-- builder's risk: who provides it, and the deductible;
-- allowances, alternates and unit prices, each numbered item with its words.
-Tap a page button to go there. Each item is marked found, only mentioned, or NOT FOUND. No AI and no guessing: every line is words found on a page. Scanned pages that could not be read are named in a red banner, because "not found" on a scanned page only means "not read"; make them searchable (4.10) and tap **Read Again**. Check each item against the book before you rely on it.
+{{store<w6t|**Next update.** }}Open the spec book and tap **Bid Prep** (iPhone: **More tools**; iPad: the **>>** menu or the takeoff column). It answers the bid-day questions, each on its own card with the sentence it was read from and its page:
+- contract time, liquidated damages, when bids are due and the pre-bid meeting;
+- bid security, retainage, insurance and builder's risk;
+- allowances, alternates and unit prices, each numbered item with its words;
+- the bid forms, including supplements, affidavits and certifications.
+Each card has a badge: **Answered** (the answer in a plain line, such as "365 calendar days to Substantial Completion" or "$500 per day"), **You fill in** (the bid form leaves a blank for the bidder), **Needs your check** (the book mentions it but gives no figure, or points at a document that is not in the file) or **Not in this book**, with where it usually is. Items that are not in the book are folded together at the bottom. Tap a page button to go there; **Show where else it's mentioned** opens the other places. The cards are in one column on a phone and two on an iPad or a computer. No AI and no guessing: every answer is words found on a page. Scanned pages that could not be read are named in a purple note at the top, because "not in this book" on a scanned page only means "not read"; tap **Read the Scanned Pages (OCR)** in the note (4.10), then open Bid Prep again. A figure changed by an addendum bound in the same file is shown as changed, with the old figure crossed out. Check each item against the book before you rely on it.
+- Ask the Project (4.21) gives the same answers: both read the same facts.
 - **Make Contents Clickable** turns the table of contents lines into links to their sections. **Remove Contents Links** takes them out.
-- **Bid Prep Packet PDF** makes a summary cover followed by the pages found. **Copy as Text** copies the list.
+- **Bid Prep Packet PDF** makes a packet you can hand on: one summary page with the project, **At a glance**, and a table of each item with its answer, page and badge; then each answer with its sentence; the spec book's contents by division; then the pages themselves. **Copy as Text** copies the list.
 @if !store<w6t
 @img ios-iphone-bid-prep.jpg | Bid Prep on a made-up spec book | 30%
 @endif
@@ -275,6 +277,16 @@ The Android app has no internet permission, so it can't start a review or join o
 - QuantiSheet on Windows and Linux also translates French, Portuguese, German, Chinese, Vietnamese, Korean and Polish, using the AI set up on the computer.
 @note This is machine translation and it can be wrong, numbers and dimensions included. The original document governs. The copy carries a small line saying so.
 
+
+@h2 4.21 Ask the Project | h421
+{{store<w6zb|**Next update.** }}Open the spec book (or any PDF with words in it) and tap **Ask the Project** (iPhone: **More tools**; iPad: the **>>** menu or the takeoff column). Type a question the way you would say it, or tap one of the suggestions under the box. "Contract duration", "days to completion" and "how long do we have to build it" are the same question.
+- It reads like a conversation: your question, then the answer on a card with the sentence it comes from (the figure on a yellow marker) and a **Page** button that goes there. Earlier questions stay above, and they are still there when you open Ask the Project again.
+- For a bid-day question (contract time, liquidated damages, when bids are due, the pre-bid meeting, bid security, retainage, insurance, builder's risk, allowances, alternates, unit prices, the bid forms) the answer is the one Bid Prep gives (4.15), with the same badge. It also knows performance and payment bonds and warranties.
+- The badge says how far to trust it: **Answered** with the figure, **You fill in** when the bid form leaves a blank for the bidder, **Needs your check** when it is mentioned without a figure, or **Not in this book** with where it usually is. It never guesses.
+- For any other question it shows the closest sentence and calls it that; other words for the same thing still find it ("warranty" finds "guarantee"). When nothing in the PDF is about the question it says **Not found in this PDF**. The other passages are behind **Show sources**.
+- A line says which file and how many pages were searched. It warns when the file is a Bid Prep packet (only the pages Bid Prep pulled out, not the whole spec book) and when pages are scans with no words to search; make those searchable first (4.10).
+- No AI is used and nothing is uploaded: the PDF is read on the device. The first question about a long book can take a minute.
+- On a computer, Ask the Project also searches the job folder and the job's records, can add a summary written by an AI, runs Question Sets and reads the answer aloud. Those are not in this app.
 @h1 5. Only on Windows and Mac | diff
 The iPad and iPhone version has the takeoff, editing, estimate, bid and service tools above. These are on the Windows and Mac versions only:
 - Automatic takeoff: Auto Scale across a set, Auto Area, rooms, walls and doors, Count Symbol, Count by Label and Count From a Typed List, AI Takeoff, Check Takeoff and Trade Takeoff.
@@ -283,7 +295,7 @@ The iPad and iPhone version has the takeoff, editing, estimate, bid and service 
 - Project Center (RFIs, submittals, punch list, daily logs, schedule, cost), the Bid Board, bid packages and the Company Directory.
 - **Flooring Layout** (roll seams and tile counts for one floor; it is one of the takeoff engines, which stay on the computer).
 - **Client Page** (making the folder of files for a client needs the computer's folders; the page it makes opens fine on a phone or tablet).
-- **Ask the Project** with its Question Sets and spoken answers (it reads the whole job folder and uses the AI on the computer).
+- In **Ask the Project**: the job folder and the job's records, the summary written by an AI, Question Sets and spoken answers. Asking about the open PDF is in this app (4.21){{store<w6zb| from the next update}}.
 - Comparing revisions side by side in two panes and slip-sheeting a new issue under your takeoff (the red and green comparison PDF is in this app: **PDF Tools > Pages > Compare Revisions**), digital signatures and signature requests (with their signing templates and Bulk Send; people you send to can still sign on a phone or tablet in any browser), the Action Wizard and export to other file types.
 @if store<w6x
 - Undo and redo for edits, until the next update. Takeoff has its own **Undo**; an edit is removed with **Delete**.

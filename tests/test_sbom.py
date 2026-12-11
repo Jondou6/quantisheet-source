@@ -265,3 +265,24 @@ def test_a_package_for_another_system_only_is_listed_not_flagged(tmp_path):
     assert loud.get("bothlib") == "UNKNOWN"      # the spec bundles it
     assert not sbom.applies_here([f"sys_platform == '{other}'"])
     assert sbom.applies_here([]) and sbom.applies_here(["not a marker ("])
+
+
+def test_a_package_that_only_ships_its_license_file_is_read_from_it():
+    """kokoro-onnx (Dec 11) names no license in its metadata, only
+    License-File: the file's first line is what gets judged."""
+    class Meta(dict):
+        def get_all(self, key):
+            return [self[key]] if key in self else []
+
+    class Dist:
+        def __init__(self, text):
+            self.metadata = Meta({"License-File": "LICENSE"})
+            self._text = text
+
+        def read_text(self, rel):
+            return self._text if rel == "licenses/LICENSE" else None
+    mit = sbom.license_text(Dist("MIT License\n\nCopyright (c) someone\n"))
+    assert mit == "MIT License" and sbom.loud_license(mit) == ""
+    gpl = sbom.license_text(Dist("\n  GNU GENERAL PUBLIC LICENSE\n"))
+    assert sbom.loud_license(gpl) == "GPL"
+    assert sbom.license_text(Dist(None)) == "UNKNOWN"

@@ -219,15 +219,60 @@ def grammar_phrases():
 
 
 # ------------------------------------------------------------- engine
+# The helper prints one line per event:
+#   READY                                the microphone is open, listening
+#   HEARD <tab> confidence <tab> grammar <tab> text
+#   DIAG  <tab> text                     what Windows said (goes to the log)
+#   ERROR <tab> kind <tab> name <tab> detail     see explain()
 _PS = r"""
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+# names such as "Intel(R)" with the real sign arrive whole
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
+function Say($s) { [Console]::Out.WriteLine(($s -replace "[\r\n]+", " ")); [Console]::Out.Flush() }
+function Fail($kind, $name, $detail, $code) { Say ("ERROR`t" + $kind + "`t" + $name + "`t" + $detail); exit $code }
+function Chain($e) {
+  $t = ""
+  while ($e) { $t += $e.GetType().Name + (" 0x{0:X8} " -f $e.HResult) + $e.Message + " / "; $e = $e.InnerException }
+  return $t
+}
+# microphones Windows knows about, by state (1 on, 2 turned off, 8 unplugged)
+function Mics($state) {
+  $out = @()
+  try {
+    $root = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture'
+    foreach ($k in Get-ChildItem $root -ErrorAction Stop) {
+      try {
+        $st = (Get-ItemProperty $k.PSPath -ErrorAction Stop).DeviceState
+        if (($st -band 0xF) -ne $state) { continue }
+        $name = "Microphone"
+        try {
+          $pr = Get-ItemProperty ($k.PSPath + '\Properties') -ErrorAction Stop
+          $a = $pr.'{a45c254e-df1c-4efd-8020-67d146a850e0},2'
+          $b = $pr.'{b3f8fa53-0004-438e-9003-51a46e139bfc},6'
+          if ($a -and $b) { $name = "$a ($b)" } elseif ($a) { $name = "$a" }
+        } catch {}
+        $out += $name
+      } catch {}
+    }
+  } catch { return $null }
+  return ,$out
+}
+# Windows' own switch for microphone access (Settings > Privacy & security)
+function Blocked() {
+  $base = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+  foreach ($p in @("HKLM:\$base", "HKCU:\$base", "HKCU:\$base\NonPackaged")) {
+    try { if ((Get-ItemProperty $p -ErrorAction Stop).Value -eq 'Deny') { return $p } } catch {}
+  }
+  return $null
+}
 try { Add-Type -AssemblyName System.Speech } catch {
-  [Console]::Out.WriteLine("ERROR`tWindows speech recognition isn't available on this computer."); exit 2 }
+  Say ("DIAG`t" + (Chain $_.Exception)); Fail "speech" "" "" 2 }
 try {
   $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine([System.Globalization.CultureInfo]::CurrentUICulture)
 } catch {
   try { $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine } catch {
-    [Console]::Out.WriteLine("ERROR`tNo speech recognizer is installed (Settings > Time & language > Speech)."); exit 2 }
+    Say ("DIAG`t" + (Chain $_.Exception)); Fail "recognizer" "" "" 2 }
 }
 $phr = [IO.File]::ReadAllLines($env:PS_PHRASES)
 $ch = New-Object System.Speech.Recognition.Choices
@@ -240,19 +285,86 @@ $rec.LoadGrammar($g)
 $d = New-Object System.Speech.Recognition.DictationGrammar
 $d.Name = "dictation"
 $rec.LoadGrammar($d)
-try { $rec.SetInputToDefaultAudioDevice() } catch {
-  [Console]::Out.WriteLine("ERROR`tNo microphone found. Plug one in (or turn it on in Settings > Privacy > Microphone)."); exit 3 }
-[Console]::Out.WriteLine("READY")
-[Console]::Out.Flush()
+# with access switched off Windows can hand over silence instead of an
+# error, so that is checked first
+$b = Blocked
+if ($b) { Say ("DIAG`tmicrophone access is Deny at " + $b); Fail "privacy" "" "" 3 }
+$ok = $false; $why = ""
+for ($i = 1; $i -le 4 -and -not $ok; $i++) {
+  try { $rec.SetInputToDefaultAudioDevice(); $ok = $true } catch {
+    $why = $_.Exception.GetBaseException().Message
+    Say ("DIAG`topening the microphone, try " + $i + ": " + (Chain $_.Exception))
+    Start-Sleep -Milliseconds 600
+  }
+}
+if (-not $ok) {
+  $on = Mics 1
+  if ($on -eq $null) { Fail "busy" "" $why 3 }
+  Say ("DIAG`tmicrophones on: " + ($on -join "; "))
+  if ($on.Count -gt 0) { Fail "busy" $on[0] $why 3 }
+  $off = Mics 2
+  if ($off.Count -gt 0) { Fail "disabled" $off[0] $why 3 }
+  $un = Mics 8
+  if ($un.Count -gt 0) { Fail "unplugged" $un[0] $why 3 }
+  Fail "nomic" "" $why 3
+}
+Say "READY"
 while ($true) {
   $r = $rec.Recognize([TimeSpan]::FromSeconds(20))
   if ($r -ne $null) {
     $c = $r.Confidence.ToString([System.Globalization.CultureInfo]::InvariantCulture)
-    [Console]::Out.WriteLine("HEARD`t" + $c + "`t" + $r.Grammar.Name + "`t" + $r.Text)
-    [Console]::Out.Flush()
+    Say ("HEARD`t" + $c + "`t" + $r.Grammar.Name + "`t" + $r.Text)
   }
 }
 """
+
+# Windows settings pages the Voice box can open, by kind of problem
+SETTINGS_PAGE = {
+    "privacy": ("Open Microphone Settings", "ms-settings:privacy-microphone"),
+    "busy": ("Open Sound Settings", "ms-settings:sound"),
+    "disabled": ("Open Sound Settings", "ms-settings:sound"),
+    "unplugged": ("Open Sound Settings", "ms-settings:sound"),
+    "nomic": ("Open Sound Settings", "ms-settings:sound"),
+    "recognizer": ("Open Speech Settings", "ms-settings:speech"),
+}
+
+
+def explain(kind, name="", detail=""):
+    """What to tell the person for each way the microphone can fail to
+    open. `name` is the microphone as Windows names it, `detail` is what
+    Windows said."""
+    name = (name or "").strip()
+    detail = (detail or "").strip()
+    said = f" Windows said: {detail}" if detail else ""
+    if kind == "privacy":
+        return ("Windows has microphone access turned off, so QuantiSheet "
+                "can't hear you. Turn it on in Settings > Privacy & "
+                "security > Microphone (\"Microphone access\" and \"Let "
+                "desktop apps access your microphone\"), then press Voice "
+                "again.")
+    if kind == "busy":
+        mic = f'a microphone, "{name}",' if name else "a microphone,"
+        return (f"This computer has {mic} but Windows speech recognition "
+                "couldn't open it. Another program may be using it, or a "
+                "headset may still be connecting. Close other programs "
+                "that use the microphone and press Voice again." + said)
+    if kind == "disabled":
+        mic = f"The microphone ({name})" if name else "The microphone"
+        return (f"{mic} is turned off in Windows. Turn it on in Settings > "
+                "System > Sound > Input, then press Voice again.")
+    if kind == "unplugged":
+        mic = f"The microphone ({name})" if name else "The microphone"
+        return (f"{mic} isn't plugged in. Plug it in, then press Voice "
+                "again.")
+    if kind == "nomic":
+        return ("Windows doesn't show a microphone on this computer. Plug "
+                "one in, then press Voice again." + said)
+    if kind == "recognizer":
+        return ("No speech recognizer is installed (Settings > Time & "
+                "language > Speech).")
+    if kind == "speech":
+        return "Windows speech recognition isn't available on this computer."
+    return "Voice commands couldn't start." + said
 
 
 def available():
@@ -273,6 +385,7 @@ class Listener:
         self.on_state = on_state or (lambda *a: None)
         self.proc = None
         self._files = []
+        self.error_kind = ""        # why the last start failed, see explain()
 
     @property
     def running(self):
@@ -285,6 +398,7 @@ class Listener:
             return False
         if self.running:
             return True
+        self.error_kind = ""
         fd, phr = tempfile.mkstemp(suffix=".txt", prefix="pdfs_voice_")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write("\n".join(grammar_phrases()))
@@ -324,7 +438,13 @@ class Listener:
             if line == "READY":
                 self.on_state("listening", "Listening - say a command.")
             elif line.startswith("ERROR\t"):
-                self.on_state("error", line.split("\t", 1)[1])
+                kind, name, detail = (line.split("\t", 3)[1:] + ["", ""])[:3]
+                self.error_kind = kind
+                log.warning("voice: couldn't start (%s) %s %s", kind, name,
+                            detail)
+                self.on_state("error", explain(kind, name, detail))
+            elif line.startswith("DIAG\t"):
+                log.warning("voice: %s", line.split("\t", 1)[1])
             elif line.startswith("HEARD\t"):
                 parts = line.split("\t", 3)
                 if len(parts) == 4:

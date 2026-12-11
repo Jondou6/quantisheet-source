@@ -50,7 +50,7 @@ def test_whats_new_111():
         assert w in s
     assert "Adobe" not in s and "Bluebeam" not in s
     from app import __version__
-    assert __version__ == "1.1.63"
+    assert __version__ == "1.1.64"
 
 
 def test_whats_new_112():
@@ -921,3 +921,20 @@ def test_whats_new_1163():
     for bad in ("Adobe", "Acrobat", "Bluebeam", "Chief", "Beta",
                 "Consensus", "Dougherty", "hotmail"):
         assert bad not in s
+
+
+def test_whats_new_1164():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    d = json.load(open(p, encoding="utf-8"))
+    s = d["1.1.64"]
+    assert "@" not in s            # the public build's scan (see 1.1.63)
+    for w in ("network drive", "Access is denied", "Save As", "Voice",
+              "microphone", "Lily", "Bid Prep", "Ask the Project",
+              "v1.1.64"):
+        assert w in s
+    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chief", "Beta",
+                "Consensus", "Dougherty", "hotmail"):
+        assert bad not in s
+    # 1.1.63 reads as it shipped: Lily and the rebuilt Bid Prep came later
+    assert "Lily" not in d["1.1.63"] and "is rebuilt" not in d["1.1.63"]

@@ -20,12 +20,22 @@ permissions (owner) password. Splitting a protected file needs Remove
 Security first, so a part is never quietly saved without a password the
 original had.
 
+The one exception (Dec 10, the owner's decision): a PDF that opens
+without a password but whose owner restricted changes. The web editor
+can't write edits into it, so the edits go into a new, unlocked
+marked-up copy (unlock_marked_copy) after the page asks; the file
+itself is never changed. A PDF that needs a password to open is never
+saved unlocked this way.
+
     security_info {path, password?}       is it protected, how, what is
                                           allowed; its pages and top-level
                                           bookmarks
     protect      {path, out, open_password, owner_password, allow_print,
                   allow_copy, allow_edit, password?}
     unprotect    {path, out, password}
+    unlock_marked_copy {path, out}         an owner-restricted PDF (no
+                                          password to open), unlocked, for
+                                          the editor's marked-up copy
     split_parts  {path, out_dir, every? | by_bookmarks? | ranges?, base,
                   zip_path?}                    one PDF per part (and a .zip)
     extract_part {path, out, pages}        the pages, in one PDF
@@ -193,6 +203,41 @@ def unprotect(path, out, password=""):
         raise ValueError("The unlocked copy didn't check out, so it wasn't "
                          "saved.")
     return {"out": out, "pages": pages}
+
+
+def unlock_marked_copy(path, out):
+    """The bytes the web editor writes a marked-up copy from: `path`
+    without its owner's restrictions. Only for a PDF anyone can open
+    (no open password): one that needs a password is refused, so a
+    confidential file is never saved without its password."""
+    doc = fitz.open(path)
+    try:
+        if doc.needs_pass:
+            raise ValueError(
+                "This PDF needs a password to open, so a marked-up copy "
+                "without the password isn't made. Use Password & Split > "
+                "Remove Security with its permissions password first.")
+        if not safeio.is_encrypted(doc):
+            raise ValueError("This PDF isn't protected.")
+        pages = doc.page_count
+        allowed = _allowed(doc.permissions)
+        acrobat.save_unprotected(doc, out)
+    finally:
+        doc.close()
+    d = fitz.open(out)
+    try:
+        ok = not safeio.is_encrypted(d) and not d.needs_pass and \
+            d.page_count == pages
+    finally:
+        d.close()
+    if not ok:
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+        raise ValueError("The unlocked copy didn't check out, so it wasn't "
+                         "saved.")
+    return {"out": out, "pages": pages, "allowed": allowed}
 
 
 def parse_pages(text, n):
@@ -371,5 +416,6 @@ def extract_picked(path, out, picks):
 
 
 CALLS = {"security_info": security_info, "protect": protect,
-         "unprotect": unprotect, "split_parts": split_parts,
+         "unprotect": unprotect, "unlock_marked_copy": unlock_marked_copy,
+         "split_parts": split_parts,
          "extract_part": extract_part, "extract_picked": extract_picked}

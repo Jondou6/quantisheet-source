@@ -141,12 +141,15 @@ def test_history_tracks_in_memory_edits():
     assert after[0].first_annot is not None
 
 
-def test_versions_branch_name_is_sanitised(tmp_path):
+def test_versions_branch_name_is_sanitised(tmp_path, monkeypatch):
+    from app import settings
+    monkeypatch.setattr(settings, "DIR", str(tmp_path / "cfg"))
     src = tmp_path / "a.pdf"
     _doc().save(src)
     rid = versions.save_revision(str(src), src.read_bytes(),
                                  branch="../../evil name")
-    files = os.listdir(str(src) + ".versions")
+    assert not os.path.exists(str(src) + ".versions")   # Dec 11: local
+    files = os.listdir(versions.local_dir(str(src)))
     assert all("/" not in f and ".." not in f for f in files)
     assert versions.load_revision(str(src), rid) == src.read_bytes()
 

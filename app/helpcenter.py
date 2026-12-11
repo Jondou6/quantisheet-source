@@ -520,7 +520,11 @@ tut("voice", "AI tools", "Voice commands", 2,
      "What was heard shows in the status bar. Say <i>stop listening</i> "
      "or press Ctrl+Shift+V again to turn it off."],
     ["It uses Windows' own speech recognition: offline, private, no "
-     "account. A headset microphone works best in a noisy office."],
+     "account. A headset microphone works best in a noisy office.",
+     "If the microphone can't be opened, the box says why (microphone "
+     "access turned off in Windows, the microphone turned off or "
+     "unplugged, or another program using it), with a button that opens "
+     "the Windows setting and Try Again."],
     ["Voice Commands"], practice=False)
 
 tut("askfolder", "AI tools", "Ask the Project, across a whole job folder",
@@ -873,7 +877,11 @@ tut("autosave", "Working together", "AutoSave, recovery and versions", 2,
      "If QuantiSheet closes unexpectedly, the next start offers to recover "
      "your work - or File > Recover Unsaved Files.",
      "File > <b>Version History</b> lists earlier saved versions to "
-     "compare or restore."],
+     "compare or restore. They are kept on this computer, so a save "
+     "leaves only the PDF in its folder.",
+     "If a save can't be written because another program or person has "
+     "the file locked, QuantiSheet says so and offers Save As. The file "
+     "is left as it was and your changes stay open."],
     try_=["AutoSave"], practice=False)
 
 

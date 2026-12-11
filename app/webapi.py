@@ -32,6 +32,8 @@ The page calls one function, with JSON in and JSON out:
     security_info, protect, unprotect, split_parts, extract_part, extract_picked
                                          passwords and splitting (app/
                                          webapi_protect.py)
+    ask_project   {path, question, name?} Ask the Project: the answer read
+                                         from the open PDF, and where
     bidprep_read  {path}                 Bid Prep: bid forms, insurance,
                                          LDs, builder's risk, allowances,
                                          alternates, unit prices, contents
@@ -572,7 +574,50 @@ def bidprep_packet(path, out, project=""):
         doc.close()
 
 
+# ---- Ask the Project (askproject.py; on the web Dec 11) ---------------------
+
+_ASK = {"key": None, "chunks": None, "pages": 0, "facts": None}
+
+
+def ask_project(path, question, name=""):
+    """Ask the Project on the open PDF: the answer read out of its pages
+    (the figure, its sentence and its page; "left blank for the bidder";
+    or "not stated"), the best other passages, and what was searched.
+    No AI here: the answer is found by reading the text, on this device.
+    The pages' text is kept between questions about the same file."""
+    import hashlib
+    from . import askproject as ap
+    with open(path, "rb") as f:
+        key = (hashlib.sha1(f.read()).hexdigest(), name)
+    if _ASK["key"] != key:
+        doc = _raw(path)
+        try:
+            if doc.needs_pass:
+                doc.authenticate("")
+            _ASK.update(key=key, pages=doc.page_count, facts=None,
+                        chunks=ap.sources(doc, None, name or "this PDF"))
+        finally:
+            doc.close()
+    from . import bidfacts
+    if _ASK["facts"] is None and bidfacts.for_questions(question):
+        # a bid-day question: the same facts Bid Prep shows, read once
+        from . import bidprep
+        doc = _raw(path)
+        try:
+            _ASK["facts"] = (bidprep.read(doc).get("facts")
+                             or {}).get("facts") or {}
+        except Exception:                                 # noqa: BLE001
+            _ASK["facts"] = {}
+        finally:
+            doc.close()
+    res = ap.answer(str(question or ""), _ASK["chunks"], use_ai=False,
+                    facts=_ASK["facts"])
+    return ap.plain(res, ap.searched(_ASK["chunks"], _ASK["pages"],
+                                     name or "this PDF", folders=False))
+
+
 CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
+         "ask_project": ask_project,
          "set_price": set_price,
          "proposal_get": proposal_get, "proposal_set": proposal_set,
          "line_add": line_add, "line_delete": line_delete,
@@ -1191,8 +1236,8 @@ def _protect_call(name):
 
 
 CALLS.update({n: _protect_call(n) for n in (
-    "security_info", "protect", "unprotect", "split_parts", "extract_part",
-    "extract_picked")})
+    "security_info", "protect", "unprotect", "unlock_marked_copy",
+    "split_parts", "extract_part", "extract_picked")})
 
 
 # Translate Document (web-translate.js; app/webapi_translate.py), loaded

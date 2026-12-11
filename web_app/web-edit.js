@@ -567,8 +567,11 @@
   // Page changes on a PDF's bytes. plan: [{from: old index, rotate: deg}
   // | {blank: true, size: [w, h]} | {insert: index in extra}]
   async function applyPages(bytes, plan, extraBytes) {
-    const src = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
-    if (src.isEncrypted) throw lockedError("page changes");
+    let src = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+    if (src.isEncrypted) {
+      src = await PDFLib.PDFDocument.load(await unlocked(bytes, "page changes"));
+      if (src.isEncrypted) throw lockedError("page changes");
+    }
     const out = await PDFLib.PDFDocument.create();
     const extra = extraBytes ? await PDFLib.PDFDocument.load(extraBytes, { ignoreEncryption: true }) : null;
     const fromSrc = plan.filter((p) => p.from !== undefined).map((p) => p.from);
@@ -1938,17 +1941,98 @@
     return e;
   }
   QSEdit.lockedError = lockedError;
+
+  // A PDF its owner locked against changes (it opens without a password):
+  // the edits go into a new, unlocked marked-up copy, and the file that
+  // was opened stays as it is. The page asks first, once for each
+  // document. Unlocking is the desktop's own code (unlock_marked_copy in
+  // app/webapi_protect.py), run here; a build without it still refuses.
+  const unlockSaid = new Set();
+  function askUnlock(what) {
+    return new Promise((res) => {
+      const w = document.createElement("div");
+      w.id = "qsUnlockAsk";
+      w.setAttribute("role", "dialog");
+      w.setAttribute("aria-modal", "true");
+      w.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.45);display:flex;" +
+        "align-items:center;justify-content:center;padding:16px;font:15px/1.45 system-ui,sans-serif";
+      const b = document.createElement("div");
+      b.style.cssText = "background:#fff;color:#111;max-width:440px;border-radius:10px;padding:18px 18px 14px;" +
+        "box-shadow:0 8px 30px rgba(0,0,0,.35)";
+      const h = document.createElement("div");
+      h.style.cssText = "font-weight:600;margin-bottom:8px";
+      h.textContent = "This PDF is locked by its owner";
+      const t = document.createElement("div");
+      t.textContent = "Its owner set it so it can't be changed. Your " + what + " can be saved in a new, " +
+        "unlocked copy instead. The file you opened stays exactly as it is. Only do this if you're " +
+        "allowed to mark up this document.";
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:10px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap";
+      const mk = (label, id, primary) => {
+        const x = document.createElement("button");
+        x.type = "button";
+        x.dataset.a = id;
+        x.textContent = label;
+        x.style.cssText = "font:inherit;padding:9px 14px;border-radius:8px;border:1px solid #888;min-height:44px;" +
+          (primary ? "background:#1a5fb4;color:#fff;border-color:#1a5fb4" : "background:#fff;color:#111");
+        return x;
+      };
+      const no = mk("Cancel", "no", false), yes = mk("Save a marked-up copy", "yes", true);
+      const done = (v) => { w.remove(); res(v); };
+      no.onclick = () => done(false);
+      yes.onclick = () => done(true);
+      row.append(no, yes);
+      b.append(h, t, row);
+      w.append(b);
+      document.body.append(w);
+      yes.focus();
+    });
+  }
+  async function unlocked(bytes, what) {
+    if (!window.QSPy || !window.QSPy.call) throw lockedError(what);
+    const key = (app && app.pdfDocument && (app.pdfDocument.fingerprints || [])[0]) || "doc";
+    if (!unlockSaid.has(key)) {
+      if (!(await askUnlock(what))) {
+        const e = new Error("this PDF is locked by its owner, and you chose not to save an unlocked copy. " +
+          "Nothing was saved.");
+        e.locked = true;
+        e.cancelled = true;
+        throw e;
+      }
+      unlockSaid.add(key);
+    }
+    const IN = "/tmp/qs_locked_in.pdf", OUT = "/tmp/qs_locked_out.pdf";
+    try {
+      await window.QSPy.ready();
+      await window.QSPy.call("unlock_marked_copy", { path: IN, out: OUT }, { [IN]: new Uint8Array(bytes) });
+      const out = await window.QSPy.readFile(OUT);
+      return new Uint8Array(out);
+    } catch (err) {
+      const e = new Error("this PDF is locked by its owner and an unlocked copy couldn't be made (" +
+        (err && err.message) + "). Nothing was saved.");
+      e.locked = true;
+      throw e;
+    }
+  }
+  QSEdit.unlocked = unlocked;
   // the PDF as it stands, with PDF.js's notes and drawings and these edits
   async function bake() {
     closeEditor(true);
     const base = await app.pdfDocument.saveDocument();
     if (!hasEdits()) return { bytes: base, report: { removed: 0, covered: 0 } };
-    const doc = await PDFLib.PDFDocument.load(base, { ignoreEncryption: true, updateMetadata: false });
+    let doc = await PDFLib.PDFDocument.load(base, { ignoreEncryption: true, updateMetadata: false });
     // a locked (encrypted) PDF: what this editor writes into it can't be
     // read back - the edit was lost while "Saved" was shown (Dec 8, on
-    // a 389-page project manual locked by its owner). Say so, save nothing.
-    if (doc.isEncrypted) throw lockedError("edits");
+    // a 389-page project manual locked by its owner). The edits go into
+    // an unlocked marked-up copy once the user says yes (unlocked()).
+    let copy = false;
+    if (doc.isEncrypted) {
+      doc = await PDFLib.PDFDocument.load(await unlocked(base, "edits"), { updateMetadata: false });
+      if (doc.isEncrypted) throw lockedError("edits");
+      copy = true;
+    }
     const got = await writeEdits(doc, realEdits());
+    if (copy) got.report.unlocked = true;
     // no object streams: pdf-lib writes some big spec books' object streams
     // so that the desktop and the Python tools see no pages (web-jobs.js)
     let bytes = await doc.save({ useObjectStreams: false });
@@ -1999,7 +2083,11 @@
     const blob = new Blob([bytes], { type: "application/pdf" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = name || "edited.pdf";
+    // a locked PDF's edits: a copy under its own name, so it isn't taken
+    // for the file its owner issued
+    a.download = report && report.unlocked ? String(name || "edited.pdf").replace(/\.pdf$/i, "") + " (marked up).pdf"
+      : name || "edited.pdf";
+    if (report && report.unlocked) report.savedAs = a.download;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);

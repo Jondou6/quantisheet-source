@@ -10,7 +10,7 @@ import os
 import sys
 from PyInstaller.utils.hooks import (collect_data_files,
                                      collect_dynamic_libs,
-                                     collect_submodules)
+                                     collect_submodules, copy_metadata)
 
 ROOT = SPECPATH            # folder containing this spec file
 
@@ -31,6 +31,16 @@ hidden += ["PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
 # View > Read Aloud (Dec 10): Qt's speech part and its voices plugins
 # (SAPI / WinRT on Windows, AVSpeech on macOS, Speech Dispatcher on Linux)
 hidden += ["PySide6.QtTextToSpeech"]
+# Lily, Read Aloud's own British voice (Dec 11, app/readaloud_lily.py):
+# Kokoro run by onnxruntime, the words turned into sounds by espeak-ng
+# (its library and data are inside espeakng_loader), played through
+# Qt's QAudioSink. Her model is app/data/voice/kokoro-v1.0.int8.onnx,
+# fetched by tools/fetch_voice.py before the build (app/data is packed
+# whole, below); a build without it still works and reads with the
+# computer's own voice.
+hidden += ["PySide6.QtMultimedia", "kokoro_onnx", "onnxruntime",
+           "espeakng_loader"]
+hidden += collect_submodules("phonemizer")
 hidden += ["websockets", "websockets.asyncio.client",
            "websockets.asyncio.server", "websockets.legacy.server",
            "websockets.legacy.client"]
@@ -39,6 +49,9 @@ datas = []
 datas += collect_data_files("pyhanko")
 datas += collect_data_files("pyhanko_certvalidator")
 datas += collect_data_files("pptx")        # its default slide template
+datas += collect_data_files("kokoro_onnx")       # Lily: the sounds' numbers
+datas += collect_data_files("espeakng_loader")   # Lily: espeak-ng's data
+datas += copy_metadata("kokoro-onnx")            # it reads its own version
 # time zones travel with the program: a snap or a bare Linux has no zone
 # files of its own, and pyhanko asks for one as it loads
 try:
@@ -92,7 +105,8 @@ a = Analysis(
     [os.path.join(ROOT, "quantisheet.py")],
     pathex=[ROOT],
     # manifold3d's wheel carries its own MSVC runtime DLL (Grok M11)
-    binaries=collect_dynamic_libs("manifold3d"),
+    binaries=(collect_dynamic_libs("manifold3d")
+              + collect_dynamic_libs("espeakng_loader")),   # Lily
     datas=datas,
     hiddenimports=hidden,
     hookspath=[],

@@ -248,3 +248,53 @@ def test_parse_pages():
     assert webapi_protect.parse_pages("1-3,5 8-", 10) == [(0, 2), (4, 4), (7, 9)]
     assert webapi_protect.parse_pages("-2", 10) == [(0, 1)]
     assert webapi_protect.parse_pages("4–6", 10) == [(3, 5)]
+
+
+# ---- a PDF its owner locked against changes: the editor's marked-up copy ----
+
+def test_an_owner_locked_pdf_is_unlocked_for_the_marked_up_copy(tmp_path):
+    """It opens without a password but can't be changed: the web editor
+    writes its edits into an unlocked copy made from this (after the page
+    asks). The locked file itself is left as it was."""
+    src = _pdf(tmp_path / "theirs.pdf", pages=3, encrypt=dict(
+        encryption=fitz.PDF_ENCRYPT_AES_128, owner_pw="their-owner",
+        permissions=fitz.PDF_PERM_PRINT))
+    before = open(src, "rb").read()
+    out = str(tmp_path / "copy.pdf")
+    got = _call("unlock_marked_copy", path=src, out=out)
+    assert got["ok"], got
+    assert got["pages"] == 3 and got["allowed"]["print"] and \
+        not got["allowed"]["edit"]
+    r = PdfReader(out)
+    assert not r.is_encrypted and len(r.pages) == 3
+    assert open(src, "rb").read() == before
+
+
+def test_a_pdf_that_needs_a_password_is_never_unlocked_that_way(tmp_path):
+    src = _pdf(tmp_path / "secret.pdf", pages=2, encrypt=dict(
+        encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="u-pass",
+        owner_pw="o-pass", permissions=fitz.PDF_PERM_PRINT))
+    out = str(tmp_path / "copy.pdf")
+    got = _call("unlock_marked_copy", path=src, out=out)
+    assert not got["ok"] and "needs a password" in got["error"]
+    assert not os.path.exists(out)
+    plain = _pdf(tmp_path / "plain.pdf", pages=1)
+    got = _call("unlock_marked_copy", path=plain, out=out)
+    assert not got["ok"] and "isn't protected" in got["error"]
+    assert not os.path.exists(out)
+
+
+def test_the_web_editor_asks_before_it_saves_an_unlocked_copy():
+    """web-edit.js: the unlocked copy is made only after the yes/no, and
+    every place that writes into the PDF goes through it."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    read = lambda n: open(os.path.join(root, "web_app", n),
+                          encoding="utf-8").read()
+    edit = read("web-edit.js")
+    fn = edit[edit.index("async function unlocked("):
+              edit.index("QSEdit.unlocked = unlocked")]
+    assert fn.index("askUnlock(") < fn.index('"unlock_marked_copy"')
+    assert "Nothing was saved" in fn
+    assert edit.count("await unlocked(") == 2        # edits, page changes
+    assert "QSEdit.unlocked(base, \"takeoff\")" in read("web-jobs.js")
+    assert "QSEdit.unlocked(bytes, \"markups\")" in read("web-review.js")

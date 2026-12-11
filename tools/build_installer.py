@@ -497,6 +497,17 @@ def run(skip_program=False, program_only=False):
             sh([sys.executable, "-m", "pip", "install", "-q",
                 "pyinstaller>=6.3,<7"])
             log("2/5 PyInstaller ready")
+            # Lily, Read Aloud's own voice (Dec 11): her model is kept out
+            # of git. A build without it still works (the computer's voice
+            # reads), so a failed download is said, not fatal.
+            try:
+                import fetch_voice
+                fetch_voice.main([])
+                log("   Lily's voice model is in app/data/voice")
+            except (Exception, SystemExit) as e:          # noqa: BLE001
+                log("   !!! Lily's voice model was NOT fetched (", e,
+                    ") - this build reads aloud with the computer's "
+                    "own voice")
             stamp_build(bid)
             try:
                 sh([sys.executable, "-m", "PyInstaller", "--clean",

@@ -241,7 +241,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
         tx: Math.round(t.left - q.left) }; }));
     // (Bid Prep and Make Searchable joined it after this check was written;
     // Password & Split joined the rail)
-    say(menu.map((x) => x.id).join(',') === 'secondaryPrint,qsPdfMenu,qsBidPrepMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,qsOcrMenu,qsTranslateMenu,documentProperties',
+    say(menu.map((x) => x.id).join(',') === 'secondaryPrint,qsPdfMenu,qsBidPrepMenu,qsAskMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,qsOcrMenu,qsTranslateMenu,documentProperties',
         name + ': >> is a short menu, Print first, then PDF Tools and Bid Prep: ' + menu.map((x) => x.id).join(', '));
     // every row with its own icon, not a solid black square (Dec 10), and
     // the names starting in one line down the menu

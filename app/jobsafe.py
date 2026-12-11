@@ -10,7 +10,8 @@ QS-031).
   strip a PDF's attachments; when a file comes back without its data, the
   copy is offered back - nothing is put in it without asking.
 * Two people on one shared file: a small lock file beside the PDF says
-  who has it open (".name.pdf.qslock", hidden, removed on close), and a
+  who has it open (".name.pdf.qslock", hidden, removed on close; only on
+  a network share or shared sync folder), and a
   save checks the file wasn't changed by someone else since it was opened
   (Overwrite / Save a Copy / Cancel).
 """
@@ -429,7 +430,9 @@ def take_lock(path):
         if os.name == "nt":
             try:
                 import ctypes
-                ctypes.windll.kernel32.SetFileAttributesW(lp, 0x2)  # hidden
+                # hidden + system: not listed even where Explorer is set
+                # to show hidden files (it showed in a job folder, Dec 11)
+                ctypes.windll.kernel32.SetFileAttributesW(lp, 0x2 | 0x4)
             except Exception:                             # noqa: BLE001
                 pass
         return True

@@ -106,31 +106,6 @@ TAKEOFF_MODE_TOOLS = frozenset({
 })
 
 
-def _replace_in_place(tmp, path):
-    """os.replace(tmp, path); when Windows refuses it because the file is
-    still open somewhere (PyMuPDF 2.0 can keep a closed document's file
-    handle until its pages are freed), copy the saved bytes over the file
-    instead and remove `tmp`. The copy kept by backup_before_incremental
-    covers a failure half-way."""
-    import gc
-    import shutil
-    import time
-    for attempt in range(3):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            gc.collect()
-            time.sleep(0.05 * (attempt + 1))
-    log.warning("could not replace %s (in use); copying over it", path)
-    with open(tmp, "rb") as src, open(path, "r+b") as dst:
-        shutil.copyfileobj(src, dst, 1 << 20)
-        dst.truncate()
-        dst.flush()
-        os.fsync(dst.fileno())
-    os.remove(tmp)
-
-
 class DocTab(QScrollArea):
     """One open document: its scrolling page view."""
 
@@ -4365,7 +4340,13 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             backup_before_incremental(path)
             from . import embfiles
             snap = embfiles.snapshot(doc)
-            doc.save(path, incremental=True, encryption=fitz.PDF_ENCRYPT_KEEP)
+            try:
+                doc.save(path, incremental=True,
+                         encryption=fitz.PDF_ENCRYPT_KEEP)
+            except Exception as e:  # locked or read-only: say so (Dec 11)
+                from . import safeio
+                raise safeio.FileInUseError(
+                    safeio.in_use_message(path, str(e))) from e
             # PyMuPDF 2.0 was seen writing job data (takeoff items...) that
             # could not be read back from the saved file ("object is not a
             # stream"): check it, and save the whole file when it's lost
@@ -4380,7 +4361,9 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                     embfiles.put(doc, n, snap[n])
                 except Exception:
                     log.warning("could not rewrite %s", n, exc_info=True)
-        tmp = path + ".quantisheet-tmp"
+        # the whole file goes to a temp file beside it, is read back, and
+        # is swapped in; nothing is left behind when that fails, and a
+        # file that is open elsewhere says so plainly (savesafe, Dec 11).
         # garbage=1 drops unused objects only. Higher levels also merge
         # duplicate objects, which took minutes on a 687-page spec book
         # with 22,000 bookmarks. A protected document keeps its encryption
@@ -4390,16 +4373,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         # Remove Security saves one without.
         # garbage=3 after a redaction: every object the page no longer uses
         # (the old contents) is dropped from the file, not just unlisted
-        save_keeping_protection(doc, tmp, prot, garbage=3 if full else 1,
-                                deflate=True)
-        if not saved_file_ok(tmp, pages, prot):   # never kept: file as it was
-            savesafe.discard_bad(tmp)
-        if same:
-            doc.close()
-            _replace_in_place(tmp, path)
-            reopen_saved(self, view, path, prot)
-        else:
-            os.replace(tmp, path)
+        savesafe.write_whole(self, view, path, prot, pages, same,
+                             garbage=3 if full else 1, deflate=True)
 
     # ---- AutoSave ---------------------------------------------------------
     def _autosave_menu(self):
@@ -4572,8 +4547,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         try:
             self._write(self._path)
         except Exception as ex:
-            QMessageBox.warning(self, "Save", f"Could not save:\n{ex}")
-            return False
+            return savesafe.save_failed(self, self._path, ex)
         self._after_write(self._path)
         self._job_saved(self._path)
         self._saved()
@@ -4649,7 +4623,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                 QTimer.singleShot(0, lambda m=view.save_blocked:
                                   self._flash(m, 20000))
             view._seen = jobsafe.fingerprint(path)
-            from . import savecheck
+            from . import safeio, savecheck
+            safeio.tidy_beside(path)    # old .bak / temp files (Dec 11)
             if savecheck.is_signed(view.doc):          # QS-001: say so
                 found["signed"] = True
                 QTimer.singleShot(0, lambda: self._flash(
@@ -4838,8 +4813,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         try:
             self._write(path)
         except Exception as ex:
-            QMessageBox.warning(self, "Save", f"Could not save:\n{ex}")
-            return False
+            return savesafe.save_failed(self, path, ex)
         self._after_write(path)
         self._job_saved(path)
         self._path = path

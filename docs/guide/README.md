@@ -5,7 +5,7 @@ Four PDFs, one per platform, made from the files in this folder:
 | Guide | Written from | Version it covers |
 |---|---|---|
 | Windows | `guide_src.txt` | the program's version (`app/__init__.py`) |
-| Mac | `guide_src.txt`, Mac lines and words | `platforms.json` > `mac` > `version` |
+| Mac | `guide_src.txt`, Mac lines and words | the program's version, like Windows (`platforms.json` > `mac` > `version` is `app`) |
 | Linux | `guide_src.txt`, Linux lines and words | the program's version (`app/__init__.py`) |
 | iPad and iPhone | `guide_src_ios.txt` | the program's version and the web stage (`WEB_STAGE` in `tools/build_web_app.py`) |
 | Android | `guide_src_ios.txt`, Android lines and words | the same, with its own `store_build` |
@@ -37,9 +37,15 @@ leave it out:
 
     [1.1.62] - **Tools > New Thing** does this and that (1.1.62).
 
-The Mac build is behind the Windows one, so the Mac guide leaves that line
-out until `platforms.json` says the Mac is on 1.1.62. The build stops if a
-Mac guide would name a later version.
+The Mac guide covers the same version as the Windows one (Dec 11: every
+Mac build is made from that version's code and carries its own guide), so
+the line shows there too. Say plainly what the Mac does not have: give the
+line a Mac wording with `{{!mac|...}}{{mac|...}}`, or keep it out with
+`[!mac]`. The Mac App Store version has no Make Searchable (OCR) and no
+PDF/A, runs no other program, and has no IT policies, printer or license
+key. If a Mac build ever has to stay on an older version, put that version
+in `platforms.json` > `mac` > `version`; the build stops if a guide would
+name a later version than its own.
 
     [win] a line            Windows only          [mac] a line   Mac only
     [win 1.1.62] a line     both conditions       [!1.1.62]      before 1.1.62
@@ -73,8 +79,7 @@ typed. Its "Next update" marks follow `platforms.json` > `android` >
 
 Change one line in `platforms.json` and run `python tools/build_guides.py`:
 
-* Mac: `"version": "1.1.61"`. Every line for 1.1.59 to 1.1.61 appears, and
-  chapter 8 uses that version's menus.
+* Mac: nothing to change. Its guide follows the program's version.
 * iPad and iPhone: `"store_build": "1.1.61-w6t"`. The "Next update" marks
   for tools up to that stage go away.
 * Android, when a newer app is released: the same line under `android`.

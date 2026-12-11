@@ -44,3 +44,7 @@ web_app/dist/
 node_modules/
 .wrangler/
 /_incoming/
+
+# Lily, the Read Aloud voice: the 92 MB model is fetched at build time
+# (tools/fetch_voice.py); her small lily.npy is in the repository
+app/data/voice/*.onnx

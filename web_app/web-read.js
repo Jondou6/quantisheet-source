@@ -4,6 +4,12 @@
 // two cut the words into pieces). Nothing is uploaded: the words go from
 // the page to the voice built into the phone, tablet or computer.
 //
+// Dec 11: the voice is British unless another is picked. The computer
+// program carries its own British voice (Lily, app/readaloud_lily.py);
+// in a browser she made speech at half the speed it is spoken, so here
+// the device's best British English voice is used (british(), below),
+// and only one that speaks on the device itself.
+//
 // PDF Tools > Pages > Read Aloud opens a small bar at the bottom of the
 // screen: This Page, To the End, Pause, Stop, a voice and a speed. The
 // page being read is shown. A scanned page has no words until Make
@@ -13,6 +19,7 @@
   const MAX_PIECE = 280;
   const KEY = "qs-read-aloud";
   let bar = null, queue = [], total = 0, paused = false, run = 0, doc = null;
+  let askedGb = false, noGb = false;
 
   // The text as pieces short enough to say in one go (readaloud.pieces).
   function pieces(text) {
@@ -61,12 +68,28 @@
     return s ? (s.getVoices() || []) : [];
   }
 
+  // The device's best British English voice, or null (readaloud_ui.british
+  // on the computer). A voice the device calls premium, enhanced or
+  // natural wins; one that sends the words to a server to be spoken
+  // (localService false) is never picked: nothing read is sent anywhere.
+  function british(list) {
+    let best = null, score = -1;
+    for (const v of list || []) {
+      if (!v || !/^en[-_]GB/i.test(String(v.lang || "")) || v.localService === false) continue;
+      const sc = /premium|enhanced|natural|neural|siri/i.test(String(v.name || "")) ? 1 : 0;
+      if (sc > score) { best = v; score = sc; }
+    }
+    return best;
+  }
+
   function fillVoices() {
     if (!bar) return;
     const sel = bar.querySelector("select");
     const vs = voices();
     const want = prefs().voice || "";
-    sel.innerHTML = "<option value=''>The device's voice</option>";
+    const gb = british(vs);
+    sel.innerHTML = "<option value=''></option>";
+    sel.firstChild.textContent = gb ? "British voice (" + gb.name + ")" : "The device's voice";
     for (const v of vs) {
       const o = document.createElement("option");
       o.value = v.name;
@@ -94,12 +117,22 @@
     const u = new window.SpeechSynthesisUtterance(piece);
     const p = prefs();
     u.rate = Math.max(0.5, Math.min(2, Number(p.rate) || 1));
-    const v = voices().find((x) => x.name === p.voice);
+    const all = voices();
+    const v = (p.voice && all.find((x) => x.name === p.voice)) || (p.voice ? null : british(all));
     if (v) { u.voice = v; u.lang = v.lang; }
+    // no British voice is listed (some phones list none at all): ask for
+    // British English anyway, once; a device that can't is not asked again
+    else if (!p.voice && !noGb) { u.lang = "en-GB"; askedGb = true; }
     u.onend = () => next(mine);
     u.onerror = (e) => {
       if (mine !== run) return;
       if (e && (e.error === "interrupted" || e.error === "canceled")) return;
+      if (askedGb && !noGb && e && (e.error === "language-unavailable" || e.error === "voice-unavailable")) {
+        noGb = true;
+        queue.unshift([page, piece]);
+        next(mine);
+        return;
+      }
       queue = []; total = 0; buttons();
       say("The voice stopped with an error. Try another voice.");
     };
@@ -229,9 +262,9 @@
     const s = synth();
     if (s && "onvoiceschanged" in s) s.onvoiceschanged = fillVoices;   // the list often arrives late
     say(s && window.SpeechSynthesisUtterance
-      ? "The voice is this device's own. Nothing you read is sent anywhere."
+      ? "The voice is this device's own, British when it has one. Nothing you read is sent anywhere."
       : "This browser has no voice for reading aloud.");
   }
 
-  window.QSRead = { open, close, start, pause, stop, pieces, reading: () => total > 0 };
+  window.QSRead = { open, close, start, pause, stop, pieces, british, reading: () => total > 0 };
 })();

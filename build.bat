@@ -11,6 +11,8 @@ call .venv\Scripts\activate.bat || goto :fail
 echo == installing ==
 python -m pip install --upgrade pip wheel || goto :fail
 pip install -r requirements.txt || goto :fail
+rem Lily, Read Aloud's voice (92 MB, once)
+python tools\fetch_voice.py || goto :fail
 pip install "pyinstaller>=6.3,<7" pytest || goto :fail
 
 echo == testing ==

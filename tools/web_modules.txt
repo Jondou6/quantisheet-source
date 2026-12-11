@@ -8,6 +8,7 @@ app.acrobat
 app.acrobat2
 app.ai_quantities
 app.annotate
+app.askproject
 app.assemblies
 app.assembly_csv
 app.assembly_ui
@@ -21,6 +22,7 @@ app.bidform_link
 app.bidform_rows
 app.bidform_xl
 app.bidprep
+app.bidfacts
 app.bidsubmittal
 app.bidsubmittal_ui
 app.bidtab

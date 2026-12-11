@@ -31,7 +31,7 @@
   // the website's toolbar order: the first five on the bottom row, the
   // rest in More tools
   const VIEW = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
-                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebBidPrep", "qsWebPdf", "qsWebTranslate", "qsWebCalc"];
+                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebBidPrep", "qsWebAsk", "qsWebPdf", "qsWebTranslate", "qsWebCalc"];
   const MAIN = 5;
   const SHAPES = ["rect", "ellipse", "line", "arrow"];
   // the icons, shared with the iPad's layout (web-tablet.js)
@@ -67,6 +67,8 @@
     qsWebBid: SVG("<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4V3h6v1M8 10h8M8 14h8M8 18h5'/>"),
     qsWebBidPrep: SVG("<path d='M6 3h9l3 3v15H6z'/><path d='M9 9l1.5 1.5L13 8M9 14l1.5 1.5L13 13M15 9h0M15 14h0'/>"),
     qsWebPdf: SVG("<path d='M7 3h7l4 4v14H7z'/><path d='M14 3v4h4M10 12h5M10 16h5'/>"),
+    // a speech bubble with a question mark
+    qsWebAsk: SVG("<path d='M4 5h16v11H10l-4 3.5V16H4z'/><path d='M10 9.2a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.4M12 14.2h0'/>"),
     qsWebTranslate: SVG("<path d='M3 18l4-11 4 11M4.5 14h5'/><path d='M13 12h5m-2-2l2 2-2 2'/><path d='M15 5h6M18 5c0 3-1.5 5-3 6M16.5 8c.8 1.5 2 2.5 4 3'/>"),
     qsWebCalc: SVG("<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M8 6h8v4H8zM8 14h1M12 14h1M16 14h0M8 18h1M12 18h1'/>")
   };
@@ -419,7 +421,7 @@
     if (job) job.after(save);
     // More tools while editing too: Bid Prep, Bid Tools, PDF Tools and
     // the rest were out of reach in Edit (Dec 8 testing)
-    const more = el("button", "qsEditMore", "More tools", "Bid Prep, Estimate, Service, Bid Tools, PDF Tools, Calculators", openTools);
+    const more = el("button", "qsEditMore", "More tools", "Bid Prep, Ask the Project, Estimate, Service, Bid Tools, PDF Tools, Calculators", openTools);
     more.className = "qsPhoneOnly";
     more.dataset.qsShort = "More";      // seven to a row: "More tools" was cut
     bar.appendChild(more);
@@ -728,7 +730,7 @@
                 el("button", "qsZoomIn", "+", "Zoom in", () => app.pdfDocument && app.zoomIn()));
     document.body.appendChild(zoom);
     // More tools: the website's tools after the first five, in a sheet
-    toolsBtn = el("button", "qsMoreTools", "More tools", "Estimate, Service, Bid Tools, PDF Tools, Translate, Calculators", openTools);
+    toolsBtn = el("button", "qsMoreTools", "More tools", "Estimate, Service, Bid Tools, Bid Prep, Ask the Project, PDF Tools, Translate, Calculators", openTools);
     label(toolsBtn, ICON.qsMoreTools);
     const ts = el("div", "qsToolSheet");
     ts.hidden = true;

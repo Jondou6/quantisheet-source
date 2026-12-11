@@ -7,6 +7,20 @@
    "note": "Under the AGPL every person who gets a build (testers included) must be able to get the exact corresponding source. Each build's source zip (tools/zip_source) is to be offered with the installer; where it is hosted is Jon's call. Widening 'for' beyond in-house testers needs Jon's go.",
    "recorded": "2026-11-04",
    "decision": "AGPL (free license) - Jon, Nov 4 2026, 5:24 PM ET. Not buying a commercial license."
+  },
+  "phonemizer": {
+   "flag": "GPL",
+   "for": "in-house testers only",
+   "note": "Lily, Read Aloud's built-in British voice, turns words into sounds with espeak-ng (GPL-3). QuantiSheet already ships under the AGPL-3 because of PyMuPDF; GPL-3 code may be combined with an AGPL-3 program, and the duty is the one already taken on: offer each build's exact source. Widening 'for' beyond in-house testers needs Jon's go.",
+   "recorded": "2026-12-11",
+   "decision": "Yes, on the same terms as PyMuPDF - Jon, Dec 11 2026 (decision card in the Read Aloud thread: \"Allow the free GPL-licensed speech part that Lily needs in tester builds?\")."
+  },
+  "espeakng-loader": {
+   "flag": "UNKNOWN",
+   "for": "in-house testers only",
+   "note": "The package states no license; it carries the espeak-ng library and data, which are GPL-3, so it is treated as GPL-3. Lily, Read Aloud's built-in British voice, turns words into sounds with espeak-ng (GPL-3). QuantiSheet already ships under the AGPL-3 because of PyMuPDF; GPL-3 code may be combined with an AGPL-3 program, and the duty is the one already taken on: offer each build's exact source. Widening 'for' beyond in-house testers needs Jon's go.",
+   "recorded": "2026-12-11",
+   "decision": "Yes, on the same terms as PyMuPDF - Jon, Dec 11 2026 (decision card in the Read Aloud thread: \"Allow the free GPL-licensed speech part that Lily needs in tester builds?\")."
   }
  }
 }

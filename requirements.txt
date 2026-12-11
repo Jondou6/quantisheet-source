@@ -17,6 +17,12 @@ keyring>=25; sys_platform != "win32"  # Mac/Linux: keys in the Keychain / Secret
 tzdata>=2024.1  # time zones inside the build: a snap or a bare Linux has none (pyhanko needs them); Windows already gets it through tzlocal
 manifold3d>=3.5,<4  # 4.0 drops FillRule, which Modulor imports
 shapely>=2.0,<3  # roof, wall-area and site takeoff (envelope.py, sitework.py)
+# Lily, Read Aloud's own British voice (app/readaloud_lily.py). The 92 MB
+# model is not on PyPI: run  python tools/fetch_voice.py  before a build.
+onnxruntime>=1.20  # MIT; runs the Kokoro model
+kokoro-onnx>=0.6.1,<0.7  # MIT; Kokoro 82M (Apache-2.0) on onnxruntime
+phonemizer>=3.3  # GPL-3 (docs/LICENSE_DECISIONS.json); words to sounds
+espeakng-loader>=0.2.4  # carries espeak-ng (GPL-3) and its data; same
 # Generate Set kernel: Modulor 1.0.0rc3 (MIT, commit 40f6c2a). It isn't on
 # PyPI; install the reviewed source zip kept in vendor/ (SHA-256
 # c234db9221c6037eda35699e3aa52ad1fbaaf862a7a159d630ad68c27effb0c5) with:

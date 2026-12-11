@@ -65,6 +65,19 @@ def test_store_build_marks():
     assert build.for_platform(src, {"ios"}, "1.1.61-w6t") == "- Tool"
 
 
+def test_the_mac_guide_covers_this_version():
+    """Every Mac build carries its own guide, so the Mac guide is for the
+    program's version, and says what the Mac App Store version lacks."""
+    p = build.platforms()["mac"]
+    assert build.platform_version(p) == build.app_version()
+    text = build.source("mac")
+    assert "not in the Mac App Store version" in text
+    # no IT policies on a Mac, and it cannot make a scan searchable itself
+    assert "IT department can turn" not in text
+    assert "need Make Searchable (OCR) first" not in text
+    assert "run **Make Searchable (OCR)** first" not in text
+
+
 def test_android_guide_words_and_lines():
     """The Android guide is the iPad and iPhone source: its own lines, and
     a phone and a tablet for an iPhone and an iPad."""
