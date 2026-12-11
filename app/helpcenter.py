@@ -1343,15 +1343,33 @@ def practice_path():
     return os.path.join(settings.DIR, "Practice Drawings.pdf")
 
 
-# the Features and How-To Guide ships in the install's help folder
-# (app/data/help); it opens from a read-only copy so it can't be changed
-# by accident (Jon, Nov 23)
-GUIDE_NAME = "QuantiSheet-Features-and-How-To.pdf"
+# the Features and How-To Guides ship in the install's help folder
+# (app/data/help), one for each kind of computer; Help opens the one for
+# the computer QuantiSheet is running on, from a read-only copy so it
+# can't be changed by accident (Jon, Nov 23 and Dec 10)
+GUIDE_NAME = "QuantiSheet-Features-and-How-To.pdf"          # Windows
+GUIDE_NAMES = {"win": GUIDE_NAME,
+               "mac": "QuantiSheet-Features-and-How-To-Mac.pdf",
+               "linux": "QuantiSheet-Features-and-How-To-Linux.pdf"}
 
 
-def guide_source():
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data",
-                        "help", GUIDE_NAME)
+def guide_platform(platform=None):
+    """win, mac or linux: which guide this computer gets."""
+    import sys
+    p = platform or sys.platform
+    if p.startswith("win"):
+        return "win"
+    return "mac" if p == "darwin" else "linux"
+
+
+def guide_source(platform=None):
+    """This computer's guide in the install. A copy of QuantiSheet that
+    doesn't carry it (an older build's files) gets the Windows guide, which
+    every copy has, rather than none."""
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data",
+                          "help")
+    own = os.path.join(folder, GUIDE_NAMES[guide_platform(platform)])
+    return own if os.path.isfile(own) else os.path.join(folder, GUIDE_NAME)
 
 
 def guide_copy(src=None, folder=None):
@@ -1364,7 +1382,9 @@ def guide_copy(src=None, folder=None):
         return None
     folder = folder or os.path.join(settings.DIR, "Help")
     os.makedirs(folder, exist_ok=True)
-    dst = os.path.join(folder, GUIDE_NAME)
+    dst = os.path.join(folder, os.path.basename(src)
+                       if os.path.basename(src) in GUIDE_NAMES.values()
+                       else GUIDE_NAME)
     try:
         same = (os.path.getsize(dst) == os.path.getsize(src) and
                 int(os.path.getmtime(dst)) == int(os.path.getmtime(src)))
@@ -1373,8 +1393,19 @@ def guide_copy(src=None, folder=None):
     if not same:
         if os.path.exists(dst):
             os.chmod(dst, stat.S_IREAD | stat.S_IWRITE)
-        shutil.copy2(src, dst)
-    os.chmod(dst, stat.S_IREAD)
+        # the bytes and the time only: copy2 also copies the file's flags
+        # and owner bits, which a copy installed by the App Store or
+        # TestFlight (owned by the system) can refuse
+        shutil.copyfile(src, dst)
+        try:
+            st = os.stat(src)
+            os.utime(dst, (st.st_atime, st.st_mtime))
+        except OSError:
+            pass
+    try:
+        os.chmod(dst, stat.S_IREAD)
+    except OSError:
+        pass                    # it still opens; just not read-only
     return dst
 
 
