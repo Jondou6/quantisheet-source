@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>QuantiSheet Mobile</title>
+<title>QuantiSheet Review</title>
 <style>
   :root {
     --bg: #1e1e1e; --panel: #2a2a2a; --line: #3a3a3a; --text: #ececec;
@@ -49,6 +49,12 @@
   #overlay { position: absolute; left: 0; top: 0; }
   #overlay.draw { touch-action: none; cursor: crosshair; }
   #empty { color: var(--muted); text-align: center; margin-top: 30vh; padding: 0 24px; }
+  #who { display: none; }
+  #who .go { width: 100%; margin-top: 16px; background: var(--accent); border-color: var(--accent); color: #fff; }
+  #who .skip { width: 100%; margin-top: 8px; background: none; border: 0; color: var(--muted); }
+  #status { display: flex; gap: 8px; align-items: center; }
+  #statusText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #meBtn { min-height: 28px; padding: 2px 8px; font-size: 12px; border-radius: 6px; flex: none; }
 </style>
 </head>
 <body>
@@ -56,6 +62,14 @@
 <section id="join">
   <h1>QuantiSheet</h1>
   <p id="joinHelp">To join, scan the QR code on the PC that is sharing, or open the link they sent you.</p>
+  <div id="who">
+    <label for="myName">Your name</label>
+    <input id="myName" autocomplete="name" maxlength="60" placeholder="So the others see who is marking up">
+    <label for="myCompany">Company (optional)</label>
+    <input id="myCompany" autocomplete="organization" maxlength="60">
+    <button class="go" id="whoGo">Join the review</button>
+    <button class="skip" id="whoSkip">Join without a name</button>
+  </div>
   <div id="joinErr"></div>
   <button class="go" id="retryBtn" hidden>Try again</button>
   <details id="byHand">
@@ -81,7 +95,7 @@
     <button data-tool="add_rect">Box</button>
     <button data-tool="add_note">Note</button>
   </div>
-  <div id="status"><span class="dot"></span><span id="statusText">connecting…</span></div>
+  <div id="status"><span class="dot"></span><span id="statusText">connecting…</span><button id="meBtn" hidden></button></div>
   <div id="viewer">
     <div id="empty">Waiting for the host to send the document…</div>
     <div id="stack" hidden><canvas id="pdf"></canvas><canvas id="overlay"></canvas></div>
@@ -181,7 +195,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
 const S = {
-  ws: null, room: "", password: "", url: "", stopped: false, retry: 1000,
+  ws: null, room: "", password: "", url: "", stopped: false, retry: 1000, misses: 0,
   // the relay token, from the invite link (#t=..., or ?t=... from older
   // versions); taken out of the address bar right away (see below)
   token: INVITE.t,
@@ -192,7 +206,35 @@ const S = {
   haveSnapshot: false, forceNext: false, skipSnapshotOps: false,
   pdf: null, pageNo: 1, zoom: 1, page: null, viewport: null,
   tool: "", drag: null, cursors: new Map(), peers: 0,
+  // Dec 10: who is in the review. Everyone announces a name ("who") each
+  // time the number of people changes, so the list drops who left.
+  names: new Map(),          // client id -> "Name (Company)"
+  me: { name: store.get("quantisheet.name", ""), company: store.get("quantisheet.company", "") },
 };
+const clip = (t, n) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
+function displayName(w) {
+  const name = clip(w && w.name, 60), company = clip(w && w.company, 60);
+  return name && company ? `${name} (${company})` : (name || company);
+}
+function sendWho() {
+  sendEvent("who", { name: S.me.name, company: S.me.company, role: "guest", app: "browser" });
+}
+function peopleText() {
+  const others = Math.max(0, S.peers - 1);
+  if (!others) return "connected. Waiting for the others…";
+  const names = [...S.names.values()].filter(Boolean).slice(0, others);
+  let text = others === 1 ? "1 other person is here" : `${others} other people are here`;
+  if (names.length) {
+    text += ": " + names.slice(0, 6).join(", ");
+    if (others > Math.min(names.length, 6)) text += ` and ${others - Math.min(names.length, 6)} more`;
+  }
+  return text;
+}
+function showMe() {
+  const b = $("meBtn");
+  b.hidden = false;
+  b.textContent = S.me.name ? "You: " + S.me.name : "Add your name";
+}
 
 // ---------------------------------------------------------------------------
 // Connection
@@ -212,7 +254,15 @@ function sendEvent(name, payload) {
 function connect() {
   setStatus("connecting…");
   let ws;
-  try { ws = new WebSocket(S.url); }
+  // the room's name goes in the address too (?r=...): QuantiSheet's review
+  // server picks the room from it; the relay on a PC ignores it
+  let addr = S.url;
+  try {
+    const u = new URL(S.url);
+    u.searchParams.set("r", S.room);
+    addr = u.href;
+  } catch (e) { /* the WebSocket below says so */ }
+  try { ws = new WebSocket(addr); }
   catch (e) { return fail("That relay address isn't valid."); }
   S.ws = ws;
   ws.onopen = () => {
@@ -220,10 +270,13 @@ function connect() {
     ws.send(JSON.stringify({ type: "hello", room: S.room, password: S.password,
                              token: S.token || null, client_id: S.clientId }));
     setStatus("connected", true);
+    sendWho();
     if (S.ops.size) sendEvent("ops", { ops: [...S.ops.values()] });
     if (!S.haveSnapshot) sendEvent("request_snapshot");
   };
+  let heard = false;      // the server said something: it's really there
   ws.onmessage = ev => {
+    heard = true; S.misses = 0;
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (!m || typeof m !== "object") return;
     try { onMessage(m); } catch (e) { console.error(e); }
@@ -231,18 +284,33 @@ function connect() {
   ws.onclose = () => {
     S.ws = null;
     if (S.stopped) return;
+    // three tries in a row with no word from the server: nobody is sharing
+    // there (or the address is wrong). Say so; don't spin for ever.
+    if (!heard && ++S.misses >= 3) return fail(nobodyThere());
     setStatus("disconnected — retrying…");
     setTimeout(connect, S.retry);
     S.retry = Math.min(S.retry * 2, 15000);
   };
 }
 
+// QuantiSheet's review server (people outside the office), not a relay
+// on a PC in the office: guests there only ever come in by a link
+const HOSTED = /(^|\.)quantisheet\.com$/i.test(location.hostname);
+function nobodyThere() {
+  S.misses = 0;
+  return S.haveSnapshot
+    ? "The connection was lost and didn't come back. Check your internet, then try again, or ask the person sharing whether the review is still on."
+    : "Nobody is sharing this yet. Ask the sender for their link, or make sure QuantiSheet is still sharing.";
+}
+
 // what a person who opened an invite link needs to know, in plain words
 function plainError(msg) {
   msg = String(msg || "");
   if (/too many/i.test(msg)) return msg;
+  if (/no session called/i.test(msg))
+    return "This review isn't running. Nobody is sharing it right now: it may have ended, or the person sharing hasn't started it yet. Ask them for a new link.";
   if (/password|token/i.test(msg))
-    return "This invite has ended. Ask the person sharing for a new link or QR code.";
+    return "This invite has ended, or its key isn't right. Ask the person sharing for a new link or QR code.";
   return msg || "The shared document refused the connection.";
 }
 
@@ -252,7 +320,10 @@ function fail(msg) {
   $("app").style.display = "none";
   $("join").style.display = "block";
   $("joinErr").textContent = msg;
-  $("joinHelp").hidden = false;
+  $("joinHelp").hidden = /ended this review/.test(msg);
+  $("who").style.display = "none";
+  // by a link: offer to try that link again
+  $("retryBtn").hidden = !(INVITE.r && INVITE.k) || /ended this review/.test(msg);
 }
 
 function onMessage(m) {
@@ -260,7 +331,8 @@ function onMessage(m) {
     case "error": return fail(plainError(m.msg));
     case "peer_join": case "peer_leave": case "peer_list": {
       const prev = S.peers; S.peers = m.count | 0;
-      setStatus(`connected — ${S.peers} in room`, true);
+      if (S.peers !== prev) { S.names.clear(); sendWho(); }
+      setStatus(peopleText(), true);
       if (S.peers > prev && prev) {
         if (S.ops.size) sendEvent("ops", { ops: [...S.ops.values()] });
         if (!S.haveSnapshot) sendEvent("request_snapshot");
@@ -287,12 +359,20 @@ function onMessage(m) {
         drawOverlay();
       }
       return;
-    case "event": return onEvent(m.name, m.payload || {});
+    case "event": return onEvent(m.name, m.payload || {}, typeof m.client_id === "string" ? m.client_id : "");
   }
 }
 
-function onEvent(name, p) {
-  if (name === "snapshot_incoming") S.forceNext = !!p.force;
+function onEvent(name, p, from) {
+  if (name === "who") {
+    if (from && from !== S.clientId && S.names.size < 200) {
+      S.names.set(from, displayName(p) || "Guest");
+      setStatus(peopleText(), true);
+    }
+  }
+  else if (name === "ended")
+    fail("The person sharing ended this review. Your markups reached them.");
+  else if (name === "snapshot_incoming") S.forceNext = !!p.force;
   else if (name === "snapshot_ops") {
     mergeOps(p.ops || []);
     if (S.skipSnapshotOps) S.skipSnapshotOps = false;
@@ -454,6 +534,9 @@ function drawOp(ctx, op) {
 // Editing
 // ---------------------------------------------------------------------------
 function addOp(kind, payload) {
+  // the markup carries its author, as a markup made in QuantiSheet does
+  const author = displayName(S.me);
+  if (author) payload = Object.assign({ author }, payload);
   S.clock += 1; S.seq += 1;
   const op = { kind, client_id: S.clientId, seq: S.seq, page: S.pageNo - 1,
                payload, lamport: S.clock };
@@ -480,7 +563,7 @@ overlay.addEventListener("pointermove", e => {
   const [x, y] = pos(e);
   if (S.drag) { S.drag.x1 = x; S.drag.y1 = y; drawOverlay(); }
   const now = Date.now();
-  if (S.viewport && now - lastCursor > 60) {
+  if (S.viewport && now - lastCursor > 120) {
     lastCursor = now;
     const s = S.viewport.scale;
     send({ type: "cursor", client_id: S.clientId, page: S.pageNo - 1, x: r2(x / s), y: r2(y / s) });
@@ -518,6 +601,9 @@ $("zoomOut").onclick = () => { S.zoom = Math.max(0.3, S.zoom / 1.25); renderPage
 let resizeTimer;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderPage, 200); });
 setInterval(drawOverlay, 3000);   // let stale remote cursors fade out
+// a quiet connection through the internet is dropped after a while: say
+// something small every 30 s (relays ignore it, or answer "pong")
+setInterval(() => { if (S.ws && S.ws.readyState === 1) S.ws.send('{"type":"ping"}'); }, 30000);
 
 const params = new URLSearchParams(location.search);
 function defaultWs() {
@@ -527,7 +613,7 @@ function defaultWs() {
     : `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname || "localhost"}:8765`;
 }
 $("wsUrl").value = params.get("ws") || store.get("quantisheet.ws", defaultWs());
-$("room").value = params.get("room") || store.get("quantisheet.room", "default");
+$("room").value = params.get("room") || store.get("quantisheet.room", HOSTED ? "" : "default");
 
 function start(url, room, password) {
   if (typeof pdfjsLib === "undefined") {
@@ -548,17 +634,52 @@ function start(url, room, password) {
 
 $("joinBtn").onclick = () => {
   const url = $("wsUrl").value.trim(), room = $("room").value.trim() || "default";
+  S.misses = 0;
   store.set("quantisheet.ws", url); store.set("quantisheet.room", room);
   start(url, room, "");
 };
 
-// opened from an invite link or QR code: join straight away, nothing to type
-const joinInvite = () => start(defaultWs(), INVITE.r, INVITE.k);
+// opened from an invite link or QR code: join straight away, nothing to
+// type - after the first time, when it asks who you are (once per browser)
+const joinInvite = () => { showMe(); S.misses = 0; start(defaultWs(), INVITE.r, INVITE.k); };
 $("retryBtn").onclick = joinInvite;
-if (INVITE.r && INVITE.k) {
-  $("joinHelp").textContent = "Joining…";
+function askWho(then) {
+  $("app").style.display = "none";
+  $("join").style.display = "block";
+  $("joinHelp").textContent = "You've been invited to review a document. Nothing to install: it opens right here.";
+  $("who").style.display = "block";
+  $("myName").value = S.me.name; $("myCompany").value = S.me.company;
+  const done = (keep) => {
+    if (keep) {
+      S.me.name = clip($("myName").value, 60); S.me.company = clip($("myCompany").value, 60);
+      store.set("quantisheet.name", S.me.name); store.set("quantisheet.company", S.me.company);
+    }
+    store.set("quantisheet.asked", "1");
+    $("who").style.display = "none";
+    then();
+  };
+  $("whoGo").onclick = () => done(true);
+  $("whoSkip").onclick = () => done(false);
+  $("myName").onkeydown = $("myCompany").onkeydown = (e) => { if (e.key === "Enter") done(true); };
+  try { $("myName").focus(); } catch (e) {}
+}
+// "You: Dana" in the status line: tap to change the name mid-review
+$("meBtn").onclick = () => askWho(() => {
+  showMe();
+  $("join").style.display = "none"; $("app").style.display = "flex";
+  sendWho();
+});
+if (HOSTED && !(INVITE.r && INVITE.k)) {
+  // the bare address of the review server: there's nothing to type here
   $("byHand").hidden = true;
-  joinInvite();
+  $("joinHelp").textContent = "To join a review, open the link the person sharing sent you. There's nothing to type here: the link has everything in it.";
+}
+if (INVITE.r && INVITE.k) {
+  $("byHand").hidden = true;
+  if (S.me.name || store.get("quantisheet.asked", "")) {
+    $("joinHelp").textContent = "Joining…";
+    joinInvite();
+  } else askWho(() => { $("joinHelp").textContent = "Joining…"; joinInvite(); });
 }
 
 if ("serviceWorker" in navigator && window.isSecureContext) {

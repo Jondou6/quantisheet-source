@@ -133,6 +133,11 @@
       T + "#qsEditBar>button svg{display:block;flex:none}" +
       T + "#qsEditBar>.qsSep{display:block!important;width:auto!important;height:1px!important;" +
       "margin:4px 8px!important;background:#d5dedc;flex:none}" +
+      // an iPad on its side (820 high): the rail's fifteen tools, Undo and
+      // Redo among them (Dec 10), sit closer so all are in view
+      "@media (max-height:900px){" + T + "#qsEditBar>button{min-height:44px;padding:2px 2px!important;gap:1px}" +
+      T + "#qsEditBar{gap:1px!important;padding-top:3px!important}" +
+      T + "#qsEditBar>.qsSep{margin:2px 8px!important}}" +
       // ---- the picked tool's options, under the top row
       "#qsTabOpts{display:none}" +
       T + "#qsTabOpts.show{display:flex}" +
@@ -219,7 +224,8 @@
       "@media (max-height:520px){" +
       T + "#qsTakeoffPanel:not(.qsLow){display:flex!important;flex-wrap:wrap;align-content:flex-start;gap:0 6px}" +
       T + "#qsTakeoffPanel:not(.qsLow)>*{flex:1 1 100%;order:5;min-width:0}" +
-      T + "#qsTakeoffPanel:not(.qsLow)>:first-child{order:0}" +
+      // (the word Takeoff gives its line to the tools: Copy As made ten)
+      T + "#qsTakeoffPanel:not(.qsLow)>:first-child{order:0;display:none!important}" +
       T + "#qsTakeoffPanel:not(.qsLow)>#qsTools{order:1}" +
       T + "#qsTakeoffPanel:not(.qsLow)>#qsNameRow{order:2}" +
       T + "#qsTakeoffPanel:not(.qsLow)>#qsScaleNow{order:3}" +
@@ -287,7 +293,7 @@
     rail = document.getElementById("qsEditBar");
     if (!rail) return;
     for (const id of ["select", "text", "whiteout", "redact"]) label(rail.querySelector("[data-edit=" + id + "]"), ICON[id]);
-    for (const id of ["qsEditDelete", "qsEditJob", "qsEditPages", "qsEditFindRedact"]) label(document.getElementById(id), ICON[id]);
+    for (const id of ["qsEditDelete", "qsEditUndo", "qsEditRedo", "qsEditJob", "qsEditPages", "qsEditFindRedact"]) label(document.getElementById(id), ICON[id]);
     if (!document.getElementById("qsTabShapes")) {
       const at = rail.querySelector(".qsSep");
       const sh = el("button", "qsTabShapes", "Shapes", "Rectangle, ellipse, line, arrow", shapes);

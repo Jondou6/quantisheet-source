@@ -50,7 +50,6 @@
       // an iPad's top row is full: there Bid Prep is in the >> menu
       "html body.qsTablet #qsWebBidPrep{display:none!important}" +
       "html body.qsPhone #qsWebBidPrep2{display:none!important}" +
-      "#qsBidPrepMenu span{padding-inline-start:4px}" +
       "@media (max-width: 1199px){html body:not(.qsPhone) #qsWebBidPrep{display:none!important}}";
     document.head.appendChild(s);
   }

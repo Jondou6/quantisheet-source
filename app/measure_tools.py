@@ -92,16 +92,20 @@ def convert_choices(m):
     return out
 
 
-def convert(v, to, depth=None, wall=None):
+def convert(v, to, depth=None, wall=None, keep=False):
     """Turn the selected measurement into a `to` measurement (length,
     area, volume or wall) on the same points: an area's outline becomes
     its perimeter, a run of 3+ points closes into an area. Name, color,
-    layer and status are kept. Returns 1 when converted."""
+    layer and status are kept. Returns 1 when converted.
+
+    keep=True is Duplicate As (Dec 10): the measurement stays as it is
+    and the new one is added over it, so a room's area also gives its
+    perimeter or its wall area without drawing it twice."""
     m = selected_measure(v)
     if not m or to not in convert_choices(m):
         return 0
     a = m["annot"]
-    if m["polygon"] and m["type"] == "area" and any(
+    if not keep and m["polygon"] and m["type"] == "area" and any(
             it.get("parent") == m["tag"] for it in annotate.takeoff_items(
                 v.doc, include_cutouts=True) if it["page"] == v.page):
         return -1                      # its cutouts would lose their area
@@ -127,7 +131,7 @@ def convert(v, to, depth=None, wall=None):
         depth = v.ask_depth(sc["unit"])
         if depth is None:
             return 0
-    keep = dict(v.style)
+    style = dict(v.style)
     try:
         v.style["subject"] = m["group"]
         for k in ("rise", "height", "openings", "unit"):
@@ -135,7 +139,7 @@ def convert(v, to, depth=None, wall=None):
         payload = v._measure_payload("length" if to == "wall" else to, pts,
                                      sc, extra, depth=depth)
     finally:
-        v.style = keep
+        v.style = style
     if payload is None:
         return 0
     kind = payload.pop("_kind")
@@ -151,9 +155,12 @@ def convert(v, to, depth=None, wall=None):
         payload["layer"] = layer
     status = annotate.status_of(v.doc, a)
     target = {"target": m["tag"]} if m["tag"] else {"xref": a.xref}
-    marks = [(v.page, "delete_annot", target),
-             (v.page, kind, v._styled(kind, payload))]
+    marks = [(v.page, kind, v._styled(kind, payload))]
+    if not keep:
+        marks.insert(0, (v.page, "delete_annot", target))
     n = v.apply_marks(marks)
+    if keep:
+        return 1 if n else 0
     if n and status:
         new = [x for x in annotate.iter_annots(v.pg)
                if (x.info or {}).get("content") == payload["label"]]
@@ -163,6 +170,160 @@ def convert(v, to, depth=None, wall=None):
                              "status": status})])
     v.select(None)
     return 1 if n else 0
+
+
+# ---- offset copy (Dec 10) --------------------------------------------------------------
+
+MITER = 4.0          # a sharp corner's point goes no further than 4 x the offset
+
+
+def offset_points(pts, d, closed):
+    """The points of a line parallel to `pts`, `d` away. For a run, d > 0
+    is to the left of the way it was drawn (as seen on the page); for a
+    closed shape, d > 0 is outside and d < 0 inside. Corners stay sharp
+    (mitred), a very sharp one is cut short. None when an inside offset
+    is more than the shape has room for."""
+    P = [(float(p[0]), float(p[1])) for p in pts]
+    if closed and len(P) > 3 and \
+            abs(P[0][0] - P[-1][0]) + abs(P[0][1] - P[-1][1]) < 1e-6:
+        P = P[:-1]
+    # drop repeated points: they have no direction
+    Q = []
+    for p in P:
+        if not Q or math.hypot(p[0] - Q[-1][0], p[1] - Q[-1][1]) > 1e-6:
+            Q.append(p)
+    P = Q
+    if len(P) < (3 if closed else 2) or not d:
+        return None
+
+    def area2(pp):
+        return sum(a[0] * b[1] - b[0] * a[1]
+                   for a, b in zip(pp, pp[1:] + pp[:1]))
+
+    if closed:
+        # the page's y runs down: a positive sum is clockwise on screen,
+        # where the left of travel is the outside
+        if area2(P) < 0:
+            d = -d
+    n = len(P)
+    normals = []
+    count = n if closed else n - 1
+    for i in range(count):
+        a, b = P[i], P[(i + 1) % n]
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        normals.append(((b[1] - a[1]) / L, -(b[0] - a[0]) / L))
+    out = []
+    for i in range(n):
+        if closed:
+            n1, n2 = normals[i - 1], normals[i]
+        elif i == 0:
+            n1 = n2 = normals[0]
+        elif i == n - 1:
+            n1 = n2 = normals[-1]
+        else:
+            n1, n2 = normals[i - 1], normals[i]
+        bx, by = n1[0] + n2[0], n1[1] + n2[1]
+        k = bx * n1[0] + by * n1[1]            # 1 + cos(turn)
+        if k < 2.0 / (MITER * MITER):          # nearly doubles back
+            bl = math.hypot(bx, by)
+            if bl < 1e-9:
+                bx, by, scale = n1[0], n1[1], d
+            else:
+                bx, by, scale = bx / bl, by / bl, d * MITER
+        else:
+            scale = d / k
+        out.append((P[i][0] + bx * scale, P[i][1] + by * scale))
+    if closed:
+        before, after = area2(P), area2(out)
+        if before * after <= 0:
+            return None                        # turned inside out
+        # an inside offset that crosses itself: each side must still run
+        # the way it did
+        for i in range(n):
+            a, b = P[i], P[(i + 1) % n]
+            c, e = out[i], out[(i + 1) % n]
+            if (b[0] - a[0]) * (e[0] - c[0]) + \
+                    (b[1] - a[1]) * (e[1] - c[1]) <= 0:
+                return None
+    return out
+
+
+OFFSET_SIDES = {"area": ("Outside", "Inside"), "run": ("Left", "Right")}
+
+
+def offset_choices(m):
+    """The sides an Offset Copy of the selected measurement can go to
+    (a closed shape: Outside, Inside; a run: Left, Right of the way it
+    was drawn) - or () when it can't be offset."""
+    if not m or m["type"] not in ("length", "area", "volume"):
+        return ()
+    n = len(m["annot"].vertices or [])
+    if m["polygon"]:
+        return OFFSET_SIDES["area"] if n >= 3 else ()
+    return OFFSET_SIDES["run"] if n >= 2 else ()
+
+
+def offset_copy(v, distance, side, name=None):
+    """A copy of the selected measurement, `distance` (drawing units of
+    the page's scale) to `side`, measured again at its new size: a
+    footing 2' outside a slab edge, a fence 5' inside a property line, a
+    second conduit 6" beside the first. The name is kept unless `name`
+    is given. Returns 1, 0 (can't), or -1 (no room inside for it)."""
+    m = selected_measure(v)
+    if not m or side not in offset_choices(m) or not distance or \
+            distance <= 0:
+        return 0
+    a = m["annot"]
+    pts = [fitz.Point(q) for q in (a.vertices or [])]
+    sc = v.scale(at=pts)
+    if not sc:
+        return 0
+    d = float(distance) * sc["ppu"]
+    if side in ("Inside", "Right"):
+        d = -d
+    got = offset_points([(q.x, q.y) for q in pts], d, m["polygon"])
+    if not got:
+        return -1 if m["polygon"] else 0
+    new = [fitz.Point(x, y) for x, y in got]
+    extra = dict(m["extra"])
+    depth = None
+    mtype = m["type"]
+    if not m["polygon"]:
+        mtype = "length"                # a wall keeps its height in extra
+    elif mtype == "volume":
+        area = takeoff.polygon_area(
+            takeoff.real_pts(pts, sc)) / sc["ppu"] ** 2
+        vol = measure_extra.volume_in(
+            m["value"], m["unit"], measure_extra.unit_for("volume",
+                                                          sc["unit"]))
+        if vol is None:
+            vol = 0
+        depth = vol / area if area > 0 else None
+        if not depth:
+            mtype = "area"
+    keep = dict(v.style)
+    try:
+        v.style["subject"] = name if name else m["group"]
+        for k in ("rise", "height", "openings", "unit"):
+            v.style.pop(k, None)
+        payload = v._measure_payload(mtype, new, sc, extra, depth=depth)
+    finally:
+        v.style = keep
+    if payload is None:
+        return 0
+    kind = payload.pop("_kind")
+    stroke = (a.colors or {}).get("stroke")
+    if stroke:
+        payload["color"] = list(stroke)
+        if kind == "add_polygon":
+            payload["fill"] = list((a.colors or {}).get("fill") or stroke)
+    if (a.border or {}).get("width", -1) > 0:
+        payload["width"] = a.border["width"]
+    layer = (v.selected_props() or {}).get("layer")
+    if layer:
+        payload["layer"] = layer
+    return 1 if v.apply_marks([(v.page, kind, v._styled(kind, payload))]) \
+        else 0
 
 
 # ---- copy several times (multiply) ---------------------------------------------------
@@ -219,8 +380,9 @@ def copy_payloads(v, dx, dy, n):
                 return None
             depth = None
             if m["type"] == "volume":
-                area = takeoff.polygon_area(
-                    [fitz.Point(q) for q in a.vertices]) / sc["ppu"] ** 2
+                area = takeoff.polygon_area(takeoff.real_pts(
+                    [fitz.Point(q) for q in a.vertices], sc)) / \
+                    sc["ppu"] ** 2
                 depth = measure_extra.volume_in(
                     m["value"], m["unit"],
                     measure_extra.unit_for("volume", sc["unit"])) \

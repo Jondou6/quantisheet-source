@@ -517,8 +517,8 @@ def measurements(doc):
             mult = float(it.get("multiplier") or 1)   # typical areas
             if t == "area" and len(verts) > 2:
                 # outer edge plus the edges of any openings cut out of it
-                m["perimeter"] = takeoff.path_length(
-                    verts + [verts[0]]) / sc["ppu"] * mult + \
+                m["perimeter"] = takeoff.path_length(takeoff.real_pts(
+                    verts + [verts[0]], sc)) / sc["ppu"] * mult + \
                     float(it.get("hole_perimeter") or 0)
             if t == "length":
                 m["segments"] = max(0, len(verts) - 2) * mult  # corners

@@ -53,7 +53,7 @@ const say = (ok, what) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ')
 const MENUS = ['qsWebOpen', 'qsWebEdit', 'qsWebSavePdf', 'qsWebSign', 'qsTakeoffBtn', 'qsWebEstimate', 'qsWebService', 'qsWebBid'];
 const NAMES = 'Open,Edit,Save PDF,Fill & Sign,Takeoff,Estimate,Service,Bid Tools';
 const RIGHT = ['viewFindButton', 'downloadButton', 'secondaryToolbarToggleButton'];
-const RAIL = 'Select,Text,White-out,Redact,Find,Shapes,Draw,Highlight,Image,Delete,Save Job,Pages';
+const RAIL = 'Select,Text,White-out,Redact,Find,Shapes,Draw,Highlight,Image,Delete,Undo,Redo,Save Job,Pages,Password & Split,Review';
 const box = (id) => `(() => { const x = document.getElementById(${JSON.stringify(id)}); if (!x) return null; const s = getComputedStyle(x);
   const r = x.getBoundingClientRect(); return { id: x.id, vis: s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0,
   l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; })()`;
@@ -134,7 +134,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     const rail = await page.evaluate(() => [...document.querySelectorAll('#qsEditBar>button')].filter((x) => x.offsetParent)
       .map((x) => { const q = x.getBoundingClientRect(); return { t: x.textContent.trim(), svg: !!x.querySelector('svg'), w: q.width, h: q.height, b: q.bottom }; }));
     say(rail.map((x) => x.t).join(',') === RAIL, name + ': the rail\'s tools, in order: ' + rail.map((x) => x.t).join(', '));
-    say(rail.every((x) => x.svg && x.w >= 44 && x.h >= 44 && x.b <= h), name + ': each a large icon with its name, at least 44 x 44, all in view');
+    say(rail.every((x) => x.svg && x.w >= 44 && x.h >= 44 && x.b <= h), name + ': each a large icon with its name, at least 44 x 44, all in view' + (rail.every((x) => x.svg && x.w >= 44 && x.h >= 44 && x.b <= h) ? '' : ' ' + JSON.stringify(rail.map((x) => [x.t, Math.round(x.h), Math.round(x.b)]))));
 
     // ---- the page controls, lower right
     const ctl = await B('qsPageCtl');
@@ -235,9 +235,20 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     await page.waitForTimeout(300);
     const menu = await page.evaluate(() => [...document.querySelectorAll('#secondaryToolbar button')].filter((x) => x.offsetParent).map((x) => {
       const q = x.getBoundingClientRect(); const sp = x.querySelector('span'); const t = sp ? sp.getBoundingClientRect() : q;
-      return { id: x.id, w: Math.round(q.width), h: Math.round(q.height), cut: t.right > q.right + 0.5 || t.height > 30, r: Math.round(q.right) }; }));
-    say(menu.map((x) => x.id).join(',') === 'secondaryPrint,qsPdfMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,documentProperties',
-        name + ': >> is a short menu, Print first, then PDF Tools: ' + menu.map((x) => x.id).join(', '));
+      const m = getComputedStyle(x, '::before'); const g = x.querySelector('svg.qsMenuIcon');
+      const icon = g ? m.display === 'none' && g.getBoundingClientRect().width >= 14 : (m.maskImage || m.webkitMaskImage || 'none') !== 'none';
+      return { id: x.id, w: Math.round(q.width), h: Math.round(q.height), cut: t.right > q.right + 0.5 || t.height > 30, r: Math.round(q.right), icon,
+        tx: Math.round(t.left - q.left) }; }));
+    // (Bid Prep and Make Searchable joined it after this check was written;
+    // Password & Split joined the rail)
+    say(menu.map((x) => x.id).join(',') === 'secondaryPrint,qsPdfMenu,qsBidPrepMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,qsOcrMenu,qsTranslateMenu,documentProperties',
+        name + ': >> is a short menu, Print first, then PDF Tools and Bid Prep: ' + menu.map((x) => x.id).join(', '));
+    // every row with its own icon, not a solid black square (Dec 10), and
+    // the names starting in one line down the menu
+    const src = await page.evaluate(() => { const a = document.getElementById('qsSourceMenu'); const g = a.querySelector('svg.qsMenuIcon');
+      return !!g && g.getBoundingClientRect().width >= 14 && getComputedStyle(a, '::before').display === 'none'; });
+    say(menu.every((x) => x.icon) && src, name + ': every >> row has an icon' + (menu.every((x) => x.icon) && src ? '' : ': ' + JSON.stringify(menu.filter((x) => !x.icon).map((x) => x.id))));
+    say(menu.every((x) => Math.abs(x.tx - menu[0].tx) <= 1), name + ': the >> names line up ' + JSON.stringify(menu.map((x) => x.tx)));
     say(menu.every((x) => x.w >= 240 && x.h >= 44 && !x.cut && x.r <= w), name + ': >> rows full width, finger-sized, names on one line, on screen' +
         (menu.some((x) => x.w < 240 || x.h < 44 || x.cut) ? ': ' + JSON.stringify(menu) : ''));
     await page.screenshot({ path: WORK + '/' + w + '-4more.png' });

@@ -306,11 +306,91 @@ def make_deb(ver, work):
     return out, ""
 
 
+# the C library itself: the snap's base (core24) has it, and it must be
+# the base's own
+GLIBC = ("libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0",
+         "librt.so.1", "libresolv.so.2", "libutil.so.1", "libnsl.so.1",
+         "libanl.so.1", "ld-linux-x86-64.so.2")
+SNAP_BASE_GLIBC = (2, 39)                 # core24 = Ubuntu 24.04
+
+
+def outside_libs(folder, extra=()):
+    """{name: path} of the system libraries the program files in `folder`
+    load from outside it (ldd), without the C library. A name with path
+    None is one this computer doesn't have either."""
+    elf = []
+    for base, _dirs, files in os.walk(folder):
+        for f in files:
+            p = os.path.join(base, f)
+            if os.path.islink(p):
+                continue
+            if f.endswith(".so") or ".so." in f or (
+                    os.access(p, os.X_OK) and "." not in f):
+                elf.append(p)
+    env = dict(os.environ, LD_LIBRARY_PATH=os.pathsep.join(
+        [os.path.join(folder, "app", "_internal"), *extra]))
+    found = {}
+    inside = os.path.realpath(folder) + os.sep
+    for i in range(0, len(elf), 60):
+        out = subprocess.run(["ldd", *elf[i:i + 60]], capture_output=True,
+                             text=True, errors="replace", env=env).stdout
+        for line in out.splitlines():
+            m = re.match(r"\s*(\S+) => (\S+)", line)
+            if not m or m.group(1) in GLIBC:
+                continue
+            name, path = m.group(1), m.group(2)
+            if path == "not":
+                found.setdefault(name, None)
+            elif not os.path.realpath(path).startswith(inside):
+                found[name] = path
+    return found
+
+
+def stage_system_libs(root):
+    """A snap sees only its own files and its base, not the computer's
+    libraries (Chief's test, Dec 9: ImportError, libGL.so.1 - the .deb
+    gets these from its Depends, the snap had nothing). Copy every
+    library the program loads from outside into the snap's lib/, where
+    the launcher points, and check none is left outside."""
+    lib = os.path.join(root, "lib")
+    os.makedirs(lib, exist_ok=True)
+    for _ in range(5):                    # a copied library's own needs
+        need = {n: p for n, p in outside_libs(root, [lib]).items() if p}
+        if not need:
+            break
+        for name, path in need.items():
+            shutil.copy2(os.path.realpath(path), os.path.join(lib, name))
+    left = outside_libs(root, [lib])
+    if left:
+        raise RuntimeError("the snap would start without: "
+                           + ", ".join(sorted(left)))
+    return sorted(os.listdir(lib))
+
+
+def stage_system_data(root):
+    """Keyboard layouts and font settings, for a base that has none (the
+    launcher uses them only then)."""
+    for src, dest in (("/usr/share/X11/xkb", "share/X11/xkb"),
+                      ("/usr/share/X11/locale", "share/X11/locale"),
+                      ("/etc/fonts", "etc/fonts")):
+        if os.path.isdir(src):
+            shutil.copytree(src, os.path.join(root, dest), symlinks=False,
+                            ignore_dangling_symlinks=True)
+
+
 def make_snap(ver, work):
     if not shutil.which("mksquashfs"):
         return None, "mksquashfs is not installed (squashfs-tools)"
+    libc = tuple(int(x) for x in (platform.libc_ver()[1] or "0").split("."))
+    if libc > SNAP_BASE_GLIBC:
+        return None, ("this computer is newer than the snap's base (C "
+                      f"library {platform.libc_ver()[1]}, base 2.39): "
+                      "build the snap on Ubuntu 24.04")
     root = os.path.join(work, "snap")
     copy_program(os.path.join(root, "app"))
+    staged = stage_system_libs(root)
+    log("    system libraries put in the snap:", ", ".join(staged))
+    stage_system_data(root)
     os.makedirs(os.path.join(root, "bin"))
     shutil.copy2(os.path.join(PKG, "snap-launcher.sh"),
                  os.path.join(root, "bin", "quantisheet"))

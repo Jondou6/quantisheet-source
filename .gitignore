@@ -43,3 +43,5 @@ web_app/dist/
 app/data/build_tag.txt
 # the guide builder's page printer (npm install playwright)
 node_modules/
+.wrangler/
+/_incoming/

@@ -1,14 +1,15 @@
 """Check Scan Quality window (Document menu). open_dialog(win)."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
-                               QLabel, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout)
+                               QLabel, QPushButton, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout)
 
 from . import scan_check
 
 
 class ScanQualityDialog(QDialog):
-    def __init__(self, doc, parent=None, languages=None, on_page=None):
+    def __init__(self, doc, parent=None, languages=None, on_page=None,
+                 on_straighten=None):
         super().__init__(parent)
         self.setWindowTitle("Check Scan Quality")
         self.resize(760, 460)
@@ -41,6 +42,16 @@ class ScanQualityDialog(QDialog):
         self.table.setVisible(bool(rows))
         lay.addWidget(self.table, 1)
         bb = QDialogButtonBox(QDialogButtonBox.Close)
+        # tilted pages can be fixed from here (Dec 10)
+        self.fix = None
+        if on_straighten is not None and any(
+                r["skew"] is not None and abs(r["skew"]) >= 0.3 for r in rows):
+            self.fix = QPushButton("Straighten Tilted Pages…")
+            self.fix.setToolTip("Turn the tilted scanned pages level. Undo "
+                                "puts them back.")
+            self.fix.clicked.connect(
+                lambda _c=False: (self.close(), on_straighten()))
+            bb.addButton(self.fix, QDialogButtonBox.ActionRole)
         bb.rejected.connect(self.close)
         lay.addWidget(bb)
 
@@ -55,7 +66,9 @@ def open_dialog(win, show=True, languages=None):
     if v is None:
         return None
     go = getattr(v, "go_to", None)
-    dlg = ScanQualityDialog(v.doc, win, languages=languages, on_page=go)
+    dlg = ScanQualityDialog(v.doc, win, languages=languages, on_page=go,
+                            on_straighten=getattr(win, "straighten_scans",
+                                                  None))
     win._scan_quality = dlg
     if show:
         dlg.show()

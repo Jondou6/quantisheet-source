@@ -79,6 +79,14 @@ def clean(data):
         out["scales"].append({"page": page, "ppu": ppu, "unit": unit,
                               "name": _text(s.get("name"), 40),
                               "all": s.get("all") is True})
+        # a separate vertical scale set on a computer (Dec 10) comes back
+        # with the page's scale, so a web session doesn't take it off
+        py = _num(s.get("ppu_y"))
+        if py is not None and 1e-4 < py < 1e6 and \
+                abs(py - ppu) > 1e-9 * ppu:
+            out["scales"][-1]["ppu_y"] = py
+            out["scales"][-1]["y_axis"] = "x" if s.get("y_axis") == "x" \
+                else "y"
     for m in (data.get("marks") or [])[:MAX_MARKS]:
         if not isinstance(m, dict) or \
                 m.get("type") not in ("length", "area", "count", "cutout"):
@@ -143,12 +151,15 @@ def build(doc, data):
         payload = {"ppu": s["ppu"], "unit": s["unit"]}
         if s["name"]:
             payload["name"] = s["name"]
+        if s.get("ppu_y"):
+            payload["ppu_y"], payload["y_axis"] = s["ppu_y"], s["y_axis"]
         pages = list(range(n_pages)) if s["all"] else [s["page"]]
         if s["all"]:
             payload["pages"] = pages
         marks.append((s["page"], "set_scale", payload))
         for p in pages:
-            scales[p] = {"ppu": s["ppu"], "unit": s["unit"]}
+            scales[p] = {k: s[k] for k in ("ppu", "unit", "ppu_y", "y_axis")
+                         if s.get(k)}
     counts = {}                         # (page, group) -> how many so far
     for m in data["marks"]:
         if m["type"] == "cutout":       # after the areas are in: cutouts()
@@ -184,10 +195,12 @@ def build(doc, data):
             skipped += 1
             continue
         if m["type"] == "length":
-            value = takeoff.path_length(ppts) / sc["ppu"]
+            value = takeoff.path_length(
+                takeoff.real_pts(ppts, sc)) / sc["ppu"]
             kind = "add_line" if len(ppts) == 2 else "add_polyline"
         else:
-            value = takeoff.polygon_area(ppts) / sc["ppu"] ** 2
+            value = takeoff.polygon_area(
+                takeoff.real_pts(ppts, sc)) / sc["ppu"] ** 2
             kind = "add_polygon"
         if not value > 0:
             skipped += 1
@@ -252,7 +265,8 @@ def cutouts(doc, data):
     own = {}
     for s in data["scales"]:
         for p in (range(doc.page_count) if s["all"] else [s["page"]]):
-            own[p] = {"ppu": s["ppu"], "unit": s["unit"]}
+            own[p] = {k: s[k] for k in ("ppu", "unit", "ppu_y", "y_axis")
+                      if s.get(k)}
     for m in data["marks"]:
         if m["type"] != "cutout":
             continue
@@ -269,7 +283,8 @@ def cutouts(doc, data):
         cy = sum(q.y for q in ppts) / len(ppts)
         hit = _area_at(page, fitz.Point(cx, cy)) if sc else None
         tag = annotate.tag_of(hit[0]) if hit else None
-        value = takeoff.polygon_area(ppts) / sc["ppu"] ** 2 if sc else 0
+        value = takeoff.polygon_area(
+            takeoff.real_pts(ppts, sc)) / sc["ppu"] ** 2 if sc else 0
         if not tag or not value > 0:
             skipped += 1
             continue

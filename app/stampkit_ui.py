@@ -55,6 +55,23 @@ class WordStampDialog(QDialog):
                               self.text.insertPlainText(c))
             row.addWidget(b)
         lay.addLayout(row)
+        # the two that count up by themselves (Dec 10)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Counts up each time:"))
+        for code, label, tip in (
+                ("{number}", "Number (1, 2, 3)",
+                 "Adds {number}: 1 on the first stamp placed, 2 on the "
+                 "next, and so on. {number:3} gives 001, 002."),
+                ("{letter}", "Letter (A, B, C)",
+                 "Adds {letter}: A on the first stamp placed, B on the "
+                 "next, and so on (after Z comes AA).")):
+            b = QPushButton(label)
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _c=False, c=code:
+                              self.text.insertPlainText(c))
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
         row = QHBoxLayout()
         row.addWidget(QLabel("Colour:"))
         self.color = QComboBox()
@@ -178,6 +195,12 @@ class StampPicker(QDialog):
         self.del_btn = QPushButton("Delete")
         self.del_btn.clicked.connect(self._delete)
         row.addWidget(self.del_btn)
+        self.next_btn = QPushButton("Next Number…")
+        self.next_btn.setToolTip("For a stamp that counts up ({number} or "
+                                 "{letter} in its words): the number the "
+                                 "next one placed will show")
+        self.next_btn.clicked.connect(self._next)
+        row.addWidget(self.next_btn)
         up = QPushButton("▲")
         up.setToolTip("Move up the list")
         up.clicked.connect(lambda: self._move(-1))
@@ -217,8 +240,13 @@ class StampPicker(QDialog):
         pick = 0
         extra = stampkit.standard() if self.more.isChecked() else []
         for s in stampkit.library() + extra:
-            it = QListWidgetItem(s["name"] + ("" if s["kind"] != "standard"
-                                              else "  (standard)"))
+            note = "  (standard)" if s["kind"] == "standard" else ""
+            if stampkit.counts(s):
+                n = stampkit.next_number(s)
+                note = (f"  (next: {n}" + ("" if "{letter}" not in
+                        s["text"].lower() else f" / {stampkit.letters(n)}")
+                        + ")")
+            it = QListWidgetItem(s["name"] + note)
             try:
                 it.setIcon(_icon(stampkit.preview_png(s)))
             except Exception:                           # noqa: BLE001
@@ -239,6 +267,7 @@ class StampPicker(QDialog):
         own = bool(s) and s["kind"] != "standard"
         self.del_btn.setEnabled(own)
         self.change_btn.setEnabled(own)
+        self.next_btn.setEnabled(own and stampkit.counts(s))
 
     def _use(self):
         s = self.current()
@@ -291,6 +320,24 @@ class StampPicker(QDialog):
                 if not ok:
                     return
                 stampkit.rename(s["id"], name)
+        except stampkit.StampError as e:
+            QMessageBox.warning(self, "Stamps", str(e))
+        self.fill(s["id"])
+
+    def _next(self):
+        s = self.current()
+        if not s or not stampkit.counts(s):
+            return
+        n = stampkit.next_number(s)
+        text, ok = QInputDialog.getText(
+            self, "Next Number",
+            f"\"{s['name']}\" counts up by one each time it is placed.\n"
+            "The next one placed will show (a number, or a letter such "
+            "as D):", text=str(n))
+        if not ok:
+            return
+        try:
+            stampkit.set_next(s["id"], text)
         except stampkit.StampError as e:
             QMessageBox.warning(self, "Stamps", str(e))
         self.fill(s["id"])

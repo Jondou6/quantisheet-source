@@ -24,8 +24,8 @@ except ImportError:                     # older releases
 
 log = logging.getLogger(__name__)
 
-from .relaycore import (MAX_MESSAGE, Assembler, auth_headers,  # noqa: E402
-                        is_loopback, split_snapshot)
+from .relaycore import (MAX_MESSAGE, PART, SMALL_PART,  # noqa: E402
+                        Assembler, auth_headers, is_loopback, split_snapshot)
 
 
 class InsecureRelay(ValueError):
@@ -56,6 +56,19 @@ def check_url(url):
         "unencrypted connections\" in Live Collaboration.")
 
 
+def room_url(url, room):
+    """The address to connect to for `room`: the room's name goes in the
+    address too (?r=...), which the review server needs to pick the room
+    before the first message (cloudflare/review-relay-worker.js). The
+    relay built into QuantiSheet ignores it."""
+    from urllib.parse import quote, urlparse, urlunparse
+    u = urlparse(url or "")
+    if not u.scheme or not room:
+        return url
+    q = (u.query + "&" if u.query else "") + "r=" + quote(str(room), safe="-_.~")
+    return urlunparse(u._replace(path=u.path or "/", query=q))
+
+
 def encode_pdf(data):
     return base64.b64encode(data).decode("ascii")
 
@@ -67,7 +80,8 @@ def decode_pdf(text):
 class CollabClient:
     def __init__(self, url, room="default", token=None, password=None,
                  on_snapshot=None, on_peers=None, on_cursor=None, on_event=None,
-                 on_connect=None, on_error=None):
+                 on_connect=None, on_error=None, host=False):
+        self.host = bool(host)          # this client is the one sharing
         self.url = url
         self.room = room
         self.token = token
@@ -109,14 +123,28 @@ class CollabClient:
                                         name="collab-client")
         self._thread.start()
 
-    def stop(self):
-        self._stop.set()
+    def stop(self, goodbye=None):
+        """Leave. `goodbye` (a message) is sent first when connected - the
+        host's "ended", so guests aren't left waiting."""
         loop, ws = self._loop, self._ws
         if loop and ws and not loop.is_closed():
+            async def bye():
+                try:
+                    if goodbye:
+                        await asyncio.wait_for(
+                            ws.send(json.dumps(goodbye)), 3)
+                except Exception:                         # noqa: BLE001
+                    pass
+                self._stop.set()
+                await ws.close()
             try:
-                asyncio.run_coroutine_threadsafe(ws.close(), loop)
+                asyncio.run_coroutine_threadsafe(bye(), loop)
+                if not goodbye:
+                    self._stop.set()
+                return
             except RuntimeError:
                 pass
+        self._stop.set()
 
     def _fail(self, msg):
         self.error = msg
@@ -154,7 +182,8 @@ class CollabClient:
                 # handshake that carries the token (pin.context probes it)
                 kw = await asyncio.get_running_loop().run_in_executor(
                     None, self._connect_kwargs)
-                async with ws_connect(self.url, **kw) as ws:
+                async with ws_connect(room_url(self.url, self.room),
+                                      **kw) as ws:
                     self._ws = ws
                     from . import pin
                     if kw.get("ssl") is not None:  # and again, to be sure
@@ -163,7 +192,10 @@ class CollabClient:
                     await ws.send(json.dumps({
                         "type": "hello", "room": self.room,
                         "token": self.token, "password": self.password,
-                        "client_id": self.client_id}))
+                        "client_id": self.client_id,
+                        # the review server lets only the person sharing
+                        # open a room (review-relay-worker.js)
+                        "host": self.host}))
                     self.connected = True
                     delay = 1
                     if self.on_connect:
@@ -257,9 +289,13 @@ class CollabClient:
     def send_snapshot(self, pdf_bytes):
         """The whole PDF; in several messages when it's bigger than the
         relay's message limit."""
+        # small parts through the review server (relaycore.SMALL_PART)
+        from . import invite, relaycore
+        part = (relaycore.SMALL_PART if invite.is_hosted(self.url)
+                else relaycore.PART)
         with self._lock:
             self._outbox.extend(split_snapshot(encode_pdf(pdf_bytes),
-                                               uuid.uuid4().hex))
+                                               uuid.uuid4().hex, part))
 
     def send_cursor(self, page, x, y, mode=None):
         with self._lock:

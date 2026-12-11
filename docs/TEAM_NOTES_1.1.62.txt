@@ -1,3 +1,5 @@
 QuantiSheet 1.1.62
+- Organize Pages: Extract (Ctrl+E) saves the selected pages as a new PDF, in the order and turned the way the window shows them. The open PDF isn't changed.
+- The start page has a Calculators card, so the construction calculators open without a drawing.
 - Help > About now names the developer and publisher of QuantiSheet: Allstate Services LLC. The Terms of Service and the copyright line name the company too, and so do the Windows installers and the start screen of the web, iPhone, iPad and Android versions. The program, your files and your settings are not changed by this.
 - Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.62 - the full source of this build. Help > About shows the same link.

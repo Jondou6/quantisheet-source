@@ -28,6 +28,7 @@ PAGES = [("check", "Estimate Error Check…"),
          ("quote", "Customer Quote With Options…"),
          ("materials", "Material Order List…"),
          ("supplier", "Supplier Price List Import…"),
+         ("live_prices", "Live Supplier Prices…"),
          ("rates", "Match Rates && Price a Workbook…"),
          ("assembly_rules", "Assembly Rules && Wall-Type Assemblies…"),
          ("crew", "Crew Hours by Pay Item…"),
@@ -1884,8 +1885,17 @@ def _io_errors():
     return (_io.PathError, OSError)
 
 
+def _live_prices_page():
+    import sys
+    from . import live_prices_ui
+    return live_prices_ui.page_class(sys.modules[__name__])
+
+
+LivePricesPage = _live_prices_page()
+
 PAGE_CLASSES = {c.key: c for c in (CheckPage, TemplatesPage, QuotePage,
-                                   MaterialsPage, SupplierPage, RatesPage,
+                                   MaterialsPage, SupplierPage,
+                                   LivePricesPage, RatesPage,
                                    AssemblyRulesPage, CrewPage,
                                    BidDayPage, ActualsPage, ServicePage,
                                    PlanningPage)}

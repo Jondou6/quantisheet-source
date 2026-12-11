@@ -103,6 +103,19 @@ class AiCommandsMixin:
             dlg.show()
         return dlg
 
+    def ai_make_changes(self, show=True, planner=None, wait=False):
+        """Review > Ask AI to Make Changes: a typed request becomes a
+        list of changes to tick and make (aichange_ui.py)."""
+        from . import aichange_ui
+        return aichange_ui.open_ask(self, show=show, planner=planner,
+                                    wait=wait)
+
+    def ai_changes(self, show=True):
+        """Review > AI Changes: what an AI changed in this PDF, with
+        Undo."""
+        from . import aichange_ui
+        return aichange_ui.open_changes(self, show=show)
+
     def ai_models(self, show=True, fetch=None):
         """Review > Local AI Models: what the local AI has installed and
         the model size that fits this PC. Never downloads."""
@@ -245,6 +258,15 @@ class AiCommandsMixin:
             token, review.translate_texts, texts, language), done, failed,
             self)
         return busy
+
+    def translate_document(self, language=None, pages=None, out=None,
+                           texts_fn=None, mark=True, ask=None):
+        """Review > AI: Translate Document: a translated copy of the
+        whole PDF (app/translate_doc.py); the open PDF is not changed."""
+        from . import translate_doc_ui
+        return translate_doc_ui.run(
+            self, language, pages, out, texts_fn, mark,
+            ask=(language is None) if ask is None else ask)
 
     def ai_find_rfis(self, spec_path=None, ask=None, wait=False,
                      dialog=None):

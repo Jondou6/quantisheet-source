@@ -11,7 +11,8 @@ real-world units from the page's scale, with markups and each takeoff
 group on their own layers, for the architect or engineer to pick up in
 CAD.
 
-DWG files must be saved as DXF first (any CAD program can).
+A DWG comes in through a free converter on the computer (dwg.py), or is
+saved as DXF first (any CAD program can).
 """
 from . import safeio
 import logging

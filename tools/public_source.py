@@ -34,7 +34,7 @@ MAX_SCAN = 80 * 1024 * 1024
 # Left out of every snapshot, whether or not .gitignore still says so.
 ALWAYS_PREFIXES = ("server/data",)
 ALWAYS_EXACT = (
-    "app/onboard.py",            # never from git; only the release's copy
+    "app/onboard.py",            # private: built-in sign-in secrets
     "tools/unlock_code.py",
     "tools/public_source_scrub.json",
 )
@@ -61,11 +61,57 @@ def _placeholder_user(name):
     return (n in PLACEHOLDER_USERS or n[:1] in (b"<", b"%", b"{", b"$")
             or b"example" in n)
 
-# Files the program ships with that are not in git. They are copied into
-# the snapshot from the release's own copy (export(add=...) / --add), and
-# the snapshot is incomplete without them. Owner's decision (Nov 4):
-# testers get the full corresponding source, the sign-in gate included.
-REQUIRED_UNTRACKED = ("app/onboard.py",)
+# Files the program ships with that are not in git and must be copied
+# into the snapshot from the release's own copy (export(add=...) / --add).
+# None now. Owner's decision (Dec 9 2026, replacing Nov 4's): app/onboard.py
+# stays private and never goes into the public source - it holds the
+# unlock-code secret, the sign-in salt and the domain fingerprint. It is in
+# ALWAYS_EXACT above, so --add refuses it and a copy left in a snapshot
+# fails the scan. This matches docs/PUBLIC_SOURCE.md and the published
+# trees from v1.1.3 on.
+REQUIRED_UNTRACKED = ()
+
+# A key built into the source: a name that says secret / salt / token /
+# password / fingerprint / unlock / private key, given a literal of 16 or
+# more key-like characters with a digit among them (hex, base64, \xNN
+# bytes), directly or through bytes.fromhex / b64decode and the like.
+# Public keys are not secrets.
+_KEY_NAME = re.compile(
+    rb"(?i)secret|salt|passw|token|fingerprint|unlock|api_?key|private|"
+    rb"hmac|pepper")
+_BUILTIN_KEY = re.compile(
+    rb"""(?imx)^[ \t]*["']?(?:self\.)?([A-Za-z_][A-Za-z0-9_]*)["']?
+    \s*(?::\s*[A-Za-z_\[\], ]+)?\s*[=:]\s*
+    (?:[A-Za-z_][A-Za-z0-9_.]*\(\s*)?
+    (?:rb|br|b|r)?(['"])
+    ((?:[A-Za-z0-9+/=_\-]|\\x[0-9A-Fa-f]{2}){16,})\2""")
+_KEY_FILES = (".py", ".pyw", ".js", ".mjs", ".json", ".txt", ".toml",
+              ".cfg", ".ini", ".bat", ".cmd", ".ps1", ".iss", ".yml",
+              ".yaml", ".sh", ".md")
+# Made-up values in the tests (SHA-256 of the literal), so the tests can
+# keep them and the scan stays strict everywhere else.
+_MADE_UP_KEYS = frozenset((
+    "2354eac50fd7482c2f84b6c01db9192d0ba47084c12f4db8514dc76cb741f47b",
+    "2f638b7d17f2a6f01d817dbfa9cb070c2320c67b0d4ef4fc47c2139624234d01",
+    "78314b11be2e581549ac1c4f616563fad3fdf0c3b71678f6e2299182080e0598",
+    "a82b8a5f30c91de4b193c838d131b91b7d100aee5dfc4dd721123e054b998f97",
+))
+
+
+def builtin_keys(data):
+    """[(line, name)] for each built-in key in a text file's bytes."""
+    import hashlib
+    out = []
+    for m in _BUILTIN_KEY.finditer(data):
+        name = m.group(1)
+        if not _KEY_NAME.search(name) or b"pub" in name.lower():
+            continue
+        if not re.search(rb"[0-9]", m.group(3)):
+            continue                      # a word, not a key
+        if hashlib.sha256(m.group(3)).hexdigest() in _MADE_UP_KEYS:
+            continue
+        out.append((_line_of(data, m.start(1)), name.decode("ascii")))
+    return out
 
 
 def _username_re():
@@ -351,6 +397,9 @@ def scan(root, ignore=None, scrub=None, allow=()):
             if len(data) == 32 and not _is_text(data):
                 findings.append(f"{rel}: 32-byte binary secret")
             _scan_bytes(rel, data, strings, findings)
+            if rel.lower().endswith(_KEY_FILES):
+                for line, name in builtin_keys(data):
+                    findings.append(f"{rel}:{line}: built-in key ({name})")
     findings.sort()
     return findings
 
@@ -625,7 +674,7 @@ def main(argv=None):
             del argv[i:i + 2]
         if len(argv) != 2:
             print("usage: python tools/public_source.py <ref> <empty-folder>"
-                  " [--add app/onboard.py=FILE]", file=sys.stderr)
+                  " [--add SNAPSHOT_PATH=FILE]", file=sys.stderr)
             print("       python tools/public_source.py --scan <folder>",
                   file=sys.stderr)
             return 2

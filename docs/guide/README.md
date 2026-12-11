@@ -8,16 +8,20 @@ Four PDFs, one per platform, made from the files in this folder:
 | Mac | `guide_src.txt`, Mac lines and words | `platforms.json` > `mac` > `version` |
 | Linux | `guide_src.txt`, Linux lines and words | the program's version (`app/__init__.py`) |
 | iPad and iPhone | `guide_src_ios.txt` | the program's version and the web stage (`WEB_STAGE` in `tools/build_web_app.py`) |
+| Android | `guide_src_ios.txt`, Android lines and words | the same, with its own `store_build` |
 
 ## At every version bump
 
     python tools/build_guides.py
 
-It reads the menus from the program, builds the four PDFs into
-`release/guides/`, and copies the Windows one to `app/data/help/` (the
-copy the installer ships for Help > Features & How-To Guide). The GitHub
+It reads the menus from the program, builds the five PDFs into
+`release/guides/`, and copies the Windows, Mac and Linux ones to
+`app/data/help/` (Help > Features & How-To Guide opens the one for the
+computer it is on) and the iPad and iPhone one and the Android one to
+`web_app/help/` (the web app's "Features & How-To Guide" button; the
+Android app wraps the same web build and opens the Android one). The GitHub
 workflow `.github/workflows/guides.yml` runs the same command when the
-version, the guide sources or the web stage change, and keeps the three
+version, the guide sources or the web stage change, and keeps the
 PDFs as the run's "feature-guides" download.
 
 `tests/test_guides.py` fails when a version is bumped and the guides were
@@ -57,6 +61,14 @@ app doesn't have yet is marked with the web stage that added it:
 The mark shows while `platforms.json` > `ios` > `store_build` is older
 than that stage.
 
+The Android guide is the same file. Its app wraps the same web build, so
+it reads every line and "iPad" and "iPhone" are written tablet and phone
+(`ANDROID_WORDS` in `build.py`). Where Android differs (opening, saving,
+installing, no printing) write two lines, `[ios] ...` and `[android] ...`,
+or `{{android|...}}` inside a line. Lines written for Android are left as
+typed. Its "Next update" marks follow `platforms.json` > `android` >
+`store_build`, the web build the released Android app is pinned to.
+
 ## When Apple approves a newer build
 
 Change one line in `platforms.json` and run `python tools/build_guides.py`:
@@ -65,12 +77,13 @@ Change one line in `platforms.json` and run `python tools/build_guides.py`:
   chapter 8 uses that version's menus.
 * iPad and iPhone: `"store_build": "1.1.61-w6t"`. The "Next update" marks
   for tools up to that stage go away.
+* Android, when a newer app is released: the same line under `android`.
 
 ## Files
 
 * `build.py` - the builder (`python docs/guide/build.py check` reads every
   source without building).
-* `platforms.json` - the four guides.
+* `platforms.json` - the five guides.
 * `menus/<version>.json` - every menu command and ribbon button of that
   version, for chapter 8 (`tests/dump_menus_once.py` writes it).
 * `img/` - the pictures. Only made-up plans, companies and jobs.

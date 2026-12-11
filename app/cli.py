@@ -134,7 +134,8 @@ def build_parser():
                        "in effect")
     sub.add_parser("mcp", help="let an AI assistant (Claude and others, "
                    "over MCP) read PDFs, markups, takeoff and prices; "
-                   "--folder limits it to a folder")
+                   "--folder limits it to a folder; --allow-changes "
+                   "lets it change them too (logged, undoable)")
     p = sub.add_parser("version", help="version and edition of this copy")
     p.add_argument("--out", help="also write it as JSON to this file (the "
                    "windowed program has no console when a script runs it)")

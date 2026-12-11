@@ -7,7 +7,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog,
                                QDialogButtonBox, QFormLayout, QGroupBox,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QMessageBox, QPlainTextEdit, QPushButton,
+                               QMenu, QMessageBox, QPlainTextEdit, QPushButton,
                                QSpinBox, QTableWidget, QTableWidgetItem,
                                QVBoxLayout)
 
@@ -82,6 +82,28 @@ class RequestDialog(QDialog):
         self.count = QLabel()
         h3.addWidget(self.count)
         g2v.addLayout(h3)
+        from . import esign_bulk_ui as bulk
+        h4 = QHBoxLayout()
+        h4.addWidget(QLabel("Template"))
+        self.tpl = QComboBox()
+        self.tpl.setToolTip("Saved box layouts, signer roles and message")
+        bulk.fill_combo(self.tpl)
+        h4.addWidget(self.tpl, 1)
+        use = QPushButton("Use")
+        use.setToolTip("Put this template's boxes on the open PDF")
+        use.clicked.connect(lambda: bulk.use_template(self))
+        h4.addWidget(use)
+        keep = QPushButton("Save as Template…")
+        keep.clicked.connect(lambda: bulk.save_template(self))
+        h4.addWidget(keep)
+        more = QPushButton("More")
+        mm = QMenu(more)
+        mm.addAction("Import Template…", lambda: bulk.manage(self, "import"))
+        mm.addAction("Export Template…", lambda: bulk.manage(self, "export"))
+        mm.addAction("Delete Template", lambda: bulk.manage(self, "delete"))
+        more.setMenu(mm)
+        h4.addWidget(more)
+        g2v.addLayout(h4)
         v.addWidget(g2)
         g3 = QGroupBox("3. Message")
         f = QFormLayout(g3)
@@ -109,8 +131,13 @@ class RequestDialog(QDialog):
         send.setStyleSheet(f"background:{theme.color('accent').name()};"
                            f"color:white;font-weight:600;padding:6px 14px")
         send.clicked.connect(self._send)
+        many = bb.addButton("Bulk Send…", QDialogButtonBox.ActionRole)
+        many.setToolTip("Send this PDF to a list of people, one separate "
+                        "request each")
+        many.clicked.connect(lambda: bulk.open_bulk(self))
         bb.addButton(QDialogButtonBox.Close).clicked.connect(self.close)
         v.addWidget(bb)
+        self.roles = []
         self.add_signer(settings.author(), settings.get("email", ""), 2)
         self.add_signer()
         self.refresh()
@@ -136,8 +163,10 @@ class RequestDialog(QDialog):
         self.who.clear()
         for r in range(self.signers.rowCount()):
             it = self.signers.item(r, 0)
-            self.who.addItem(f"Signer {r + 1}: "
-                             f"{(it.text() if it else '') or '(no name)'}")
+            roles = getattr(self, "roles", None) or []
+            role = roles[r] if r < len(roles) else ""
+            shown = (it.text() if it else "") or role or "(no name)"
+            self.who.addItem(f"Signer {r + 1}: {shown}")
         if 0 <= cur < self.who.count():
             self.who.setCurrentIndex(cur)
 
@@ -332,6 +361,13 @@ class TrackerDialog(QDialog):
             rows.append(f"Signed copy: <a href='{QUrl.fromLocalFile(e['signed_path']).toString()}'>"
                         f"{html.escape(os.path.basename(e['signed_path']))}"
                         "</a>")
+        if e.get("batch"):
+            from . import esign_bulk
+            b = esign_bulk.summary(self.envs).get(e["batch"])
+            if b:
+                rows.append(f"Part of a bulk send of {b['total']}: "
+                            f"{b['completed']} signed, "
+                            f"{len(b['waiting'])} still out.")
         self.info.setText("<br>".join(rows))
 
     def refresh_all(self):

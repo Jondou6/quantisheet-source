@@ -156,9 +156,14 @@ Users can't change these inside the program. `LicenseKey`, `AcceptAgreement` and
 | `DisableDropbox` | on/off | No Dropbox open and save (File > Open from Dropbox, Save to Dropbox). |
 | `DropboxAppKey` | text | The App key of the company's Dropbox app, so users only sign in (see "Dropbox" below). Not a secret; the App secret is never needed. |
 | `DisableQuantiLink` | on/off | No Send with QuantiLink (Home tab). |
+| `DisableProcore` | on/off | No live Procore link (Project Center > Procore Sign-In and Sync). The file exchanges with Procore need no internet and stay. |
+| `DisableAccountingLinks` | on/off | No live accounting and supplier links: Project Center > Accounting Link for QuickBooks Online and Acumatica, and Estimating Tools > Live Supplier Prices (ABC Supply). Reading Sage 300 CRE on the PC uses no internet and stays, as do the file imports and exports. |
+| `DisableCloudDrives` | on/off | No OneDrive, SharePoint or Google Drive open and save (File > Copies & Cloud). Synced folders on the PC still work as ordinary files. |
+| `OneDriveClientId` | text | The Application (client) ID of the company's Microsoft app registration, so users only sign in (see "OneDrive, SharePoint and Google Drive" below). Not a secret. |
+| `GoogleDriveClientId` | text | The Client ID of the company's Google desktop app (see below). |
 | `QuantiLinkURL` | text | The office's QuantiLink server, e.g. `https://files.example.com` (https required). |
 | `QuantiLinkKey` | text | The office's shared QuantiLink access key (`qlt_...`). With `QuantiLinkURL` set too, users can't change the connection. Left out of support bundles. |
-| `DisableAI` | on/off | Local AI features off, and the MCP server for AI assistants (`QuantiSheet.exe mcp`, docs/MCP_SERVER.md) won't start. |
+| `DisableAI` | on/off | Local AI features off, and the MCP server for AI assistants (`QuantiSheet.exe mcp`, docs/MCP_SERVER.md) won't start. That also turns off Review > Ask AI to Make Changes and an assistant's `--allow-changes`. |
 | `DisableCloudAI` | on/off | Users can't turn on Claude or another online AI service with their own key (Review > AI Connection; off until a user turns it on), so the AI features stay on the local model and no document text goes to `api.anthropic.com` or any other AI service. An AI program on the PC itself (localhost, such as LM Studio) stays allowed; `DisableAI` turns that off too. |
 | `DisableUpdateCheck` | on/off | No daily update check: the team copy's check for a newer version, and the Microsoft Store copy's reminder when the Store has an update waiting (the Store does the install). |
 | `DisablePackageStatus` | on/off | No live package status (Package Tracker > Check Status). |
@@ -172,7 +177,7 @@ Every setting is read from the same registry keys, so Group Policy works the sam
 
 | Setting | Setup copy (team / tester) | Microsoft Store copy |
 |---|---|---|
-| `LicenseKey`, `SkipEmailSignIn`, `PriceDatabasePath`, `RelayURL`, `RelayToken`, `DisableAI`, `DisableCloudAI`, `AIHost`, `OfflineMode`, `DisableAerial`, `DisableWeather`, `DisableRateLookup`, `DisableDocuSign`, `DisableDropbox`, `DropboxAppKey`, `DisableQuantiLink`, `QuantiLinkURL`, `QuantiLinkKey`, `DisablePackageStatus`, `LogDirectory` | Yes | Yes |
+| `LicenseKey`, `SkipEmailSignIn`, `PriceDatabasePath`, `RelayURL`, `RelayToken`, `DisableAI`, `DisableCloudAI`, `AIHost`, `OfflineMode`, `DisableAerial`, `DisableWeather`, `DisableRateLookup`, `DisableDocuSign`, `DisableDropbox`, `DropboxAppKey`, `DisableQuantiLink`, `DisableProcore`, `DisableAccountingLinks`, `DisableCloudDrives`, `OneDriveClientId`, `GoogleDriveClientId`, `QuantiLinkURL`, `QuantiLinkKey`, `DisablePackageStatus`, `LogDirectory` | Yes | Yes |
 | `DisableUpdateCheck` | Turns off the signed daily check | Turns off the Store-update reminder |
 | `DisableErrorReports` | Removes Help > Send Error Reports Automatically | Not in the Store copy |
 | `DisableBrowserAddon` | Turns off the add-on's direct line and its links | Turns off its links (the Store copy has no direct line) |
@@ -194,13 +199,17 @@ Opening, marking up, measuring, estimating and printing drawings never use the i
 | Labor-rate downloads | `api.bls.gov`, `data.bls.gov` | `DisableRateLookup` |
 | DocuSign signature requests | `*.docusign.net` (your account's base URL) | `DisableDocuSign` |
 | Dropbox open and save | `www.dropbox.com`, `api.dropboxapi.com`, `content.dropboxapi.com` | `DisableDropbox` |
+| OneDrive, SharePoint and Google Drive open and save (only after the company's own app ID is set and a user signs in and runs the command) | `login.microsoftonline.com`, `graph.microsoft.com`, the company's `*.sharepoint.com` and OneDrive hosts (`*.1drv.com`); `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com` | `DisableCloudDrives` |
 | Send with QuantiLink (only when a user clicks Send) | the office's own QuantiLink server (`QuantiLinkURL`), https | `DisableQuantiLink` |
+| Live Procore link (only after a user types the company's own Procore app keys and signs in; reads RFIs and Submittals, writes nothing) | `login.procore.com`, `api.procore.com` (sandbox: `login-sandbox.procore.com`, `sandbox.procore.com`) | `DisableProcore` |
+| Live accounting and supplier links (only after a user types the company's own keys or sign-in for that service; read job costs, item costs and the company's own supplier prices, write nothing) | QuickBooks Online: `appcenter.intuit.com`, `oauth.platform.intuit.com`, `quickbooks.api.intuit.com` (sandbox: `sandbox-quickbooks.api.intuit.com`). ABC Supply: `auth.partners.abcsupply.com`, `partners.abcsupply.com` (sandbox: `sandbox.auth.partners.abcsupply.com`, `partners-sb.abcsupply.com`). Acumatica: the company's own Acumatica site, https | `DisableAccountingLinks` |
 | Local AI | `localhost:11434` (or `AIHost`) – stays on your network | `DisableAI` |
 | Claude with a user's own API key (off until a user turns it on in Review > AI Connection; the AI features' prompts, which carry document text, go to Anthropic) | `api.anthropic.com` | `DisableCloudAI` (or `DisableAI`, `OfflineMode`) |
 | Another AI service with a user's own key (off until a user turns it on in Review > AI Connection; the prompts, which carry document text, go to the service they pick; https only; redirects aren't followed) | the address the user picks: the built-in choices are `api.x.ai`, `api.openai.com`, `generativelanguage.googleapis.com`, `openrouter.ai`; any other https address can be typed | `DisableCloudAI` (or `DisableAI`, `OfflineMode`) |
 | Live package status (Package Tracker > Check Status, only with that carrier's keys; only the tracking number is sent) | `onlinetools.ups.com`, `apis.fedex.com`, `apis.usps.com`, `api-eu.dhl.com` | `DisablePackageStatus` |
 | Update check (team copy only; once a day and Help > Check for Updates Now) | `updates.quantisheet.com` (the team update host: private files, served only to team builds; set in `app/updatecheck.py` `UPDATE_BASE`) | `DisableUpdateCheck` |
 | Automatic error reports (team copy only, and only after a tester turns on Help > Send Error Reports Automatically; a short report with no drawings, job files, file names, prices or logs) | `reports.quantisheet.com` | `DisableErrorReports` |
+| Live Collaboration > Share with people outside the office (only when someone clicks it; the open document and its markups pass through the review server, encrypted, to the people who have the invite link; the server keeps no copy). Sharing with people on the office network does not use it. | `review.quantisheet.com` | `OfflineMode` |
 | Collaboration | your own relay (`RelayURL`), TCP 8765 and 8766 | don't set a relay |
 
 `OfflineMode` turns off every internet feature above.
@@ -219,6 +228,26 @@ Each user signs in with their own Dropbox account in their browser. The sign-in 
 The standalone setup's optional extras download from `github.com` (Tesseract), `ollama.com` (Ollama) and `python.org`. The server setup downloads nothing.
 
 QuantiSheet sends no telemetry and has no automatic update check.
+
+
+### OneDrive, SharePoint and Google Drive
+
+File > Copies & Cloud > Open from OneDrive or SharePoint / Open from Google Drive, Save Back to the Cloud and Save a Copy to the Cloud work with the services directly (no sync program needed). QuantiSheet ships no key of its own: the company registers its own free app, the same way as for Dropbox.
+
+**Microsoft (OneDrive, OneDrive for Business, SharePoint libraries)**
+
+1. In the Microsoft Entra admin center choose **App registrations** > **New registration**. Pick who may sign in (this organization only, or any Microsoft account).
+2. Under **Authentication** add the platform **Mobile and desktop applications** with the redirect URI `http://localhost`.
+3. Under **API permissions** add the delegated Microsoft Graph permissions `Files.ReadWrite.All`, `Sites.Read.All`, `User.Read` and `offline_access`, and grant admin consent if your tenant requires it.
+4. Copy the **Application (client) ID** into Cloud Drive Settings on each PC, or set it for everyone with the `OneDriveClientId` policy. No client secret is used. A single-tenant app also needs the tenant ID or domain in Cloud Drive Settings.
+
+**Google Drive**
+
+1. In the Google Cloud console create a project, turn on the **Google Drive API**, and set up the OAuth consent screen (Internal for a Google Workspace company).
+2. Under **Credentials** create an **OAuth client ID** of type **Desktop app**.
+3. Copy the **Client ID** and the **client secret** into Cloud Drive Settings (the ID can be set with the `GoogleDriveClientId` policy). Google says a desktop app's secret is not confidential; it is kept in the user's settings.
+
+Each user signs in with their own account in their browser, which comes back to `http://localhost:53918` on that PC only. The sign-in is kept encrypted for that Windows user (DPAPI) in `%USERPROFILE%\.quantisheet\cloud-microsoft-token.dpapi` and `cloud-google-token.dpapi`; working copies are in `%USERPROFILE%\.quantisheet\Cloud\`. Google Docs, Sheets and Slides are not listed, because they have no file to open. Egnyte and ProjectWise have no direct link; use their synced folder.
 
 ## Remote Desktop / Windows Server
 

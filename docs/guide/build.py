@@ -141,6 +141,17 @@ LINUX_WORDS = [
 ]
 
 
+# the Android guide is the iPad and iPhone guide's text (the same web
+# build in another app): a phone and a tablet, not an iPhone and an iPad
+ANDROID_WORDS = [
+    (r"\b(a|A)n iPad (and|or) an iPhone\b", r"\1n Android phone \2 tablet"),
+    (r"\b(a|A)n iPad (and|or) iPhone\b", r"\1n Android phone \2 tablet"),
+    (r"\biPad and iPhone\b", "Android"),
+    (r"\b(a|A)n iPhone\b", r"\1 phone"), (r"\b(a|A)n iPad\b", r"\1 tablet"),
+    (r"\biPhone\b", "phone"), (r"\biPad\b", "tablet"),
+]
+
+
 def _mac_words(text, words=MAC_WORDS):
     for a, b in words:
         text = re.sub(a, b, text)
@@ -150,10 +161,12 @@ def _mac_words(text, words=MAC_WORDS):
 def for_platform(src, flags, version):
     """The source with only this guide's lines, blocks and words. In the
     Mac guide the keys and words get their Mac names, except in lines and
-    words written for the Mac itself ([mac], {{mac|...}}, @if mac)."""
+    words written for the Mac itself ([mac], {{mac|...}}, @if mac). The
+    Linux and Android guides change their words the same way."""
     # the guide whose words change (Mac or Linux), and its word list
-    mine = "mac" if "mac" in flags else "linux" if "linux" in flags else ""
-    mac, words = bool(mine), LINUX_WORDS if mine == "linux" else MAC_WORDS
+    mine = next((f for f in ("mac", "linux", "android") if f in flags), "")
+    mac, words = bool(mine), {"linux": LINUX_WORDS,
+                              "android": ANDROID_WORDS}.get(mine, MAC_WORDS)
     out, stack = [], []
 
     def own(cond):                # written for this platform: left as typed
@@ -607,12 +620,16 @@ def command_reference(path, mac=False, skip=()):
     return "\n".join(out)
 
 
-def source(name, version=None):
+def source(name, version=None, store_is_this_build=False):
     """The @-source of one guide (windows, mac, linux, ios), ready to parse:
     only its lines, its words, and its command reference."""
     global V, P
     P = dict(platforms()[name])
     V = version or platform_version(P)
+    if store_is_this_build and "store_build" in P:
+        # the copy that ships inside a web build: that build has every
+        # tool the guide lists, so nothing is marked "Next update"
+        P["store_build"] = V
     flags = set(P.get("flags", []))
     src = open(os.path.join(HERE, P["source"]), encoding="utf-8").read()
     src = for_platform(src, flags, V)
@@ -631,11 +648,11 @@ def source(name, version=None):
     return src
 
 
-def build(name, out, version=None):
+def build(name, out, version=None, store_is_this_build=False):
     """One guide's PDF. Returns its page count."""
     global WORK
     import pypdf
-    src = source(name, version)
+    src = source(name, version, store_is_this_build)
     body, toc = parse(src)
     with tempfile.TemporaryDirectory() as WORK:
         pages = {}

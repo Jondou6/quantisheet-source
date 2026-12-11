@@ -49,5 +49,16 @@
   "menus": false,
   "subtitle": "Takeoff and PDF editing on iPad and iPhone",
   "file": "QuantiSheet Features and How-To Guide - iPad and iPhone.pdf"
+ },
+ "android": {
+  "source": "guide_src_ios.txt",
+  "version": "web",
+  "store_build": "1.1.62-w6v",
+  "flags": [
+   "android"
+  ],
+  "menus": false,
+  "subtitle": "Takeoff and PDF editing on Android phones and tablets",
+  "file": "QuantiSheet Features and How-To Guide - Android.pdf"
  }
 }

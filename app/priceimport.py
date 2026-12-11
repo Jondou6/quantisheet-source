@@ -23,6 +23,7 @@ imported (the Location Factors table is your own).
 import datetime as _dt
 import logging
 import os
+import re
 from decimal import Decimal
 
 from . import costbook, csi, pricedb
@@ -87,12 +88,50 @@ def guess_mapping(head):
     return out
 
 
-def normalize_code(raw):
+_LINE = re.compile(r"^(\d{2})[\s-]?(\d{2})[\s-]?(\d{2})\.(\d{2})[\s.-]+"
+                   r"(\d{4})$")
+LINE_HEADS = ("line number", "line no", "line no.", "line #", "line",
+              "line item", "unit cost line")
+
+
+def line_number(raw, packed=False):
+    """A 12-digit unit cost line number, the way published cost
+    data numbers its lines (section, sub-section, line): "03 31 13.35
+    0300", or '' when `raw` isn't one. Each line keeps its own number, so
+    two lines of one section don't land on one code. `packed`: also read
+    it with no punctuation ("033113350300", or 11 digits after Excel
+    dropped the leading zero) - only when the column is known to hold
+    line numbers, since a bare 12-digit number is more often a barcode."""
+    t = costbook.code_text(raw)
+    m = _LINE.match(t)
+    if not m and packed and t.isdigit() and len(t) in (11, 12):
+        t = t.zfill(12)
+        m = re.match(r"^(\d{2})(\d{2})(\d{2})(\d{2})(\d{4})$", t)
+    if not m or m.group(1) not in csi.DIVISIONS:
+        return ""
+    return (f"{m.group(1)} {m.group(2)} {m.group(3)}.{m.group(4)} "
+            f"{m.group(5)}")
+
+
+def has_line_numbers(head, mapping):
+    """True when the mapped Code column's heading says line numbers."""
+    i = (mapping or {}).get("code")
+    if i is None or i >= len(head):
+        return False
+    return str(head[i] or "").strip().lower() in LINE_HEADS
+
+
+def normalize_code(raw, lines=False):
     """The CSI MasterFormat code ("03 31 13", "03 31 13.35") of what the
-    file says, or '' when it can't be read as one."""
+    file says, a 12-digit line number ("03 31 13.35 0300", see
+    line_number; `lines` = the column holds them), or '' when it can't be
+    read as either."""
     t = costbook.code_text(raw)
     if sum(ch.isdigit() for ch in t) < 4:        # "3" or "abc": not a code
         return ""
+    ln = line_number(t, packed=lines)
+    if ln:
+        return ln
     c = csi.parse_code(t)
     return c if c and c[:2] in csi.DIVISIONS else ""
 
@@ -135,7 +174,7 @@ def preview(head, rows, mapping, n=PREVIEW_ROWS, **opts):
     out = []
     for i, r in enumerate(rows[:n]):
         v = mapped(r, mapping)
-        code = normalize_code(v["code"])
+        code = normalize_code(v["code"], has_line_numbers(head, mapping))
         hours, how = labor_hours(v, opts.get("crew_size", 1),
                                  opts.get("hours_per_day", 8),
                                  opts.get("labor_rate"))
@@ -176,6 +215,7 @@ def build(head, rows, mapping, name, source, edition="", imported=None,
                           "escalation": 0.0, "local_only": True,
                           "license_note": note, "notes": note})
     done, needs, warnings, seen = [], [], [], {}
+    lines = has_line_numbers(head, mapping)
     for i, r in enumerate(rows):
         if i in skip:
             continue
@@ -183,7 +223,7 @@ def build(head, rows, mapping, name, source, edition="", imported=None,
         if all(_blank(x) for x in v.values()):
             continue
         raw = fixes.get(i, v["code"])
-        code = normalize_code(raw)
+        code = normalize_code(raw, lines)
         if not code:
             needs.append({"index": i, "row": i + 2, "code": str(raw),
                           "desc": v["desc"]})

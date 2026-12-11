@@ -57,6 +57,21 @@ Turn a supplier's price list (CSV or Excel) into a price list file.
 3. Type the supplier's name and the date the prices are good from.
 4. Save As New Price List...; nothing goes in the price database.
 5. Use the file in the Material Order List and when linking cost items."""),
+    "live_prices": ("Live Supplier Prices", """\
+Your own ABC Supply prices, asked for live, kept in a price list file.
+1. Once: sign up at partners-developer.abcsupply.com (free), make an
+   app, Request Production Access with your ABC account number, and type
+   its Client ID and Client Secret here.
+2. Click Connect and List My Accounts; pick your account and branch.
+3. Search by description or item number; tick the items you buy and
+   pick the unit.
+4. Price Ticked and Add to Price List... saves them, with your price, in
+   a supplier price list file you name.
+5. Later, Update Prices in the Price List asks ABC Supply again for
+   every item and shows what changed.
+6. Use the file in the Material Order List and when linking cost items.
+It only reads prices; nothing is ordered. Items sold by length are left
+out. Home Depot and Lowe's give prices only to their partner programs."""),
     "crew": ("Crew Hours by Pay Item", """\
 Crew hours, crew days and direct cost per pay item of the civil estimate.
 1. Give each civil activity a crew and a production rate.

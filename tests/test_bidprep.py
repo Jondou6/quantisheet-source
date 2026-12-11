@@ -638,3 +638,18 @@ def test_two_column_article_list_and_contents_title_block():
     rep = bidprep.read_pages(texts, lines, rows)
     got = {e["title"]: e["target"] for e in rep["toc"]["entries"]}
     assert got.get("SPRINGFIELD WELL") is None and got["Cover Page"] == 0
+
+
+def test_basis_of_measurement_no_payment_and_lettered_list_item():
+    rep = _pages(
+        [(0.5, "1.3"), (0.5, "UNIT PRICE - BASIS OF MEASUREMENT"),
+         (0.53, "A."), (0.53, "No separate payment will be made for work "
+                              "performed under this Section.")] + FILL,
+        [(0.15, "15."), (0.15, "NOTICE OF SPECIAL CONDITIONS"),
+         (0.2, "(a)"), (0.2, "Testing of materials"),
+         (0.22, "(b)"), (0.22, "Stated allowances")] + FILL,
+        [(0.3, "Additive Alternate Bid Items"),
+         (0.35, "TOTAL OF ALTERNATES: $__________")] + FILL)
+    assert not _item(rep, "unit_prices")["sections"]
+    assert not _item(rep, "allowances")["sections"]
+    assert [s["start"] for s in _item(rep, "alternates")["sections"]] == [2]

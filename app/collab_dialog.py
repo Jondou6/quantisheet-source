@@ -13,6 +13,13 @@ PHONE_WARNING = (
     "Android: tap Advanced, then Proceed.")
 
 
+OUTSIDE_NOTE = (
+    "Guests from another company open the link in any browser, with "
+    "nothing to install and no account. The document and markups pass "
+    "through QuantiSheet's review server, encrypted, to the people with "
+    "the link. The server keeps no copy.")
+
+
 def qr_pixmap(text, box=5):
     """A QPixmap of the QR code for `text`, or None without segno."""
     rows = invite.qr_matrix(text)
@@ -83,14 +90,32 @@ class CollabDialog(QDialog):
     def _build_start(self, layout):
         title = QLabel("<b>Work on this document together, live.</b>")
         layout.addWidget(title)
-        self.share_btn = QPushButton("Share this document")
+        self.share_btn = QPushButton("Share with people here")
         self.share_btn.setDefault(True)
         self.share_btn.setMinimumHeight(40)
+        self.share_btn.setToolTip(
+            "For people on the same network as this computer (the office "
+            "Wi-Fi). The document goes straight from this computer to them.")
         self.share_btn.clicked.connect(self._share)
         layout.addWidget(self.share_btn)
-        layout.addWidget(QLabel(
-            "Others join by scanning a code with their phone or opening a "
-            "link. Nothing to type."))
+        here = QLabel(
+            "People on your own network join by scanning a code with their "
+            "phone or opening a link. Nothing to type.")
+        here.setWordWrap(True)
+        layout.addWidget(here)
+        # Dec 10: guests from another company, or anyone not on this
+        # network, through QuantiSheet's review server (invite.py)
+        self.share_out_btn = QPushButton("Share with people outside the office")
+        self.share_out_btn.setMinimumHeight(40)
+        self.share_out_btn.setToolTip(
+            "For another company, a job site or anyone not on your "
+            "network. They open a link in their browser: nothing to "
+            "install, no account.")
+        self.share_out_btn.clicked.connect(self._share_outside)
+        layout.addWidget(self.share_out_btn)
+        out = QLabel(OUTSIDE_NOTE)
+        out.setWordWrap(True)
+        layout.addWidget(out)
 
         line = QFrame()
         line.setFrameShape(QFrame.HLine)
@@ -245,8 +270,12 @@ class CollabDialog(QDialog):
     def _build_connected(self, layout, session):
         c = session.client
         link = getattr(session, "invite_link", "")
+        hosted = getattr(session, "hosted", False)
         if session.role == "host" and link:
-            layout.addWidget(QLabel("<b>You are sharing this document.</b>"))
+            layout.addWidget(QLabel(
+                "<b>You are sharing this document with people outside the "
+                "office.</b>" if hosted else
+                "<b>You are sharing this document.</b>"))
             pix = qr_pixmap(link)
             if pix is not None:
                 from PySide6.QtCore import Qt
@@ -254,9 +283,15 @@ class CollabDialog(QDialog):
                 qr.setPixmap(pix)
                 qr.setAlignment(Qt.AlignCenter)
                 layout.addWidget(qr)
-                layout.addWidget(QLabel(
+                how = QLabel(
+                    "Email or text this link to your guests. They open it "
+                    "in any browser, on a computer, tablet or phone. "
+                    "Someone with QuantiSheet can paste it into Live "
+                    "Collaboration > Join instead." if hosted else
                     "Phones and tablets: point the camera at this code. "
-                    "Other PCs: send them the link."))
+                    "Other PCs: send them the link.")
+                how.setWordWrap(True)
+                layout.addWidget(how)
             else:
                 layout.addWidget(QLabel("Send this link to anyone who "
                                         "should join:"))
@@ -276,7 +311,10 @@ class CollabDialog(QDialog):
                 layout.addWidget(warn)
             note = QLabel("Anyone with this link or code can see and mark up "
                           "this document until you stop sharing. Each new "
-                          "share makes a new link.")
+                          "share makes a new link." +
+                          (" It passes through QuantiSheet's review server, "
+                           "encrypted; the server keeps no copy."
+                           if hosted else ""))
             note.setWordWrap(True)
             note.setStyleSheet("color: gray;")
             layout.addWidget(note)
@@ -318,10 +356,14 @@ class CollabDialog(QDialog):
         if session is None or not hasattr(self, "status"):
             return
         c = session.client
-        if c.error:
-            text = invite.friendly(c.error)
+        if getattr(session, "ended", False):
+            text = ("The person sharing ended this review. Your copy stays "
+                    "open here as it is.")
+        elif c.error:
+            text = invite.friendly(c.error, invite.is_hosted(c.url))
         elif c.connected:
-            text = invite.people_text(c.peer_count)
+            text = invite.people_text(c.peer_count, session.people()
+                                      if hasattr(session, "people") else ())
         else:
             text = "Connecting…"
         try:
@@ -367,6 +409,35 @@ class CollabDialog(QDialog):
             self.on_status("sharing")
         self._rebuild()
 
+    def _share_outside(self):
+        """One click: open a new room on QuantiSheet's review server and
+        show the link guests open in a browser. This PC's own relay isn't
+        used, so nothing has to be opened on the office network."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+        from .collab.hubclient import _off_ui
+        base = invite.review_server()
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            why = _off_ui(lambda: invite.review_reachable(base))
+        finally:
+            QApplication.restoreOverrideCursor()
+        if why:
+            QMessageBox.warning(self, "Share with people outside the office",
+                                why)
+            return
+        room, key = invite.new_room(hosted=True)
+        session = CollabSession(
+            self.view, invite.review_ws(base), room=room, token=None,
+            password=key, role="host", on_status=self.on_status)
+        session.invite_link = invite.make_hosted(room, key, base)
+        session.hosted = True
+        self.view.session = session
+        session.start()
+        if self.on_status:
+            self.on_status("sharing")
+        self._rebuild()
+
     def _join(self):
         from . import settings
         info = invite.parse(self.invite.text())
@@ -381,6 +452,7 @@ class CollabDialog(QDialog):
             self.view, info["url"], room=info["room"], token=info["token"],
             password=info["password"], role="peer", on_status=self.on_status)
         session.joined_by_link = True
+        session.hosted = invite.is_hosted(info["url"])
         self.view.session = session
         session.start()
         if self.on_status:

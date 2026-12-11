@@ -237,7 +237,10 @@ class CostBookDialog(QDialog):
                  "(.xlsx or CSV): map its columns, kept only on this PC"),
                 ("Location Factors…", self._location_factors,
                  "Your regions and their materials / labor / equipment "
-                 "factors; search by state, city or ZIP")):
+                 "factors; search by state, city or ZIP"),
+                ("Add My State…", self._add_state,
+                 "Labor rates for a state this book doesn't price yet, "
+                 "from public Bureau of Labor Statistics wages")):
             b = QPushButton(label)
             b.setToolTip(tip)
             b.clicked.connect(lambda _=False, f=fn: f())
@@ -436,6 +439,17 @@ class CostBookDialog(QDialog):
             return
         costbook.set_default(b, self.region.currentData())
         self._fill(b.name)
+
+    def _add_state(self, state=None, post=None):
+        from . import statewages_ui
+        b = self.book()
+        region = statewages_ui.add_state(self, b, state=state, post=post)
+        if region:
+            self._fill(b.name)
+            i = self.region.findData(region["state"])
+            if i >= 0:
+                self.region.setCurrentIndex(i)
+        return region
 
     def _import_rsmeans(self, path=None):
         if path is None:

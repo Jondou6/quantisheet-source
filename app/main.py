@@ -621,6 +621,19 @@ def _smoke_sandbox(step, holder):
                 getattr(os.stat(src), "st_flags", None)]
     step("sandbox: features guide opens", guide)
 
+    def voice():
+        """View > Read Aloud has a voice: Qt's speech part and the Mac's
+        own voices are in the build."""
+        from PySide6.QtTextToSpeech import QTextToSpeech
+        names = [n for n in QTextToSpeech.availableEngines() if n != "mock"]
+        if not names:
+            raise RuntimeError("no speech engine in the build")
+        tts = QTextToSpeech(names[0])
+        if tts.state() == QTextToSpeech.State.Error:
+            raise RuntimeError(f"{names[0]}: {tts.errorString()}")
+        return [names, len(tts.availableVoices())]
+    step("sandbox: read aloud voice", voice)
+
     def local_server():
         s = socket.socket()
         try:

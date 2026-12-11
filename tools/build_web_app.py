@@ -11,7 +11,8 @@ OUT_DIR (default web_app/dist) gets:
     takeoff.js           the add-on's takeoff column (shared file)
     web-qs.js            this web version's own page script
     web-edit.js          full PDF editing (text, white-out, redact, shapes,
-                         pages), with pdf-lib.min.js (pdf-lib 1.17.1, MIT)
+                         pages, Undo and Redo), with pdf-lib.min.js (pdf-lib
+                         1.17.1, MIT)
     web-redact.js        redaction that keeps the page as text (the
                          desktop's, run by the PDF engine) and Search & Redact
     web-sign.js          Fill & Sign: signature, initials, text, check
@@ -26,13 +27,31 @@ OUT_DIR (default web_app/dist) gets:
                          English data), written by the desktop's OCR code
     web-protect.js       Password & Split: password protect, remove
                          security, split and extract (the desktop's code)
+    help/                the Features and How-To Guide (PDF) the first
+                         screen's guide button opens
+    web-review.js        Review with others: start a live review of the
+                         PDF and invite guests by a link (the one tool that
+                         sends the PDF off the device, through the review
+                         server, and only when asked), or join one
+    web-tools.js         Tool Chest: saved takeoff tools (a name and a kind
+                         of measurement), tool set files from a computer
+    web-3d.js            3D Check View: the page's takeoff stood up in 3D
+                         (the shapes come from app/view3d.py)
+    web-read.js          Read Aloud: the page said by the device's own
+                         voice (speechSynthesis)
+    web-translate.js     Translate Document: a translated copy of the PDF,
+                         the words replaced in place by the desktop's
+                         code; translated on the device (translate/:
+                         the Bergamot engine and Mozilla's Firefox
+                         translation models, MPL-2.0)
     web-bidprep.js       Bid Prep: the spec book's bid forms, insurance,
                          LDs, builder's risk, allowances, alternates and
                          unit prices with their pages; clickable contents
 and release/web/quantisheet-web-<version>.zip beside it.
 
 Nothing in it talks to a server: the PDF is opened from the device and
-stays there.
+stays there - except a review someone starts with Review with others,
+which sends the PDF to the people invited (web-review.js).
 """
 import json
 import os
@@ -51,7 +70,9 @@ SCRIPTS = ("pdf-lib.min.js", "web-qs.js", "takeoff.js", "web-edit.js",
            "web-redact.js", "web-jobs.js", "web-py.js", "web-estimate.js", "web-bid.js",
            "web-calc.js", "web-pdf.js", "web-bidprep.js",
            "web-sign.js", "web-phone.js", "web-tablet.js",
-           "web-ocr.js", "web-protect.js")
+           "web-ocr.js", "web-protect.js", "web-review.js",
+           "web-translate.js", "web-tools.js", "web-read.js",
+           "web-3d.js")
 
 # Web stage W3: the desktop's own estimating code, run in the browser by
 # Pyodide 0.29.5 (Python 3.13, WebAssembly) with PyMuPDF 1.26.3. The
@@ -117,7 +138,7 @@ INDEX = """<!doctype html>
 # web-tablet.js). Part of the
 # web version's own number, so each stage is a new number even when the
 # desktop's hasn't moved.
-WEB_STAGE = "w6u"  # w6t (w6p + Bid Prep, Make Searchable (OCR), Password & Split, redaction that keeps text) + a phone starts on its main tools, not in Edit
+WEB_STAGE = "w6y"  # w6x (Review with others; Undo and Redo; Straighten Scanned Pages; stamps that count up) + Translate Document (web-translate.js): a translated copy, made on the device
 
 
 def build_id():
@@ -176,6 +197,11 @@ def viewer_page(text):
     return text
 
 
+GUIDE_NAME = "QuantiSheet-Features-and-How-To.pdf"
+# the Android app opens this one (web-qs.js GUIDE_ANDROID)
+GUIDE_ANDROID_NAME = "QuantiSheet-Features-and-How-To-Android.pdf"
+
+
 def build(out):
     if os.path.isdir(out):
         shutil.rmtree(out)
@@ -199,12 +225,24 @@ def build(out):
                  "web-bidprep.js",
                  "web-sign.js",
                  "web-phone.js", "web-tablet.js", "web-ocr.js",
-                 "web-protect.js",
+                 "web-protect.js", "web-review.js", "web-translate.js",
+                 "web-tools.js", "web-read.js", "web-3d.js",
                  "pdf-lib.min.js",
                  "pdf-lib.LICENSE.md"):
         shutil.copy2(os.path.join(ROOT, "web_app", name), out)
+    # the Features and How-To Guide for iPad, iPhone, Android and the
+    # website (tools/build_guides.py keeps web_app/help/ up to date); the
+    # first screen's guide button opens it
+    os.makedirs(os.path.join(out, "help"))
+    for name in (GUIDE_NAME, GUIDE_ANDROID_NAME):
+        guide = os.path.join(ROOT, "web_app", "help", name)
+        if not os.path.isfile(guide):
+            raise SystemExit("web_app/help/" + name + " is missing: run "
+                             "python tools/build_guides.py")
+        shutil.copy2(guide, os.path.join(out, "help", name))
     has_py = py_files(out)
     has_ocr = has_py and ocr_files(out)
+    pairs = translate_files(out) if has_py else []
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(INDEX)
     with open(os.path.join(out, "version.json"), "w", encoding="utf-8") as f:
@@ -225,6 +263,8 @@ def build(out):
                               if n.endswith("-py3-none-any.whl")}
         if has_ocr:
             info["ocr"] = True             # web-ocr.js: Make Searchable
+        if pairs:
+            info["translate"] = pairs      # web-translate.js: the pairs
         json.dump(info, f)
     check_public(out)
     return out
@@ -291,7 +331,17 @@ STUBS = {
 NEVER = ("app.main_window", "app.mw_", "app.viewer", "app.docks", "app.ai.",
          "app.aitakeoff", "app.proposal_ai", "app.secretstore",
          "app.betalicense", "app.packaged", "app.collab", "app.mail",
-         "app.sign")
+         "app.sign",
+         # the automatic takeoff engines: not in the public web files
+         # (Jon, Dec 10 2026: "no code public"), so automatic takeoff is
+         # on the desktop only
+         "app.autoscale", "app.autocount", "app.autotakeoff",
+         "app.autowalls", "app.tradetakeoff", "app.review_queue",
+         "app.rerun", "app.civiltakeoff", "app.structural",
+         "app.sitework", "app.envelope",
+         # the fittings counters are takeoff engines too
+         "app.fittings", "app.runfittings",
+         "app.label_search", "app.typed_count", "app.floorlayout")
 
 
 def web_modules():
@@ -499,6 +549,103 @@ def ocr_files(out):
     with open(os.path.join(dest, "NOTICE.txt"), "w", encoding="utf-8") as f:
         f.write(OCR_NOTICE)
     return True
+
+
+# Translate Document (web-translate.js): the Bergamot translator built
+# for WebAssembly (npm @browsermt/bergamot-translator 0.4.9, MPL-2.0) and
+# Mozilla's Firefox translation models (MPL-2.0), kept out of git like
+# Pyodide: they come from QS_TRANSLATE (default _incoming/translate/,
+# filled by tools/fetch_translate_models.py) and are checked against the
+# sha256 in tools/translate_models.json. The build ships the language
+# pairs it finds there (English <-> Spanish by default; about 25 MB for
+# each direction of a language). Every file the page loads is here: the
+# page never asks another site, and the PDF's words never leave it.
+TRANSLATE_FILES = (
+    ("package/worker/translator-worker.js", "translator-worker.js"),
+    ("package/worker/bergamot-translator-worker.js",
+     "bergamot-translator-worker.js"),
+    ("package/worker/bergamot-translator-worker.wasm",
+     "bergamot-translator-worker.wasm"),
+)
+TRANSLATE_NOTICE = """Translate Document in QuantiSheet on the web translates on the device
+with these, unchanged:
+
+translator-worker.js, bergamot-translator-worker.js and .wasm
+  from npm @browsermt/bergamot-translator 0.4.9, Mozilla Public License
+  2.0. Source: https://github.com/browsermt/bergamot-translator
+models/
+  Mozilla's Firefox translation models, Mozilla Public License 2.0.
+  Source: https://github.com/mozilla/translations (the files are the
+  released models listed in tools/translate_models.json of QuantiSheet's
+  source)
+
+The Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/
+"""
+
+
+def translate_dir():
+    return os.environ.get("QS_TRANSLATE") or os.path.join(
+        ROOT, "_incoming", "translate")
+
+
+def translate_manifest():
+    with open(os.path.join(ROOT, "tools", "translate_models.json"),
+              encoding="utf-8") as f:
+        return json.load(f)
+
+
+def translate_files(out):
+    """translate/ (the checked engine and the language pairs found)
+    beside the page; returns the pairs, such as ["en-es", "es-en"].
+    Without them the page still works; Translate Document then says it
+    isn't in this build."""
+    import tarfile
+    src, man = translate_dir(), translate_manifest()
+    eng = os.path.join(src, man["engine"]["name"])
+    if not os.path.isfile(eng):
+        print("note: no translation files in", src,
+              "- Translate Document left out")
+        return []
+    if _sha(eng) != man["engine"]["sha256"]:
+        raise SystemExit(f"{man['engine']['name']}: sha256 doesn't match "
+                         "- not built")
+    pairs, listing = [], {}
+    for pair, info in man["pairs"].items():
+        files = [os.path.join(src, "models", pair, f["name"])
+                 for f in info["files"]]
+        if not all(os.path.isfile(p) for p in files):
+            continue
+        for p, f in zip(files, info["files"]):
+            if _sha(p) != f["sha256"]:
+                raise SystemExit(f"{pair}/{f['name']}: sha256 doesn't "
+                                 "match - not built")
+        pairs.append(pair)
+        listing[pair] = [{"kind": f["kind"], "name": f["name"],
+                          "bytes": f["bytes"]} for f in info["files"]]
+    if not pairs:
+        print("note: no language models in", src,
+              "- Translate Document left out")
+        return []
+    dest = os.path.join(out, "translate")
+    os.makedirs(dest, exist_ok=True)
+    with tarfile.open(eng, "r:gz") as t:
+        for member, rel in TRANSLATE_FILES:
+            m = t.getmember(member)
+            if not m.isfile():
+                raise SystemExit(f"{member} isn't a file")
+            with t.extractfile(m) as f, open(os.path.join(dest, rel),
+                                             "wb") as g:
+                shutil.copyfileobj(f, g)
+    for pair in pairs:
+        os.makedirs(os.path.join(dest, "models", pair))
+        for f in man["pairs"][pair]["files"]:
+            shutil.copy2(os.path.join(src, "models", pair, f["name"]),
+                         os.path.join(dest, "models", pair, f["name"]))
+    with open(os.path.join(dest, "models.json"), "w", encoding="utf-8") as f:
+        json.dump({"languages": man["languages"], "pairs": listing}, f)
+    with open(os.path.join(dest, "NOTICE.txt"), "w", encoding="utf-8") as f:
+        f.write(TRANSLATE_NOTICE)
+    return pairs
 
 
 def zip_it(out):

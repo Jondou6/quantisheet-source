@@ -147,6 +147,38 @@
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
+    <policy name="DisableProcore" class="Both" displayName="$(string.DisableProcore)" explainText="$(string.DisableProcore_Help)" key="Software\Policies\QuantiSheet" valueName="DisableProcore">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableAccountingLinks" class="Both" displayName="$(string.DisableAccountingLinks)" explainText="$(string.DisableAccountingLinks_Help)" key="Software\Policies\QuantiSheet" valueName="DisableAccountingLinks">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableCloudDrives" class="Both" displayName="$(string.DisableCloudDrives)" explainText="$(string.DisableCloudDrives_Help)" key="Software\Policies\QuantiSheet" valueName="DisableCloudDrives">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="OneDriveClientId" class="Both" displayName="$(string.OneDriveClientId)" explainText="$(string.OneDriveClientId_Help)" presentation="$(presentation.OneDriveClientId)" key="Software\Policies\QuantiSheet">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <elements>
+        <text id="OneDriveClientId" valueName="OneDriveClientId" required="true" />
+      </elements>
+    </policy>
+    <policy name="GoogleDriveClientId" class="Both" displayName="$(string.GoogleDriveClientId)" explainText="$(string.GoogleDriveClientId_Help)" presentation="$(presentation.GoogleDriveClientId)" key="Software\Policies\QuantiSheet">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <elements>
+        <text id="GoogleDriveClientId" valueName="GoogleDriveClientId" required="true" />
+      </elements>
+    </policy>
     <policy name="QuantiLinkURL" class="Both" displayName="$(string.QuantiLinkURL)" explainText="$(string.QuantiLinkURL_Help)" presentation="$(presentation.QuantiLinkURL)" key="Software\Policies\QuantiSheet">
       <parentCategory ref="Internet" />
       <supportedOn ref="SUPPORTED_QuantiSheet" />

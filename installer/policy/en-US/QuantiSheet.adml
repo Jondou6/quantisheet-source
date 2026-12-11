@@ -51,8 +51,18 @@
       <string id="DisableBrowserAddon_Help">Stops QuantiSheet taking PDFs from the Open in QuantiSheet browser add-on: the add-on's direct line (the browser starts QuantiSheet to hand it the PDF the user is looking at) and the quantisheet:// links it opens. Nothing leaves the computer either way; this is for sites that do not allow browser add-ons to pass files to programs. Opening PDFs from File &gt; Open, File Explorer and by dragging is not affected.</string>
       <string id="DropboxAppKey">The Dropbox App key for every user (from the company's Dropbox app; no App secret is needed)</string>
       <string id="DropboxAppKey_Help">The App key of the company's Dropbox app (dropbox.com/developers/apps, Scoped access, Full Dropbox, permissions files.metadata.read, files.content.read and files.content.write, redirect URI http://127.0.0.1:53917/). Users then only sign in. The App secret is not needed and must not be entered anywhere.</string>
+      <string id="DisableCloudDrives">No OneDrive, SharePoint or Google Drive open and save (File &gt; Copies &amp; Cloud)</string>
+      <string id="DisableCloudDrives_Help">Turns off File &gt; Copies &amp; Cloud &gt; Open from OneDrive or SharePoint, Open from Google Drive and the matching Save commands. These contact login.microsoftonline.com, graph.microsoft.com, the company's SharePoint and OneDrive hosts, accounts.google.com, oauth2.googleapis.com and www.googleapis.com, and only after the company's own app ID is set and a user signs in and runs one of the commands. Files in a synced OneDrive or Google Drive folder on the PC still open as ordinary files. OfflineMode turns this off too.</string>
+      <string id="OneDriveClientId">The Application (client) ID of the company's Microsoft app registration, for OneDrive and SharePoint open and save (no secret is needed)</string>
+      <string id="OneDriveClientId_Help">The Application (client) ID of the company's own Microsoft Entra app registration (platform Mobile and desktop applications, redirect URI http://localhost, delegated permissions Files.ReadWrite.All, Sites.Read.All, User.Read and offline_access), so users only sign in. Not a secret; no client secret is used.</string>
+      <string id="GoogleDriveClientId">The Client ID of the company's Google desktop app, for Google Drive open and save</string>
+      <string id="GoogleDriveClientId_Help">The Client ID of the company's own Google Cloud OAuth client of type Desktop app with the Google Drive API turned on, so users only sign in. The client secret Google issues with it is typed once in Cloud Drive Settings on each PC.</string>
       <string id="DisableQuantiLink">No Send with QuantiLink (the office's QuantiLink file-sharing server)</string>
       <string id="DisableQuantiLink_Help">Turns off Home &gt; Send with QuantiLink, which uploads Project Center files (RFIs, submittals, daily logs, meeting minutes) to the office's own QuantiLink server and makes share links, only when a user clicks Send. OfflineMode turns this off too.</string>
+      <string id="DisableProcore">No live Procore link (Project Center &gt; Procore Sign-In and Sync)</string>
+      <string id="DisableProcore_Help">Turns off Project Center &gt; Procore Sign-In and Sync, which reads a project's RFIs and Submittals from Procore after a user signs in with the company's own Procore app keys. Nothing is written to Procore. OfflineMode turns this off too.</string>
+      <string id="DisableAccountingLinks">No live accounting and supplier links (Project Center &gt; Accounting Link; Estimating Tools &gt; Live Supplier Prices)</string>
+      <string id="DisableAccountingLinks_Help">Turns off Project Center &gt; Accounting Link (QuickBooks Online and Acumatica) and Estimating Tools &gt; Live Supplier Prices (ABC Supply), which read a job's costs, item costs and the company's own supplier prices after a user types the company's own keys or sign-in for that service. Nothing is written to those services. Reading Sage 300 CRE on the PC uses no internet and stays. OfflineMode turns this off too.</string>
       <string id="QuantiLinkURL">The office's QuantiLink server address for every user, e.g. https://files.example.com</string>
       <string id="QuantiLinkURL_Help">The address of the office's QuantiLink server, for example https://files.example.com (https is required). Set it together with QuantiLinkKey and users can't change the connection.</string>
       <string id="QuantiLinkKey">The office's shared QuantiLink access key (qlt_...) for every user</string>
@@ -78,6 +88,12 @@
       </presentation>
       <presentation id="DropboxAppKey">
         <textBox refId="DropboxAppKey"><label>DropboxAppKey:</label></textBox>
+      </presentation>
+      <presentation id="OneDriveClientId">
+        <textBox refId="OneDriveClientId"><label>OneDriveClientId:</label></textBox>
+      </presentation>
+      <presentation id="GoogleDriveClientId">
+        <textBox refId="GoogleDriveClientId"><label>GoogleDriveClientId:</label></textBox>
       </presentation>
       <presentation id="QuantiLinkURL">
         <textBox refId="QuantiLinkURL"><label>QuantiLinkURL:</label></textBox>

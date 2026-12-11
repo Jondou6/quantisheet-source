@@ -123,8 +123,7 @@ _NO_PAY = re.compile(r"\bno\s+(?:(?:separate|direct|additional|specific|"
                      r"separately|\bnot\s+(?:be\s+)?paid\s+for\s+(?:directly|"
                      r"separately)|\bincidental\s+to\b|\bnot\s+used\b|"
                      r"\bnot\s+applicable\b|\bsubsidiary\s+to\b", re.I)
-_MP = re.compile(r"\bmeasurement\s+and\s+|\bbasis\s+(?:for|of)\s+payment",
-                 re.I)
+_MP = re.compile(r"\bmeasurement\b|\bbasis\s+(?:for|of)\s+payment", re.I)
 _NUM_HEAD = re.compile(r"^\s*(?:ARTICLE\s+\d+[\s.:—–-]*|\d{1,3}(?:\.\d{1,3})*"
                        r"\.?\s+|[A-Z]\.\s+|PART\s+\d\s*[-–—]\s*)", re.I)
 MAX_HEADINGS = 15
@@ -839,7 +838,7 @@ def _head_of(t, key):
             r"\s*(?:(?:add(?:itive)?|deduct(?:ive)?|bid|cash|stated|owner['’]?s)"
             r"\s+)?(?:alternates?|allowances?)(?:\s+(?:bid|price))?(?:\s+"
             r"(?:items?|prices|schedule|list))?\s*:?\s*", t, re.I) and \
-            t.strip()[:1].isupper():
+            all(w[:1].isupper() for w in t.split()):
         return " ".join(t.split()).rstrip(":")   # "Additive Alternate Bid
                                                  # Items" over the form's lines
     g = re.match(r"^\s*(\d{1,3}(?:\.\d{1,3})*\.?|[A-Z]\.)\s+((?:[A-Z][\w'’-]*"
@@ -924,6 +923,10 @@ def _headings(key, lines, own, toc_pages, part_of=None, flat=None):
                                                      # after its heading
             if not rx.search(t) or _FILLER.search(t):
                 continue
+            if i and abs(ln[i - 1][0] - y) < 0.01 and re.fullmatch(
+                    r"\s*\(?[a-z]{1,3}[.)]\s*", ln[i - 1][1]):
+                continue                  # "(c)" / "Stated allowances": an
+                                          # item in a list, not a heading
             h = _head_of(t, key)
             if not h:
                 continue
@@ -938,6 +941,9 @@ def _headings(key, lines, own, toc_pages, part_of=None, flat=None):
                     at = flat[p].find(" ".join(t.split()[:4]))
                     if at >= 0:
                         after += " " + flat[p][at:at + 700]
+                        if len(flat[p]) - at < 700 and p + 1 < len(flat):
+                            after += " " + flat[p + 1][:400]   # run over
+                                                               # the page
                 if _NO_PAY.search(after) or not re.search(
                         r"unit\s+price|\bper\s+(?:linear|lineal|cubic|"
                         r"square|each|ton)|\bbid\s+item|\bpay\s+item",
