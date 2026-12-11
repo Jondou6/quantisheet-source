@@ -743,6 +743,10 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                               "Schedule From Plans", "gantt")]),
         ("AI", "Voice", [("Voice Commands", "Voice", "mic")]),
         # Nov 23 (Jon): project assistants
+        # Dec 10: the AI changes the job from a typed request
+        ("AI", "Changes", [("Ask AI to Make Changes", "Ask AI to Change",
+                            "ai"),
+                           ["AI Changes (See and Undo)"]]),
         ("AI", "Project", [("Ask the Project", "Ask", "ai"),
                            ("Draft Daily Log From Notes", "Daily Log",
                             "calendar"),
@@ -752,7 +756,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         ("AI", "Review", [("AI: Find RFIs & Questions", "Find RFIs", "ai"),
                           ["AI: Summarize", "AI: Spec-Check",
                            "AI: Redline"],
-                          ["AI: Translate Markups", "Make Searchable (OCR)"]]),
+                          ["AI: Translate Markups", "AI: Translate Document",
+                           "Make Searchable (OCR)"]]),
         ("Markup", "Text", [["Highlight", "Underline", "Strikeout"]]),
         ("Markup", "Shapes", [("Rectangle", "Rectangle", "add_rect"),
                               ("Ellipse", "Ellipse", "add_ellipse"),
@@ -938,7 +943,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         ("Review", "AI", [("AI: Find RFIs & Questions", "Find RFIs", "ai"),
                           ["AI: Summarize", "AI: Spec-Check",
                            "AI: Redline"],
-                          ["AI: Translate Markups"]]),
+                          ["AI: Translate Markups",
+                           "AI: Translate Document"]]),
         ("Review", "RFIs", [("New RFI", "New RFI", "rfi"),
                             ("New Submittal", "Submittal", "submittal"),
                             ["Submittal Review Stamp",
@@ -1075,6 +1081,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         "go to page": "numbers", "actual size": "fit_page",
         "new from form library": "form", "create pdf from file": "new",
         "combine files": "combine", "import autocad dxf": "dxf",
+        "import autocad dwg": "dxf",
         "import markups (pdf or xfdf)": "import",
         "export markups (xfdf)": "export", "password protect": "lock",
         "remove security": "lock", "remove hidden information": "shield",
@@ -1104,7 +1111,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         "fill form from job": "form", "flatten markups & fields": "flatten",
         "edit auto-markup rules": "rules", "ai: summarize": "ai",
         "ai: redline": "ai", "ai: spec-check": "ai",
-        "ai: translate markups": "ai", "submittal review stamp": "add_stamp",
+        "ai: translate markups": "ai", "ai: translate document": "ai",
+        "submittal review stamp": "add_stamp",
         "new transmittal": "transmittal", "new punch item": "punch",
         "change order from selected markup": "change_order",
         "keyboard shortcuts": "keyboard", "about": "info",
@@ -1257,6 +1265,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             ("AI: Spec-Check", "Spec-Check", "checklist"),
             ("AI: Redline", "Redline", "edit_text"),
             ("AI: Translate Markups", "Translate", "sign"),
+            ("AI: Translate Document", "Translate PDF", "sign"),
             ("Spec Book Risk Scanner", "Spec Risk", "shield"),
             ("Make Searchable (OCR)", "OCR", "ocr"),
         )),
@@ -1613,6 +1622,9 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         self.chip_page.setText(f"Page {v.page + 1} / {v.doc.page_count}")
         self.chip_zoom.show_zoom(v.zoom)
         name = (sc or {}).get("name") or (sc or {}).get("unit")
+        if sc and sc.get("ppu_y"):           # a separate vertical scale
+            from . import vscale_ui
+            name = f"{name}{vscale_ui.describe(sc)}"
         other = ""
         if not sc:
             # GUI user test r42 F11: after reopening on another sheet,

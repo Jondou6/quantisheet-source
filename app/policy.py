@@ -71,8 +71,23 @@ SETTINGS = {
     "DropboxAppKey": (str, "The Dropbox App key for every user (from the "
                            "company's Dropbox app; no App secret is "
                            "needed)"),
+    "DisableCloudDrives": (bool, "No OneDrive, SharePoint or Google Drive "
+                                 "open and save (File > Copies & Cloud)"),
+    "OneDriveClientId": (str, "The Application (client) ID of the "
+                              "company's Microsoft app registration, for "
+                              "OneDrive and SharePoint open and save (no "
+                              "secret is needed)"),
+    "GoogleDriveClientId": (str, "The Client ID of the company's Google "
+                                 "desktop app, for Google Drive open and "
+                                 "save"),
     "DisableQuantiLink": (bool, "No Send with QuantiLink (the office's "
                                 "QuantiLink file-sharing server)"),
+    "DisableProcore": (bool, "No live Procore link (Project Center > "
+                             "Procore Sign-In and Sync)"),
+    "DisableAccountingLinks": (bool, "No live accounting and supplier "
+                                     "links (Project Center > Accounting "
+                                     "Link; Estimating Tools > Live "
+                                     "Supplier Prices)"),
     "QuantiLinkURL": (str, "The office's QuantiLink server address for "
                            "every user, e.g. https://files.example.com"),
     "QuantiLinkKey": (str, "The office's shared QuantiLink access key "
@@ -114,13 +129,37 @@ NETWORK = {
                                    "customer-archive-api.open-meteo.com",
                                    "customer-geocoding-api.open-meteo.com"]),
     "rates": ("DisableRateLookup", ["api.bls.gov", "data.bls.gov"]),
+    # Live Collaboration > Share with people outside the office: only when
+    # someone clicks it (collab/invite.py); off with OfflineMode
+    "review": (None, ["review.quantisheet.com"]),
     "docusign": ("DisableDocuSign", ["*.docusign.net"]),
     "dropbox": ("DisableDropbox", ["www.dropbox.com", "api.dropboxapi.com",
                                    "content.dropboxapi.com"]),
+    # only after the company sets its own app ID and a user signs in and
+    # runs Open from / Save to (clouddrive.py)
+    "clouddrives": ("DisableCloudDrives", [
+        "login.microsoftonline.com", "graph.microsoft.com",
+        "*.sharepoint.com", "*.1drv.com", "accounts.google.com",
+        "oauth2.googleapis.com", "www.googleapis.com"]),
     # Send with QuantiLink: only the office's own server, only when
     # someone clicks Send (quantilink.py)
     "quantilink": ("DisableQuantiLink", ["the QuantiLink server "
                                          "(QuantiLinkURL)"]),
+    # only after a user types their company's own Procore app keys and
+    # signs in; reads RFIs and Submittals, writes nothing (procore_api.py)
+    "procore": ("DisableProcore", ["login.procore.com", "api.procore.com",
+                                   "login-sandbox.procore.com",
+                                   "sandbox.procore.com"]),
+    # only after a user types their company's own keys or sign-in for
+    # that service; reads job costs, item costs and supplier prices,
+    # writes nothing (acct_qbo.py, acct_acumatica.py, supplier_abc.py).
+    # Reading Sage 300 CRE on the PC (acct_sage300.py) uses no internet.
+    "accounting": ("DisableAccountingLinks", [
+        "appcenter.intuit.com", "oauth.platform.intuit.com",
+        "quickbooks.api.intuit.com", "sandbox-quickbooks.api.intuit.com",
+        "auth.partners.abcsupply.com", "partners.abcsupply.com",
+        "sandbox.auth.partners.abcsupply.com", "partners-sb.abcsupply.com",
+        "the company's own Acumatica site"]),
     "ai": ("DisableAI", ["localhost:11434 (or AIHost)"]),
     # only when a user turns on Claude or another AI service with their
     # own key (off by default; app/ai/cloud.py, app/ai/compat.py). An AI

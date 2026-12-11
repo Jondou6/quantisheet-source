@@ -103,6 +103,143 @@ def sources(doc=None, store=None, doc_name=""):
     return chunks
 
 
+# ---- a whole job folder ----------------------------------------------------
+
+FOLDER_TYPES = (".pdf", ".txt", ".md")
+MAX_FILES = 3000
+MAX_FILE_MB = 400
+
+
+def _cache_path(folder):
+    import hashlib
+    import os
+    from . import settings
+    key = hashlib.sha1(os.path.abspath(folder).lower().encode(
+        "utf-8")).hexdigest()[:16]
+    return os.path.join(settings.DIR, "ask_cache", key + ".json")
+
+
+def _file_pages(path):
+    """The text of each page of a PDF (one "page" for a text file)."""
+    if path.lower().endswith(".pdf"):
+        import fitz
+        out = []
+        d = fitz.open(path)
+        try:
+            if d.needs_pass:
+                return None
+            for p in range(d.page_count):
+                try:
+                    out.append(d[p].get_text() or "")
+                except Exception:                         # noqa: BLE001
+                    out.append("")
+        finally:
+            d.close()
+        return out
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return [f.read(2_000_000)]
+
+
+def folder_files(folder):
+    """The files of the folder (and its sub-folders) that can be read,
+    sorted, as paths relative to it."""
+    import os
+    out = []
+    for root, dirs, names in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if not d.startswith((".", "~")))
+        for n in sorted(names):
+            if n.lower().endswith(FOLDER_TYPES) and not n.startswith("~"):
+                out.append(os.path.relpath(os.path.join(root, n), folder))
+            if len(out) >= MAX_FILES:
+                return out
+    return out
+
+
+def folder_sources(folder, progress=None, cancelled=None, use_cache=True):
+    """(chunks, report) for every PDF and text file under `folder`. Text
+    is read once and remembered on this computer (by file date and size),
+    so asking again is quick and only changed files are read again.
+    report = {"files", "pages", "skipped": [(name, why)], "no_text": n}.
+    Nothing is uploaded anywhere."""
+    import json
+    import os
+    cache = {}
+    cpath = _cache_path(folder)
+    if use_cache:
+        try:
+            with open(cpath, encoding="utf-8") as f:
+                cache = json.load(f)
+        except (OSError, ValueError):
+            cache = {}
+    files = folder_files(folder)
+    chunks, fresh = [], {}
+    report = {"files": 0, "pages": 0, "skipped": [], "no_text": 0}
+    for i, rel in enumerate(files):
+        if cancelled and cancelled():
+            break
+        if progress:
+            progress(i, len(files), rel)
+        path = os.path.join(folder, rel)
+        try:
+            st = os.stat(path)
+        except OSError as e:
+            report["skipped"].append((rel, str(e)))
+            continue
+        if st.st_size > MAX_FILE_MB * 1024 * 1024:
+            report["skipped"].append((rel, f"over {MAX_FILE_MB} MB"))
+            continue
+        stamp = [int(st.st_mtime), st.st_size]
+        hit = cache.get(rel)
+        if isinstance(hit, dict) and hit.get("stamp") == stamp:
+            pages = hit.get("pages")
+        else:
+            try:
+                pages = _file_pages(path)
+            except Exception as e:                        # noqa: BLE001
+                report["skipped"].append((rel, f"couldn't be read ({e})"))
+                continue
+            if pages is None:
+                report["skipped"].append((rel, "has a password"))
+                continue
+        fresh[rel] = {"stamp": stamp, "pages": pages}
+        report["files"] += 1
+        report["pages"] += len(pages)
+        if not any((t or "").strip() for t in pages):
+            report["no_text"] += 1       # a scan: nothing to search
+        for p, t in enumerate(pages):
+            where = rel.replace(os.sep, "/")
+            if path.lower().endswith(".pdf"):
+                where += f" p. {p + 1}"
+            for piece in _split(t):
+                chunks.append({"ref": ("file", path, p), "where": where,
+                               "text": piece,
+                               "_w": Counter(_words(piece))})
+    if use_cache and not (cancelled and cancelled()):
+        try:
+            os.makedirs(os.path.dirname(cpath), exist_ok=True)
+            tmp = cpath + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(fresh, f)
+            os.replace(tmp, cpath)
+        except OSError:
+            pass
+    return chunks, report
+
+
+def folder_report_text(report):
+    t = (f"{report['files']} file(s), {report['pages']} page(s) read from "
+         "the folder.")
+    if report["no_text"]:
+        t += (f" {report['no_text']} have no text to search (scans): run "
+              "OCR on them first.")
+    if report["skipped"]:
+        t += (f" {len(report['skipped'])} skipped: "
+              + "; ".join(f"{n} ({why})" for n, why in
+                          report["skipped"][:5])
+              + ("; ..." if len(report["skipped"]) > 5 else "") + ".")
+    return t
+
+
 def search(question, chunks, k=6):
     """The passages that best match the question (BM25 word scoring, plus
     a bonus for the question's words appearing together)."""

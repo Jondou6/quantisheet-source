@@ -4,7 +4,8 @@ Plan item 7, part 1 (December 6, 2026). Claude and other assistants that
 speak the Model Context Protocol (MCP) can read your drawings, markups,
 takeoff quantities and price database through QuantiSheet. It is off
 until you add it to an assistant, it runs only while the assistant is
-open, and it never changes a file.
+open, and it never changes a file unless you switch changes on (see
+"Let the assistant make changes" below; December 10, 2026).
 
 ## What the assistant can ask for
 
@@ -16,10 +17,98 @@ open, and it never changes a file.
 | `list_markups` | Each markup's page, kind, subject, comment, author and status; for a measurement, its kind, quantity and unit |
 | `takeoff_quantities` | Measurements grouped by subject, kind and unit with totals; ones still waiting for review are listed apart and not totalled |
 | `search_prices` | Price database items matching the words: unit, material, labor, equipment, subcontract |
+| `find_text` | Where a word or phrase is on the pages (page and rectangle), for placing a markup |
+| `page_lines` | One page's lines of text with their positions, the page size and its takeoff scale |
 
 So you can ask, for example: "How many square feet of carpet are taken
 off in C:\Jobs\Elm St\A-101.pdf, and what does the price database say
 carpet tile costs?"
+
+## Let the assistant make changes
+
+Add `--allow-changes` to the arguments (after `mcp`) and the assistant
+can also change your PDFs when you ask it to, in plain words: "Put a
+cloud around every VERIFY IN FIELD on page 3 of C:\Jobs\Elm St\A-101.pdf
+with the comment RFI needed", "Name every sheet from its title block",
+"Set pages 2 to 9 to 1/4 inch scale", "Delete the notes marked
+Completed".
+
+| Tool | What it does |
+|---|---|
+| `make_changes` | Adds notes, text, clouds, rectangles, ellipses and highlights; draws length, area and count measurements; edits a markup's comment, subject, status or color; deletes markups; names sheets (a bookmark and page label each); sets takeoff scales. With `preview` it only checks and reports. |
+| `list_changes` | What the AI has changed in a PDF, newest first |
+| `undo_change` | Takes one of those changes back out of the file |
+
+What keeps you in charge:
+
+- **Off until you add the switch.** Without `--allow-changes` the three
+  tools don't exist and nothing can be changed.
+- **You can see it.** Everything the assistant adds carries its name as
+  the author ("AI (Claude)") in the Markups list. Review > **AI Changes
+  (See and Undo)** in QuantiSheet lists every change to the open PDF:
+  when, what you asked, and each change in words.
+- **You can undo it.** Pick a change in AI Changes and press Undo This
+  Change, or tell the assistant to undo it. What the AI added is always
+  removed. A markup it edited or deleted is put back as it was unless
+  someone changed that page's markups afterwards; then that part is left
+  alone and the window says so.
+- **Measurements wait for you.** A measurement the assistant draws is
+  dashed with the AI badge and is in no total, estimate or export until
+  you accept it (Takeoff > Check Takeoff), the same rule AI Takeoff
+  follows. The assistant cannot accept its own measurements.
+- **Not while the PDF is open.** A PDF that is open in QuantiSheet is not
+  changed by the assistant (the open window's next save would write over
+  it). Close it, or type the request in QuantiSheet itself: Review >
+  **Ask AI to Make Changes**.
+- The change is added to the end of the PDF when the file allows it, so
+  earlier digital signatures are not rewritten (a signed PDF will still
+  show it was changed after signing, as it would for any markup).
+- The log is kept in your own QuantiSheet folder on this computer
+  (`.quantisheet/ai_changes`), not in the PDF and not online. On another
+  computer the markups still show the AI as their author, but the list
+  and Undo are not there.
+- It cannot edit the drawing itself (the text and lines of the page),
+  delete or reorder pages, redact, sign, or touch the price database.
+
+Claude Desktop with changes on:
+
+```json
+{
+  "mcpServers": {
+    "quantisheet": {
+      "command": "C:\\Program Files\\QuantiSheet\\QuantiSheet.exe",
+      "args": ["mcp", "--allow-changes", "--folder", "C:\\Jobs"]
+    }
+  }
+}
+```
+
+# Ask AI to Make Changes, inside QuantiSheet
+
+Review > **Ask AI to Make Changes** (also on the AI tab) does the same
+from a typed request without a separate assistant. It uses the AI picked
+in Review > AI Connection: the AI on this PC unless you chose Claude or
+another service. Type the request, press **Plan the Changes**, and
+QuantiSheet lists what the AI proposes in words, each with a tick box;
+anything it asked for that can't be done (a page that isn't there, words
+that aren't on the page, a measurement on a page with no scale) is listed
+with the reason. Nothing is changed until you press **Make These
+Changes**. The ticked changes are one step in Edit > Undo, and are listed
+in Review > AI Changes.
+
+The AI is sent your request, the list of pages with the words in each
+title block, and the page you are on: its text and its markups. With the
+AI on this PC nothing leaves the computer; with Claude or another online
+service that text goes to that service, as the window says.
+
+It works from the page's text, so it can place things on or around
+words, name sheets from title blocks, set scales, and edit or delete
+markups. It does not see the drawing's lines: it can't find a room's
+outline by itself (AI Takeoff does that).
+
+Not on the web, iPhone, iPad or Android version: those have no AI, and
+no AI that sends pages to an online service will be added to them (Jon,
+December 10, 2026).
 
 ## Add it to Claude Desktop
 
@@ -81,8 +170,8 @@ below: QuantiSheet's own AI features with that service's key.
 - Whatever the assistant reads is sent to that assistant's AI service
   under that service's terms. QuantiSheet itself sends nothing anywhere.
 - Your IT department's `DisableAI` policy turns the server off.
-- Version one only reads. Adding markups, pricing items and filing RFIs
-  from the assistant are the next steps of plan item 7.
+- It only reads unless you start it with `--allow-changes` (above).
+  Pricing items and filing RFIs from the assistant are not built.
 
 # Claude or another AI inside QuantiSheet with your own key
 

@@ -74,6 +74,34 @@ def path_length(pts):
     return sum(_dist(a, b) for a, b in zip(pts, pts[1:]))
 
 
+def real_pts(pts, sc):
+    """`pts` in the real world's proportions, for a sheet whose vertical
+    scale is not its horizontal one (a road or pipe profile: sc["ppu_y"],
+    Dec 10). The other axis is stretched so that a length over sc["ppu"],
+    or an area over sc["ppu"] squared, comes out in real units whichever
+    way it runs. sc["y_axis"] says which page axis is the vertical one as
+    the sheet is read ("x" on a page turned on its side). With one scale
+    the points come back as they are."""
+    px = (sc or {}).get("ppu")
+    py = (sc or {}).get("ppu_y")
+    if not px or not py or py <= 0 or abs(py - px) <= 1e-9 * px:
+        return pts
+    k = px / py
+    side = (sc or {}).get("y_axis") == "x"
+    out = []
+    for p in pts:
+        x, y = (p.x, p.y) if hasattr(p, "x") else (p[0], p[1])
+        x, y = (x * k, y) if side else (x, y * k)
+        out.append(type(p)(x, y) if hasattr(p, "x") else (x, y))
+    return out
+
+
+def two_scales(sc):
+    """True when the scale has a separate vertical scale."""
+    px, py = (sc or {}).get("ppu"), (sc or {}).get("ppu_y")
+    return bool(px and py and py > 0 and abs(py - px) > 1e-9 * px)
+
+
 def polygon_area(pts):
     n = len(pts)
     if n < 3:

@@ -225,6 +225,10 @@ class DirectoryWidget(QWidget):
                 ("Read Returned Prequal…", "import", self.read_prequal,
                  "Read a filled-in prequalification PDF and score it"),
                 ("Import from Excel…", "import", self.import_file, ""),
+                ("Add From This Job…", "people", self.from_job,
+                 "Add the companies already on this job (bidders, the "
+                 "project team, subcontracts, costs) that aren't in your "
+                 "directory yet"),
                 ("Unlock Company Contacts…", "lock", self.unlock_contacts,
                  "Add the company's contact list that came with this "
                  "build (needs the password)")):
@@ -336,6 +340,49 @@ class DirectoryWidget(QWidget):
     def _reload(self):
         self.contacts = subdir.load()
         self.refresh()
+
+    # ------------------------------------------------- from the job
+    store = None                    # set by the Project Center page
+
+    def job_new(self):
+        """Companies on the open job that the directory lacks."""
+        if self.store is None:
+            return []
+        try:
+            return subdir.new_from_project(self.store, self.contacts)
+        except Exception:                                 # noqa: BLE001
+            return []
+
+    def from_job(self, confirm=True):
+        """Add the job's companies that aren't here yet. Returns how many
+        were added."""
+        title = "Add From This Job"
+        if self.store is None:
+            QMessageBox.information(
+                self, title, "Open a project in the Project Center first: "
+                "its bidders, team, subcontracts and costs are read from "
+                "there.")
+            return 0
+        rows = self.job_new()
+        if not rows:
+            QMessageBox.information(
+                self, title, "Every company on this job is already in "
+                "your directory.")
+            return 0
+        if confirm:
+            names = "\n".join(
+                "  " + r["company"] + (f" ({r['trade']})" if r["trade"]
+                                       else "") for r in rows[:15])
+            more = f"\n  and {len(rows) - 15} more" if len(rows) > 15 else ""
+            if QMessageBox.question(
+                    self, title, f"Add {len(rows)} company(ies) from this "
+                    f"job to your directory?\n\n{names}{more}\n\nThey "
+                    "stay on this computer, like the rest of the "
+                    "directory.") != QMessageBox.Yes:
+                return 0
+        n = subdir.add_from_project(self.store, rows)
+        self._reload()
+        return n
 
     # ----------------------------------------------------------- edits
     def add(self, values=None):
@@ -574,8 +621,17 @@ class DirectoryPage(QWidget):
         t.setObjectName("pcH1")
         v.addWidget(t)
         self.w = DirectoryWidget(self)
+        self.w.store = getattr(center, "store", None)
+        self.hint = QLabel()
+        self.hint.setObjectName("muted")
+        v.addWidget(self.hint)
         v.addWidget(self.w, 1)
 
     def refresh(self):
         self.w.contacts = subdir.load()
         self.w.refresh()
+        n = len(self.w.job_new())
+        self.hint.setText(
+            f"{n} company(ies) on this job aren't in your directory yet. "
+            "Add From This Job brings them in." if n else "")
+        self.hint.setVisible(bool(n))

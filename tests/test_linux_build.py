@@ -225,3 +225,49 @@ def test_open_and_save_work_without_a_desktop_portal():
     if not os.path.exists("/.flatpak-info"):
         assert not fd.portal_wanted({})
     assert fd.portal_there() in (True, False)            # never raises
+
+
+def test_snap_carries_the_system_libraries_it_needs(tmp_path, monkeypatch):
+    """Chief's snap test (Dec 9): ImportError, libGL.so.1. A snap can't
+    use the computer's libraries, so the build copies in every one the
+    program loads from outside, and stops if one is left."""
+    root = tmp_path / "snap"
+    (root / "app" / "_internal").mkdir(parents=True)
+    host = tmp_path / "host"
+    host.mkdir()
+    (host / "libGL.so.1").write_text("gl")
+    (host / "libGLdispatch.so.0").write_text("dispatch")
+    calls = []
+
+    def fake(folder, extra=()):
+        calls.append(1)
+        have = set(os.listdir(os.path.join(folder, "lib")))
+        want = {"libGL.so.1": str(host / "libGL.so.1")}
+        if "libGL.so.1" in have:          # libGL needs one more
+            want["libGLdispatch.so.0"] = str(host / "libGLdispatch.so.0")
+        return {n: p for n, p in want.items() if n not in have}
+    monkeypatch.setattr(build_linux, "outside_libs", fake)
+    assert build_linux.stage_system_libs(str(root)) == [
+        "libGL.so.1", "libGLdispatch.so.0"]
+
+    # one this computer doesn't have either: the build stops
+    monkeypatch.setattr(build_linux, "outside_libs",
+                        lambda folder, extra=(): {"libmissing.so.9": None})
+    with pytest.raises(RuntimeError, match="libmissing.so.9"):
+        build_linux.stage_system_libs(str(tmp_path / "snap2"))
+
+    with open(os.path.join(PKG, "snap-launcher.sh"), encoding="utf-8") as f:
+        sh = f.read()
+    assert 'LD_LIBRARY_PATH="$SNAP/lib' in sh
+    # the C library is the base's own, never copied
+    assert "libc.so.6" in build_linux.GLIBC
+
+
+def test_snap_is_not_built_on_a_newer_system(tmp_path, monkeypatch):
+    """Libraries from a system newer than the snap's base (Ubuntu 24.04)
+    don't load there."""
+    monkeypatch.setattr(build_linux.shutil, "which", lambda t: "/usr/bin/" + t)
+    monkeypatch.setattr(build_linux.platform, "libc_ver",
+                        lambda: ("glibc", "2.41"))
+    out, why = build_linux.make_snap("1.2.3", str(tmp_path))
+    assert out is None and "Ubuntu 24.04" in why

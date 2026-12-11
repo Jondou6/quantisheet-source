@@ -17,7 +17,7 @@ import build                                              # noqa: E402
 
 def test_the_guides_read():
     names = set(build.platforms())
-    assert names == {"windows", "mac", "linux", "ios"}
+    assert names == {"windows", "mac", "linux", "ios", "android"}
     for name in names:
         src = build.source(name)
         body, toc = build.parse(src)
@@ -63,6 +63,41 @@ def test_store_build_marks():
         "- Tool Next update."
     build.P = {"store_build": "1.1.61-w6t"}
     assert build.for_platform(src, {"ios"}, "1.1.61-w6t") == "- Tool"
+
+
+def test_the_mac_guide_covers_this_version():
+    """Every Mac build carries its own guide, so the Mac guide is for the
+    program's version, and says what the Mac App Store version lacks."""
+    p = build.platforms()["mac"]
+    assert build.platform_version(p) == build.app_version()
+    text = build.source("mac")
+    assert "not in the Mac App Store version" in text
+    # no IT policies on a Mac, and it cannot make a scan searchable itself
+    assert "IT department can turn" not in text
+    assert "need Make Searchable (OCR) first" not in text
+    assert "run **Make Searchable (OCR)** first" not in text
+
+
+def test_android_guide_words_and_lines():
+    """The Android guide is the iPad and iPhone source: its own lines, and
+    a phone and a tablet for an iPhone and an iPad."""
+    build.P = {"store_build": "1.1.62-w6v"}
+    src = ("On an iPhone tap More; on an iPad the >> menu.\n"
+           "[ios] From the App Store.\n"
+           "[android] From quantisheet.com, not an iPhone.\n"
+           "Save.{{android| Android asks where.}}{{ios| iOS asks where.}}")
+    assert build.for_platform(src, {"android"}, "1.1.63-w6w") == (
+        "On a phone tap More; on a tablet the >> menu.\n"
+        "From quantisheet.com, not an iPhone.\n"
+        "Save. Android asks where.")
+    assert build.for_platform(src, {"ios"}, "1.1.63-w6w") == (
+        "On an iPhone tap More; on an iPad the >> menu.\n"
+        "From the App Store.\n"
+        "Save. iOS asks where.")
+    text = build.source("android")
+    assert "iPhone" not in text and "iPad" not in text and "iOS" not in text
+    assert "App Store" not in text
+    assert "Save to device" in text and "cannot print" in text
 
 
 def test_this_version_has_its_menus():

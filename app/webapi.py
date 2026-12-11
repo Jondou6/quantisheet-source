@@ -1195,6 +1195,19 @@ CALLS.update({n: _protect_call(n) for n in (
     "extract_picked")})
 
 
+# Translate Document (web-translate.js; app/webapi_translate.py), loaded
+# the first time it is used
+def _translate_call(name):
+    def run(**kw):
+        from . import webapi_translate
+        return webapi_translate.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _translate_call(n) for n in (
+    "translate_texts", "translate_apply")})
+
+
 # ---- Redaction that keeps the page as text (webredact.py, Dec 8) ----------
 
 def redact_find(path, kind="Words or phrases", text="", whole_word=False,
@@ -1215,6 +1228,15 @@ def redact_kinds():
 
 CALLS.update({"redact_find": redact_find, "redact_apply": redact_apply,
               "redact_kinds": redact_kinds})
+
+
+def view3d_scene(data, page=0, wall=9.0, walls=True):
+    """3D Check View: the page's takeoff as faces to draw (view3d.py)."""
+    from . import view3d
+    return view3d.from_web(data, int(page), float(wall), bool(walls))
+
+
+CALLS.update({"view3d": view3d_scene})
 
 
 def call(name, args_json="{}"):

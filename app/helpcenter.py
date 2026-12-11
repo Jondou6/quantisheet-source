@@ -523,6 +523,25 @@ tut("voice", "AI tools", "Voice commands", 2,
      "account. A headset microphone works best in a noisy office."],
     ["Voice Commands"], practice=False)
 
+tut("askfolder", "AI tools", "Ask the Project, across a whole job folder",
+    3, "Ask a question in plain words and get the passages that answer "
+    "it, each with its file and page.",
+    ["Review > <b>Ask the Project</b>. It searches the open PDF and the "
+     "job's RFIs, submittals, daily logs, meetings and issues.",
+     "Click <b>Add a Job Folder</b> and pick the job's folder. Every PDF "
+     "and text file in it and its sub-folders is read: specs, addenda, "
+     "the geotech report, the contract.",
+     "Type the question and press Ask. Each passage says which file and "
+     "page it is from; double-click one to open that page.",
+     "The folder is read once and remembered on this computer. Next time "
+     "only files that changed are read again."],
+    ["Scanned pages have no text to search. Run OCR on them first; the "
+     "window says how many files that is.",
+     "Nothing is uploaded. If the AI on this computer is running it "
+     "writes a short answer from those passages only; check it against "
+     "the sources."],
+    practice=False)
+
 # ------------------------------------------------------------- estimating
 tut("estimate", "Estimating", "From quantities to an estimate", 6,
     "Price your takeoff with assemblies, a cost book and crews.",
@@ -532,6 +551,11 @@ tut("estimate", "Estimating", "From quantities to an estimate", 6,
      "formulas you can edit.",
      "<b>Cost Books</b> holds your prices; <b>Labor Rates &amp; Crews</b> "
      "your crews and burden.",
+     "The starter book has labor rates for eight states. Anywhere else, "
+     "Cost Books > <b>Add My State</b> brings in your state's rates from "
+     "public Bureau of Labor Statistics wages (free, needs the internet "
+     "once); materials stay at national prices until you set your own "
+     "in Location Factors.",
      "The <b>Estimate</b> panel shows the priced lines; Export Assembly "
      "Estimate makes an Excel workbook.",
      "<b>Link Quantities to Excel</b> keeps a workbook updated as the "
@@ -543,6 +567,53 @@ tut("estimate", "Estimating", "From quantities to an estimate", 6,
      "wall heights, rise/drop allowances, typical units), and a rough "
      "schedule from the estimate's labor hours and your crew size."],
     try_=["Assembly Library"], practice=False)
+
+tut("procoresage", "Estimating", "Procore and accounting files", 4,
+    "Send the budget to Procore, and bring Procore lists and accounting "
+    "costs into the job, with files (no account or sign-in needed) or "
+    "with a live link.",
+    ["Takeoff > <b>Export Budget to Procore (Excel)</b>: in Procore open "
+     "Budget > Import and download the template, then pick it here and it "
+     "is filled in. The cost codes must match the project's in Procore. "
+     "Procore takes 500 lines an import; more are split into files.",
+     "Takeoff > <b>Export to Sage 300 Job Cost (CSV)</b> writes the same "
+     "budget for Sage, with a reversal file beside it.",
+     "Project Center, the project's menu > <b>Import RFIs from Procore</b> "
+     "or <b>Import Submittals from Procore</b>: export the list from "
+     "Procore as CSV and pick the file. Importing a newer export updates "
+     "the items already here; nothing is added twice.",
+     "Project Center, the project's menu > <b>Procore Sign-In and "
+     "Sync</b> is the live way to do the same: register an app once at "
+     "developers.procore.com (free), type its Client ID and Client Secret, "
+     "sign in, pick the project, and its RFIs and Submittals come in. It "
+     "only reads from Procore. Your IT department can turn it off.",
+     "Project Center > <b>Import Actual Costs from Accounting</b> reads a "
+     "job cost transaction list (Sage, QuickBooks or any CSV or Excel "
+     "with a cost code and an amount on each row) into Direct Costs. "
+     "Rows already brought in are skipped.",
+     "Project Center, the project's menu > <b>Accounting Link</b> is the "
+     "live way: pick QuickBooks Online, Sage 300 CRE (read on this PC; "
+     "Windows only) or Acumatica, sign in with your company's own keys "
+     "or sign-in, pick the job there and click Bring In Actual Costs. "
+     "It adds what is new, brings a changed cost up to date, and only "
+     "reads. Your IT department can turn the online ones off.",
+     "Takeoff > Estimating Tools > <b>Live Supplier Prices</b> asks ABC "
+     "Supply for your own account's prices with your company's own keys "
+     "and keeps them in a supplier price list file; Update Prices asks "
+     "again. Nothing is ordered.",
+     "Project Center > <b>Import Hours (Payroll or Time Clock)</b> reads "
+     "an hours export (date, employee, hours, and a cost code if it has "
+     "one) into Time Cards, one card a day, for someone to approve. A "
+     "day already brought in is skipped.",
+     "Project Center > Company Directory > <b>Add From This Job</b> adds "
+     "the companies already on the job (bidders, the project team, "
+     "subcontracts, costs) that your directory doesn't have yet."],
+    ["The file exchanges send nothing anywhere. The live Procore link "
+     "talks only to Procore, only after you sign in, and writes nothing "
+     "there. The accounting and supplier links are the same: each talks "
+     "only to its own service and only reads. Reading Sage 300 CRE "
+     "happens on the PC and uses no internet."],
+    practice=False)
 
 tut("bidding", "Estimating", "Bid tabs and bid leveling", 4,
     "Compare subcontractor bids line by line.",
@@ -913,6 +984,11 @@ tut("exports", "Working together", "Export: Excel, Word, CAD and images",
      "takeoff changes).",
      "Markups for another PDF program: File > <b>Export Markups "
      "(XFDF)</b>; Import Markups reads them back.",
+     "When another company sends back its marked-up copy of your set: "
+     "File > Import > <b>Merge Another Company's Markups</b> brings in "
+     "only the markups you don't already have, on a layer named for "
+     "them. The same copy, or a later one, can be merged again without "
+     "doubling anything. No server is used, only the file they sent.",
      "For people outside the company: File > Export > <b>External Issue "
      "(strip pricing)</b> keeps markups and removes prices, margins and job "
      "data.",

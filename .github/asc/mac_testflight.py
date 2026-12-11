@@ -1,7 +1,10 @@
 """TestFlight state of the Mac builds (Dec 8): which tester groups have
 them, internal/external state, encryption answer. With ADD=1, adds the
 newest valid Mac build to every internal group that doesn't have it
-(never submits anything for review). Never prints keys, emails, names."""
+(that never submits anything for review). With EXTERNAL_BUILD=<number>
+(Jon's yes, Dec 10, for Mac 1.1.63) that Mac build is also added to the
+external groups and sent to Apple's TestFlight beta review; this is not
+an App Store submission. Never prints keys, emails, names."""
 import base64, os, time
 import jwt, requests
 
@@ -52,3 +55,49 @@ for g in groups["data"]:
         r = call("POST", f"/v1/betaGroups/{g['id']}/relationships/builds",
                  {"data": [{"type": "builds", "id": target["id"]}]})
         print("  added Mac build", target["attributes"]["version"], "->", "ok" if r is not None else "FAILED")
+
+
+ext = (os.environ.get("EXTERNAL_BUILD") or "").strip()
+if ext:
+    b = next((m for m in mac if m["attributes"]["version"] == ext
+              and m["attributes"]["processingState"] == "VALID"), None)
+    if b is None:
+        print(f"EXTERNAL: Mac build {ext} isn't VALID yet; nothing done")
+    else:
+        rd = call("GET", f"/v1/apps/{aid}/betaAppReviewDetail") or {}
+        ra = (rd.get("data") or {}).get("attributes") or {}
+        print("beta review detail filled:",
+              {k: bool(v) for k, v in ra.items()})
+        locs = call("GET", f"/v1/builds/{b['id']}/betaBuildLocalizations") \
+            or {"data": []}
+        note = os.environ.get("WHATS_NEW") or ""
+        if note:
+            if locs["data"]:
+                r = call("PATCH",
+                         f"/v1/betaBuildLocalizations/{locs['data'][0]['id']}",
+                         {"data": {"type": "betaBuildLocalizations",
+                                   "id": locs["data"][0]["id"],
+                                   "attributes": {"whatsNew": note}}})
+            else:
+                r = call("POST", "/v1/betaBuildLocalizations", {"data": {
+                    "type": "betaBuildLocalizations",
+                    "attributes": {"locale": "en-US", "whatsNew": note},
+                    "relationships": {"build": {"data": {
+                        "type": "builds", "id": b["id"]}}}}})
+            print("what to test ->", "ok" if r is not None else "FAILED")
+        for g in groups["data"]:
+            if g["attributes"].get("isInternalGroup"):
+                continue
+            r = call("POST", f"/v1/betaGroups/{g['id']}/relationships/builds",
+                     {"data": [{"type": "builds", "id": b["id"]}]})
+            print(f"  external group {g['id'][:8]}: Mac build {ext} ->",
+                  "added" if r is not None else "FAILED")
+        r = call("POST", "/v1/betaAppReviewSubmissions", {"data": {
+            "type": "betaAppReviewSubmissions",
+            "relationships": {"build": {"data": {
+                "type": "builds", "id": b["id"]}}}}})
+        print("beta review submission ->",
+              (r["data"]["attributes"].get("betaReviewState")
+               if r else "FAILED or already submitted"))
+        d = call("GET", f"/v1/builds/{b['id']}/buildBetaDetail") or {}
+        print("now:", ((d.get("data") or {}).get("attributes") or {}))

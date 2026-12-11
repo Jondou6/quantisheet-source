@@ -7,6 +7,10 @@ Protocol (all messages go through the relay):
   request_snapshot / snapshot + snapshot_ops
                  a joining peer gets the host's document, plus the ids of the
                  ops already baked into it, then replays anything else
+  ended          the host stopped sharing: guests leave
+  who            {name, company, role}: who this is (Dec 10). Everyone says
+                 it again whenever the number of people changes, so each
+                 copy can list who is in the review
 
 Every client applies ops in the same Lamport order, and applying is
 idempotent (see app.annotate), so all copies converge without duplicates.
@@ -47,6 +51,23 @@ except ImportError:                     # headless use (tests)
             fn()
 
 
+def who_am_i(role="peer"):
+    """This person's name and company for the others' "who is here"."""
+    from .. import settings
+    name = company = ""
+    try:
+        name = str(settings.author() or "")
+    except Exception:                                     # noqa: BLE001
+        pass
+    try:
+        # the company details filled in for proposals (proposal.company)
+        company = str((settings.get("company") or {}).get("name") or "")
+    except Exception:                                     # noqa: BLE001
+        pass
+    return {"name": name[:60], "company": company[:60],
+            "role": "host" if role == "host" else "guest", "app": "desktop"}
+
+
 class CollabSession:
     def __init__(self, view, url, room="default", token=None, password=None,
                  host_name="peer", role="peer", on_status=None):
@@ -59,6 +80,7 @@ class CollabSession:
         post = self._gui.post
         self.client = CollabClient(
             url, room=room, token=token, password=password,
+            host=role == "host",
             on_snapshot=lambda data: post(lambda: self._on_snapshot(data)),
             on_peers=lambda n: post(lambda: self._on_peers(n)),
             on_cursor=lambda m: post(lambda: self._on_cursor(m)),
@@ -66,8 +88,11 @@ class CollabSession:
             on_connect=lambda: post(self._on_connect),
             on_error=lambda e: post(lambda: self._status(e)))
         self.peers = []
+        self.names = {}                     # client id -> "Name (Company)"
+        self.me = who_am_i(role)
         self._peer_count = 0
         self._applied = set()               # op ids reflected in view.doc
+        self.ended = False                  # the host ended the review
         self._have_snapshot = role == "host"
         self._force_next = False
         self._skip_snapshot_ops = False
@@ -76,7 +101,13 @@ class CollabSession:
         self.client.start()
 
     def stop(self):
-        self.client.stop()
+        # the host says the review is over, so guests' pages close it
+        # instead of waiting for a host who won't come back (Dec 10)
+        bye = None
+        if self.role == "host":
+            bye = {"type": "event", "name": "ended",
+                   "client_id": self.client.client_id, "payload": {}}
+        self.client.stop(bye)
 
     def _status(self, text):
         if self.on_status:
@@ -111,6 +142,13 @@ class CollabSession:
     def send_cursor(self, page, x, y):
         self.client.send_cursor(page, x, y)
 
+    def _send_who(self):
+        self.client.send_event("who", self.me)
+
+    def people(self):
+        """The others' names, for "3 other people are here: ..."."""
+        return sorted(n for n in self.names.values() if n)
+
     def _send_full_log(self):
         if self.log.ops:
             self.client.send_event("ops", {"ops": self.log.to_list()})
@@ -118,6 +156,7 @@ class CollabSession:
     # ---- inbound (always on the GUI thread) ----
     def _on_connect(self):
         self._status("connected")
+        self._send_who()
         self._send_full_log()               # covers anything sent while away
         if self.role == "peer" and not self._have_snapshot:
             self.client.send_event("request_snapshot")
@@ -161,6 +200,11 @@ class CollabSession:
     def _on_peers(self, count):
         prev, self._peer_count = self._peer_count, count
         self.peers = [f"peer{i}" for i in range(max(0, count - 1))]
+        if count != prev:
+            # someone came or went: everyone says who they are again, so
+            # the list never keeps a person who left
+            self.names = {}
+            self._send_who()
         if count > prev and prev:           # someone else joined
             self._send_full_log()
             # the host may have just arrived after us
@@ -183,7 +227,17 @@ class CollabSession:
         payload = msg.get("payload") or {}
         if not isinstance(payload, dict):
             return
-        if name == "request_snapshot" and self.role == "host":
+        if name == "who":
+            cid = str(msg.get("client_id") or "")
+            if cid and cid != self.client.client_id and len(self.names) < 200:
+                from .invite import display_name
+                self.names[cid] = display_name(payload) or "Guest"
+                self._status(f"connected — {self._peer_count} in room")
+        elif name == "ended" and self.role != "host":
+            self.ended = True
+            self.client.stop()
+            self._status("the person sharing ended the review")
+        elif name == "request_snapshot" and self.role == "host":
             self.push_document()
         elif name == "snapshot_incoming" and self.role != "host":
             self._force_next = bool(payload.get("force"))

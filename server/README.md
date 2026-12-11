@@ -4,6 +4,11 @@ The relay forwards markup changes between everyone in a session. Running it
 on a server lets people outside your office network work on the same set
 together, from QuantiSheet or the phone/tablet web app.
 
+(For live reviews alone - guests from another company joining from a
+browser - there is a free route that needs no server: the Cloudflare Worker
+in `../cloudflare/` (`review-relay-worker.js`). This folder is for a relay
+that also stores e-signature requests, project files and punch items.)
+
 Live sessions are only forwarded, never stored. The hub built into the
 relay (hub.py) does keep three things in DATA_DIR, because they must
 outlast a session:

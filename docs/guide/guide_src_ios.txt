@@ -1,8 +1,11 @@
 @h1 About this guide | about
 This guide lists what QuantiSheet can do on an iPad and an iPhone and shows, step by step, how to do the main jobs. It covers QuantiSheet through build {V}.
 The first screen of the app shows the build you have, under the name: for example "Version {STORE}".
-@if store<w6t
+@if ios store<w6t
 @note **Which build do I have?** The App Store app is build {STORE}. Tools added after that build are marked in this guide with **Next update**. They arrive in the App Store app with its next update. Everything not marked is in the app now.
+@endif
+@if android store<w6x
+@note **Which build do I have?** The Android app is build {STORE}. Tools added after that build are marked in this guide with **Next update**. They arrive with the app's next update. Everything not marked is in the app now.
 @endif
 Buttons are written like **Save PDF**. A path is written like **More tools > Estimate**: tap More tools, then Estimate.
 @h1 1. What QuantiSheet is on iPad and iPhone | what | samepage
@@ -11,18 +14,26 @@ QuantiSheet on an iPad or iPhone opens a plan or any other PDF, measures lengths
 - **One file is the job.** **Save Job** writes the PDF with your edits and your takeoff inside it. The same file opens in QuantiSheet on a Windows PC or a Mac, with the takeoff in it.
 - **The same numbers as the desktop.** The estimate, bid tools, calculators and PDF tools run the desktop program's own code on the device, so they give the same results.
 @h2 What you need
-- An iPad or an iPhone. The App Store page lists the oldest iOS and iPadOS it runs on.
-- Nothing else. There is nothing to add and nothing to set up.
+[ios] - An iPad or an iPhone. The App Store page lists the oldest iOS and iPadOS it runs on.
+[android] - An Android phone or tablet with Android 8.0 or later.
+[android] - An up-to-date **Android System WebView**, version 119 or later. Most devices have it. If yours is older, QuantiSheet says so when it starts: update Android System WebView (on some devices, Chrome) in your app store, then open QuantiSheet again.
+[ios] - Nothing else. There is nothing to add and nothing to set up.
+[android] - Nothing else. The app asks for no permissions, uses no network connection and needs no Google services.
 @h2 Install and update
-1. Install QuantiSheet from the App Store: search for QuantiSheet.
-1. Updates come through the App Store.
+[ios] 1. Install QuantiSheet from the App Store: search for QuantiSheet.
+[android] 1. Download the app from [[https://quantisheet.com/#android]] and open the downloaded file. The first time, Android asks you to allow your browser to install apps. QuantiSheet is not on Google Play yet.
+[ios] 1. Updates come through the App Store.
+[android] 1. To update, download the newer version from the same page and install it over the one you have. Your recent jobs and your signature are kept.
 1. The first screen shows your build under the name.
-QuantiSheet is open source under the GNU AGPL-3.0 license. **Source code (AGPL-3.0)** on the first screen, and at the bottom of **More** on an iPhone, links to the source code of your build.
-@img ios-iphone-start.jpg + ios-iphone-plan.jpg | iPhone: the first screen, and a plan open with the tools along the bottom | 30%
+[ios] QuantiSheet is open source under the GNU AGPL-3.0 license. **Source code (AGPL-3.0)** on the first screen, and at the bottom of **More** on an iPhone, links to the source code of your build.
+[android] QuantiSheet is open source under the GNU AGPL-3.0 license. **Source code (AGPL-3.0)** on the first screen, and at the bottom of **More** on a phone, opens the About box. It shows the app's version and build, and links to the source code of your build.
+[ios] @img ios-iphone-start.jpg + ios-iphone-plan.jpg | iPhone: the first screen, and a plan open with the tools along the bottom | 30%
+[android] @img android-phone-start.jpg + android-phone-plan.jpg | Phone: the first screen, and a plan open with the tools along the bottom | 30%
 
 @h1 2. Features at a glance | glance
 @h2 Open and view
-- Open a PDF from Files, iCloud Drive or any other place the Files picker shows.
+[ios] - Open a PDF from Files, iCloud Drive or any other place the Files picker shows.
+[android] - Open a PDF from another app with **Open with** or **Share**, or tap **Open** and pick it in Android's file picker.
 - Thumbnails, find, page up and down, go to a page, fit, zoom with the buttons, a pinch or a double tap.
 - Recent jobs are listed on the first screen, kept on this device only.
 - A phone remembers the zoom you left each file at.
@@ -31,15 +42,23 @@ QuantiSheet is open source under the GNU AGPL-3.0 license. **Source code (AGPL-3
 - Length, Area, Cut-out and Count, each under a name you type (Walls, Doors).
 - Move, Erase, Undo and Clear. Snap to the drawing's line ends.
 - Totals by name as you measure. **Quantities (CSV)** downloads them.
+- A page given a **separate vertical scale** on a computer (a profile drawn stretched) keeps it here: the scale line reads "vertical 5x" and lengths and areas use both scales. Setting one is done on a computer (Takeoff > Separate Vertical Scale); setting the page's scale again here takes it off.{{store<w6y| **Next update.**}}
+- **Copy As**: tap it, then tap a length or an area. **Outline as a Length** (or **As an Area** for a closed run) adds it again as the other kind and leaves the first. **Offset copy** adds a copy a distance you type **Outside** or **Inside** an area, or **Left** or **Right** of a run, under the name typed in Name or the same name. **Undo** takes the copy off. Wall area and volume copies are made on a computer.{{store<w6y| **Next update.**}}
+- **Tool Chest** keeps tools you reuse: each is a name and a kind of measurement. Tap one and the panel measures under that name. The computer's Takeoff set is built in (Interior Wall, Exterior Wall, Flooring, Ceiling, Doors, Outlets, Light Fixtures). **Save the Name in Use as a Tool** adds your own to My Tools, kept on this device. **Open a Tool Set File** takes a .qstools file saved from the computer's Tool Chest, or a Bluebeam .btx tool set. **Save My Tools as a File** makes a .qstools file the computer opens. A tool's colour, wall height, rise, depth and unit cost stay in the file and apply on a computer; volume, wall area and markup tools are listed as on a computer.{{store<w6y| **Next update.**}}
+- {{store<w6y|**Next update.** }}**3D Check** (in the takeoff panel) stands the page's takeoff up in 3D so mistakes show: areas are slabs, lengths are walls at the height you set, counts are posts. Drag to turn, or tap **Plan**, **Corner**, **Other Corner** or **Low**; **+** and **−** zoom. **Worth a look** lists an area measured twice, areas of one item that overlap and a run drawn twice; tap a line and its shapes turn red. It changes no quantity. The first time, it loads the estimating tools, which takes a moment.
 - Takeoff made in QuantiSheet on a computer shows when the job opens.
 @h2 Edit the PDF
 - Add text, white-out, redaction boxes, rectangles, ellipses, lines and arrows; draw with a finger; highlight; add a picture.
 - Change the PDF's own words: tap them, drag them, resize them or type over them.
 - Pages: delete, rotate, reorder and insert. Drag a thumbnail to move its page.{{store<w6u| Next update: tick pages and extract them as a new PDF.}}{{!store<w6u| Tick pages and extract them as a new PDF.}}
+- **Undo** and **Redo** for edits, signatures, stamps and page changes.{{store<w6x| **Next update.**}}
 - **Find & Redact**: find words, phone numbers, emails, card numbers or dates and redact them all.{{store<w6s| **Next update.**}}
 - **Password & Split**: password protect, remove security, split and extract.{{store<w6s| **Next update.**}}
 - **Make Searchable (OCR)**: scanned pages are read on the device so they can be searched.{{store<w6s| **Next update.**}}
-- **PDF Tools**: links, stamps, bookmarks, page clean-up and accessibility.
+- **PDF Tools**: links, stamps, bookmarks, page clean-up and accessibility.{{store<w6x| Next update: straighten tilted scans.}}{{!store<w6x| Straighten tilted scans.}}
+- **Translate Document**: a translated copy of a whole PDF, English to Spanish or Spanish to English, made on the device with nothing uploaded.{{store<w6y| **Next update.**}}
+[ios] - **Review with others**: start a live review of the PDF and invite anyone with a link they open in a browser, or join someone else's review.{{store<w6x| **Next update.**}}
+[android] - **Review with others**: join a live review from the invite link, in your phone's browser. The Android app itself has no internet permission, so it can't start one.
 @h2 Fill and sign
 - Signature and initials drawn once with a finger and kept on the device.
 - Fill Text, Check Mark and Date, placed with a tap.
@@ -57,47 +76,60 @@ QuantiSheet is open source under the GNU AGPL-3.0 license. **Source code (AGPL-3
 - **Top bar:** thumbnails, find, page up, the page number, page down, **Fit** and **More** (the three dots).
 - **Bottom bar:** **Open**, **Edit**, **Save PDF**, **Fill & Sign**, **Takeoff** and **More tools**.
 - **More tools** opens a sheet with Estimate, Service, Bid Tools, Bid Prep, PDF Tools and Calculators.
-- **More** (top right) opens a sheet with zoom, **Pages**, **Save Job**, **Print**, first and last page, rotate, **Service tools** and document properties.
+[ios] - **More** (top right) opens a sheet with zoom, **Pages**, **Save Job**, **Print**, first and last page, rotate, **Service tools** and document properties.
+[android] - **More** (top right) opens a sheet with zoom, **Pages**, **Save Job**, first and last page, rotate, **Service tools** and document properties. **Print** is listed there too, but the Android app cannot print (see 4.3).
 - **Zoom:** the minus and plus buttons at the lower right of the page, a pinch, or a double tap to zoom in and back.
-- Turn the phone on its side and a wide phone gets the iPad's layout.
-@img ios-iphone-more-tools.jpg + ios-iphone-edit.jpg | iPhone: More tools, and the editing tools in the bottom bar's place | 30%
+[ios] - Turn the phone on its side and a wide phone gets the iPad's layout.
+[android] - Turn the phone on its side and it gets the tablet's layout: the toolbar on top and Takeoff on the right.
+[ios] @img ios-iphone-more-tools.jpg + ios-iphone-edit.jpg | iPhone: More tools, and the editing tools in the bottom bar's place | 30%
+[android] @img android-phone-edit.jpg | Phone: the editing tools in the bottom bar's place | 30%
 @h2 On an iPad
 - **Top row:** the thumbnails button, then **Open**, **Edit**, **Save PDF**, **Fill & Sign**, **Takeoff**, **Estimate**, **Service** and **Bid Tools** as plain words. Search, save and the **>>** menu are small icons at the right.
-- **>> menu:** Print, first page, last page, rotate, Bid Prep, PDF Tools, Make Searchable and document properties.
+- **>> menu:** Print, first page, last page, rotate, Bid Prep, PDF Tools, Make Searchable, Translate Document and document properties.{{android| Print is listed, but the Android app cannot print (see 4.3).}}
 - **Edit on:** a rail of tools down the left side. The picked tool's options (shapes, font, size, colour) show in one strip under the top row.
 - **Takeoff on:** the takeoff column on the right.
 - **Zoom and pages:** at the lower right of the page.
-@img ios-ipad-takeoff.jpg | iPad: the tools along the top, the editing rail on the left and the takeoff column on the right | 56%
+[ios] @img ios-ipad-takeoff.jpg | iPad: the tools along the top, the editing rail on the left and the takeoff column on the right | 56%
+[android] @img android-tablet-takeoff.jpg | Tablet: the tools along the top and the takeoff column on the right | 72%
 
 @h1 4. How-to guides | howto
 @h2 4.1 Open a PDF and move around | h41
-1. Tap **Open a PDF** on the first screen, or **Open** at any time, and pick the file.
+1. Tap **Open a PDF** on the first screen, or **Open** at any time, and pick the file.{{android| Or, in another app such as your files or email app, choose **Open with** or **Share** and pick QuantiSheet.}}
 1. Swipe to scroll. Pinch to zoom, or use the minus and plus buttons. On an iPhone a double tap zooms in and back; **Fit** fits the page to the screen.
 1. Tap the thumbnails button to see every page; tap a page to go to it. On an iPhone the thumbnails fill the screen and close when you pick a page.
 1. Tap the magnifier to find words. If the pages are scans, the find bar offers **Scans? Make Searchable**{{store<w6s| (next update)}}.
 1. A job you saved before is listed under **Recent jobs** on the first screen. The list is kept on this device; removing a job from the list does not touch the saved file.
 @h2 4.2 Set the scale and measure | h42
 1. Tap **Takeoff**. On an iPhone the takeoff strip opens above the bottom bar; on an iPad it is the column on the right.
-1. **Set the scale first.** If the sheet has a scale printed on it, QuantiSheet shows "This page says ..." with **Use it**. Otherwise pick one from **Set scale...**, or tap **By two points**, tap both ends of a dimension you know, type its length and tap **Set**. Tick **for every page** when the whole set is at one scale.
+1. **Set the scale first.** If the sheet has a scale printed on it, QuantiSheet shows "This page says ..." with **Use it**. Otherwise pick one from **Set Scale...**, or tap **Calibrate** (named **By two points** in the web version), tap both ends of a dimension you know, type its length and tap **Set**. Tick **for every page** when the whole set is at one scale.
 1. Type a name in **Name** (Walls, Doors). Measurements with the same name are added together.
 1. **Length:** tap along the run, then tap **Done**. **Area:** tap each corner, then **Done**. **Count:** tap each one.
 1. **Cut-out:** tap **Cut-out** and outline the part to take out of an area. A long press on a measured area offers Cut-out too.
 1. **Move** drags a point, **Erase** removes a measurement, **Undo** takes back the last step and **Clear** removes everything on the job (it asks first).
 1. **Snap to the drawing's line ends** pulls your taps onto the ends of the drawing's lines. Untick it for free taps.
 The totals list under the tools adds up by name as you go.
-@img ios-iphone-takeoff.jpg | iPhone: the takeoff strip, with the scale first | 30%
+[ios] @img ios-iphone-takeoff.jpg | iPhone: the takeoff strip, with the scale first | 30%
+[android] @img android-phone-takeoff.jpg | Phone: the takeoff strip, with the scale first | 30%
 @h2 4.3 Save your work | h43
-- **Save Job** downloads the job: the PDF with your edits and your takeoff inside it. Open that file again here, or in QuantiSheet on a computer, and the takeoff is there. Use this to keep working later. (iPhone: **More > Save Job**, or Save Job in the editing tools; iPad: in the takeoff column and on the editing rail.)
-- **Save PDF** downloads the PDF with your edits, signatures and redactions written in.
-- **Quantities (CSV)** downloads the totals for a spreadsheet.
-- **Save for QuantiSheet** downloads a small file to put beside the PDF on a computer. QuantiSheet takes the measurements in when it opens that PDF and works the quantities out itself.
-iOS asks where to save each download; pick a folder in Files.
+[ios] - **Save Job** downloads the job: the PDF with your edits and your takeoff inside it. Open that file again here, or in QuantiSheet on a computer, and the takeoff is there. Use this to keep working later. (iPhone: **More > Save Job**, or Save Job in the editing tools; iPad: in the takeoff column and on the editing rail.)
+[android] - **Save Job** saves the job: the PDF with your edits and your takeoff inside it. Open that file again here, or in QuantiSheet on a computer, and the takeoff is there. Use this to keep working later. (Phone: **More > Save Job**, or Save Job in the editing tools; tablet: in the takeoff column and on the editing rail.)
+[ios] - **Save PDF** downloads the PDF with your edits, signatures and redactions written in.
+[android] - **Save PDF** saves the PDF with your edits, signatures and redactions written in.
+[android] - **Where Save PDF and Save Job put the file:** if you opened the PDF with Android's file picker, or from an app that shares the original, QuantiSheet writes over the original file and says **Saved**. If the PDF came to QuantiSheet as a copy, if Android refuses the write, or if you opened it from **Recent jobs**, a box offers **Save to device...** or **Share...** instead. Keep a copy of the original when you need it unchanged.
+[ios] - **Quantities (CSV)** downloads the totals for a spreadsheet.
+[android] - **Quantities (CSV)** saves the totals for a spreadsheet.
+[ios] - **Save for QuantiSheet** downloads a small file to put beside the PDF on a computer. QuantiSheet takes the measurements in when it opens that PDF and works the quantities out itself.
+[android] - **Save for QuantiSheet** saves a small file to put beside the PDF on a computer. QuantiSheet takes the measurements in when it opens that PDF and works the quantities out itself.
+[ios] iOS asks where to save each download; pick a folder in Files.
+[android] For every other file (the CSV, a workbook, a report) Android offers **Save to device...**, which asks where to keep it, or **Share...**, which sends it to another app.
+[android] - **Print:** the Android app cannot print from inside. Save or share the PDF and print it from another app.
 @h2 4.4 Edit the PDF | h44
 Tap **Edit**. The tools show along the bottom on an iPhone and down the left side on an iPad: **Done**, **Select**, **Text**, **White-out**, **Redact**, **Shapes**, **Draw**, **Highlight**, **Image**, **Delete**, **Save Job**, **Save PDF** and **Pages**.
 - **Text:** tap empty paper and type. Pick the font, size and colour in the options strip.
 - **White-out:** drag a box to cover what is there in white. The words under it stay in the file; use Redact to remove them for good.
 - **Shapes:** rectangle, ellipse, line and arrow. **Draw** draws with a finger and **Highlight** highlights words or draws a highlight; both have colour and thickness in the options strip. **Image** adds a picture.
 - **Select** picks something you added, to move it; **Delete** removes it.
+- {{store<w6x|**Next update.** }}**Undo** takes back the last step and **Redo** puts it back, one step at a time, in the order you worked: text you typed or changed, a shape, a white-out or redaction box, a drawing, a highlight, a picture, a move, a delete. With a keyboard, Ctrl+Z and Ctrl+Y do the same (Command on an Apple keyboard). Opening another PDF starts the list again.
 - Tap **Done** when you finish, then **Save PDF** or **Save Job**.
 @h2 4.5 Change the PDF's own words | h45
 1. Tap **Edit**, then **Text**.
@@ -112,13 +144,16 @@ One finger still scrolls the page while Text is on. Words on sheets turned a qua
 - {{store<w6u|**Next update.** }}**Extract:** tick the box on each page you want, then tap **Extract N pages**. They are saved as a new PDF, in the order and turned the way the window shows them. With nothing ticked it saves the picked page. The open PDF is not changed, and the new file is checked before it is offered.
 - In the thumbnails, hold a page and drag it to move it. Holding it at the edge of the list scrolls the list.
 - **Save PDF** writes the new order. Takeoff stays on its page.
+- {{store<w6x|**Next update.** }}**Undo** in the editing tools puts the pages back as they were before **Apply** or a dragged thumbnail, with the takeoff on its pages and your edits still editable. The same goes for a stamp, a clean-up in PDF Tools, or Make Searchable. QuantiSheet keeps a copy of the PDF for each of these steps; on a very large set only the newest ones are kept, and Undo stops there.
 - **Rotate** in **More** or **>>** turns the view only; Pages turns the PDF itself.
 @h2 4.7 Fill and sign | h47
 1. Tap **Fill & Sign**. Its tools take the bottom bar's place: **Done**, **Signature**, **Initials**, **Fill Text**, **Check Mark**, **Date**, **Delete**, **Save PDF**, **Change Signature** and **Change Initials**.
 1. The first time, **Signature** opens a pad. Draw with your finger and tap **Save**. It is kept on this device, so you draw it once.
 1. Tap the page where the signature goes. Drag it to move it, drag its round corner to resize it, and tap its red x to delete it.
 1. **Fill Text** types on a line, **Check Mark** ticks a box and **Date** puts today's date. Tap a text twice to change it.
-1. Tap **Save PDF** to download the signed PDF.
+1. {{store<w6x|**Next update.** }}**Undo** takes back the last thing you placed, moved or deleted, and **Redo** puts it back.
+[ios] 1. Tap **Save PDF** to download the signed PDF.
+[android] 1. Tap **Save PDF** to save the signed PDF.
 A swipe still scrolls the page while a tool is picked; only a tap places something. These are drawn signatures, the kind you make with a pen. They are not certificate-based digital signatures.
 @h2 4.8 Redact | h48
 - **Redact** (editing tools): drag a box over what has to go. **Save PDF** removes what is under each box: the text, the line art touching it, the picture under it and any form field, markup or link over it.
@@ -148,9 +183,12 @@ OCR is a best guess, in English only for now. It can misread a letter (I for l, 
 @h2 4.11 PDF Tools | h411
 **PDF Tools** (iPhone: **More tools**; iPad: the **>>** menu or the takeoff column) opens five tabs:
 - **Links:** every link in the PDF; link words; make web addresses clickable; turn QR codes into links; remove web links; save the list.
-- **Stamps:** your own stamps (kept on this device) and the standard ones (Received, Reviewed, Approved as Noted and others), placed in a corner of the page with one tap.
+- **Stamps:** your own stamps (kept on this device) and the standard ones (Received, Reviewed, Approved as Noted and others), placed in a corner of the page with one tap.{{store<w6x| Next update:}} A word stamp with **{number}** or **{letter}** in its words counts up by itself each time it is placed (1, 2, 3 or A, B, C); **Next Number** sets where it starts.
 - **Bookmarks:** move, nest, rename and sort; make one every few pages; import them from text.
 - **Pages:** delete blank pages, trim white margins, find duplicates, reverse the order, count the words.
+- {{store<w6x|**Next update.** }}**Pages > Straighten Scanned Pages** turns scanned pages that went through the scanner crooked level. The scan is turned, not re-made, so it gets no blurrier. It lists each page with its tilt before and after. Pages with markups are left alone, and **Undo** in the editing tools puts the pages back. The first time, it loads its measuring tool (about 13 MB), which takes a moment.
+- {{store<w6y|**Next update.** }}**Pages > Compare Revisions** compares the open PDF with another issue of the same set. Pick the other PDF and say which is newer. Sheets are paired by sheet number and lined up, and you get a list of the sheets that changed and a comparison PDF to save: the older drawing red, the newer green, what did not change dark, and a cloud on each change. Everything runs on the device and the open PDF is only read. Up to 60 sheets at a time; a large set takes a few minutes on a phone.
+- {{store<w6y|**Next update.** }}**Pages > Read Aloud** opens a small bar at the bottom of the screen. **This Page** reads the page's words out loud with the device's own voice, **To the End** carries on page by page and shows the page being read, and **Pause** and **Stop** do what they say. Pick a voice and a speed; they are kept on the device. Nothing is sent anywhere. A scanned page has no words until Make Searchable has run. If the device's browser has no voice, the bar says so.
 - **Accessibility:** the title and language, the tags in reading order, and descriptions for pictures (alt text).
 @h2 4.12 Estimate | h412
 1. Tap **Estimate** (iPhone: **More tools > Estimate**). The first time it takes a moment while the estimating engine loads.
@@ -195,24 +233,71 @@ The structural calculators are preliminary and for estimating only. The engineer
 @h2 4.17 Service tools | h417
 Tap **Service** (iPhone: **More tools > Service**, or **Service tools** on the first screen; no PDF has to be open). The windows are the desktop's: Service Work Order, Service Agreements, Maintenance Checklist, Agreement Visit Calendar, Refrigerant Log, Backflow Test Report, Flat-Rate Pricebook, Truck Stock, Tech Recommendations, T&M Tag, Build-to-Service Handover, Dispatch Board, Customer History, Good / Better / Best Quotes, Tune-up Planner, Warranty Registrations, Changeout Proposal, Load Report and Service Settings.
 - Their records are kept on this device.
-- An invoice can be shared as a PDF through the iPhone's own share sheet (Mail and the rest), for example to your office. Nothing goes through a server.
+[ios] - An invoice can be shared as a PDF through the iPhone's own share sheet (Mail and the rest), for example to your office. Nothing goes through a server.
+[android] - An invoice can be saved to the device as a PDF, or sent on with **Share...** (to your email app and the rest), for example to your office. Nothing goes through a server.
 @h2 4.18 Work with QuantiSheet on a computer | h418
 - **From the device to the computer:** **Save Job** and open the file in QuantiSheet on a Windows PC or a Mac. Your measurements come in and QuantiSheet works the quantities out itself.
 - **From the computer to the device:** open a PDF saved by QuantiSheet. Its lengths, areas, cut-outs and counts show, with the page scales.
 - **Follow a shared plan:** when someone shares a document from QuantiSheet on a computer with Live Collaboration, point the camera at the code they show to follow along and mark up.
+@h2 4.19 Review with others | h419
+A live review lets people outside your company see a PDF and mark it up with you, from a link they open in a browser. They install nothing and need no account.
+@if ios
+{{store<w6x|**Next update.** }}To start a review of the PDF you have open:
+1. Tap **Edit**, then **Review** (iPhone: **⋯ > Review with others**).
+1. Type your name and company, then tap **Start the review**.
+1. Tap **Copy link** or **Share...** and send the link by email or text. Guests open it in any browser on a computer, tablet or phone.
+1. The window lists who has joined, by name and company, and each markup the guests make: what it is, its page, who made it, and a note's words.
+1. Tap **Add the markups to my PDF** to write them into your PDF as real PDF markups, each with its author. **Save PDF** keeps them. Adding twice never doubles a markup.
+1. If you change the PDF during the review, tap **Send my latest copy to everyone**.
+1. Tap **Stop sharing** when you are done. The guests' browsers say the review has ended and the link stops working.
+- You can close the window while the review runs. A **Review** button at the bottom left brings it back. Keep QuantiSheet open: the review runs from it.
+- Guests can highlight, draw a box and add a note. Markups of other kinds, made by a guest using QuantiSheet on a computer, show on everyone's screens during the review but can't be written into the PDF here; the window says how many.
+- A PDF of up to 96 MB can be reviewed this way. Split a bigger one first, or start the review from QuantiSheet on a computer.
+To join a review someone else started, tap the link they sent you. Or paste it under **Joining someone else's review?** in the same window and tap **Join**.
+@note Starting a review is the one thing in this app that sends your PDF off the device. It passes through QuantiSheet's review server, encrypted, to the people who have the link, and the server keeps no copy. Nothing is sent until you tap **Start the review**. It needs an internet connection.
+@endif
+@if android
+The Android app has no internet permission, so it can't start a review or join one itself. It was built that way so nothing leaves your phone.
+- **To join a review:** tap the invite link in the email or text you were sent. It opens in your phone's browser, and you can highlight, draw a box and add a note there.
+- **To start a review:** use QuantiSheet on a computer: **Tools > Live Collaboration > Share with people outside the office**.
+- In the app, **⋯ > Review with others** says the same.{{store<w6x| **Next update.**}}
+@endif
+
+@h2 4.20 Translate a document | h420
+{{store<w6y|**Next update.** }}**Translate Document** (iPhone: **More tools**; iPad: the **>>** menu) makes a translated copy of the open PDF.
+1. Pick the language the PDF is in and the language you want. English to Spanish and Spanish to English are included.
+2. Pick all pages, this page, or a page range, then tap **Translate**.
+3. The first time, the app loads the language files (about 25 MB). After that it works with no connection.
+4. The copy is saved with the language in its name, such as "Specs (Spanish).pdf". The open PDF is not changed.
+- The words are replaced where they sit. Drawings, pictures, lines, tables and the page layout stay. Text that does not fit is made a little smaller.
+- The translation is done on the device with the translator from Firefox. Nothing is uploaded. **Stop** keeps the pages already done.
+- A scan has no words to translate. Run **Make Searchable** first. Words inside pictures, slanted text, bookmarks and markup comments are not translated.
+- QuantiSheet on Windows and Linux also translates French, Portuguese, German, Chinese, Vietnamese, Korean and Polish, using the AI set up on the computer.
+@note This is machine translation and it can be wrong, numbers and dimensions included. The original document governs. The copy carries a small line saying so.
 
 @h1 5. Only on Windows and Mac | diff
 The iPad and iPhone version has the takeoff, editing, estimate, bid and service tools above. These are on the Windows and Mac versions only:
-- Automatic takeoff: Auto Scale across a set, Auto Area, rooms, walls and doors, Count Symbol and Count by Label, AI Takeoff, Check Takeoff and Trade Takeoff.
+- Automatic takeoff: Auto Scale across a set, Auto Area, rooms, walls and doors, Count Symbol, Count by Label and Count From a Typed List, AI Takeoff, Check Takeoff and Trade Takeoff.
+- **Count Fittings on Drawn Runs** (bends, tees, crosses and risers/drops on the lengths you drew). Like automatic takeoff, its counting code is kept out of the web files this app is made of. Lengths drawn here are counted when the job is opened on a computer.
+- **Open from OneDrive, SharePoint or Google Drive** with Save Back to the Cloud. On a phone or tablet, open cloud files through the device's own file picker instead: OneDrive, Google Drive and Dropbox show there once their apps are installed.
 - Project Center (RFIs, submittals, punch list, daily logs, schedule, cost), the Bid Board, bid packages and the Company Directory.
-- Compare revisions side by side, digital signatures and signature requests, the Action Wizard, export to other file types, and the Tool Chest.
-- Undo and redo for edits. Takeoff has its own **Undo**; an edit is removed with **Delete**.
+- **Flooring Layout** (roll seams and tile counts for one floor; it is one of the takeoff engines, which stay on the computer).
+- **Client Page** (making the folder of files for a client needs the computer's folders; the page it makes opens fine on a phone or tablet).
+- **Ask the Project** with its Question Sets and spoken answers (it reads the whole job folder and uses the AI on the computer).
+- Comparing revisions side by side in two panes and slip-sheeting a new issue under your takeoff (the red and green comparison PDF is in this app: **PDF Tools > Pages > Compare Revisions**), digital signatures and signature requests (with their signing templates and Bulk Send; people you send to can still sign on a phone or tablet in any browser), the Action Wizard and export to other file types.
+@if store<w6x
+- Undo and redo for edits, until the next update. Takeoff has its own **Undo**; an edit is removed with **Delete**.
+@endif
+- Importing AutoCAD DWG and DXF drawings. A DWG needs a converter program installed on a computer, which a phone, a tablet or a web page cannot run.
 - The export to civil estimating programs.
+- The live links to accounting (QuickBooks Online, Acumatica, Sage 300 CRE) and live supplier prices from ABC Supply. Those services do not let an app that runs as a web page call them directly, and the links fill the Project Center, which is not in this version. A supplier's price list file still works on the computer.
+- **Ask AI to Make Changes** and the other AI helpers. This version has no AI, so nothing you open is sent to an AI service.
 The Windows guide and the Mac guide list all of these.
 
 @h1 6. Tips, FAQ and troubleshooting | faq
-**Is my drawing uploaded anywhere?** No. The PDF is opened from the device and stays on it. There is no account and no server behind the app.
-**My quantities look wrong.** Check the scale first. Use **By two points** on a dimension you know. A half-size print makes a printed scale wrong.
+[android] **Is my drawing uploaded anywhere?** No. The PDF is opened from the device and stays on it. There is no account and no server behind the app. The Android app has no network permission at all.
+[ios] **Is my drawing uploaded anywhere?** No. The PDF is opened from the device and stays on it. There is no account and no server behind the app.{{!store<w6x| The one exception is a review you start yourself with **Review with others**: that sends the PDF, encrypted, to the people you invite, and the review server keeps no copy.}}
+**My quantities look wrong.** Check the scale first. Use **Calibrate** on a dimension you know. A half-size print makes a printed scale wrong.
 **The measuring tools do nothing.** Set a scale first; the scale row is at the top of the takeoff strip.
 **A tool says "Open a PDF first".** Tap it and pick a file, or tap **Open**.
 **I closed the app. Is my takeoff gone?** Takeoff is kept on the device for each file until you clear it, and a job you saved is under Recent jobs. To be safe, tap **Save Job** before you leave: the file has everything in it.
@@ -220,6 +305,9 @@ The Windows guide and the Mac guide list all of these.
 **Estimate, Bid Tools or PDF Tools takes a while to open.** The first time in a session, the engine that runs the desktop's code has to load. After that it is quick.
 **Save PDF says the PDF is locked.** A password-protected PDF cannot be edited and saved. Remove its security first{{store<w6s| (Password & Split, next update)}}.
 **Can I sign with a certificate?** Not here. Fill & Sign makes drawn signatures. Certificate signatures are in the Windows and Mac versions.
+[android] **QuantiSheet says it needs a newer Android System WebView.** Update **Android System WebView** (on some devices, **Chrome**) in your app store, then open QuantiSheet again.
+[android] **Print does nothing.** The Android app cannot print from inside. Save or share the PDF and print it from another app.
+[android] **Save PDF asked me where to save.** The PDF came to QuantiSheet as a copy, or Android would not let it write over the original. Pick **Save to device...** and choose the folder.
 @h2 Tips
 - Set the scale and tick **for every page** before the first measurement.
 - Name every group before you measure, so the totals read well.
@@ -228,7 +316,9 @@ The Windows guide and the Mac guide list all of these.
 
 @h1 7. Help and support | help
 - QuantiSheet is developed and published by {PUBLISHER}.
+- This guide: **Features & How-To Guide** on the first screen, and in **More** on an iPhone.{{store<w6w| **Next update.**}}
 - QuantiSheet's site: [[https://quantisheet.com/]]
 - The privacy policy: [[https://quantisheet.com/privacy.html]]
-- The source code of your build: **Source code (AGPL-3.0)** on the first screen.
+[ios] - The source code of your build: **Source code (AGPL-3.0)** on the first screen.
+[android] - The source code of your build: **Source code (AGPL-3.0)** on the first screen opens the About box, which links to it.
 When you report a problem, give the build shown on the first screen, the device, and what you tapped.

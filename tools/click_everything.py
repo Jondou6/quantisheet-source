@@ -25,7 +25,8 @@ if os.path.isdir(r"C:\Windows\Fonts"):
 SKIP = {"Exit", "Close Tab", "Print", "Start Relay (host on this computer)",
         "Live Collaboration", "Make Searchable (OCR)", "Sign",
         "AI: Summarize", "AI: Redline", "AI: Spec-Check",
-        "AI: Translate Markups", "AI: Find RFIs & Questions",
+        "AI: Translate Markups", "AI: Translate Document",
+        "AI: Find RFIs & Questions",
         "Escalation (BLS)", "Open Recent",
         # start other programs or the browser (left open, they held the
         # runner's output pipe overnight Oct 21-22)

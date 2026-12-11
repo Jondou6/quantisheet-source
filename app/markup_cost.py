@@ -14,6 +14,8 @@ import logging
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QToolButton
 
+from .dmoney import c2 as _c2
+
 log = logging.getLogger(__name__)
 
 MOST = 300          # more selected than this: not priced on every click
@@ -21,7 +23,7 @@ EACH = 25           # up to this many are also priced one by one
 
 
 def _money(v):
-    return f"-${-v:,.2f}" if v < 0 else f"${v:,.2f}"
+    return f"-${_c2(-v):,.2f}" if v < 0 else f"${_c2(v):,.2f}"
 
 
 def job_markup(doc):

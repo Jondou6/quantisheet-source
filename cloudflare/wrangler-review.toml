@@ -1,0 +1,29 @@
+# The review relay: guests outside the office join a live review from a
+# browser (see README.md). Workers FREE plan. Deploy from this folder:
+#   npx wrangler deploy -c wrangler-review.toml
+name = "quantisheet-review"
+main = "review-relay-worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = false
+routes = [{ pattern = "review.quantisheet.com", custom_domain = true }]
+
+# the page a guest's browser opens: QuantiSheet's own phone page
+# (.assetsignore there leaves out the pages that need a project hub)
+[assets]
+directory = "../app/collab/web"
+binding = "ASSETS"
+# the Worker sees every request first: a WebSocket to "/" is a review,
+# anything else is handed to the page files
+run_worker_first = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "ReviewRoom"
+
+# SQLite-backed: the only kind the Free plan has
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ReviewRoom"]
+
+# [vars]
+# OPEN_TOKEN = "..."   # only to make opening a room need a token as well

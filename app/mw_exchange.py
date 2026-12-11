@@ -753,6 +753,45 @@ class ExchangeMixin:
         self._flash(msg)
         return out
 
+    def import_dwg(self, path=None, out=None, what=None):
+        """An AutoCAD DWG as PDF ready for takeoff (Dec 10): a free
+        converter on this computer makes a DXF copy in a scratch folder
+        (dwg.py) and that is imported as any DXF is. The DWG is only
+        read."""
+        import shutil
+        import tempfile
+        from . import dwg
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Import AutoCAD DWG", "", "AutoCAD DWG (*.dwg)")
+            if not path:
+                return None
+        if not dwg.converter():
+            QMessageBox.information(self, "Import AutoCAD DWG", dwg.HOW)
+            return None
+        if out is None:
+            base = os.path.splitext(path)[0]
+            out = base + ".pdf"
+            if os.path.exists(out):
+                out = base + " (from DWG).pdf"
+            out, _ = QFileDialog.getSaveFileName(
+                self, "Save the Drawing as PDF", out, "PDF (*.pdf)")
+            if not out:
+                return None
+        work = tempfile.mkdtemp(prefix="qs-dwg-")
+        try:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                copy = dwg.to_dxf(path, work)
+            except dwg.DwgError as ex:
+                QApplication.restoreOverrideCursor()
+                QMessageBox.warning(self, "Import AutoCAD DWG", str(ex))
+                return None
+            QApplication.restoreOverrideCursor()
+            return self.import_dxf(copy, out, what)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
     def import_dxf(self, path=None, out=None, what=None):
         """A DXF drawing as PDF ready for takeoff: model space on one
         sheet at a standard scale with its layers, or the paper space

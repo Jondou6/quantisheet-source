@@ -312,3 +312,50 @@ def test_no_vendor_names_in_the_importer():
             text = f.read().lower()
         for w in words:
             assert w.lower() not in text, (rel, w)
+
+
+# ---- 12-digit unit cost line numbers (made-up prices) ------------
+
+def test_line_numbers_keep_each_line_apart(tmp_path):
+    import csv as _csv
+    p = tmp_path / "lines.csv"
+    with open(p, "w", newline="", encoding="utf-8") as f:
+        w = _csv.writer(f)
+        w.writerow(["Line Number", "Description", "Unit", "Crew",
+                    "Daily Output", "Labor Hours", "Material", "Labor",
+                    "Equipment", "Total", "Total Incl O&P"])
+        w.writerow(["03 31 13.35 0300", "Concrete, 3000 psi", "C.Y.", "",
+                    "", "", "150.00", "", "", "150.00", "165.00"])
+        w.writerow(["03 31 13.35 0350", "Concrete, 3500 psi", "C.Y.", "",
+                    "", "", "155.00", "", "", "155.00", "170.50"])
+        w.writerow(["33113350400", "Concrete, 4000 psi", "C.Y.", "", "",
+                    "", "160.00", "", "", "160.00", "176.00"])
+        w.writerow(["092910302050", "Gypsum board, 5/8 in", "S.F.", "2 Carp",
+                    "2000", "0.008", "0.45", "0.40", "", "0.85", "1.20"])
+    head, rows = priceimport.read(str(p))
+    m = priceimport.guess_mapping(head)
+    assert m["code"] == 0 and m["output"] == 4 and m["hours"] == 5
+    assert priceimport.has_line_numbers(head, m)
+    res = priceimport.build(head, rows, m, "Line Test", "Made-up cost data",
+                            "2026")
+    assert res["imported"] == ["03 31 13.35 0300", "03 31 13.35 0350",
+                               "03 31 13.35 0400", "09 29 10.30 2050"]
+    assert not res["needs_code"] and not res["warnings"]
+    b = res["book"]
+    assert b.get("03 31 13.35 0350")["material"] == 155.0
+    assert b.get("09 29 10.30 2050")["labor"] == 0.008
+    assert costbook.division_of("03 31 13.35 0300") == "03"
+    assert [r["status"] for r in priceimport.preview(head, rows, m)] == \
+        ["ok"] * 4
+
+
+def test_bare_twelve_digits_are_not_a_code_elsewhere():
+    # a barcode in a "Code" column is not taken for a line number
+    assert priceimport.normalize_code("092910302050") == ""
+    assert priceimport.normalize_code("092910302050", lines=True) == \
+        "09 29 10.30 2050"
+    assert priceimport.line_number("03 31 13.35 0300") == "03 31 13.35 0300"
+    assert priceimport.line_number("03-31-13.35-0300") == "03 31 13.35 0300"
+    assert priceimport.line_number("99 31 13.35 0300") == ""
+    assert priceimport.line_number("03 31 13.35") == ""
+    assert priceimport.normalize_code("03 31 13.35") == "03 31 13.35"

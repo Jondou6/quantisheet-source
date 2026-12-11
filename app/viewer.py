@@ -1722,18 +1722,22 @@ class PdfView(QWidget):
             pass
         elif self.tool == "trace_outline":
             from . import trace_outline
-            text = trace_outline.readout(ppts, scale["ppu"], scale["unit"],
+            text = trace_outline.readout(takeoff.real_pts(ppts, scale),
+                                         scale["ppu"], scale["unit"],
                                          takeoff.fmt)
         elif self.tool in ("measure_area", "measure_cutout",
                            "measure_volume"):
-            v = takeoff.polygon_area(ppts) / scale["ppu"] ** 2
+            v = takeoff.polygon_area(
+                takeoff.real_pts(ppts, scale)) / scale["ppu"] ** 2
             text = f"{_c2(v):,.2f} sq {scale['unit']}"
         elif self.tool in ("measure_radius", "measure_diameter"):
-            v = takeoff.path_length(ppts) / scale["ppu"]
+            v = takeoff.path_length(
+                takeoff.real_pts(ppts, scale)) / scale["ppu"]
             text = ("R " if self.tool == "measure_radius" else "\u2300 ") + \
                 takeoff.fmt(v, scale["unit"])
         else:
-            v = takeoff.path_length(ppts) / scale["ppu"]
+            v = takeoff.path_length(
+                takeoff.real_pts(ppts, scale)) / scale["ppu"]
             text = takeoff.fmt(v, scale["unit"])
         painter.setPen(QPen(QColor(0, 0, 0)))
         pos = self._q(at) + QPointF(12, -8)
@@ -2948,6 +2952,12 @@ class PdfView(QWidget):
             for k in choices:
                 cm.addAction(measure_tools.CONVERT[k],
                              lambda x=k: self.convert_selected(x))
+            dm = m.addMenu("Duplicate As")
+            for k in choices:
+                dm.addAction(measure_tools.CONVERT[k],
+                             lambda x=k: self.convert_selected(x, keep=True))
+        if measure_tools.offset_choices(sel):
+            m.addAction("Offset Copy…", self.offset_dialog)
         if self.selected and not self.multi:
             m.addAction("Copy Several Times…", self.multiply_dialog)
         if sel and sel["run"] and len(sel["annot"].vertices or []) >= 3:
@@ -2999,9 +3009,91 @@ class PdfView(QWidget):
         return measure_tools.set_wall(self, wall["height"],
                                       wall["openings"])
 
-    def convert_selected(self, to):
+    def offset_dialog(self):
+        """Right-click > Offset Copy (Dec 10): a copy of the selected
+        measurement a set distance outside or inside it (a run: to its
+        left or right), measured at its new size."""
+        from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox,
+                                       QFormLayout, QLabel, QLineEdit)
         from . import measure_tools
-        n = measure_tools.convert(self, to)
+        sel = measure_tools.selected_measure(self)
+        sides = measure_tools.offset_choices(sel)
+        if not sides:
+            return 0
+        pts = [fitz.Point(q) for q in (sel["annot"].vertices or [])]
+        sc = self.scale(at=pts)
+        if not sc:
+            QMessageBox.information(self, "Offset Copy",
+                                    "Set the page's scale first.")
+            return 0
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Offset Copy")
+        form = QFormLayout(dlg)
+        tip = QLabel(
+            "Makes a copy of this measurement a set distance away from it "
+            "and measures the copy: a footing outside a slab edge, a "
+            "setback inside a property line, a second run beside the "
+            "first." + ("" if sel["polygon"] else
+                        " Left and Right are as you face the way the run "
+                        "was drawn."))
+        tip.setWordWrap(True)
+        form.addRow(tip)
+        dist = QLineEdit(self.style.get("offset_text", ""))
+        dist.setPlaceholderText(f"2', 6\", 0.5 m (plain numbers are "
+                                f"{sc['unit']})")
+        dist.setAccessibleName("Distance")
+        form.addRow("Distance:", dist)
+        side = QComboBox()
+        side.addItems(list(sides))
+        side.setAccessibleName("Side")
+        form.addRow("Side:", side)
+        name = QLineEdit(sel["group"])
+        name.setAccessibleName("Name of the copy")
+        form.addRow("Name of the copy:", name)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        form.addRow(bb)
+        self._offset_dlg = (dlg, dist, side, name)
+        if dlg.exec() != QDialog.Accepted:
+            return 0
+        return self.offset_selected(dist.text(), side.currentText(),
+                                    name.text().strip())
+
+    def offset_selected(self, text, side, name=None):
+        from . import measure_tools
+        sel = measure_tools.selected_measure(self)
+        if not sel:
+            return 0
+        sc = self.scale(at=[fitz.Point(q)
+                            for q in (sel["annot"].vertices or [])])
+        got = takeoff.parse_length(str(text))
+        if not sc or not got or got[0] <= 0:
+            QMessageBox.information(self, "Offset Copy",
+                                    "Enter a distance, for example 2'.")
+            return 0
+        self.style["offset_text"] = str(text)
+        n = measure_tools.offset_copy(
+            self, takeoff.convert(got[0], got[1], sc["unit"]), side,
+            name or None)
+        if n == -1:
+            QMessageBox.information(
+                self, "Offset Copy", "This shape has no room for a copy "
+                "that far inside it. Try a smaller distance.")
+            return 0
+        if n:
+            self.status.emit(f"Offset copy added {side.lower()} · Ctrl+Z "
+                             "takes it off")
+        return n
+
+    def convert_selected(self, to, keep=False):
+        from . import measure_tools
+        n = measure_tools.convert(self, to, keep=keep)
+        if n and keep:
+            self.status.emit(
+                f"Added a {measure_tools.CONVERT[to]} on the same points · "
+                "the first measurement is still there")
+            return n
         if n == -1:
             QMessageBox.information(
                 self, "Convert To", "This area has cutouts taken out of it. "
@@ -3899,7 +3991,8 @@ class PdfView(QWidget):
         tag = annotate.tag_of(parent)
         if not tag:
             return 0
-        value = takeoff.polygon_area(ppts) / sc["ppu"] ** 2
+        value = takeoff.polygon_area(
+            takeoff.real_pts(ppts, sc)) / sc["ppu"] ** 2
         color = list(parent.colors.get("stroke") or self._color("add_polygon"))
         payload = {"pts": [[q.x, q.y] for q in ppts], "color": color,
                    "fill": [1, 1, 1], "dashes": True, "width": 1.2,
@@ -3989,6 +4082,7 @@ class PdfView(QWidget):
                                  else "add_polygon"))
         group = self.style.get("subject") or ""
         pts = [[q.x, q.y] for q in ppts]
+        ppts = takeoff.real_pts(ppts, sc)     # a separate vertical scale
         if mtype == "length":
             plan = takeoff.path_length(ppts) / sc["ppu"]
             mtype, value = measure_extra.run_value(plan, extra)
@@ -4382,7 +4476,8 @@ class PdfView(QWidget):
         ppts = [annotate.to_page(self.pg, q) for q in self._pts]
         sc = self.scale(at=ppts)
         if sc and len(self._pts) >= 2:
-            self.status.emit(trace_outline.readout(ppts, sc["ppu"],
+            self.status.emit(trace_outline.readout(
+                takeoff.real_pts(ppts, sc), sc["ppu"],
                                                    sc["unit"], takeoff.fmt))
         return added
 

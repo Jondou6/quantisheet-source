@@ -334,8 +334,74 @@
     return -1;
   }
 
+  // Offset Copy (Dec 10, as the desktop's): the points of a line parallel
+  // to pts, d away. A run: d > 0 is left of the way it was drawn. A closed
+  // shape: d > 0 outside, d < 0 inside; null when there is no room inside.
+  // PDF coordinates (y up). Sharp corners are mitred, a hairpin cut short.
+  const MITER = 4;
+  function offsetPoints(pts, d, closed) {
+    const P = [];
+    for (const p of pts) {
+      const q = P[P.length - 1];
+      if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6) P.push([p[0], p[1]]);
+    }
+    if (closed && P.length > 3 &&
+        Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 1e-6) P.pop();
+    const n = P.length;
+    if (n < (closed ? 3 : 2) || !d) return null;
+    const area2 = (pp) => pp.reduce((t, a, i) => {
+      const b = pp[(i + 1) % pp.length];
+      return t + a[0] * b[1] - b[0] * a[1];
+    }, 0);
+    // y up: a positive sum is anticlockwise, where left of travel is inside
+    if (closed && area2(P) > 0) d = -d;
+    const normals = [];
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const a = P[i], b = P[(i + 1) % n];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      normals.push([-(b[1] - a[1]) / L, (b[0] - a[0]) / L]);
+    }
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      let n1, n2;
+      if (closed) { n1 = normals[(i - 1 + n) % n]; n2 = normals[i]; }
+      else if (i === 0) n1 = n2 = normals[0];
+      else if (i === n - 1) n1 = n2 = normals[n - 2];
+      else { n1 = normals[i - 1]; n2 = normals[i]; }
+      let bx = n1[0] + n2[0], by = n1[1] + n2[1], scale;
+      const k = bx * n1[0] + by * n1[1];
+      if (k < 2 / (MITER * MITER)) {
+        const bl = Math.hypot(bx, by);
+        if (bl < 1e-9) { bx = n1[0]; by = n1[1]; scale = d; }
+        else { bx /= bl; by /= bl; scale = d * MITER; }
+      } else {
+        scale = d / k;
+      }
+      out.push([P[i][0] + bx * scale, P[i][1] + by * scale]);
+    }
+    if (closed) {
+      if (area2(P) * area2(out) <= 0) return null;
+      for (let i = 0; i < n; i++) {
+        const a = P[i], b = P[(i + 1) % n], c = out[i], e = out[(i + 1) % n];
+        if ((b[0] - a[0]) * (e[0] - c[0]) + (b[1] - a[1]) * (e[1] - c[1]) <= 0) return null;
+      }
+    }
+    return out;
+  }
+  const FEET = { ft: 1, in: 1 / 12, yd: 3, m: 1 / 0.3048, cm: 1 / 30.48, mm: 1 / 304.8 };
+
   function scaleFor(page) {
     return state.scales[page] || state.everyPage || null;
+  }
+
+  // A separate vertical scale set on a computer (sc.ppu_y, Dec 10: a
+  // profile drawn stretched): the points in the real world's proportions,
+  // so a length over sc.ppu comes out right whichever way it runs
+  // (takeoff.real_pts on the desktop). One scale: the points as they are.
+  function realPts(pts, sc) {
+    if (!sc || !(sc.ppu_y > 0) || Math.abs(sc.ppu_y - sc.ppu) <= 1e-9 * sc.ppu) return pts;
+    const k = sc.ppu / sc.ppu_y, side = sc.y_axis === "x";
+    return pts.map((p) => (side ? [p[0] * k, p[1]] : [p[0], p[1] * k]));
   }
 
   // A preview only: QuantiSheet's own figure is the one that counts.
@@ -344,10 +410,10 @@
     const sc = scaleFor(mark.page);
     if (!sc) return "no scale";
     if (mark.type === "length") {
-      return (pathLength(mark.pts) / sc.ppu).toFixed(2) + " " + sc.unit;
+      return (pathLength(realPts(mark.pts, sc)) / sc.ppu).toFixed(2) + " " + sc.unit;
     }
     return (mark.type === "cutout" ? "Cutout -" : "") +
-      (polygonArea(mark.pts) / (sc.ppu * sc.ppu)).toFixed(2) +
+      (polygonArea(realPts(mark.pts, sc)) / (sc.ppu * sc.ppu)).toFixed(2) +
       " sq " + sc.unit;
   }
 
@@ -386,8 +452,8 @@
           : !sc ? "?" : type === "length" ? sc.unit : "sq " + sc.unit;
       const key = type + "|" + (group || "") + "|" + unit;
       const size = type === "count" ? 1 : !sc ? 0
-        : type === "length" ? pathLength(m.pts) / sc.ppu
-          : polygonArea(m.pts) / (sc.ppu * sc.ppu);
+        : type === "length" ? pathLength(realPts(m.pts, sc)) / sc.ppu
+          : polygonArea(realPts(m.pts, sc)) / (sc.ppu * sc.ppu);
       const row = rows.get(key) || { type, group: group || "", unit,
                                      value: 0, n: 0 };
       row.value += of ? -size : size;
@@ -673,6 +739,14 @@
       }
       return;
     }
+    if (state.tool === "copy") {
+      const i = markAt(state.marks, page, pt,
+                       8 / (view(page).viewport.scale || 1));
+      const m = i >= 0 ? state.marks[i] : null;
+      state.pick = m && (m.type === "length" || m.type === "area") ? i : -1;
+      showCopy();
+      return;
+    }
     if (state.tool === "count") {
       state.marks.push({ page, type: "count", pts: [pt], group: group() });
       changed();
@@ -751,9 +825,79 @@
     drawAll();
   }
 
+  // Copy As (Dec 10): the measurement clicked, again as the other kind
+  // (an area's outline as a length, a closed run as an area) or as an
+  // offset copy a set distance outside, inside or beside it
+  function showCopy() {
+    const box = panel && panel.querySelector("#qsCopy");
+    if (!box) return;
+    const m = state.tool === "copy" && state.pick >= 0 ? state.marks[state.pick] : null;
+    box.hidden = !m;
+    if (!m) return;
+    const area = m.type === "area";
+    const as = box.querySelector("#qsCopyAs");
+    as.textContent = area ? "Outline as a Length" : "As an Area";
+    as.hidden = !area && m.pts.length < 3;
+    const side = box.querySelector("#qsCopySide");
+    const want = area ? ["Outside", "Inside"] : ["Left", "Right"];
+    if (side.options.length !== 2 || side.options[0].value !== want[0]) {
+      side.innerHTML = "";
+      for (const w of want) {
+        const o = document.createElement("option");
+        o.value = o.textContent = w;
+        side.appendChild(o);
+      }
+    }
+    box.querySelector("#qsCopyWhat").textContent =
+      (m.group || "(no name)") + (area ? ", area" : ", length") +
+      ". The copy takes the name typed above, or keeps this one.";
+  }
+
+  function copyAs() {
+    const m = state.marks[state.pick];
+    if (!m) return;
+    const pts = m.pts.map((p) => [p[0], p[1]]);
+    const name = group() || m.group;
+    if (m.type === "area") {
+      pts.push([pts[0][0], pts[0][1]]);
+      state.marks.push({ page: m.page, type: "length", pts, group: name });
+    } else {
+      const n = pts.length;
+      if (n > 3 && Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) < 1) pts.pop();
+      if (pts.length < 3) return;
+      state.marks.push({ page: m.page, type: "area", pts, group: name });
+    }
+    changed();
+    say("Added. The first measurement is still there; Undo takes the copy off.");
+  }
+
+  function copyOffset() {
+    const m = state.marks[state.pick];
+    if (!m) return;
+    const sc = scaleFor(m.page);
+    if (!sc) { say("Set the scale first."); return; }
+    const typed = parseLength(panel.querySelector("#qsCopyDist").value);
+    if (!typed || !(typed.value > 0)) { say("Enter a distance, for example 2'."); return; }
+    const feet = typed.value * (FEET[typed.unit || sc.unit] || 1);
+    let d = feet / (FEET[sc.unit] || 1) * sc.ppu;
+    const side = panel.querySelector("#qsCopySide").value;
+    if (side === "Inside" || side === "Right") d = -d;
+    const got = offsetPoints(m.pts, d, m.type === "area");
+    if (!got) {
+      say(m.type === "area" ? "This shape has no room for a copy that far " +
+        "inside it. Try a smaller distance." : "This run can't be offset.");
+      return;
+    }
+    state.marks.push({ page: m.page, type: m.type, pts: got, group: group() || m.group });
+    changed();
+    say("Offset copy added " + side.toLowerCase() + ". Undo takes it off.");
+  }
+
   function setTool(tool) {
     finish();
     state.tool = state.tool === tool ? null : tool;
+    state.pick = -1;
+    showCopy();
     state.at = null;
     // a PDF editing tool (text, drawing...) steps aside for takeoff
     if (state.tool && app.pdfViewer && app.pdfViewer.annotationEditorMode > 0) {
@@ -824,6 +968,9 @@
           : t === "calibrate" ? "Click the two ends of a known dimension."
             : t === "erase" ? "Click a measurement to remove it. Click " +
               "Erase again when done."
+              : t === "copy" ? "Click a length or an area to copy it " +
+                "as the other kind, or a set distance away. Click Copy As " +
+                "again when done."
               : t === "move" ? "Drag a corner of a measurement to where " +
                 "it should be. Click Move again when done."
             : typeof window !== "undefined" && window.QS_WEB
@@ -845,7 +992,9 @@
     const page = (app.page || 1) - 1;
     const sc = scaleFor(page);
     panel.querySelector("#qsScaleNow").textContent = sc
-      ? "Page " + (page + 1) + " scale: " + sc.name
+      ? "Page " + (page + 1) + " scale: " + sc.name +
+        (sc.ppu_y > 0 && sc.ppu_y !== sc.ppu
+          ? " \u00b7 vertical " + (sc.ppu_y >= sc.ppu ? +(sc.ppu_y / sc.ppu).toFixed(3) + "x" : "1/" + +(sc.ppu / sc.ppu_y).toFixed(3) + "x") : "")
       : "Page " + (page + 1) + ": no scale set";
     suggest(page, !!sc);
     const list = panel.querySelector("#qsTotals");
@@ -961,9 +1110,19 @@
       "<button data-tool='count' style=\"" + btn + "\">Count</button>" +
       "<button data-tool='move' style=\"" + btn + "\">Move</button>" +
       "<button data-tool='erase' style=\"" + btn + "\">Erase</button>" +
+      "<button data-tool='copy' title='Copy a measurement as the other " +
+      "kind, or a set distance outside, inside or beside it' style=\"" +
+      btn + "\">Copy As</button>" +
       "<button id='qsDone' style=\"" + btn + "\">Done</button>" +
       "<button id='qsUndo' style=\"" + btn + "\">Undo</button>" +
       "<button id='qsClear' style=\"" + btn + "\">Clear</button></div>" +
+      "<div id='qsCopy' hidden style='margin-top:6px;border-top:1px solid " +
+      "#e0e6e5;padding-top:4px'><div id='qsCopyWhat' style='margin-bottom:" +
+      "4px'></div><button id='qsCopyAs' style=\"" + btn + "\"></button>" +
+      "<div style='margin-top:4px'>Offset copy: <input id='qsCopyDist' " +
+      "size='6' placeholder=\"2'\" aria-label='Offset distance'> " +
+      "<select id='qsCopySide' aria-label='Side'></select> " +
+      "<button id='qsCopyOff' style=\"" + btn + "\">Add</button></div></div>" +
       "<div id='qsTotals' style='margin-top:6px;" +
       "border-top:1px solid #e0e6e5;padding-top:4px'></div>" +
       "<div id='qsHint' style='margin-top:6px;color:#4d5f5c'></div>";
@@ -1001,9 +1160,12 @@
     // finishes a length or area without a double-click (a finger can't
     // double-click reliably; Enter does the same on a keyboard)
     panel.querySelector("#qsDone").addEventListener("click", () => finish());
+    panel.querySelector("#qsCopyAs").addEventListener("click", copyAs);
+    panel.querySelector("#qsCopyOff").addEventListener("click", copyOffset);
     panel.querySelector("#qsUndo").addEventListener("click", () => {
       if (state.now && state.now.pts.length) state.now.pts.pop();
       else state.marks.pop();
+      if (state.pick >= state.marks.length) { state.pick = -1; showCopy(); }
       changed();
     });
     let sure = 0;
@@ -1129,7 +1291,7 @@
     module.exports = { pathLength, polygonArea, PRESETS, data, totals,
                        state, markAt, parseLength, scaleInText, lineEnds,
                        gridOf, nearest, square, cornerAt, PALETTE,
-                       colorFor };
+                       colorFor, offsetPoints, realPts };
     return;
   }
   document.addEventListener("webviewerloaded", () => {
@@ -1189,6 +1351,7 @@
     state.everyPage = null;
     for (const sc of (d && d.scales) || []) {
       const v = { ppu: sc.ppu, unit: sc.unit, name: sc.name || "" };
+      if (sc.ppu_y > 0 && sc.ppu_y !== sc.ppu) { v.ppu_y = sc.ppu_y; v.y_axis = sc.y_axis === "x" ? "x" : "y"; }
       if (sc.all) state.everyPage = v;
       else state.scales[sc.page] = v;
     }
@@ -1211,6 +1374,21 @@
                          { pts: m.pts.map((p) => [p[0], p[1]]) })),
                        stop: () => { if (state.tool) setTool(state.tool); },
                        remapPages,
+                       // the whole takeoff as text, and put back from it
+                       // (the web version's Undo of a page change)
+                       snapshot: () => JSON.stringify({ scales: state.scales, everyPage: state.everyPage,
+                                                        marks: state.marks }),
+                       restore: (text) => {
+                         const d = JSON.parse(text);
+                         state.now = null;
+                         state.hover = null;
+                         state.scales = d.scales || {};
+                         state.everyPage = d.everyPage || null;
+                         state.marks = d.marks || [];
+                         snaps.clear();
+                         keep();
+                         if (app && app.pdfViewer) drawAll();
+                       },
                        count: () => state.marks.length,
                        open: () => { if (panel) { dock(true); showPanel(); } },
                        // measure with an assembly (the web's Assemblies

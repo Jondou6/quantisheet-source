@@ -126,9 +126,6 @@ def test_the_web_build_carries_its_guide(tmp_path):
         "build_web_app", os.path.join(root, "tools", "build_web_app.py"))
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
-    if not hasattr(tool, "GUIDE_NAME"):
-        import pytest
-        pytest.skip("the web app's guide button isn't on the Mac branch")
     out = tool.build(str(tmp_path / "dist"))
     pdf = os.path.join(out, "help", tool.GUIDE_NAME)
     assert os.path.isfile(pdf)
@@ -141,3 +138,14 @@ def test_the_web_build_carries_its_guide(tmp_path):
               encoding="utf-8").read()
     assert "qsWebGuideBig" in js
     assert '"../../help/' + tool.GUIDE_NAME + '"' in js
+    # the Android app opens a guide of its own, which ships beside it
+    pdf = os.path.join(out, "help", tool.GUIDE_ANDROID_NAME)
+    assert os.path.isfile(pdf)
+    d = fitz.open(pdf)
+    text = "".join(p.get_text() for p in d)
+    d.close()
+    assert "Android phones and tablets" in text
+    assert "iPhone" not in text and "iPad" not in text
+    assert "Next update" not in text
+    assert '"../../help/' + tool.GUIDE_ANDROID_NAME + '"' in js
+    assert "window.QSAndroid" in js

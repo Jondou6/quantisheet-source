@@ -1254,9 +1254,9 @@ class HomePage(QWidget):
         cards = QHBoxLayout()
         cards.setSpacing(12)
 
-        def card(n, label, key=None, chip=None, warn=False):
-            f = _Card(lambda: self.center.show_tool(key, chip)
-                      if key else None)
+        def card(n, label, key=None, chip=None, warn=False, click=None):
+            f = _Card(click or (lambda: self.center.show_tool(key, chip)
+                                if key else None))
             col = (theme.color("danger") if warn and n else
                    theme.color("text")).name()
             lay = QVBoxLayout(f)
@@ -1284,6 +1284,12 @@ class HomePage(QWidget):
         except Exception:                                 # noqa: BLE001
             urgent = []
         card(len(urgent), "Delay notices due", "delay", warn=True)
+        # bid follow-up emails due today, every open bid package
+        from . import followups_today as _fu
+        n_fu = _fu.count(self.store)
+        if n_fu:
+            card(n_fu, "Bid follow-ups due", warn=True,
+                 click=lambda: _fu.run(self.center))
         card(sum(1 for r in self.store.list("rfi")
                  if r.get("status") == "Open"), "Open RFIs", "rfi", "Open")
         card(sum(1 for r in self.store.list("submittal")
@@ -1624,6 +1630,29 @@ class ProjectCenter(QMainWindow):
         m.addAction("Check subcontract terms…", self.check_terms)
         m.addAction("Photos…", self.photo_library)
         m.addAction("Allowances…", self.allowances)
+        m.addSeparator()
+        from .. import procore_ui as _pc
+        m.addAction("Import RFIs from Procore…",
+                    lambda: _pc.import_log(self, "rfi"))
+        m.addAction("Import Submittals from Procore…",
+                    lambda: _pc.import_log(self, "submittal"))
+
+        def _procore_live():
+            from .. import procore_api_ui
+            return procore_api_ui.open_dialog(self)
+        m.addAction("Procore Sign-In and Sync…", _procore_live)
+        from . import cost_import as _ci
+        m.addAction("Import Actual Costs from Accounting…",
+                    lambda: _ci.run_dialog(self))
+
+        def _acct_live():
+            from .. import acct_link_ui
+            return acct_link_ui.open_dialog(self)
+        m.addAction("Accounting Link…",
+                    _acct_live)
+        from . import time_import as _ti
+        m.addAction("Import Hours (Payroll or Time Clock)…",
+                    lambda: _ti.run_dialog(self))
         m.addSeparator()
         m.addAction("Back Up This Job…", self.backup_job)
         m.addAction("Restore a Job Backup…", self.restore_job)

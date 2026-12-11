@@ -369,3 +369,65 @@ def test_pages_has_extract_for_the_ticked_pages():
     from app import webapi
     assert "extract_picked" in webapi.CALLS
 
+
+
+def test_translate_document_ships_with_its_engine_and_asks_no_other_site(
+        tmp_path, monkeypatch):
+    """Translate Document on the web (web-translate.js, Dec 10): the
+    desktop's page work (app/translate_doc.py through app/
+    webapi_translate.py) and, for the words, the Bergamot engine and
+    Mozilla's language models from the build's own translate/ folder -
+    every file pinned by sha256 (tools/translate_models.json), nothing
+    from another site, the PDF's words never sent anywhere. Without the
+    files the build still works and has no Translate button.
+    (tools/web_test/translate_run.js plays it, really translating, on a
+    desktop, iPad and iPhone.)"""
+    tool = _tool()
+    assert "web-translate.js" in tool.SCRIPTS
+    assert {"app.translate_doc", "app.webapi_translate"} <= set(
+        tool.web_modules())
+    monkeypatch.setenv("QS_TRANSLATE", str(tmp_path / "none"))
+    out = tool.build(str(tmp_path / "dist"))
+    assert os.path.isfile(os.path.join(out, "web-translate.js"))
+    assert not os.path.isdir(os.path.join(out, "translate"))
+    with open(os.path.join(out, "version.json"), encoding="utf-8") as f:
+        assert "translate" not in json.load(f)
+    with open(os.path.join(out, "pdfjs", "web", "viewer.html"),
+              encoding="utf-8") as f:
+        assert "web-translate.js?v=" in f.read()
+    js = _read("web_app", "web-translate.js")
+    for word in ("XMLHttpRequest", "sendBeacon", "WebSocket", "localStorage",
+                 "http://", "https://", "cdn"):
+        assert word not in js, word
+    # every fetch is for a file of this same site
+    assert js.count("fetch(") == js.count("fetch(site(")
+    assert "Nothing is uploaded" in js and "secondCheck(" in js
+    assert "which governs" in js
+    # the phone's More tools and the >> menu's icon
+    phone = _read("web_app", "web-phone.js")
+    assert '"qsWebTranslate"' in phone and "qsWebTranslate: SVG(" in phone
+    assert "qsTranslateMenu:" in _read("web_app", "web-qs.js")
+    # the files are pinned: the engine and, for each of eight languages,
+    # a model to and from English
+    man = tool.translate_manifest()
+    assert len(man["engine"]["sha256"]) == 64
+    assert len(man["pairs"]) == 16 and man["default_pairs"] == ["en-es",
+                                                                "es-en"]
+    for pair, info in man["pairs"].items():
+        kinds = [f["kind"] for f in info["files"]]
+        assert kinds.count("model") == 1 and kinds.count("lex") == 1
+        assert 1 <= kinds.count("vocab") <= 2, pair
+        assert all(len(f["sha256"]) == 64 and f["bytes"] > 1000
+                   for f in info["files"])
+    assert set(man["languages"]) == {p.split("-")[1] for p in man["pairs"]
+                                     } | {"en"}
+
+
+def test_a_changed_translation_file_stops_the_build(tmp_path, monkeypatch):
+    tool = _tool()
+    src = tmp_path / "translate"
+    src.mkdir()
+    (src / tool.translate_manifest()["engine"]["name"]).write_bytes(b"not it")
+    monkeypatch.setenv("QS_TRANSLATE", str(src))
+    with pytest.raises(SystemExit, match="sha256"):
+        tool.translate_files(str(tmp_path / "out"))

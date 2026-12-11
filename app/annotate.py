@@ -1885,7 +1885,10 @@ def _set_vertices(page, p):
                 ppu = sc["ppu"] if sc else None
             from . import measure_extra
             extra = measure_extra.read(doc, new)
-            value = _reshaped_value(mtype, old_value, old_pts, pts, ppu,
+            from . import takeoff as _tk
+            value = _reshaped_value(mtype, old_value,
+                                    _tk.real_pts(old_pts, sc),
+                                    _tk.real_pts(pts, sc), ppu,
                                     extra, sc["unit"] if sc and
                                     extra.get("to") else None) \
                 if ppu else None
@@ -1950,7 +1953,8 @@ def _set_measure(page, p):
                 continue
             extra.pop("show", None)
             base = sc["unit"]
-            plan = takeoff.path_length(pts) / sc["ppu"]
+            plan = takeoff.path_length(
+                takeoff.real_pts(pts, sc)) / sc["ppu"]
             mtype, value = measure_extra.run_value(plan, extra)
             value, unit = measure_extra.to_units(mtype, value, base, extra)
         elif mtype == "volume" and extra.get("show"):
@@ -2317,8 +2321,12 @@ def scale_at(doc, pno, pts=None, scales=None, viewports=None):
             cy = sum(q[1] for q in pts) / len(pts)
             for vp in reversed(vps):            # the last drawn wins
                 if fitz.Rect(vp["rect"]).contains(fitz.Point(cx, cy)):
-                    return {"ppu": vp["ppu"], "unit": vp.get("unit", "ft"),
-                            "name": vp.get("name", ""), "viewport": True}
+                    got = {"ppu": vp["ppu"], "unit": vp.get("unit", "ft"),
+                           "name": vp.get("name", ""), "viewport": True}
+                    if vp.get("ppu_y"):        # a separate vertical scale
+                        got["ppu_y"] = vp["ppu_y"]
+                        got["y_axis"] = vp.get("y_axis", "y")
+                    return got
     scales = read_scales(doc) if scales is None else scales
     return scales.get(pno)
 
@@ -2352,6 +2360,20 @@ def _set_jobdata(doc, p):
     return True
 
 
+def _vertical_scale(p, ppu):
+    """{"ppu_y", "y_axis"} from a set_scale payload that gives a separate
+    vertical scale (Dec 10: a road or pipe profile drawn 1" = 20'
+    horizontal, 1" = 4' vertical), else {}. "y_axis" is the page axis the
+    sheet's vertical runs along: "x" on a page turned on its side."""
+    try:
+        py = float(p.get("ppu_y") or 0)
+    except (TypeError, ValueError):
+        return {}
+    if py <= 0 or abs(py - ppu) <= 1e-9 * ppu:
+        return {}
+    return {"ppu_y": py, "y_axis": "x" if p.get("y_axis") == "x" else "y"}
+
+
 def _set_scale(doc, pno, p):
     import json
     scales, damaged = _read_all_scales(doc)
@@ -2378,6 +2400,7 @@ def _set_scale(doc, pno, p):
             vps.append({"name": name, "rect": [_c2(x) for x in r],
                         "ppu": ppu, "unit": str(vp.get("unit", "ft"))[:12],
                         "label": str(vp.get("label", ""))[:40]})
+            vps[-1].update(_vertical_scale(vp, ppu))
         entry["viewports"] = vps
     else:
         try:
@@ -2396,6 +2419,7 @@ def _set_scale(doc, pno, p):
                              "unit": str(p.get("unit", "ft"))[:12]}
                 if p.get("name"):
                     scales[i]["name"] = str(p["name"])[:40]
+                scales[i].update(_vertical_scale(p, ppu))
                 geo = p.get("geo")              # an aerial page's location
                 if isinstance(geo, dict) and i == pno:
                     try:

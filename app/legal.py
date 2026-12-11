@@ -306,6 +306,13 @@ encrypted.</li>
 <li><b>Project sharing, live collaboration and signature requests</b> go
 through the server you or your company set up (the relay). Whoever runs
 that server holds that data.</li>
+<li><b>Reviews with people outside the office</b>: when you choose Share
+with people outside the office, the PDF, the markups, and the names and
+companies people give pass through QuantiSheet's review server
+(review.quantisheet.com, run on Cloudflare) to the people who have your
+link. The server keeps none of it: it passes it along while the review
+is open and forgets the review when everyone has left. Anyone with the
+link can see that PDF until you stop sharing.</li>
 <li><b>Send with QuantiLink</b>: the files you choose to send go to your
 office's own QuantiLink server, together with your name (so the office
 can see who sent them). Whoever runs that server holds those files. The
@@ -335,12 +342,30 @@ Owner Report fetches the weather and forecast (Open-Meteo) by itself when
 the project has a location set.</li>
 <li><b>Dropbox</b>: files you choose to send to or bring in from Dropbox go
 through your own Dropbox account, under Dropbox's terms.</li>
+<li><b>OneDrive, SharePoint and Google Drive</b> (File &gt; Copies &amp;
+Cloud, only after your company sets its own app ID and you sign in): files
+you choose to open from or save to them go through your own Microsoft or
+Google account, under that company's terms. The sign-in is kept on your
+computer.</li>
 <li><b>Site and address lookups</b> (aerial images, flood zones, wetlands,
 addresses) send the address or map area you look up to public U.S.
 government services (USGS, Census, FEMA, U.S. Fish and Wildlife).</li>
 <li><b>Package status</b> (Package Tracker &gt; Check Status, only with a
 carrier's keys you entered) sends just the tracking number to that
 carrier (UPS, FedEx, USPS or DHL).</li>
+<li><b>Procore link</b> (Project Center &gt; Procore Sign-In and Sync, only
+with your company's own Procore app keys and after you sign in) reads the
+RFIs and Submittals of the project you pick from Procore. It sends your
+sign-in to Procore and nothing from your drawings or estimates, and
+writes nothing there.</li>
+<li><b>Accounting and supplier links</b> (Project Center &gt; Accounting
+Link for QuickBooks Online and Acumatica; Estimating Tools &gt; Live
+Supplier Prices for ABC Supply; only with your company's own keys or
+sign-in for that service) read the costs of the job you pick, your item
+costs, and your own prices for the items you ask about. They send your
+sign-in and the item numbers you price to that service and nothing from
+your drawings or estimates, and write nothing there. Reading Sage 300 CRE
+happens on your PC and uses no internet.</li>
 <li><b>Links that open your web browser</b> (videos, code references,
 carrier tracking pages, permit offices, the source code) take you to
 those websites, which have their own privacy rules.</li>
@@ -360,7 +385,7 @@ signing key, carrier keys and Back Office data. They stay where they are
 saved; keep them somewhere private.</p>
 {_updates_html()}
 <p>IT can turn off the weather, site lookups, price indexes, DocuSign,
-Dropbox, Send with QuantiLink, package status and automatic error reports
+Dropbox, the other cloud drives, Send with QuantiLink, package status and automatic error reports
 for everyone, each by its own setting or all at once (the OfflineMode
 setting){_updates_it()}, the AI features (DisableAI) and Claude or
 another AI service with your own key (DisableCloudAI).</p>

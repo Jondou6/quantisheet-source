@@ -59,7 +59,9 @@ with the new snapshot). The public history is only these snapshot commits.
 ## What the export leaves out
 
 - `server/data/`
-- `app/onboard.py`
+- `app/onboard.py` (always private, Jon's decision Dec 9 2026: it holds
+  the unlock-code secret, the sign-in salt and the domain fingerprint.
+  The export has no way to add it, and `--add` refuses it.)
 - `tools/unlock_code.py`
 - `.env*`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `company_*.json`
 - anything else `.gitignore` covers
@@ -90,3 +92,8 @@ and the scan does not fail on it.
 The scan also rejects a 32-byte binary secret, the private Windows
 username, a Windows profile path (a drive letter, then a Users directory),
 and any path on the never-publish list.
+
+It also rejects a built-in key: a name that says secret, salt, token,
+password, fingerprint, unlock or private key, set to a literal of 16 or
+more key-like characters. The finding names the file, the line and the
+name, never the value. Move the value out of the source; do not publish.

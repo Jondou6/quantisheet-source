@@ -1,6 +1,6 @@
 // Offline cache for the app shell and the PDF viewer library.
 // (Browsers only run service workers on https:// or localhost pages.)
-const CACHE = 'quantisheet-v5';   // v5: attachments by header (Nov 6)
+const CACHE = 'quantisheet-v6';   // v6: says so when nobody is sharing (Dec 10)
 const MAX_ENTRIES = 60;   // keep the offline cache small
 const ASSETS = ['./index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 

@@ -105,7 +105,9 @@ def find(path, kind="Words or phrases", text="", whole_word=False,
                 break
             # a hair bigger than the letters, so their edges go too
             box = to_pdf(doc[pno], fitz.Rect(r) + (-0.5, -0.5, 0.5, 0.5))
-            hits.append({"page": pno, "rect": [round(v, 2) for v in box]})
+            # page points, not money: 3 places (round(x, 2) is kept for
+            # cents alone, which go through dmoney)
+            hits.append({"page": pno, "rect": [round(v, 3) for v in box]})
         return {"hits": hits, "pages": len({h["page"] for h in hits}),
                 "more": more}
     finally:

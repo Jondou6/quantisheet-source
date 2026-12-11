@@ -164,3 +164,11 @@ def test_crash_checkbox_is_passed_to_the_report(monkeypatch, tmp_path):
     monkeypatch.setattr(diagnostics, "bundle", spy)
     issue_report.build("x", None, folder=str(tmp_path / "f"), crashes=False)
     assert seen["crashes"] is False
+
+
+def test_reports_go_to_the_support_address():
+    """Jon, Dec 10: Report a Problem uses the support address Help > About
+    gives, not a personal one."""
+    from app import issue_report, legal
+    assert issue_report.SUPPORT_EMAIL == "support@quantisheet.com"
+    assert issue_report.SUPPORT_EMAIL == legal.PUBLISHER["contact"]

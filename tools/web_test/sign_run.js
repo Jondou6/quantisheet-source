@@ -61,7 +61,7 @@ async function editOff(page) {
     await page.waitForTimeout(300);
   }
 }
-const SIGN = ['Done', 'Signature', 'Initials', 'Fill Text', 'Check Mark', 'Date', 'Delete', 'Save PDF',
+const SIGN = ['Done', 'Signature', 'Initials', 'Fill Text', 'Check Mark', 'Date', 'Delete', 'Undo', 'Redo', 'Save PDF',
   'Change Signature', 'Change Initials'];
 
 // a finger: real touch events (the browser decides scroll or not)

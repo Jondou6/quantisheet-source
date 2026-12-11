@@ -355,14 +355,19 @@ def safe_join(base, path):
 PART = 8 * 1024 * 1024                  # base64 characters per part
 
 
-def split_snapshot(b64, sid):
+SMALL_PART = 1024 * 1024               # through the review server (below)
+
+
+def split_snapshot(b64, sid, part=PART):
     """[message, ...] carrying base64 text `b64`: one "snapshot" when it
-    fits in a message, else "snapshot_part"s."""
-    if len(b64) <= PART:
+    fits in a message, else "snapshot_part"s of `part` characters. The
+    review server for guests outside the office (a Cloudflare Worker on the
+    Free plan, 10 ms of processor time per message) is sent SMALL_PARTs."""
+    if len(b64) <= part:
         return [{"type": "snapshot", "data": b64}]
-    n = (len(b64) + PART - 1) // PART
+    n = (len(b64) + part - 1) // part
     return [{"type": "snapshot_part", "sid": sid, "i": i, "n": n,
-             "data": b64[i * PART:(i + 1) * PART]} for i in range(n)]
+             "data": b64[i * part:(i + 1) * part]} for i in range(n)]
 
 
 class Assembler:
@@ -397,4 +402,4 @@ __all__ = ["MAX_MESSAGE", "FORWARDED", "Rooms", "Room", "Guard",
            "safe_join",
            "request_headers", "bearer", "given_token", "auth_headers",
            "check_transport",
-           "split_snapshot", "Assembler", "PART"]
+           "split_snapshot", "Assembler", "PART", "SMALL_PART"]

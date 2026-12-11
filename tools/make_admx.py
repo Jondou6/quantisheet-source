@@ -22,7 +22,9 @@ GROUPS = [("Licensing", "Licensing and sign-in",
             "DisableRateLookup", "DisableDocuSign", "DisableDropbox",
             "DisablePackageStatus", "DisableErrorReports",
             "DisableBrowserAddon", "DropboxAppKey",
-            "DisableQuantiLink",
+            "DisableQuantiLink", "DisableProcore",
+            "DisableAccountingLinks", "DisableCloudDrives",
+            "OneDriveClientId", "GoogleDriveClientId",
             "QuantiLinkURL", "QuantiLinkKey", "DisableAI",
             "DisableCloudAI",
             "DisableUpdateCheck"])]
@@ -113,6 +115,35 @@ EXPLAIN = {
     "the program the error was) to reports.quantisheet.com after an error. "
     "It is off unless the tester turns it on; no drawings, job files, file "
     "names, prices or logs are sent. OfflineMode turns this off too.",
+    "DisableCloudDrives": "Turns off File > Copies & Cloud > Open from "
+    "OneDrive or SharePoint, Open from Google Drive and the matching Save "
+    "commands. These contact login.microsoftonline.com, "
+    "graph.microsoft.com, the company's SharePoint and OneDrive hosts, "
+    "accounts.google.com, oauth2.googleapis.com and www.googleapis.com, "
+    "and only after the company's own app ID is set and a user signs in "
+    "and runs one of the commands. Files in a synced OneDrive or Google "
+    "Drive folder on the PC still open as ordinary files. OfflineMode "
+    "turns this off too.",
+    "OneDriveClientId": "The Application (client) ID of the company's own "
+    "Microsoft Entra app registration (platform Mobile and desktop "
+    "applications, redirect URI http://localhost, delegated permissions "
+    "Files.ReadWrite.All, Sites.Read.All, User.Read and offline_access), "
+    "so users only sign in. Not a secret; no client secret is used.",
+    "GoogleDriveClientId": "The Client ID of the company's own Google "
+    "Cloud OAuth client of type Desktop app with the Google Drive API "
+    "turned on, so users only sign in. The client secret Google issues "
+    "with it is typed once in Cloud Drive Settings on each PC.",
+    "DisableAccountingLinks": "Turns off Project Center > Accounting Link "
+    "(QuickBooks Online and Acumatica) and Estimating Tools > Live Supplier "
+    "Prices (ABC Supply), which read a job's costs, item costs and the "
+    "company's own supplier prices after a user types the company's own "
+    "keys or sign-in for that service. Nothing is written to those "
+    "services. Reading Sage 300 CRE on the PC uses no internet and stays. "
+    "OfflineMode turns this off too.",
+    "DisableProcore": "Turns off Project Center > Procore Sign-In and "
+    "Sync, which reads a project's RFIs and Submittals from Procore after "
+    "a user signs in with the company's own Procore app keys. Nothing is "
+    "written to Procore. OfflineMode turns this off too.",
     "DisableQuantiLink": "Turns off Home > Send with QuantiLink, which "
     "uploads Project Center files (RFIs, submittals, daily logs, meeting "
     "minutes) to the office's own QuantiLink server and makes share links, "
