@@ -18,6 +18,14 @@ on:
         description: "Add the newest Mac build to the internal TestFlight groups"
         type: boolean
         default: false
+      external_build:
+        description: "Mac build number to add to the external tester groups AND send to TestFlight beta review (needs Jon's yes)"
+        type: string
+        default: ""
+      whats_new:
+        description: "What to Test text for that build"
+        type: string
+        default: ""
       shots_run_id:
         description: "Run id of a Mac App Store build whose screenshots to upload (blank: none)"
         type: string
@@ -72,4 +80,6 @@ jobs:
         if: always()
         env:
           ADD: ${{ github.event_name == 'workflow_dispatch' && inputs.add_to_testers && '1' || '0' }}
+          EXTERNAL_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.external_build || '' }}
+          WHATS_NEW: ${{ github.event_name == 'workflow_dispatch' && inputs.whats_new || '' }}
         run: python .github/asc/mac_testflight.py
