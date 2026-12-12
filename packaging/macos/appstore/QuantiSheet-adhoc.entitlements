@@ -27,5 +27,9 @@
     <!-- Print. -->
     <key>com.apple.security.print</key>
     <true/>
+    <!-- Microphone: Record Voice Note on punch items, only when the
+         person taps it (macOS asks them first). -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
 </dict>
 </plist>
