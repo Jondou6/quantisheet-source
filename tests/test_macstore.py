@@ -201,8 +201,18 @@ def test_app_store_entitlements():
     assert e["com.apple.developer.team-identifier"] == "U92FU2PF24"
     for k in ("network.client", "network.server",
               "files.user-selected.read-write", "files.bookmarks.app-scope",
-              "files.downloads.read-write", "print"):
+              "files.downloads.read-write", "print", "device.audio-input"):
         assert e["com.apple.security." + k] is True, k
+    # the camera only when there is an in-app camera to use it
+    assert "com.apple.security.device.camera" not in e
+
+
+def test_microphone_use_is_explained():
+    """macOS stops a sandboxed app that asks for the microphone without
+    NSMicrophoneUsageDescription (Record Voice Note on punch items)."""
+    spec = open(os.path.join(ROOT, "quantisheet.spec"), encoding="utf-8").read()
+    assert '"NSMicrophoneUsageDescription"' in spec
+    assert "Record Voice Note" in spec
     # no App Group until the Safari extension joins the store copy
     assert "com.apple.security.application-groups" not in e
     # no temporary exceptions: App Review asks about every one

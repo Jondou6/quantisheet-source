@@ -215,6 +215,12 @@ if sys.platform == "darwin":
             # HTTPS, signatures and PDF passwords only: standard,
             # exempt encryption (App Store Connect export compliance)
             "ITSAppUsesNonExemptEncryption": False,
+            # punch items: Record Voice Note (app/fieldpins_ui.py, Qt
+            # Multimedia). macOS stops an app that asks for the microphone
+            # without saying why.
+            "NSMicrophoneUsageDescription":
+                "QuantiSheet records voice notes for punch items when you "
+                "tap Record Voice Note.",
             "CFBundleDocumentTypes": [
                 {
                     # Editor, rank Default (Dec 7): Roger wants PDFs to
