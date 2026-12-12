@@ -205,6 +205,10 @@ def test_app_store_entitlements():
         assert e["com.apple.security." + k] is True, k
     # the camera only when there is an in-app camera to use it
     assert "com.apple.security.device.camera" not in e
+    # no App Group until the Safari extension joins the store copy
+    assert "com.apple.security.application-groups" not in e
+    # no temporary exceptions: App Review asks about every one
+    assert not [k for k in e if "temporary-exception" in k]
 
 
 def test_microphone_use_is_explained():
@@ -213,10 +217,6 @@ def test_microphone_use_is_explained():
     spec = open(os.path.join(ROOT, "quantisheet.spec"), encoding="utf-8").read()
     assert '"NSMicrophoneUsageDescription"' in spec
     assert "Record Voice Note" in spec
-    # no App Group until the Safari extension joins the store copy
-    assert "com.apple.security.application-groups" not in e
-    # no temporary exceptions: App Review asks about every one
-    assert not [k for k in e if "temporary-exception" in k]
 
 
 def test_adhoc_entitlements_are_the_same_sandbox_without_the_team():
