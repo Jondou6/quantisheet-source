@@ -12,7 +12,7 @@ from xml.sax.saxutils import escape
 
 import fitz
 
-from . import annotate, ocr as ocr_mod
+from . import annotate, ocr as ocr_mod, ocr_engine
 
 
 # ---- OCR ---------------------------------------------------------------------
@@ -21,9 +21,11 @@ def tessdata_dir():
     """Tesseract's language folder, or None if Tesseract isn't installed."""
     if os.getenv("TESSDATA_PREFIX"):
         return os.environ["TESSDATA_PREFIX"]
-    exe = ocr_mod.find_tesseract()
+    exe = ocr_engine.program()
     if not exe:
-        return None
+        # Dec 11: the reader built into the program, with its own data
+        return ocr_engine.builtin_tessdata() \
+            if ocr_engine.builtin_available() else None
     for cand in (os.path.join(os.path.dirname(exe), "tessdata"),
                  os.path.join(os.path.dirname(os.path.dirname(exe)), "share",
                               "tessdata"),
@@ -201,9 +203,10 @@ def _draw_tiles(page, ex, tmpdir, tag, dpi=None, language="eng"):
     Returns the job for _read_tiles. Nov 25: the tiles come from one
     display list (the page is read once, not once per tile) and are saved
     as .pgm (no compression; the same reading as .png)."""
-    exe = ocr_mod.find_tesseract()
-    if not exe:
-        raise ocr_mod.OCRUnavailable("Tesseract is not installed.")
+    eng = ocr_engine.engine()
+    if not eng:
+        raise ocr_mod.OCRUnavailable(NO_OCR)
+    exe = ocr_engine.program() if eng == "tesseract" else None
     tess = tessdata_dir()
     dpi = dpi or ocr_dpi(page)
     zoom = dpi / 72.0
@@ -236,8 +239,9 @@ def _draw_tiles(page, ex, tmpdir, tag, dpi=None, language="eng"):
             img = os.path.join(tmpdir, f"{tag}_{k}.pgm")
             pix.save(img)
             del pix
-            tiles.append((ex.submit(_tess_tile, exe, img, language, tess,
-                                    11, res), clip, core, img))
+            tiles.append((ex.submit(ocr_engine.read_tile, eng, exe, img,
+                                    language, tess, 11, res), clip, core,
+                          img))
             k += 1
             x += tile
         y += tile
@@ -278,7 +282,12 @@ def _read_tiles(job, min_conf=None):
 def ocr_workers():
     """Tesseract processes at once: every core but one, at most 8 (Nov 25:
     it was 4 on an 8-core PC; each process uses one core)."""
-    return max(1, min(8, (os.cpu_count() or 2) - 1))
+    return ocr_engine.workers()
+
+
+NO_OCR = ("OCR isn't available: this copy of QuantiSheet is missing its "
+          "built-in OCR data (app/data/tessdata), and Tesseract is not "
+          "installed. Reinstall QuantiSheet to put it back.")
 
 
 def ocr_page_words(page, dpi=None, language="eng", workers=None,
@@ -287,15 +296,14 @@ def ocr_page_words(page, dpi=None, language="eng", workers=None,
     [(Rect in page points, text)] with confidence >= min_conf."""
     import shutil
     import tempfile
-    from concurrent.futures import ThreadPoolExecutor
-    if not ocr_mod.find_tesseract():
-        raise ocr_mod.OCRUnavailable("Tesseract is not installed.")
+    if not ocr_engine.engine():
+        raise ocr_mod.OCRUnavailable(NO_OCR)
     # the tiles are drawn inside the try, so a failure part-way through
     # never leaves pictures and the folder behind in TEMP (outside review
     # via Chief, Nov 7 - M9)
     tmpdir = tempfile.mkdtemp(prefix="pdfs_ocr_")
     try:
-        with ThreadPoolExecutor(workers or ocr_workers()) as ex:
+        with ocr_engine.pool(workers or ocr_workers()) as ex:
             return _read_tiles(_draw_tiles(page, ex, tmpdir, "p", dpi,
                                            language), min_conf)
     finally:
@@ -309,13 +317,12 @@ def ocr_pages_words(doc, pages, dpi=None, language="eng",
     a civil set's sheets one at a time, cores idle at each sheet's end)."""
     import shutil
     import tempfile
-    from concurrent.futures import ThreadPoolExecutor
-    if not ocr_mod.find_tesseract():
-        raise ocr_mod.OCRUnavailable("Tesseract is not installed.")
+    if not ocr_engine.engine():
+        raise ocr_mod.OCRUnavailable(NO_OCR)
     out, pending = {}, []
     tmpdir = tempfile.mkdtemp(prefix="pdfs_ocr_")
     try:
-        with ThreadPoolExecutor(ocr_workers()) as ex:
+        with ocr_engine.pool(ocr_workers()) as ex:
             try:
                 for i in pages:
                     pending.append((i, _draw_tiles(doc[i], ex, tmpdir,
@@ -346,15 +353,11 @@ def make_searchable(doc, pages=None, dpi=None, language="eng", progress=None,
     on several cores (a 36x24 sheet needs ~100 MB, not ~1 GB); words below
     confidence 60 and non-words are dropped; photo pages are skipped (OCR
     turns them into junk) and listed in `skipped` if given."""
-    if not ocr_mod.find_tesseract():
-        raise ocr_mod.OCRUnavailable(
-            "Tesseract is not installed, so OCR isn't available. Install it "
-            "from https://github.com/UB-Mannheim/tesseract/wiki (Windows) and "
-            "restart QuantiSheet.")
+    if not ocr_engine.engine():
+        raise ocr_mod.OCRUnavailable(NO_OCR)
     pages = pages_needing_ocr(doc) if pages is None else list(pages)
     import shutil
     import tempfile
-    from concurrent.futures import ThreadPoolExecutor
     done = 0
     pending = []
     tmpdir = tempfile.mkdtemp(prefix="pdfs_ocr_")
@@ -377,7 +380,7 @@ def make_searchable(doc, pages=None, dpi=None, language="eng", progress=None,
     # quarter-turn reading) is drawn while tesseract still reads the last
     # one, so no core waits at the end of each sheet
     try:
-        with ThreadPoolExecutor(ocr_workers()) as ex:
+        with ocr_engine.pool(ocr_workers()) as ex:
             try:
                 for n, i in enumerate(pages):
                     if progress and progress(n, len(pages)) is False:
@@ -426,20 +429,18 @@ def make_searchable(doc, pages=None, dpi=None, language="eng", progress=None,
 _WORDISH = re.compile(r"[A-Za-z0-9][A-Za-z0-9+.,'\"-]")
 
 
-def ocr_lines(words, gap=1.6):
-    """[(Rect, text)] words -> the same as printed lines: words of about
-    the same height on one baseline, closer than `gap` x their height,
-    joined left to right with spaces (Nov 19: a civil label "1,541 LF 6"
-    RJ PVC FORCE MAIN" must read as one line, not six)."""
+def _line_groups(words, gap=1.6):
+    """[(Rect, text)] words -> printed lines [(Rect, [(Rect, text)])],
+    each line's words left to right (see ocr_lines)."""
     ws = sorted(((fitz.Rect(r), t) for r, t in words
                  if t.strip() and fitz.Rect(r).height > 0),
                 key=lambda w: (w[0].x0, w[0].y1))
-    lines = []                  # [rect, [texts], height]
+    lines = []                  # [rect, [(rect, text)], height]
     for r, t in ws:
         h = r.height
         best = None
         for ln in lines:
-            lr, _ts, lh = ln
+            lr, _ws, lh = ln
             if abs(lr.y1 - r.y1) > 0.35 * max(h, lh) or \
                     not 0.6 <= h / lh <= 1.6:
                 continue
@@ -448,37 +449,93 @@ def ocr_lines(words, gap=1.6):
                 if best is None or g < best[0]:
                     best = (g, ln)
         if best is None:
-            lines.append([fitz.Rect(r), [t], h])
+            lines.append([fitz.Rect(r), [(r, t)], h])
         else:
             ln = best[1]
             ln[0] |= r
-            ln[1].append(t)
-    return [(lr, " ".join(ts)) for lr, ts, _h in lines]
+            ln[1].append((r, t))
+    return [(lr, lw) for lr, lw, _h in lines]
+
+
+def ocr_lines(words, gap=1.6):
+    """[(Rect, text)] words -> the same as printed lines: words of about
+    the same height on one baseline, closer than `gap` x their height,
+    joined left to right with spaces (Nov 19: a civil label "1,541 LF 6"
+    RJ PVC FORCE MAIN" must read as one line, not six)."""
+    return [(lr, " ".join(t for _r, t in lw))
+            for lr, lw in _line_groups(words, gap)]
+
+
+def _reading_order(lines):
+    """Printed lines top to bottom, left to right along a row, so the text
+    reads in order when copied or extracted."""
+    rows = []
+    for item in sorted(lines, key=lambda x: x[0].y1):
+        r = item[0]
+        if rows and abs(r.y1 - rows[-1][0]) <= 0.5 * max(r.height, 1):
+            rows[-1][1].append(item)
+        else:
+            rows.append([r.y1, [item]])
+    return [x for _y, row in rows for x in sorted(row, key=lambda x: x[0].x0)]
+
+
+def text_layer_shape(page, words):
+    """A Shape with [(Rect as shown, text)] written as invisible text
+    (render mode 3), or (None, 0). Returns (shape, lines written).
+
+    Dec 11 (Acrobat's "font-matched" OCR layer): every word is placed on
+    its own box - one font size for the printed line, from the line's
+    height, and each word stretched or narrowed to its own width - so a
+    selection, a highlight or a Find hit covers the word on the scan
+    exactly, from the first word of a line to the last. (Before, a whole
+    line was one run of Helvetica scaled to the line's width, so the
+    words drifted off their pictures along a long line.) The words go in
+    the page's own coordinates, turned with the page, so a rotated sheet
+    gets them where they are shown, reading along their line."""
+    rot = page.rotation
+    der = page.derotation_matrix
+    font = fitz.Font("helv")
+    shape = page.new_shape()
+    n = 0
+    for _lr, lw in _reading_order(_line_groups(words)):
+        hs = sorted(r.height for r, _t in lw)
+        h = hs[len(hs) // 2]                  # the line's usual height
+        size = max(1.0, h * 0.95)
+        wrote = False
+        for r, text in lw:
+            text = "".join(ch if ord(ch) < 256 else "?" for ch in text)
+            if not text.strip() or r.height <= 0 or r.width <= 0:
+                continue
+            natural = font.text_length(text, fontsize=size)
+            sx = max(0.25, min(4.0, r.width / natural)) if natural else 1.0
+            base = fitz.Point(r.x0, r.y1 - h * 0.2)
+            pt = base * der
+            try:
+                shape.insert_text(pt, text, fontsize=size, fontname="helv",
+                                  render_mode=3, rotate=rot,
+                                  morph=(pt, _stretch(sx, rot)))
+                wrote = True
+            except Exception:                              # noqa: BLE001
+                continue
+        n += wrote
+    return (shape, n) if n else (None, 0)
+
+
+def _stretch(sx, rot):
+    """A matrix that stretches text by sx along its own line on a page
+    turned by `rot` (in unturned coordinates the line runs across for 0
+    and 180, up and down for 90 and 270)."""
+    if rot % 180 == 0:
+        return fitz.Matrix(sx, 0, 0, 1, 0, 0)
+    return fitz.Matrix(1, 0, 0, sx, 0, 0)
 
 
 def add_words(page, words):
-    """Write [(Rect, text)] onto `page` as invisible text, a printed line
-    at a time (ocr_lines), each line sized to cover its box."""
-    font = fitz.Font("helv")
-    tw = fitz.TextWriter(page.rect)
-    n = 0
-    for r, text in ocr_lines(words):
-        text = "".join(ch if ord(ch) < 256 else "?" for ch in text)
-        if not text.strip() or r.height <= 0:
-            continue
-        size = r.height * 0.85
-        width = font.text_length(text, fontsize=size)
-        if width > 0:
-            size = max(r.height * 0.5, min(r.height * 1.2,
-                                           size * r.width / width))
-        try:
-            tw.append((r.x0, r.y1 - r.height * 0.2), text, font=font,
-                      fontsize=size)
-            n += 1
-        except Exception:
-            continue
-    if n:
-        tw.write_text(page, render_mode=3)
+    """Write [(Rect, text)] onto `page` as invisible text, each word on
+    its own box (text_layer_shape). Returns how many lines were written."""
+    shape, n = text_layer_shape(page, words)
+    if shape is not None:
+        shape.commit(overlay=True)
     return n
 
 
@@ -554,55 +611,21 @@ TABLE_MAX_AREA = 17 * 11 * 72 * 72 * 1.05     # up to tabloid (11 x 17 in)
 
 
 def export_word(doc, path):
-    """Word (.docx) with the document's text: one paragraph per text block,
-    keeping font size and bold, a page break between pages. Layout,
-    columns and pictures are not reproduced."""
-    body = []
-    for pno, page in enumerate(doc):
-        if pno:
-            body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
-        for block in page.get_text("dict")["blocks"]:
-            if block.get("type") != 0:
-                continue
-            runs = []
-            for line in block["lines"]:
-                for s in line["spans"]:
-                    if s["text"].strip():
-                        runs.append(_docx_run(
-                            s["text"], round(s["size"]),
-                            bool(s["flags"] & 16) or "Bold" in s["font"]))
-                runs.append(_docx_run(" "))
-            if runs:
-                body.append("<w:p>" + "".join(runs) + "</w:p>")
-        # full-size drawing sheets: table detection crawls on CAD linework
-        # (minutes per set) and the Word copy is text only anyway
-        if page.rect.width * page.rect.height <= TABLE_MAX_AREA:
-            for t in _tables(page):
-                body.append(_docx_table(t))
-    document = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/'
-        'wordprocessingml/2006/main"><w:body>' + "".join(body) +
-        "<w:sectPr/></w:body></w:document>")
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml",
-                   '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://'
-                   'schemas.openxmlformats.org/package/2006/content-types">'
-                   '<Default Extension="rels" ContentType="application/vnd.'
-                   'openxmlformats-package.relationships+xml"/><Default '
-                   'Extension="xml" ContentType="application/xml"/><Override '
-                   'PartName="/word/document.xml" ContentType="application/'
-                   'vnd.openxmlformats-officedocument.wordprocessingml.'
-                   'document.main+xml"/></Types>')
-        z.writestr("_rels/.rels",
-                   '<?xml version="1.0" encoding="UTF-8"?><Relationships '
-                   'xmlns="http://schemas.openxmlformats.org/package/2006/'
-                   'relationships"><Relationship Id="rId1" Type="http://'
-                   'schemas.openxmlformats.org/officeDocument/2006/'
-                   'relationships/officeDocument" Target="word/document.xml"/>'
-                   '</Relationships>')
-        z.writestr("word/document.xml", document)
-    return path
+    """Word (.docx) that keeps the page's layout: columns as real Word
+    columns, pictures, fonts, page size (docx_export). Tables found on
+    the page become Word tables, except on full-size drawing sheets,
+    where table detection crawls on CAD linework (minutes per set)."""
+    from . import docx_export
+
+    def tables(page):
+        if page.rect.width * page.rect.height > TABLE_MAX_AREA:
+            return []
+        # a one-row "table" is mostly a shaded bar (a striped list):
+        # its text reads better as text
+        return [(bbox, _docx_table(rows)) for bbox, rows in
+                _table_boxes(page) if len(rows) >= 2 and
+                max(len(r) for r in rows) >= 2]
+    return docx_export.export(doc, path, tables=tables)
 
 
 def _docx_table(rows):
@@ -650,6 +673,11 @@ def _has_rules(page, need=3):
 
 
 def _tables(page):
+    return [rows for _bbox, rows in _table_boxes(page)]
+
+
+def _table_boxes(page):
+    """The ruled tables on the page as [(bbox, rows)]."""
     if not _has_rules(page):
         return []
     try:
@@ -661,7 +689,7 @@ def _tables(page):
         rows = [[("" if c is None else str(c).replace("\n", " ")) for c in r]
                 for r in t.extract()]
         if rows and any(any(c for c in r) for r in rows):
-            out.append(rows)
+            out.append((tuple(t.bbox), rows))
     return out
 
 
@@ -930,8 +958,12 @@ def find_for_redaction(doc, text=None, pattern=None, whole_word=False,
     rx = re.compile(pattern, flags)
     keep = luhn_ok if pattern == PATTERNS["Credit card numbers"] else None
     for pno, page in enumerate(doc):
+        # search_regex's rects are already the page's unrotated (op)
+        # coordinates, like the text they come from: turning them again
+        # put the boxes beside the words on a rotated page, and the proof
+        # (which checks the boxes) still passed (Dec 8)
         for r in rules.search_regex(page, rx, keep):
-            hits.append((pno, annotate.to_page(page, r)))
+            hits.append((pno, fitz.Rect(r)))
     return hits
 
 

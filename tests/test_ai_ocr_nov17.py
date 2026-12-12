@@ -76,11 +76,27 @@ def test_read_makes_scans_searchable_then_reads_them(win, tmp_path,
     dlg.close()
 
 
-def test_without_tesseract_it_says_why(win, tmp_path, monkeypatch):
-    monkeypatch.setattr(ocr, "find_tesseract", lambda: None)
+def test_without_any_ocr_it_says_why(win, tmp_path, monkeypatch):
+    # Dec 11: OCR is built in, so this only happens when a copy has lost
+    # its OCR data and Tesseract isn't installed either
+    from app import ocr_engine
+    monkeypatch.setattr(ocr_engine, "engine", lambda: None)
     assert win.open_path(made_up(tmp_path, 2))
     dlg = win.ai_takeoff(show=False)
     dlg.read()
     assert "2 scanned sheet(s) have no text" in dlg.status.text()
-    assert "isn't installed" in dlg.status.text()
+    assert "OCR isn't available" in dlg.status.text()
+    dlg.close()
+
+
+def test_without_tesseract_the_built_in_reader_does_it(win, tmp_path,
+                                                       monkeypatch):
+    """Dec 11: no Tesseract program - the reader built into QuantiSheet
+    makes the scans searchable (no separate download)."""
+    monkeypatch.setattr(ocr, "find_tesseract", lambda: None)
+    assert win.open_path(made_up(tmp_path, 2))
+    dlg = win.ai_takeoff(show=False)
+    dlg.read()
+    assert "made searchable first" in dlg.status.text()
+    assert "have no text" not in dlg.status.text()
     dlg.close()

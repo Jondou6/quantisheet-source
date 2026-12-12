@@ -31,7 +31,10 @@ def test_the_manifest_is_made_for_the_address_given():
 def test_hosting_sends_only_the_proofs_files_beside_the_testers_folder(
         tmp_path, monkeypatch, capsys):
     o = _tool()
-    from app import updatecheck
+    import r2_release
+    legacy = tmp_path / "legacy.txt"
+    legacy.write_text("https://files.example.test/madeuptesters")
+    monkeypatch.setattr(r2_release, "LEGACY_FILE", str(legacy))
     monkeypatch.setattr(o, "HERE", str(tmp_path))
     for name, _t in o.FILES:
         src = os.path.join(ROOT, "outlook_addin_proof", name)
@@ -51,7 +54,7 @@ def test_hosting_sends_only_the_proofs_files_beside_the_testers_folder(
     assert o.host(put, fetch) == 0
     assert [k for k, _n, _t in sent] == [
         "outlook-proof/" + n for n, _t in o.FILES]
-    testers = updatecheck.UPDATE_BASE.rstrip("/").rsplit("/", 1)[-1]
+    testers = "madeuptesters"
     assert not any(testers in k for k, _n, _t in sent)
     assert sent[0][2].startswith("text/html")
     assert sent[1][2].startswith("text/javascript")
@@ -60,7 +63,6 @@ def test_hosting_sends_only_the_proofs_files_beside_the_testers_folder(
     said = capsys.readouterr().out
     assert "same as here" in said and "DIFFERENT" not in said
     # what is printed never spells out the download address
-    host = updatecheck.UPDATE_BASE.split("/")[2]
-    assert host not in said
+    assert "madeuptesters" not in said
     # a page that reads back changed is reported
     assert o.host(put, lambda u: (b"other", "text/html")) == 1

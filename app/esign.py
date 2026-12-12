@@ -372,6 +372,7 @@ def finish(env, out_path=None, st=None, seal=True):
                          "so no signed copy was made: " + "; ".join(failed) +
                          ". Make the boxes bigger and send it again.")
     _certificate(doc, env, st)
+    _embed_trail(doc, env, st)
     out_path = out_path or _signed_name(env["path"])
     tmp = out_path + ".tmp.pdf"
     doc.save(tmp, garbage=3, deflate=True)
@@ -392,6 +393,70 @@ def finish(env, out_path=None, st=None, seal=True):
     env["status"] = "completed"
     remember(env)
     return out_path
+
+
+def _when(iso):
+    """A hub time ("2026-12-11T15:04:05Z" or with an offset) as epoch
+    seconds, or None."""
+    if not iso:
+        return None
+    try:
+        t = datetime.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=datetime.timezone.utc)
+    return t.timestamp()
+
+
+def audit_trail(env, st):
+    """The envelope's history as a hash-chained log (sign/audit.py): who
+    was sent it, each event the hub recorded (opened, agreed, signed, from
+    which address, when), each signer's signature-image fingerprints and
+    the fingerprint of the document that was sent. It goes inside the
+    signed PDF before the seal, so the seal covers it and any change to
+    an entry breaks the chain."""
+    from .sign.audit import AuditLog
+    trail = AuditLog()
+    _add_at(trail, "sent", settings.author() or "sender", {
+        "envelope": env.get("id"), "title": env.get("title"),
+        "document_sha256": env.get("sha256"),
+        "signers": [{"name": s.get("name"), "email": s.get("email"),
+                     "order": s.get("order")}
+                    for s in env.get("signers") or []]},
+        _when(env.get("created")))
+    for ev in st.get("events") or []:
+        _add_at(trail, ev.get("action") or "event", ev.get("who") or "",
+                {"ip": ev.get("ip") or "", "detail": ev.get("detail") or ""},
+                _when(ev.get("at")))
+    for s in st.get("signers") or []:
+        _add_at(trail, "signer_complete", s.get("email") or s.get("name"), {
+            "name": s.get("name"), "opened": s.get("viewed"),
+            "signed": s.get("signed"), "ip": s.get("ip"),
+            "consented_to_sign_electronically": True,
+            "images_sha256": sorted(v["sha256"] for v in
+                                    (s.get("values") or {}).values()
+                                    if v.get("sha256"))},
+                _when(s.get("signed")))
+    trail.add("completed", "QuantiSheet", {
+        "envelope": env.get("id"),
+        "document_sha256": env.get("sha256"),
+        "note": "Signatures stamped in and this trail added; the file is "
+                "then sealed with a digital signature that covers both."})
+    return trail
+
+
+def _add_at(trail, action, actor, detail, ts):
+    from .sign.audit import AuditEntry
+    prev = trail.entries[-1].hash if trail.entries else None
+    trail.entries.append(AuditEntry(action, actor, detail, prev, ts=ts))
+
+
+def _embed_trail(doc, env, st):
+    from . import embfiles
+    from .sign import embed
+    embfiles.put(doc, embed.NAME, audit_trail(env, st).to_json(),
+                 "Signature audit trail (hash-chained)")
 
 
 def _signed_name(path):
@@ -442,3 +507,8 @@ def _certificate(doc, env, st):
          "PDF is sealed with a digital signature;", 8, color=muted)
     line("any change after sealing shows as an invalid signature in "
          "QuantiSheet and other PDF readers.", 8, color=muted)
+    line("The same audit trail is inside this PDF as an attached file "
+         "(quantisheet_audit.json), each entry chained", 8, color=muted)
+    line("to the one before by its SHA-256 and covered by the seal. "
+         "In QuantiSheet, File > Sign > Verify Signatures checks both.", 8,
+         color=muted)

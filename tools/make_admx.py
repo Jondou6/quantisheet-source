@@ -20,12 +20,23 @@ GROUPS = [("Licensing", "Licensing and sign-in",
           ("Internet", "Internet and AI features",
            ["OfflineMode", "DisableAerial", "DisableWeather",
             "DisableRateLookup", "DisableDocuSign", "DisableDropbox",
+            "DisableProcore",
             "DisablePackageStatus", "DisableErrorReports",
             "DisableBrowserAddon", "DropboxAppKey",
             "DisableQuantiLink",
             "QuantiLinkURL", "QuantiLinkKey", "DisableAI",
+            "DisableCloudAI",
             "DisableUpdateCheck"])]
 EXPLAIN = {
+    "DisableCloudAI": "Turns off Review > AI Connection > Claude and > "
+    "Another AI service, where a user can send the AI features' prompts "
+    "(which carry document text) to an online AI service with their own key "
+    "instead of the local model: Anthropic (api.anthropic.com), or a "
+    "service they pick such as xAI (api.x.ai), OpenAI (api.openai.com), "
+    "Google (generativelanguage.googleapis.com), OpenRouter (openrouter.ai) "
+    "or any https address. Both are off until a user turns them on. An AI "
+    "program on the PC itself (localhost) stays allowed. OfflineMode turns "
+    "the online services off too; DisableAI turns all of it off.",
     "DisableUpdateCheck": "Turns off the once-a-day update check. The team "
     "copy downloads one small signed file from the team update host (see "
     "IT_DEPLOYMENT.md), sends no user data, and installs an update only when "
@@ -36,6 +47,11 @@ EXPLAIN = {
     "DisableDropbox": "Turns off File > Open from Dropbox and Save to "
     "Dropbox. These contact www.dropbox.com, api.dropboxapi.com and "
     "content.dropboxapi.com, only when a user runs them.",
+    "DisableProcore": "Turns off Project > Procore Link and Send to "
+    "Procore on RFIs and pay applications. These contact login.procore.com "
+    "and api.procore.com (a sandbox: login-sandbox.procore.com and "
+    "sandbox.procore.com), only after a user signs in and only when they "
+    "send.",
     "DropboxAppKey": "The App key of the company's Dropbox app "
     "(dropbox.com/developers/apps, Scoped access, Full Dropbox, permissions "
     "files.metadata.read, files.content.read and files.content.write, "

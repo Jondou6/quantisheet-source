@@ -1,0 +1,7 @@
+QuantiSheet 1.1.58
+- New: White-out. Drag a box to cover part of a page in plain white, with no outline. It is on the Markup toolbar, in the Edit menu, and on the right-click menu as White-out Area. It is a markup, so you can move or delete it. The words under it stay in the file - use Redact to remove them for good.
+- New: redaction box colours. Redact Area and Search & Redact let you pick the box colour - black, white, gray, red, blue, green or yellow. The list starts on the markup colour you picked, otherwise on the colour you used last. The check that nothing is left under the box works with every colour.
+- New: right-click a measured area > Cutout (Deduct From This Area) starts a cutout in that area.
+- Fixed: the Open with list could show an old name for QuantiSheet. It now shows QuantiSheet.
+- Team copies now update by themselves, with nothing to click: a new version downloads in the background and installs when you close QuantiSheet (or the next time it starts). Updates come from QuantiSheet's own private update address, and each one is checked as a real QuantiSheet build before it installs. Help > Check for Updates Automatically turns this off.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.58 - the full source of this build. Help > About shows the same link.

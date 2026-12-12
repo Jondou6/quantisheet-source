@@ -10,7 +10,8 @@ QS-031).
   strip a PDF's attachments; when a file comes back without its data, the
   copy is offered back - nothing is put in it without asking.
 * Two people on one shared file: a small lock file beside the PDF says
-  who has it open (".name.pdf.qslock", hidden, removed on close), and a
+  who has it open (".name.pdf.qslock", hidden, removed on close; only on
+  a network share or shared sync folder), and a
   save checks the file wasn't changed by someone else since it was opened
   (Overwrite / Save a Copy / Cancel).
 """
@@ -229,7 +230,45 @@ def lost_data(doc, path):
     from . import jobdata
     if [n for n in jobdata.names(doc) if n != META]:
         return None
-    return find_copy(path, doc)
+    rec = find_copy(path, doc)
+    if rec is not None and rec.get("match") == MATCH_DRAWINGS:
+        # another file of the same drawings with none of our markups is
+        # most likely a clean copy (a new estimate), not a file that lost
+        # its data: asked differently, No first (stress test, Dec 5)
+        rec["clean_copy"] = not has_quantisheet_marks(doc)
+    return rec
+
+
+def offer_text(rec):
+    """The question for a kept copy of the job data (lost_data)."""
+    when = str(rec.get("saved", ""))[:16].replace("T", " ")
+    src = rec.get("file") or rec.get("name") or ""
+    if rec.get("clean_copy"):
+        return ("These drawings match another file that has QuantiSheet "
+                f"data (takeoff, scales, estimate), saved {when}:\n{src}\n\n"
+                "This file has no QuantiSheet markups, so it looks like a "
+                "clean copy. Bring that file's data into this one anyway? "
+                "(No keeps this copy clean.)")
+    return ("This PDF has no QuantiSheet data (takeoff, scales, "
+            "estimate), but this computer kept a copy from the "
+            f"last save ({when}). Email and some PDF tools strip "
+            "it out.\n\nThe copy was saved from:\n"
+            f"{src}\nIt matches {rec.get('match') or 'this file'}"
+            ".\n\nPut the data back into this file?")
+
+
+def has_quantisheet_marks(doc, pages=None):
+    """True when any page carries a markup QuantiSheet made."""
+    from . import annotate
+    for pno in range(doc.page_count if pages is None else
+                     min(pages, doc.page_count)):
+        try:
+            for a in doc[pno].annots():
+                if annotate.tag_of(a):
+                    return True
+        except Exception:                                 # noqa: BLE001
+            continue
+    return False
 
 
 # ---- two people, one file ----------------------------------------------------------
@@ -391,7 +430,9 @@ def take_lock(path):
         if os.name == "nt":
             try:
                 import ctypes
-                ctypes.windll.kernel32.SetFileAttributesW(lp, 0x2)  # hidden
+                # hidden + system: not listed even where Explorer is set
+                # to show hidden files (it showed in a job folder, Dec 11)
+                ctypes.windll.kernel32.SetFileAttributesW(lp, 0x2 | 0x4)
             except Exception:                             # noqa: BLE001
                 pass
         return True

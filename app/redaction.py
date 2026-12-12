@@ -73,8 +73,23 @@ def all_recorded(doc):
     return out
 
 
+def fill_color(value=None):
+    """A redaction colour: `value` if it is one (three 0-1 numbers), else
+    the one picked last (setting redact_fill), else black."""
+    from . import settings
+    for v in (value, settings.get("redact_fill")):
+        try:
+            c = tuple(float(x) for x in v)
+        except (TypeError, ValueError):
+            continue
+        if len(c) == 3 and all(0 <= x <= 1 for x in c):
+            return c
+    return FILL
+
+
 def redact(doc, page, rect, fill=FILL):
-    """Remove everything under `rect` on `page` and paint it black.
+    """Remove everything under `rect` on `page` and paint it `fill`
+    (black unless another colour is picked).
 
     Line art that touches the box is removed whole (a line that only
     passes through would otherwise still be in the file under the black
@@ -100,7 +115,7 @@ def redact(doc, page, rect, fill=FILL):
         except TypeError:
             page.apply_redactions(images=kw["images"])
     if earlier:
-        boxes = {_key(d["rect"]) for d in _black_boxes(page, fill)}
+        boxes = {_key(d["rect"]) for d in _black_boxes(page, None)}
         for b in earlier:
             if _key(b) not in boxes:
                 page.draw_rect(b, color=None, fill=fill, width=0,
@@ -187,11 +202,18 @@ def _is_fill_box(d, fill):
     """A filled shape in the redaction colour. MuPDF paints a redaction's
     fill as a rectangle, a quad or four straight lines depending on the
     version, sometimes with an outline in the same colour; callers also
-    check that its bounding box matches the redaction box."""
+    check that its bounding box matches the redaction box. With `fill`
+    None, a box of any one solid colour counts (redactions can be any
+    colour since Dec 2; the box still has to match a recorded redaction
+    box)."""
     if d.get("type") not in ("f", "fs"):
         return False
     f = d.get("fill")
-    if f is None or len(f) != len(fill) or \
+    if f is None:
+        return False
+    if fill is None:
+        fill = f
+    if len(f) != len(fill) or \
             any(abs(a - b) > 0.01 for a, b in zip(f, fill)):
         return False
     c = d.get("color")
@@ -349,9 +371,9 @@ def _check_page(doc, pno, rects, fill):
                 r = fitz.Rect(d.get("rect") or (0, 0, 0, 0))
                 if not _touches(r, inner, d):
                     continue
-                if _is_fill_box(d, fill) and any(
+                if _is_fill_box(d, None) and any(
                         _near(r, b) for b in own):
-                    continue                     # the black box itself
+                    continue                     # the redaction box itself
                 if _straight_rule(d, r):
                     continue                     # a plain straight line
                 log.warning("redaction proof: path left on page %d: type=%s "

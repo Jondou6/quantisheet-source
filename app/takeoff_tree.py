@@ -45,6 +45,24 @@ def pending_text(total, pending, unit):
     return f"{_fmt(total, unit)} (+{_fmt(pending, unit)} pending)"
 
 
+def _page_colors(doc, page):
+    """{reference: (colour, hidden)} for the sheet's measurements."""
+    got = {}
+    for a in annotate.iter_annots(page):
+        subj = (a.info or {}).get("subject", "")
+        if not subj.startswith(annotate.TAKEOFF + ":"):
+            continue            # its label shares the reference
+        try:                    # a count's color is its PSColor
+            c = annotate.markup_color(doc, a)
+        except Exception:
+            c = None
+        c = c or (a.colors or {}).get("stroke") or (a.colors or {}).get(
+            "fill")
+        got[_rk(annotate.ref(a))] = (
+            c, bool(a.flags & fitz.PDF_ANNOT_IS_HIDDEN))
+    return got
+
+
 def group_items(doc):
     """{page: {(group, type, unit): {"total", "n", "refs", "color",
     "hidden", "pending", "n_pending"}}} for the document's takeoff.
@@ -52,19 +70,13 @@ def group_items(doc):
     yet accepted - kept out of "total" / "n"."""
     items = annotate.takeoff_items(doc)
     info = {}                       # ref -> (color, hidden)
+    # read once per sheet and kept while the sheet is unchanged (Dec 11:
+    # 1.3 s per refresh on a 200-sheet job with 5,000 measurements)
     for pno in sorted({it["page"] for it in items}):
-        for a in annotate.iter_annots(doc[pno]):
-            subj = (a.info or {}).get("subject", "")
-            if not subj.startswith(annotate.TAKEOFF + ":"):
-                continue            # its label shares the reference
-            try:                    # a count's color is its PSColor
-                c = annotate.markup_color(doc, a)
-            except Exception:
-                c = None
-            c = c or (a.colors or {}).get("stroke") or (a.colors or {}).get(
-                "fill")
-            info[(pno, _rk(annotate.ref(a)))] = (
-                c, bool(a.flags & fitz.PDF_ANNOT_IS_HIDDEN))
+        for k, v in annotate.page_memo(
+                doc, "tree_colors", pno,
+                lambda page: _page_colors(doc, page)).items():
+            info[(pno, k)] = v
     out = {}
     for it in items:
         name = it["group"] or it["type"].title()
@@ -218,6 +230,19 @@ class TakeoffTree(QWidget):
             self._labels = {}
         self.doc = doc
         self.refresh()
+
+    def warm(self, doc, pno):
+        """Read sheet `pno`'s name and markup colours ahead (the app does
+        it while idle after a big job opens) when it has takeoff on it."""
+        if doc is not self.doc or doc is None:
+            return
+        memo = getattr(doc, "_qs_takeoff_memo", None) or {}
+        hit = memo.get((pno, False))
+        if not hit or not hit[1]:
+            return
+        self.sheet_label(pno)
+        annotate.page_memo(doc, "tree_colors", pno,
+                           lambda page: _page_colors(doc, page))
 
     def sheet_label(self, pno):
         if pno not in self._labels:

@@ -32,14 +32,21 @@ def test_failed_save_keeps_the_original(tmp_path, monkeypatch):
     assert "new" in fitz.open(str(p))[0].get_text()
 
 
-def test_atomic_write_and_backup_once(tmp_path):
-    p = tmp_path / "x.txt"
+def test_atomic_write_and_backup_once(tmp_path, monkeypatch):
+    from app import settings
+    monkeypatch.setattr(settings, "DIR", str(tmp_path / "cfg"))
+    job = tmp_path / "job"
+    job.mkdir()
+    p = job / "x.txt"
     safeio.atomic_write(p, "one")
     assert p.read_text() == "one"
     safeio.atomic_write(p, b"two")
     assert p.read_bytes() == b"two"
     bak = safeio.backup_once(str(p))
     assert open(bak).read() == "two"
+    # kept in this computer's data folder, never beside the file (Dec 11)
+    assert bak.startswith(str(tmp_path / "cfg"))
+    assert [x.name for x in job.iterdir()] == ["x.txt"]
     p.write_text("three")
     assert safeio.backup_once(str(p)) is None
     assert open(bak).read() == "two"

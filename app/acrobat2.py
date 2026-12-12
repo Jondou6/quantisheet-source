@@ -155,14 +155,27 @@ def create_pdf(path):
 
 # ---- organize pages --------------------------------------------------------------
 
-def split(doc, out_dir, every=None, by_bookmarks=False, base=None):
-    """Split into several PDFs: every N pages, or at each top-level
-    bookmark. Returns the paths written."""
+def split(doc, out_dir, every=None, by_bookmarks=False, base=None,
+          ranges=None):
+    """Split into several PDFs: every N pages, at each top-level
+    bookmark, or by `ranges` ([(first, last), ...], 0-based, inclusive:
+    one file each, in that order - the web's "pages 1-3, 4-9"). Returns
+    the paths written."""
     os.makedirs(out_dir, exist_ok=True)
     base = base or os.path.splitext(os.path.basename(doc.name or "document"))[0]
     n = doc.page_count
-    ranges = []
-    if by_bookmarks:
+    given, ranges = ranges, []
+    if given is not None:
+        for first, last in given:
+            first, last = int(first), int(last)
+            if not (0 <= first <= last < n):
+                raise ValueError(f"Pages {first + 1}-{last + 1} aren't in "
+                                 f"this {n}-page document.")
+            ranges.append((f"pages {first + 1}-{last + 1}" if last > first
+                           else f"page {first + 1}", first, last))
+        if not ranges:
+            raise ValueError("No pages to split out.")
+    elif by_bookmarks:
         marks = [(t, p - 1) for lvl, t, p, *_ in doc.get_toc() if lvl == 1
                  and p >= 1]
         if not marks:
@@ -913,7 +926,9 @@ BATCH_ACTIONS = [
     ("sanitize", "Remove hidden information"),
     ("reduce", "Reduce file size"),
     ("protect", "Password protect"),
+    ("preflight", "Preflight check for print"),
 ]
+PREFLIGHT_REPORT = "Preflight report.html"
 
 
 def run_batch(paths, actions, out_dir, options=None, progress=None):
@@ -922,6 +937,8 @@ def run_batch(paths, actions, out_dir, options=None, progress=None):
     options = options or {}
     os.makedirs(out_dir, exist_ok=True)
     results = []
+    checks = []          # preflight: (src, out, profile, issues, fixed)
+    profile = options.get("profile") or "PDF/X-4"
     for n, src in enumerate(paths):
         if progress and progress(n, len(paths), src) is False:
             break
@@ -943,7 +960,18 @@ def run_batch(paths, actions, out_dir, options=None, progress=None):
                 acrobat.flatten(doc)
             if "sanitize" in actions:
                 sanitize(doc)
-            if "protect" in actions and options.get("password"):
+            pdfx = "preflight" in actions and options.get("pdfx") and \
+                not ("protect" in actions and options.get("password"))
+            if pdfx:
+                # the fixes PDF/X needs (output intent, TrimBox, markups
+                # flattened, scripts out), then checked again as saved
+                from . import preflight as pf
+                fixed = pf.export_pdfx(doc, out, profile)
+                with fitz.open(out) as saved:
+                    checks.append((src, out, profile,
+                                   pf.preflight(saved, profile),
+                                   fixed.get("done") or []))
+            elif "protect" in actions and options.get("password"):
                 acrobat.save_protected(doc, out, options["password"])
             elif "reduce" in actions:
                 # kept only when smaller than the file it came from; with
@@ -966,6 +994,19 @@ def run_batch(paths, actions, out_dir, options=None, progress=None):
             else:
                 safeio.atomic_save_keeping_encryption(
                     doc, out, garbage=safeio.gc_level(doc), deflate=True)
+            if "preflight" in actions and not pdfx:
+                from . import preflight as pf
+                locked = "protect" in actions and options.get("password")
+                with fitz.open("pdf", doc.tobytes()) if locked else \
+                        fitz.open(out) as saved:
+                    issues = pf.preflight(saved, profile)
+                if locked:
+                    # checked before the password went on; a print file
+                    # can't carry one
+                    issues.insert(0, pf._issue(
+                        "error", "encryption", "The file is encrypted "
+                        "(Password protect)"))
+                checks.append((src, out, profile, issues, []))
             results.append((src, out))
         except Exception as e:
             results.append((src, f"ERROR: {e}"))
@@ -974,4 +1015,58 @@ def run_batch(paths, actions, out_dir, options=None, progress=None):
             # it locked (outside review via Chief, Nov 7 - H6)
             if doc is not None:
                 doc.close()
+    if "preflight" in actions and checks:
+        preflight_report(checks, os.path.join(out_dir, PREFLIGHT_REPORT))
     return results
+
+
+def preflight_summary(checks):
+    """(passed, with_errors, with_warnings_only) for preflight results."""
+    err = sum(1 for c in checks if any(i["severity"] == "error"
+                                       for i in c[3]))
+    warn = sum(1 for c in checks if not any(
+        i["severity"] == "error" for i in c[3]) and any(
+        i["severity"] == "warning" for i in c[3]))
+    return len(checks) - err - warn, err, warn
+
+
+def preflight_report(checks, path):
+    """An HTML page: each file, its profile, what it fixed and what it
+    found (errors, warnings, notes) with the pages."""
+    esc = html_mod.escape
+    ok, err, warn = preflight_summary(checks)
+    rows = []
+    colour = {"error": "#b3261e", "warning": "#8a5a00", "info": "#4a5a58"}
+    word = {"error": "Error", "warning": "Warning", "info": "Note"}
+    for src, out, prof, issues, fixed in checks:
+        bad = [i for i in issues if i["severity"] == "error"]
+        soft = [i for i in issues if i["severity"] == "warning"]
+        verdict = "Passed" if not bad and not soft else \
+            f"{len(bad)} error(s), {len(soft)} warning(s)"
+        rows.append(
+            f"<h2>{esc(os.path.basename(src))}</h2><p><b>{esc(verdict)}"
+            f"</b> against {esc(prof)}. Saved as {esc(out)}</p>")
+        if fixed:
+            rows.append("<p>Fixed: " + esc("; ".join(fixed)) + "</p>")
+        if issues:
+            rows.append("<table><tr><th>Severity</th><th>Check</th>"
+                        "<th>Found</th><th>Pages</th></tr>")
+            for i in issues:
+                pages = ", ".join(str(p) for p in i.get("pages") or [])
+                rows.append(
+                    f"<tr><td style='color:{colour[i['severity']]}'>"
+                    f"{word[i['severity']]}</td><td>{esc(i['rule'])}</td>"
+                    f"<td>{esc(i['text'])}</td><td>{esc(pages)}</td></tr>")
+            rows.append("</table>")
+    page = (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        "<title>Preflight report</title><style>body{font:14px sans-serif;"
+        "margin:24px;color:#1d2b29}table{border-collapse:collapse;"
+        "margin:6px 0 18px}td,th{border:1px solid #d5dedc;padding:4px 8px;"
+        "text-align:left;vertical-align:top}h2{font-size:16px;margin:18px 0 "
+        "4px}</style></head><body><h1>Preflight report</h1>"
+        f"<p>{len(checks)} file(s): {ok} passed, {err} with errors, {warn} "
+        "with warnings only.</p>" + "".join(rows) + "</body></html>")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(page)
+    return path

@@ -39,6 +39,9 @@ def win(qapp, tmp_path, monkeypatch):
                         staticmethod(lambda *a, **k: (ANSWERS["item"], True)))
     monkeypatch.setattr(QInputDialog, "getInt",
                         staticmethod(lambda *a, **k: (ANSWERS["int"], True)))
+    # the Redact box (with its colour list, Dec 2) answers black
+    monkeypatch.setattr("app.redact_color.ask_redact",
+                        lambda parent=None, picker=None: (0.0, 0.0, 0.0))
     monkeypatch.setattr(QMessageBox, "question",
                         staticmethod(lambda *a, **k: QMessageBox.Yes))
     for name in ("information", "warning", "about"):
@@ -556,9 +559,16 @@ def test_combine_opens_new_tab(win, tmp_path):
     assert os.path.basename(win._path) == "combined.pdf"
 
 
-def test_stamp_and_crop_tools(win):
+def test_stamp_and_crop_tools(win, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+    from app import stampkit, stampkit_ui
+
+    def pick(dlg):                      # the stamp list: choose Approved
+        dlg.chosen = next(s for s in stampkit.standard()
+                          if s["name"] == "Approved")
+        return QDialog.Accepted
+    monkeypatch.setattr(stampkit_ui.StampPicker, "exec", pick)
     v = win._view
-    ANSWERS["item"] = "Approved"
     assert v.commit_rect("add_stamp", fitz.Rect(350, 600, 550, 660))
     assert [a.type[1] for a in v.pg.annots()] == ["Stamp"]
     win.set_tool("crop")

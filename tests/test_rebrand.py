@@ -26,7 +26,7 @@ SKIP_EXT = (".pyc", ".orig", ".png", ".ico", ".bmp", ".jpg", ".pdf",
 # the one module that knows the old name, and the marked clean-up lines
 ALLOWED_FILES = {"app/oldnames.py"}
 ALLOWED_LINES = {
-    "installer/quantisheet.iss": 2,                 # remove the old ProgID
+    "installer/quantisheet.iss": 3,     # remove the old ProgID; old saved name
     "quantisheet_backoffice/timeentry.py": 1,       # OLD_CARD_PREFIX
 }
 
@@ -80,7 +80,7 @@ def test_the_allowed_lines_are_the_clean_up():
     iss = open(os.path.join(ROOT, "installer", "quantisheet.iss"),
                encoding="utf-8").read()
     old = [ln for ln in iss.splitlines() if OLD.search(ln)]
-    assert len(old) == 2 and all(
+    assert len(old) == 3 and all(
         "deletekey" in ln or "deletevalue" in ln for ln in old)
     te = open(os.path.join(ROOT, "quantisheet_backoffice", "timeentry.py"),
               encoding="utf-8").read()
@@ -158,3 +158,15 @@ def test_installed_exe_and_is_program(tmp_path):
         assert branding.is_program(p), p
     for p in ("ClaimIT.exe", "QuantiSheet.exe.lnk", "", None, "python.exe"):
         assert not branding.is_program(p), p
+
+
+def test_installer_clears_old_beta_open_with_name():
+    """Dec 3: Windows kept "QuantiSheet Beta" (MuiCache) from an early
+    build; setup clears it and names the Open-with entry itself."""
+    import os
+    iss = open(os.path.join(os.path.dirname(__file__), "..", "installer",
+                            "quantisheet.iss"), encoding="utf-8-sig").read()
+    assert "QuantiSheet.exe.FriendlyAppName\"; Flags: deletevalue" in iss
+    assert ("Applications\\QuantiSheet.exe\\shell\\open\"; ValueType: string; "
+            "ValueName: \"FriendlyAppName\"; ValueData: \"QuantiSheet\"") in iss
+    assert "QuantiSheet Beta\"" not in iss

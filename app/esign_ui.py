@@ -355,8 +355,12 @@ class TrackerDialog(QDialog):
         e = self._cur()
         if not e or e["provider"] != "hub":
             return
-        st = esign.status(e)
-        n = esign.notify_ready(e, st, remind=True)
+        try:
+            st = esign.status(e)
+            n = esign.notify_ready(e, st, remind=True)
+        except Exception as ex:
+            QMessageBox.warning(self, "Signature Requests", str(ex))
+            return
         self.win._flash(f"Reminded {n} signer(s).")
         self.fill()
 

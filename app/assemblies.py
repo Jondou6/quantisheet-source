@@ -18,8 +18,9 @@ Formulas can use the measurement (Length, Area, Perimeter, Count,
 Segments, Cutouts, Gross_Area; Area is net of cutouts and Perimeter
 includes the openings' edges), the assembly's properties, and the results of parts above them
 (spaces become underscores: "Drywall Sheets" -> Drywall_Sheets). Functions:
-ceil, floor, round, roundup(x, step), min, max, abs, sqrt and
-"a if condition else b". Names are not case-sensitive.
+ceil, floor, round, roundup(x, step), min, max, abs, sqrt, sqr (square),
+hypot, trunc, "a if condition else b", and "and", "or", "not" in a
+condition. Names are not case-sensitive.
 
 Each part has a unit cost (material) and labor hours per unit. Quantities
 are worked out per measurement and then added up, so a wall run gets its
@@ -55,7 +56,8 @@ def _roundup(x, step=1):
 
 FUNCS = {"ceil": math.ceil, "floor": math.floor, "round": round,
          "roundup": _roundup, "min": min, "max": max, "abs": abs,
-         "sqrt": math.sqrt}
+         "sqrt": math.sqrt, "sqr": lambda x: x * x, "hypot": math.hypot,
+         "trunc": math.trunc}
 def _div(op):
     """Division that says so when the divisor is zero (a spacing or size
     left at 0) instead of quietly pricing the part at 0 (review 3b B9).
@@ -160,6 +162,15 @@ def evaluate(formula, names):
                 and type(n.ops[0]) in _CMP:
             return 1 if _CMP[type(n.ops[0])](ev(n.left),
                                              ev(n.comparators[0])) else 0
+        if isinstance(n, ast.BoolOp):
+            # "a and b" / "a or b" (imported PlanSwift conditions, trade
+            # packs): 1 or 0, evaluated left to right like Python
+            vals = n.values
+            if isinstance(n.op, ast.And):
+                return 1 if all(ev(v) for v in vals) else 0
+            return 1 if any(ev(v) for v in vals) else 0
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not):
+            return 0 if ev(n.operand) else 1
         if isinstance(n, ast.IfExp):
             return ev(n.body) if ev(n.test) else ev(n.orelse)
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) \

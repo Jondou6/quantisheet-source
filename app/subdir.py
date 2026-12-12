@@ -111,6 +111,9 @@ def upsert(contact):
     c["division"] = _div(c.get("division")) or ""
     if isinstance(contact.get("prequal_data"), dict):
         c["prequal_data"] = contact["prequal_data"]
+    if isinstance(contact.get("prequal_approvals"), list):
+        c["prequal_approvals"] = [a for a in contact["prequal_approvals"]
+                                  if isinstance(a, dict)]
     for i, old in enumerate(cs):
         if old.get("id") == c["id"]:
             keep = {k: v for k, v in old.items() if k not in c}
@@ -411,14 +414,94 @@ def import_xlsx(path, sheet=None, replace=False):
 
 
 # ------------------------------------------------------------- search
+# Forgiving search (plan item 23): words in any order, a typo or two, a
+# phone number typed any way, and the other names a trade goes by.
+ALSO = [("hvac", "mechanical", "heating", "air"),
+        ("drywall", "sheetrock", "gypsum", "gyp"),
+        ("electrical", "electric", "electrician"),
+        ("plumbing", "plumber"),
+        ("concrete", "flatwork", "paving"),
+        ("sitework", "grading", "excavation", "earthwork"),
+        ("roofing", "roofer", "roof"),
+        ("painting", "painter", "paint"),
+        ("masonry", "mason", "brick", "block"),
+        ("flooring", "carpet", "tile"),
+        ("glass", "glazing", "storefront"),
+        ("steel", "ironwork", "metals"),
+        ("fire", "sprinkler"),
+        ("landscaping", "landscape", "irrigation")]
+SEARCHED = ("company", "contact", "trade", "type", "city", "email", "notes",
+            "certs", "state", "zip", "address", "license")
+
+
+def _hay(c):
+    return " ".join(str(c.get(f) or "") for f in SEARCHED).lower()
+
+
+def _digits(v):
+    return re.sub(r"\D", "", str(v or ""))
+
+
+def _words(text):
+    return [w for w in re.split(r"[^a-z0-9@.&'-]+", (text or "").lower())
+            if w.strip(".-'")]
+
+
+def corrections(text, contacts=None, hays=None):
+    """{typed word: [words searched for instead]} for the words that are
+    found nowhere in the list as typed: the closest words that are in the
+    list, and the other names of that trade. A word that is found as typed
+    still gets its trade's other names (looked for as well, not instead)."""
+    import difflib
+    cs = load() if contacts is None else contacts
+    hays = [_hay(c) for c in cs] if hays is None else hays
+    out, vocab = {}, None
+    for w in _words(text):
+        if w in out:
+            continue
+        alts = []
+        for group in ALSO:
+            if w in group:
+                alts += [g for g in group if g != w]
+        found = any(w in h for h in hays)
+        if not found and len(w) >= 4 and re.search(r"[a-z]", w) \
+                and "@" not in w:
+            if vocab is None:
+                vocab = sorted({x for h in hays
+                                for x in re.findall(r"[a-z]{3,}", h)})
+            close = difflib.get_close_matches(w, vocab, n=4, cutoff=0.74)
+            for x in close:
+                for group in ALSO:          # "sheetrok" -> drywall too
+                    if x in group:
+                        alts += [g for g in group if g != x]
+            alts = close + alts
+        alts = [a for i, a in enumerate(alts) if a not in alts[:i]]
+        if alts and (not found or any(a in h for a in alts for h in hays)):
+            out[w] = alts
+    return out
+
+
+def did_you_mean(text, contacts=None):
+    """"electrical for 'electricle'" - what the search used for the words
+    that aren't in the list as typed ('' when every word was)."""
+    cs = load() if contacts is None else contacts
+    hays = [_hay(c) for c in cs]
+    bits = [f"{alts[0]} for '{w}'"
+            for w, alts in corrections(text, cs, hays).items()
+            if not any(w in h for h in hays)]
+    return ", ".join(bits)
+
+
 def search(text="", division="", state="", with_email=False,
            contacts=None, favorites=False, cert="", prequalified=False):
     cs = load() if contacts is None else contacts
-    t = (text or "").lower().strip()
+    words = _words(text)
     div = _div(division)
     st = _state(state) if state else ""
+    hays = [_hay(c) for c in cs] if words else None
+    fix = corrections(text, cs, hays) if words else {}
     out = []
-    for c in cs:
+    for i, c in enumerate(cs):
         if div and c.get("division") != div:
             continue
         if st and (c.get("state") or "").upper() != st:
@@ -431,15 +514,74 @@ def search(text="", division="", state="", with_email=False,
             continue
         if prequalified and prequal_status(c) != "Approved":
             continue
-        hay = " ".join(str(c.get(f) or "") for f in
-                       ("company", "contact", "trade", "type", "city",
-                        "email", "notes", "certs")).lower()
-        if t and t not in hay:
+        score = 0                   # exact words first, then close ones
+        if words:
+            hay = hays[i]
+            phone = _digits(c.get("phone"))
+            for w in words:
+                d = _digits(w)              # 803-555-0100, 555.0100
+                if w in hay or (len(d) >= 3 and d in phone and
+                                not re.search(r"[a-z@]", w)):
+                    continue
+                if any(a in hay for a in fix.get(w, ())):
+                    score += 1
+                    continue
+                score = None
+                break
+            if score is None:
+                continue
+        out.append((score, c))
+    out.sort(key=lambda sc: (sc[0], not sc[1].get("favorite"),
+                             (sc[1].get("company") or "").lower()))
+    return [c for _s_, c in out]
+
+
+# ------------------------------------------------------------- many at once
+BULK = ("division", "trade", "type", "city", "state", "prequal",
+        "favorite", "rating")
+
+
+def update_many(ids, changes, add_certs=()):
+    """Set the same fields on several contacts in one save. `changes` may
+    hold the BULK fields only; `add_certs` are added to what each contact
+    has. Returns how many contacts changed."""
+    bad = sorted(set(changes) - set(BULK))
+    if bad:
+        raise ValueError("Can't change these on several contacts at once: "
+                         + ", ".join(bad))
+    ch = dict(changes)
+    if "state" in ch:
+        ch["state"] = _state(ch["state"])
+    if "division" in ch:
+        ch["division"] = _div(ch["division"]) or ""
+    if "favorite" in ch:
+        ch["favorite"] = bool(ch["favorite"])
+    ids = set(ids)
+    cs = load()
+    n = 0
+    for c in cs:
+        if c.get("id") not in ids:
             continue
-        out.append(c)
-    out.sort(key=lambda c: (not c.get("favorite"),
-                            (c.get("company") or "").lower()))
-    return out
+        before = dict(c)
+        c.update(ch)
+        if add_certs:
+            have = certs_of(c)
+            low = [x.lower() for x in have]
+            have += [x for x in add_certs if x.lower() not in low]
+            c["certs"] = ", ".join(have)
+        n += c != before
+    if n:
+        save(cs)
+    return n
+
+
+def remove_many(ids):
+    ids = set(ids)
+    cs = load()
+    left = [c for c in cs if c.get("id") not in ids]
+    if len(left) != len(cs):
+        save(left)
+    return len(cs) - len(left)
 
 
 def for_package(rec, contacts=None):

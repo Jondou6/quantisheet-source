@@ -272,3 +272,45 @@ def test_cut_outs_wait_for_their_areas():
     m = more[0][2]["measure"]
     assert (m["type"], m["value"], m["group"]) == ("cutout", 4.0, "Slab")
     assert m["parent"] and more[0][2]["label"].startswith("Cutout -4.00")
+
+
+def test_a_web_job_carries_its_takeoff_inside_the_pdf(win, tmp_path):
+    """Dec 1 (web stage W2): Save Job on the web puts the marks inside the
+    PDF (quantisheet_webmarks.json). Opening the job here takes them in,
+    as measurements worked out here, and drops the attachment so saving
+    the job keeps them once."""
+    pdf = tmp_path / "Made-up Job W-2.pdf"
+    doc = _doc()
+    doc.embfile_add(webmarks.EMBEDDED, json.dumps(_data(LENGTH, AREA)).encode())
+    doc.save(str(pdf))
+    doc.close()
+    assert win.open_path(str(pdf))
+    v = win._view
+    items = annotate.takeoff_items(v.doc)
+    assert sorted((it["type"], it["value"]) for it in items) == [
+        ("area", 100.0), ("length", 10.0)]
+    assert webmarks.EMBEDDED not in v.doc.embfile_names()
+    assert v.dirty
+    # saved and opened again: taken in once, not twice
+    out = tmp_path / "saved.pdf"
+    v.doc.save(str(out))
+    d2 = fitz.open(str(out))
+    assert webmarks.read_embedded(d2) is None
+    assert len(annotate.takeoff_items(d2)) == 2
+
+
+def test_junk_inside_a_job_is_dropped_not_taken():
+    doc = _doc()
+    doc.embfile_add(webmarks.EMBEDDED, b"{not json")
+
+    class View:
+        method_hint = None
+
+        def __init__(self, d):
+            self.doc = d
+
+        def apply_marks(self, marks):
+            raise AssertionError("nothing to apply")
+    v = View(doc)
+    assert webmarks.take(v, None) is None
+    assert webmarks.EMBEDDED not in doc.embfile_names()

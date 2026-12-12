@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import safecell
-from . import annotate, estimate, toolchest
+from . import annotate, bookmark_tools, estimate, toolchest
 from .viewer import TOOLS
 from .dmoney import c2 as _c2
 
@@ -664,6 +664,7 @@ class ToolChestPanel(QWidget):
     whole team draws with the same tools."""
 
     use = Signal(dict)
+    apply = Signal(dict)               # give the selected markups its look
     imported = Signal(dict)            # {"statuses", "columns"} from a file
 
     def __init__(self):
@@ -681,11 +682,31 @@ class ToolChestPanel(QWidget):
         sm.addAction("Open a Tool Set File…", lambda: self.import_dialog())
         sm.addAction("Save Sets as a File…", lambda: self.export_dialog())
         sm.addSeparator()
+        sm.addAction("Follow a Shared Tool Set File…",
+                     lambda: self.link_dialog())
+        sm.addAction("Check Shared Sets for Changes Now",
+                     lambda: self.sync(tell=True))
+        sm.addSeparator()
         sm.addAction("Restore Default Tools", lambda: self._restore())
         sets.setMenu(sm)
         top.addWidget(sets)
+        # Bluebeam's Properties mode (Dec 11): a click gives the selected
+        # markups the tool's look and item instead of drawing with it
+        self.apply_mode = QToolButton()
+        self.apply_mode.setText("Apply to Selected")
+        self.apply_mode.setCheckable(True)
+        self.apply_mode.setToolTip(
+            "On: clicking a tool gives the markups selected on the page "
+            "its colour, line, layer and item name (a measurement keeps "
+            "its kind). Off: clicking a tool draws with it.")
+        top.addWidget(self.apply_mode)
         top.addStretch(1)
         lay.addLayout(top)
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText("Find a tool…")
+        self.filter.setClearButtonEnabled(True)
+        self.filter.textChanged.connect(lambda _t: self.refresh())
+        lay.addWidget(self.filter)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.itemClicked.connect(self._clicked)
@@ -699,15 +720,99 @@ class ToolChestPanel(QWidget):
                       "rise/drop.</small>")
         hint.setWordWrap(True)
         lay.addWidget(hint)
+        self.problems = {}
         self.refresh()
+        # shared sets: looked at again every half minute while the panel
+        # is shown (a stat of each shared file; read only when it changed)
+        self._sync_timer = QTimer(self)
+        self._sync_timer.setInterval(30000)
+        self._sync_timer.timeout.connect(
+            lambda: self.isVisible() and self.sync())
+        self._sync_timer.start()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.sync()
+
+    def sync(self, tell=False):
+        """Bring the shared sets up to date with their files."""
+        try:
+            updated, self.problems = toolchest.sync_links(
+                self.chest, known=set(TOOLS))
+        except Exception:                                 # noqa: BLE001
+            log.warning("shared tool sets not checked", exc_info=True)
+            return set()
+        if updated or tell:
+            self.refresh()
+        if tell:
+            if updated:
+                msg = "Updated from the shared file: " + ", ".join(
+                    f"'{n}'" for n in sorted(updated)) + "."
+            elif toolchest.links():
+                msg = "The shared sets are up to date."
+            else:
+                msg = ("No shared sets yet. Use Tool Sets > Follow a "
+                       "Shared Tool Set File to follow one.")
+            if self.problems:
+                msg += "\n\n" + "\n".join(f"'{k}': {v}" for k, v in
+                                           sorted(self.problems.items()))
+            QMessageBox.information(self, "Tool Sets", msg)
+        return updated
+
+    def _saved(self, group):
+        """Keep a change: on this computer, and in the shared file too when
+        the set is a shared one."""
+        toolchest.save(self.chest)
+        if group and toolchest.linked_path(group):
+            from . import annotate as _an
+            try:
+                toolchest.push_link(
+                    self.chest, group,
+                    statuses=[x for x in _an.statuses()
+                              if x and x not in _an.STATUSES],
+                    columns=self.get_columns())
+            except OSError as e:
+                QMessageBox.information(
+                    self, "Tool Sets",
+                    f"'{group}' is a shared set, and its file can't be "
+                    f"changed from here ({e.strerror or e}). The change is "
+                    "kept on this computer; the next change to the shared "
+                    "file replaces it.")
 
     def refresh(self):
         self.tree.clear()
+        words = self.filter.text().lower().split() \
+            if hasattr(self, "filter") else []
+
+        def shown(it, group):
+            hay = f"{it.get('name', '')} {it.get('subject', '')} " \
+                f"{TOOLS.get(it.get('tool'), ('', ''))[0]} {group}".lower()
+            return all(w in hay for w in words)
+        rec = [t for t in toolchest.recent() if t.get("tool") in TOOLS
+               and shown(t, "recent")]
+        if rec:
+            g = QTreeWidgetItem(["Recent"])
+            g.setFlags(Qt.ItemIsEnabled)
+            g.setToolTip(0, "The tools you used last")
+            self.tree.addTopLevelItem(g)
+            for t in rec:
+                c = QTreeWidgetItem([f"{t['name']}  "
+                                     f"({TOOLS[t['tool']][0]})"])
+                c.setIcon(0, swatch(t.get("color")))
+                c.setData(0, Qt.UserRole + 2, t)
+                g.addChild(c)
+            g.setExpanded(True)
         n = 0                 # keys 1-9 pick the first nine tools (Nov 4)
         for group, items in self.chest.items():
-            g = QTreeWidgetItem([group])
+            shared = toolchest.linked_path(group)
+            g = QTreeWidgetItem([group + ("  (shared)" if shared else "")])
             g.setFlags(Qt.ItemIsEnabled)
             g.setData(0, Qt.UserRole + 1, group)
+            if shared:
+                tip = f"Follows {shared}"
+                if group in self.problems:
+                    tip += f"\n{self.problems[group]}"
+                g.setToolTip(0, tip)
             self.tree.addTopLevelItem(g)
             for i, it in enumerate(items):
                 label = TOOLS.get(it.get("tool"), ("?", ""))[0]
@@ -725,6 +830,8 @@ class ToolChestPanel(QWidget):
                 if it.get("tool"):
                     n += 1
                     key = f"{n}  " if n <= 9 else ""
+                if not shown(it, group):
+                    continue
                 c = QTreeWidgetItem([f"{key}{it['name']}  ({label}{extra})"])
                 if key:
                     c.setToolTip(0, f"Press {n} on the drawing to use it")
@@ -732,12 +839,26 @@ class ToolChestPanel(QWidget):
                 c.setData(0, Qt.UserRole, (group, i))
                 g.addChild(c)
             g.setExpanded(True)
+            if words and not g.childCount():
+                self.tree.takeTopLevelItem(
+                    self.tree.indexOfTopLevelItem(g))
 
     def _clicked(self, item, _col):
         data = item.data(0, Qt.UserRole)
-        if data:
-            group, i = data
-            self.use.emit(self.chest[group][i])
+        tool = self.chest[data[0]][data[1]] if data else \
+            item.data(0, Qt.UserRole + 2)
+        if tool:
+            self.pick(tool)
+
+    def pick(self, tool):
+        """A tool was clicked: draw with it, or (Apply to Selected on) give
+        its look to the selected markups."""
+        if self.apply_mode.isChecked():
+            self.apply.emit(tool)
+        else:
+            self.use.emit(tool)
+        toolchest.note_recent(tool)
+        QTimer.singleShot(0, self.refresh)
 
     def add(self, item, group=None):
         if group is None:
@@ -747,6 +868,7 @@ class ToolChestPanel(QWidget):
             if not ok or not group.strip():
                 return False
         toolchest.add(self.chest, group.strip(), item)
+        self._saved(group.strip())
         self.refresh()
         return True
 
@@ -760,9 +882,7 @@ class ToolChestPanel(QWidget):
             m.addAction("Edit…", lambda: self.edit_tool(group, i))
             m.addAction("Rename…", lambda: self._rename(group, i))
             m.addAction("Move to Set…", lambda: self.move_tool(group, i))
-            m.addAction("Remove", lambda: (toolchest.remove(self.chest,
-                                                            group, i),
-                                           self.refresh()))
+            m.addAction("Remove", lambda: self.remove_tool(group, i))
             set_name = group
         if set_name:
             m.addSeparator()
@@ -770,6 +890,11 @@ class ToolChestPanel(QWidget):
                         lambda g=set_name: self.export_dialog([g]))
             m.addAction(f"Rename Set '{set_name}'…",
                         lambda g=set_name: self.rename_set(g))
+            if toolchest.linked_path(set_name):
+                m.addAction(f"Stop Following the Shared File for "
+                            f"'{set_name}'",
+                            lambda g=set_name: (toolchest.unlink(g),
+                                                self.refresh()))
         m.addSeparator()
         m.addAction("New Set…", lambda: self.new_set())
         m.addAction("Open a Tool Set File…", lambda: self.import_dialog())
@@ -782,8 +907,14 @@ class ToolChestPanel(QWidget):
                                         text=it["name"])
         if ok and name.strip():
             it["name"] = name.strip()
-            toolchest.save(self.chest)
+            self._saved(group)
             self.refresh()
+
+    def remove_tool(self, group, i):
+        toolchest.remove(self.chest, group, i)
+        if group in self.chest:
+            self._saved(group)
+        self.refresh()
 
     def new_set(self, name=None):
         if name is None:
@@ -808,6 +939,12 @@ class ToolChestPanel(QWidget):
         name = (name or "").strip()[:60]
         if not name or name in self.chest or group not in self.chest:
             return False
+        if toolchest.linked_path(group):
+            QMessageBox.information(
+                self, "Rename Set", f"'{group}' follows a shared file, "
+                "where everyone knows it by that name. Stop following the "
+                "shared file first, or rename it in the shared file.")
+            return False
         self.chest = {(name if k == group else k): v
                       for k, v in self.chest.items()}
         toolchest.save(self.chest)
@@ -827,6 +964,9 @@ class ToolChestPanel(QWidget):
         it = self.chest[group][i]
         toolchest.remove(self.chest, group, i)
         toolchest.add(self.chest, to, it)
+        if group in self.chest:
+            self._saved(group)
+        self._saved(to)
         self.refresh()
         return True
 
@@ -847,7 +987,7 @@ class ToolChestPanel(QWidget):
         if not new:
             return False
         self.chest[group][i] = new
-        toolchest.save(self.chest)
+        self._saved(group)
         self.refresh()
         return True
 
@@ -879,14 +1019,17 @@ class ToolChestPanel(QWidget):
         if path is None:
             path, _ = QFileDialog.getOpenFileName(
                 self, "Open a Tool Set File", "",
-                f"QuantiSheet tool sets (*{toolchest.FILE_EXT})")
+                f"Tool sets (*{toolchest.FILE_EXT} "
+                f"*{toolchest.BLUEBEAM_EXT});;"
+                f"QuantiSheet tool sets (*{toolchest.FILE_EXT});;"
+                f".btx tool sets (*{toolchest.BLUEBEAM_EXT})")
             if not path:
                 return None
         return self.import_file(path)
 
     def import_file(self, path, ask=True):
-        """Add the sets in a .qstools file (a set of the same name is
-        replaced). Returns the set names, or None."""
+        """Add the sets in a .qstools file or a Bluebeam .btx file (a set
+        of the same name is replaced). Returns the set names, or None."""
         try:
             data = toolchest.read_sets(path, known=set(TOOLS))
         except toolchest.ToolSetError as e:
@@ -900,9 +1043,56 @@ class ToolChestPanel(QWidget):
             return None
         names = toolchest.merge(self.chest, data["sets"])
         self.refresh()
+        if data.get("from") == "btx":
+            n = sum(len(v) for v in data["sets"].values())
+            msg = (f"Added {n} .btx tool{'s' if n != 1 else ''} as "
+                   + ", ".join(f"'{x}'" for x in names) + ".")
+            if data.get("skipped"):
+                msg += (f" {data['skipped']} had no matching QuantiSheet "
+                        "tool and were left out.")
+            if any(t.get("fields") for v in data["sets"].values()
+                   for t in v):
+                msg += (" Markups List values came across as Column 1, "
+                        "Column 2, ... (a .btx file doesn't name its "
+                        "columns).")
+            if ask:
+                QMessageBox.information(self, "Tool Sets", msg)
         if data.get("statuses") or data.get("columns"):
             self.imported.emit({"statuses": data.get("statuses") or [],
                                 "columns": data.get("columns") or []})
+        return names
+
+    def link_dialog(self, path=None):
+        """Follow a .qstools file on a shared drive: its sets come in now
+        and again whenever someone changes the file."""
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Follow a Shared Tool Set File", "",
+                f"QuantiSheet tool sets (*{toolchest.FILE_EXT})")
+            if not path:
+                return None
+        same = []
+        try:
+            peek = toolchest.read_sets(path, known=set(TOOLS))
+            same = [n for n in peek["sets"] if n in self.chest
+                    and toolchest.linked_path(n) is None]
+        except toolchest.ToolSetError as e:
+            QMessageBox.information(self, "Tool Sets", str(e))
+            return None
+        if same and QMessageBox.question(
+                self, "Tool Sets", "Replace your set(s) " +
+                ", ".join(f"'{n}'" for n in same) + " with the shared "
+                "one(s)?") != QMessageBox.Yes:
+            return None
+        try:
+            names = toolchest.link_file(self.chest, path, known=set(TOOLS))
+        except toolchest.ToolSetError as e:
+            QMessageBox.information(self, "Tool Sets", str(e))
+            return None
+        if peek.get("statuses") or peek.get("columns"):
+            self.imported.emit({"statuses": peek.get("statuses") or [],
+                                "columns": peek.get("columns") or []})
+        self.refresh()
         return names
 
     def _restore(self):
@@ -2025,6 +2215,230 @@ class BookmarksPanel(QWidget):
         for b in (add, rename, remove):
             row.addWidget(b)
         lay.addLayout(row)
+        # Dec 7: move, nest and tidy bookmarks (bookmark_tools.py)
+        row2 = QHBoxLayout()
+        for text, tip, fn in (
+                ("▲", "Move up", lambda: self._step("move_up")),
+                ("▼", "Move down", lambda: self._step("move_down")),
+                ("◀", "Bring out one level", lambda: self._step("outdent")),
+                ("▶", "Nest under the bookmark above",
+                 lambda: self._step("indent"))):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.setFixedWidth(34)
+            b.clicked.connect(fn)
+            row2.addWidget(b)
+        more = QPushButton("More ▾")
+        more.setToolTip("Point at this page, sort, import, export and "
+                        "tidy bookmarks")
+        more.setMenu(self._more_menu(more))
+        row2.addWidget(more, 1)
+        lay.addLayout(row2)
+
+    def _more_menu(self, parent):
+        m = QMenu(parent)
+        m.addAction("Point Selected at This Page", self._point_here)
+        m.addAction("Add Under Selected…", self._add_child)
+        m.addSeparator()
+        m.addAction("Sort by Page", lambda: self._apply_all(
+            lambda t: bookmark_tools.sort_by_page(t), "sorted by page"))
+        m.addAction("Bookmark Every Few Pages…", self._every_n)
+        m.addAction("Bookmarks From Highlights", self._from_highlights)
+        m.addSeparator()
+        m.addAction("Find and Replace in Titles…", self._find_replace)
+        cm = m.addMenu("Change Case")
+        for label, how in (("UPPER CASE", "upper"), ("lower case", "lower"),
+                           ("Title Case", "title"),
+                           ("Sentence case", "sentence")):
+            cm.addAction(label, lambda h=how: self._apply_all(
+                lambda t: bookmark_tools.change_case(t, h), "case changed"))
+        m.addAction("Add Words Before / After Titles…", self._add_words)
+        m.addAction("Merge Duplicates", self._merge)
+        m.addSeparator()
+        m.addAction("Import From a Text File…", self._import_text)
+        m.addAction("Save as a Text File…", lambda: self._export("txt"))
+        m.addAction("Save as a Web Page…", lambda: self._export("html"))
+        m.addSeparator()
+        m.addAction("Remove All Bookmarks…", self._remove_all)
+        return m
+
+    # -- Dec 7 editing helpers
+    def _save_toc(self, toc, select=None):
+        bookmark_tools.save(self.doc, toc)
+        self.refresh()
+        if select is not None:
+            self._select_index(select)
+        self.edited.emit()
+
+    def _select_index(self, idx):
+        it = self.tree.invisibleRootItem()
+        stack = [it]
+        while stack:
+            cur = stack.pop()
+            for k in range(cur.childCount()):
+                ch = cur.child(k)
+                d = ch.data(0, Qt.UserRole)
+                if d and d[0] == idx:
+                    self.tree.setCurrentItem(ch)
+                    return
+                stack.append(ch)
+
+    def _step(self, how):
+        i = self._selected_index()
+        if self.doc is None or i is None:
+            return
+        toc = bookmark_tools.load(self.doc)
+        new, j = getattr(bookmark_tools, how)(toc, i)
+        if new != toc:
+            self._save_toc(new, j)
+
+    def _apply_all(self, fn, _what=""):
+        if self.doc is None:
+            return
+        toc = bookmark_tools.load(self.doc)
+        if toc:
+            self._save_toc(fn(toc))
+
+    def _point_here(self):
+        i = self._selected_index()
+        if self.doc is None or i is None:
+            return
+        self._save_toc(bookmark_tools.set_page(
+            bookmark_tools.load(self.doc), i, self.current_page + 1), i)
+
+    def _add_child(self):
+        i = self._selected_index()
+        if self.doc is None or i is None:
+            return
+        title, ok = QInputDialog.getText(self, "Add Bookmark", "Title:",
+                                         text=f"Page {self.current_page + 1}")
+        if ok and title.strip():
+            new, j = bookmark_tools.add(bookmark_tools.load(self.doc),
+                                        title, self.current_page + 1,
+                                        after=i, child=True)
+            self._save_toc(new, j)
+
+    def _every_n(self):
+        if self.doc is None:
+            return
+        n, ok = QInputDialog.getInt(self, "Bookmark Every Few Pages",
+                                    "A bookmark every how many pages?", 1, 1,
+                                    max(1, self.doc.page_count))
+        if not ok:
+            return
+        label, ok = QInputDialog.getText(
+            self, "Bookmark Every Few Pages",
+            "Title ({n} becomes the page number):", text="Page {n}")
+        if not ok:
+            return
+        toc = bookmark_tools.load(self.doc) + bookmark_tools.every_n(
+            self.doc.page_count, n, label or "Page {n}")
+        self._save_toc(bookmark_tools.sort_by_page(toc))
+
+    def _from_highlights(self):
+        if self.doc is None:
+            return
+        got = bookmark_tools.from_highlights(self.doc)
+        if not got:
+            QMessageBox.information(self, "Bookmarks", "There are no "
+                                    "highlights with words under them.")
+            return
+        self._save_toc(bookmark_tools.sort_by_page(
+            bookmark_tools.load(self.doc) + got))
+
+    def _find_replace(self):
+        if self.doc is None:
+            return
+        find, ok = QInputDialog.getText(self, "Find and Replace",
+                                        "Find in bookmark titles:")
+        if not ok or not find:
+            return
+        rep, ok = QInputDialog.getText(self, "Find and Replace",
+                                       f"Replace \"{find}\" with:")
+        if not ok:
+            return
+        new, n = bookmark_tools.find_replace(bookmark_tools.load(self.doc),
+                                             find, rep)
+        if n:
+            self._save_toc(new)
+        QMessageBox.information(self, "Find and Replace",
+                                f"Changed {n} title(s).")
+
+    def _add_words(self):
+        if self.doc is None:
+            return
+        before, ok = QInputDialog.getText(self, "Add Words",
+                                          "Words before each title "
+                                          "(leave empty for none):")
+        if not ok:
+            return
+        after, ok = QInputDialog.getText(self, "Add Words",
+                                         "Words after each title:")
+        if ok and (before or after):
+            self._apply_all(lambda t: bookmark_tools.add_text(t, before,
+                                                              after))
+
+    def _merge(self):
+        if self.doc is None:
+            return
+        new, n = bookmark_tools.merge_duplicates(
+            bookmark_tools.load(self.doc))
+        if n:
+            self._save_toc(new)
+        QMessageBox.information(self, "Merge Duplicates",
+                                f"Merged {n} duplicate bookmark(s)." if n else
+                                "No duplicate bookmarks side by side.")
+
+    def _import_text(self):
+        if self.doc is None:
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Bookmarks from a text file", "", "Text (*.txt *.csv)")
+        if not path:
+            return
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            toc, problems = bookmark_tools.from_text(f.read(),
+                                                     self.doc.page_count)
+        if not toc:
+            QMessageBox.warning(self, "Bookmarks", "No bookmarks found in "
+                                "that file. Put one per line, the page "
+                                "number last; indent with a tab to nest.")
+            return
+        replace = QMessageBox.question(
+            self, "Bookmarks", f"Found {len(toc)} bookmark(s)." +
+            (f"\n\n{len(problems)} line(s) need a look:\n" +
+             "\n".join(problems[:6]) if problems else "") +
+            "\n\nReplace the bookmarks already there? (No adds them.)",
+            QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel)
+        if replace == QMessageBox.Cancel:
+            return
+        if replace == QMessageBox.No:
+            toc = bookmark_tools.load(self.doc) + toc
+        self._save_toc(toc)
+
+    def _export(self, kind):
+        if self.doc is None:
+            return
+        toc = bookmark_tools.load(self.doc)
+        name = "bookmarks." + kind
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save bookmarks", name,
+            "Text (*.txt)" if kind == "txt" else "Web page (*.html)")
+        if not path:
+            return
+        text = bookmark_tools.to_text(toc) if kind == "txt" else \
+            bookmark_tools.to_html(toc, os.path.basename(
+                self.doc.name or "Bookmarks"))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def _remove_all(self):
+        if self.doc is None or not self.doc.get_toc():
+            return
+        if QMessageBox.question(self, "Bookmarks", "Remove every bookmark? "
+                                "(Undo brings them back.)") == \
+                QMessageBox.Yes:
+            self._save_toc([])
 
     def set_doc(self, doc):
         self.doc = doc

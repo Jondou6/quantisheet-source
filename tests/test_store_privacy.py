@@ -19,8 +19,12 @@ def test_uninstall_asks_before_deleting_data():
     iss = open(os.path.join(ROOT, "installer", "quantisheet.iss"),
                encoding="utf-8-sig").read()
     i = iss.index("usPostUninstall")
-    block = iss[i:i + 900]
+    block = iss[i:i + 1000]
     assert "not UninstallSilent" in block
+    # Dec 4: never while the Store copy (same data folder) is installed
+    assert "not StoreCopyInstalled()" in block
+    assert "'JonDougherty.QuantiSheet_'" in iss
+    assert "AppModel\\Repository\\Packages" in iss
     assert "MB_DEFBUTTON2" in block and "IDYES" in block      # No default
     assert "{%USERPROFILE}\\.quantisheet" in block
     assert "Software\\QuantiSheet\\Cache" in block

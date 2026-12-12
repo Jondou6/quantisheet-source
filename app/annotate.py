@@ -14,6 +14,7 @@ page does nothing. Marks are real annotations, so they can be selected,
 edited and deleted in any PDF viewer.
 """
 import base64
+import re
 import json as _json
 import logging
 import uuid
@@ -31,6 +32,7 @@ TAKEOFF = "Takeoff"          # /Subj prefix for measurement annotations
 SCALE_FILE = "quantisheet_scale.json"
 
 RECT_KINDS = {"add_highlight", "add_underline", "add_strike", "add_rect",
+              "add_squiggly",
               "add_ellipse", "add_cloud", "add_stamp", "add_redact",
               "replace_span", "replace_block", "add_textbox", "add_image",
               "add_field",
@@ -39,13 +41,15 @@ POINT_KINDS = {"add_count", "add_text", "add_note"}
 POINTS_KINDS = {"add_line", "add_polyline", "add_polygon"}
 OTHER_KINDS = {"add_ink", "delete_annot", "set_annot", "set_vertices",
                "set_measure", "set_captions", "set_field",
-               "set_scale", "add_legend", "import_annots", "set_jobdata"}
+               "set_field_calc", "set_scale", "add_legend", "import_annots",
+               "set_jobdata"}
 KINDS = RECT_KINDS | POINT_KINDS | POINTS_KINDS | OTHER_KINDS
 # ops that change the page itself rather than adding an annotation
 CONTENT_KINDS = {"add_redact", "replace_span", "replace_block", "add_image",
                  "move_image", "delete_image", "replace_image"}
 # ops that undo must snapshot the whole document for
-FULL_UNDO_KINDS = CONTENT_KINDS | {"add_field", "set_scale", "set_jobdata"}
+FULL_UNDO_KINDS = CONTENT_KINDS | {"add_field", "set_field_calc", "set_scale",
+                                   "set_jobdata"}
 
 # job data files an op may write (name -> (description, most bytes)).
 # A peer in live collaboration can only send these (outside review, Nov 7
@@ -55,7 +59,8 @@ JOBDATA_FILES = {"quantisheet_ada.json": ("QuantiSheet ADA check",
 
 DEFAULT_COLORS = {
     "add_highlight": (1, 1, 0), "add_underline": (1, 0, 0),
-    "add_strike": (1, 0, 0), "add_rect": (0, 0, 1), "add_ellipse": (0, 0, 1),
+    "add_strike": (1, 0, 0), "add_squiggly": (1, 0, 0),
+    "add_rect": (0, 0, 1), "add_ellipse": (0, 0, 1),
     "add_cloud": (1, 0, 0), "add_count": (1, 0, 0), "add_text": (0, 0, 0),
     "add_note": (1, 0.8, 0), "add_line": (1, 0, 0), "add_polyline": (1, 0, 0),
     "add_polygon": (1, 0, 0), "add_ink": (0, 0, 1), "add_textbox": (0, 0, 0),
@@ -215,7 +220,8 @@ def find_annots(page, p):
 # ---- paragraph editing --------------------------------------------------------
 
 _SERIF = ("times", "serif", "georgia", "garamond", "cambria", "book",
-          "minion", "palatino")
+          "minion", "palatino",
+          "nimbusroman")             # the standard Times, once rewritten
 _MONO = ("courier", "mono", "consol")
 
 
@@ -236,10 +242,17 @@ def _base14(font, bold=False, italic=False):
 def _embedded_font(doc, page, name, text):
     """The paragraph's own font, if it's embedded in full: a subset font
     is missing the letters the new text may need."""
-    want = (name or "").split("+")[-1].lower()
+    def norm(n):
+        return "".join(ch for ch in (n or "").split("+")[-1].lower()
+                       if ch.isalnum())
+    want = norm(name)
+    # the text's font name and the font's own may differ in spacing or a
+    # "regular" ending ("DejaVuSerif" / "DejaVu Serif Book")
+    same = {want} | {want + k for k in ("book", "regular", "roman",
+                                         "normal")}
     for f in page.get_fonts(full=True):
-        base = (f[3] or "").split("+")[-1].lower()
-        if not want or base != want:
+        base = norm(f[3])
+        if not want or base not in same:
             continue
         try:
             fname, ext, _t, buf = doc.extract_font(f[0])
@@ -256,8 +269,41 @@ def _embedded_font(doc, page, name, text):
     return None
 
 
-def _redact_text(page, r):
-    page.add_redact_annot(r, fill=None, cross_out=False)
+def _matched_font(name, bold, italic, text):
+    """fitz.Font for the nearest real font to PDF font `name`
+    (app/fontmatch.py), or None."""
+    try:
+        from . import fontmatch
+        path, _how = fontmatch.match(name, bold, italic, text)
+        return fitz.Font(fontfile=path) if path else None
+    except Exception:                                     # noqa: BLE001
+        log.debug("font match", exc_info=True)
+        return None
+
+
+def _clear_rects(r, p):
+    """What an edit takes away: the unit's own lines when the editor sent
+    them (`clear`, Dec 4 - a form's neighbouring labels stay), else the
+    whole box. Anything that isn't a small list of boxes is ignored."""
+    out = []
+    c = p.get("clear") if isinstance(p, dict) else None
+    if isinstance(c, (list, tuple)) and 0 < len(c) <= 400:
+        for x in c:
+            try:
+                if len(x) != 4:
+                    return [r]
+                q = fitz.Rect([float(v) for v in x])
+            except (TypeError, ValueError):
+                return [r]
+            if q.is_empty or q.is_infinite:
+                return [r]
+            out.append(q)
+    return out or [r]
+
+
+def _redact_text(page, r, p=None):
+    for q in _clear_rects(r, p):
+        page.add_redact_annot(q, fill=None, cross_out=False)
     try:
         page.apply_redactions(
             images=getattr(fitz, "PDF_REDACT_IMAGE_NONE", 0),
@@ -351,6 +397,11 @@ def _rich_fonts(doc, page, p, text):
                     font = fitz.Font(fontbuffer=buf)
                 except Exception:
                     font = None
+            if font is None and fam == "psorig":
+                # Dec 11: the same font installed on this computer, or one
+                # with the same letter widths (fontmatch.py), before a
+                # standard one
+                font = _matched_font(base, b, i, text)
             if font is None:
                 like = {"serif": "times", "monospace": "courier"}.get(
                     fam, base if fam == "psorig" else "helvetica")
@@ -423,33 +474,95 @@ def re_split_keep(text):
     return [t for t in re.split(r"(\n| +)", text) if t]
 
 
-def _replace_html(doc, page, r, p):
-    """In-place editing (app/textedit.py) sends the paragraph as simple
-    HTML with per-run font, size, weight, slant and colour. It is laid
-    out here word by word - in the paragraph's own font when that's
-    embedded in full - so the text stays real, searchable text (no
-    ligature glyphs), and the box grows downward if it's longer."""
+def _html_layout(doc, page, r, p):
+    """(paras, fonts, lines, height, ink_bottom) for an in-place edit, or
+    None when there is no text. ink_bottom: where the last line's letters
+    end, in page coordinates."""
     text = str(p.get("text", ""))
-    if not p.get("new"):
-        _redact_text(page, r)
     if not text.strip():
-        return True
+        return None
     paras = _RichParser(str(p.get("html") or "")).paras
     if not any(t.strip() for para in paras for t, _s in para["runs"]):
-        return True
+        return None
     fonts = _rich_fonts(doc, page, p, text)
     size = _size(p, 10)
     lh = p.get("line_height")
     ratio = max(0.9, min(3.0, lh / size)) if lh and size else 1.18
     box = fitz.Rect(r)
     width = max(12.0, box.width)
-    room = page.rect.y1 - 2 - box.y0
     scale = 1.0
-    for _ in range(12):
+    if p.get("new"):
+        # new text (double-click on empty space) shrinks to stay on the
+        # page; an edited paragraph keeps its size and makes room below
+        room = page.rect.y1 - 2 - box.y0
+        for _ in range(12):
+            lines, height = _layout_rich(paras, fonts, width, ratio, scale)
+            if height <= room or scale < 0.5:
+                break
+            scale *= 0.92
+    else:
         lines, height = _layout_rich(paras, fonts, width, ratio, scale)
-        if height <= room or scale < 0.5:
-            break
-        scale *= 0.92
+    y, ink = box.y0, box.y0
+    for ln in lines:
+        if ln["items"]:
+            desc = max((-it[2].descender * it[3] for it in ln["items"]),
+                       default=0.0)
+            ink = y + ln["asc"] + max(desc, 0.0)
+        y += ln["h"]
+    return paras, fonts, lines, height, ink, width
+
+
+def html_edit_plan(doc, page, r, p):
+    """Can this in-place edit be made without a line landing on (or
+    being lost under) the text below? app/editreflow.plan's answer, plus
+    "lines_added" - how many lines longer the paragraph got - for the
+    warning. New text never pushes anything."""
+    from . import editreflow
+    box = fitz.Rect(r)
+    out = {"ok": True, "reason": None, "moves": [], "lines_added": 0,
+           "layout": None}
+    lay = _html_layout(doc, page, box, p)
+    out["layout"] = lay
+    if lay is None or p.get("new"):
+        return out
+    size = _size(p, 10)
+    ink = lay[4]
+    clear = _clear_rects(box, p)
+    if p.get("clear") and sum(1 for ln in lay[2] if ln["items"]) <= \
+            len(clear):
+        ink = min(ink, box.y1)          # no more lines than it had
+    res = editreflow.plan(page, box, ink, size, clear=clear)
+    out.update(ok=res["ok"], reason=res["reason"], moves=res["moves"])
+    step = (p.get("line_height") or size * 1.18) or 12
+    out["lines_added"] = max(1, round(res["grow"] / step)) \
+        if res["grow"] > 0.5 else 0
+    return out
+
+
+def _replace_html(doc, page, r, p):
+    """In-place editing (app/textedit.py) sends the paragraph as simple
+    HTML with per-run font, size, weight, slant and colour. It is laid
+    out here word by word - in the paragraph's own font when that's
+    embedded in full - so the text stays real, searchable text (no
+    ligature glyphs). When it got longer, the text under it moves down
+    to make room (app/editreflow.py); when there's no room the edit is
+    not made (False) rather than drawn on top of the next lines."""
+    from . import editreflow
+    box = fitz.Rect(r)
+    plan = html_edit_plan(doc, page, box, p)
+    if not plan["ok"]:
+        return False
+    lay = plan["layout"]
+    moves = plan["moves"]
+    mfonts = editreflow.fonts_for(doc, page, moves, _embedded_font,
+                                  _base14) if moves else {}
+    if not p.get("new"):
+        clear = [list(q) for q in _clear_rects(box, p)]
+        _redact_text(page, box, {"clear": clear +
+                                 editreflow.clear_rects(moves)})
+    if lay is None:
+        return True
+    _paras, _fonts, lines, _height, _ink, width = lay
     writers = {}
     y = box.y0
     for ln in lines:
@@ -479,6 +592,8 @@ def _replace_html(doc, page, r, p):
         y += ln["h"]
     for rgb, tw in writers.items():
         tw.write_text(page, color=rgb)
+    if moves:
+        editreflow.apply(page, moves, mfonts)
     return True
 
 
@@ -547,7 +662,7 @@ def _replace_block(doc, page, r, p, color):
     text = str(p.get("text", ""))
     size = _size(p, 10)
     if not p.get("new"):
-        _redact_text(page, r)
+        _redact_text(page, r, p)
     if not text.strip():
         return True
     fontname = _base14(p.get("font"), p.get("bold"), p.get("italic"))
@@ -558,6 +673,22 @@ def _replace_block(doc, page, r, p, color):
             page.insert_font(fontname=fontname, fontbuffer=buf)
         except Exception:
             fontname = _base14(p.get("font"), p.get("bold"), p.get("italic"))
+    mpath = None
+    if not buf and p.get("font"):
+        # Dec 11: the same font installed here, or one with the same
+        # letter widths, before a standard one (fontmatch.py)
+        try:
+            from . import fontmatch
+            mpath, _how = fontmatch.match(p.get("font"), p.get("bold"),
+                                          p.get("italic"), text)
+            if mpath:
+                fontname = "PSMatch" + str(abs(hash(mpath)) % 10000)
+                page.insert_font(fontname=fontname, fontfile=mpath)
+        except Exception:                                 # noqa: BLE001
+            log.debug("font match", exc_info=True)
+            mpath = None
+            fontname = _base14(p.get("font"), p.get("bold"),
+                               p.get("italic"))
     align = {"left": 0, "center": 1, "right": 2, "justify": 3}.get(
         p.get("align"), 0)
     lh = p.get("line_height")
@@ -568,6 +699,8 @@ def _replace_block(doc, page, r, p, color):
         tp = trial.new_page(width=page.rect.width, height=page.rect.height)
         kw = {"lineheight": lh / fs} if lh else {}
         try:
+            if mpath:
+                tp.insert_font(fontname=fontname, fontfile=mpath)
             left = tp.insert_textbox(box, text, fontsize=fs,
                                      fontname=fontname if not buf else "helv",
                                      align=align, **kw)
@@ -586,21 +719,66 @@ def _replace_block(doc, page, r, p, color):
 
 # ---- drawing helpers ---------------------------------------------------------
 
+def _rot(page):
+    try:
+        return int(page.rotation) % 360
+    except Exception:                                     # noqa: BLE001
+        return 0
+
+
+def _upright(page, r):
+    """(rect, extra add_freetext_annot keywords) so text placed in `r`
+    (laid out as the reader sees it, around its centre) reads upright on a
+    rotated sheet. Without it a label on a /Rotate 90 or 270 sheet was
+    drawn sideways (stress test, Dec 5: every sheet of the Metro set)."""
+    rot = _rot(page)
+    if not rot:
+        return r, {}
+    r = fitz.Rect(r)
+    if rot in (90, 270):
+        c = fitz.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
+        hw, hh = r.width / 2, r.height / 2
+        r = fitz.Rect(c.x - hh, c.y - hw, c.x + hh, c.y + hw)
+    return r, {"rotate": rot}
+
+
+def _label_anchor(page, r):
+    """Where a label with rect `r` was placed from (the `pt` _label was
+    given), so a label rebuilt from an old one lands in the same spot."""
+    if not _rot(page):
+        return fitz.Point(r.x0, r.y1 - 3)
+    vr = fitz.Rect(r) * page.rotation_matrix
+    return fitz.Point(vr.x0, vr.y1 - 3) * page.derotation_matrix
+
+
 def _label(page, pt, text, size, color, boxed):
     width = max(size + 6, fitz.get_text_length(text, fontsize=size) + 8)
-    r = fitz.Rect(pt.x, pt.y - size - 3, pt.x + width, pt.y + 3)
+    kw = {}
+    if _rot(page):
+        # laid out on the sheet as the reader sees it, then turned back
+        # into the page's own (unrotated) space; the text is turned too
+        vp = fitz.Point(pt) * page.rotation_matrix
+        r = fitz.Rect(vp.x, vp.y - size - 3, vp.x + width, vp.y + 3) * \
+            page.derotation_matrix
+        kw["rotate"] = _rot(page)
+    else:
+        r = fitz.Rect(pt.x, pt.y - size - 3, pt.x + width, pt.y + 3)
     # Appearance is generated here; FreeText annots don't get a later
     # update() call, which could reset their colours. (PyMuPDF only allows
     # border_color on rich-text FreeText, so boxed labels get a light fill.)
     return page.add_freetext_annot(r, text, fontsize=size, text_color=color,
                                    fill_color=(1, 1, 0.85) if boxed else None,
-                                   border_width=1 if boxed else 0)
+                                   border_width=1 if boxed else 0, **kw)
 
 
 def _measure_label(page, pts, text, color):
     """A small label beside a measurement (centre of its points)."""
     cx = sum(p.x for p in pts) / len(pts)
     cy = sum(p.y for p in pts) / len(pts)
+    if _rot(page):            # beside it as the reader sees the sheet
+        vc = fitz.Point(cx, cy) * page.rotation_matrix
+        pt = fitz.Point(vc.x + 4, vc.y - 4) * page.derotation_matrix
+        return _label(page, pt, text, 8, color, True)
     return _label(page, fitz.Point(cx + 4, cy - 4), text, 8, color, True)
 
 
@@ -635,10 +813,11 @@ def _count_marker(page, pt, text, color, r=7.0, dashes=None):
     dot.set_opacity(0.6)
     dot.update()
     w = max(2 * r, fitz.get_text_length(text, fontsize=8) + 4)
+    tr, kw = _upright(page, fitz.Rect(pt.x - w / 2, pt.y - 5.5,
+                                      pt.x + w / 2, pt.y + 5.5))
     a = page.add_freetext_annot(
-        fitz.Rect(pt.x - w / 2, pt.y - 5.5, pt.x + w / 2, pt.y + 5.5), text,
-        fontsize=8, text_color=(0, 0, 0), align=fitz.TEXT_ALIGN_CENTER,
-        border_width=0)
+        tr, text, fontsize=8, text_color=(0, 0, 0),
+        align=fitz.TEXT_ALIGN_CENTER, border_width=0, **kw)
     page.parent.xref_set_key(a.xref, "PSColor", "[" + " ".join(
         f"{c:g}" for c in color) + "]")
     return a, dot
@@ -902,6 +1081,8 @@ def _apply_op(doc, op, fresh=False):
             return _set_captions(page, p)
         if kind == "set_field":
             return _set_field(page, p)
+        if kind == "set_field_calc":
+            return _set_field_calc(doc, p)
         if kind == "set_scale":
             return _set_scale(doc, pno, p)
         if kind == "set_jobdata":
@@ -946,6 +1127,61 @@ def _remember_content_op(doc, page, oid):
                      "[" + " ".join(f"({i})" for i in ids) + "]")
 
 
+STAMP_IMAGE_MAX = 3_000_000          # bytes of picture in one stamp op
+
+
+def _stamp_image(p):
+    """The picture of a custom stamp (base64 PNG/JPEG in the op), or None.
+    Too big or not a picture: None, and the standard stamp is used."""
+    data = p.get("image")
+    if not isinstance(data, str) or not data:
+        return None
+    try:
+        raw = base64.b64decode(data, validate=False)
+    except (ValueError, TypeError):
+        return None
+    if not raw or len(raw) > STAMP_IMAGE_MAX:
+        return None
+    try:
+        fitz.Pixmap(raw)
+    except Exception:                                   # noqa: BLE001
+        return None
+    return raw
+
+
+_STAMP_NAMES = {}
+
+
+def _standard_png(n, view_rect):
+    """A standard stamp drawn upright at the size it is seen, as a PNG."""
+    tmp = fitz.open()
+    pg = tmp.new_page(width=max(view_rect.width, 8),
+                      height=max(view_rect.height, 8))
+    a = pg.add_stamp_annot(pg.rect, stamp=n)
+    _STAMP_NAMES.setdefault(n, a.info.get("name") or "Approved")
+    out = pg.get_pixmap(matrix=fitz.Matrix(3, 3), alpha=True,
+                        annots=True).tobytes("png")
+    tmp.close()
+    return out
+
+
+def _turn_image(raw, page_rotation):
+    """A stamp picture turned so it reads upright on a page shown turned
+    `page_rotation` degrees (the PDF keeps the page's own way up)."""
+    turn = int(page_rotation or 0) % 360
+    if not turn:
+        return raw
+    pix = fitz.Pixmap(raw)
+    w, h = pix.width, pix.height
+    tmp = fitz.open()
+    pg = tmp.new_page(width=h if turn in (90, 270) else w,
+                      height=w if turn in (90, 270) else h)
+    pg.insert_image(pg.rect, stream=raw, rotate=turn, keep_proportion=False)
+    out = pg.get_pixmap(alpha=True).tobytes("png")
+    tmp.close()
+    return out
+
+
 def _add(doc, page, kind, p, oid):
     color = _color(p, kind)
     r = pt = pts = None
@@ -971,7 +1207,8 @@ def _add(doc, page, kind, p, oid):
         # Remove the text, line art and image pixels underneath, not just
         # cover them (the viewer then proves it: app/redaction.proof)
         from . import redaction
-        return redaction.redact(doc, page, r)
+        return redaction.redact(doc, page, r,
+                                fill=redaction.fill_color(p.get("fill")))
     if kind == "replace_span":
         # Edit text: remove what's there, write the new text in its place.
         # Graphics under the text are kept.
@@ -1001,7 +1238,7 @@ def _add(doc, page, kind, p, oid):
     # --- annotations ---
     extra = []
     if kind == "add_highlight":
-        a = page.add_highlight_annot(_quads(p, r))
+        a = page.add_highlight_annot(_quads(p, r, flat=True))
         a.set_colors(stroke=color)
     elif kind == "add_underline":
         a = page.add_underline_annot(_quads(p, r))
@@ -1009,6 +1246,17 @@ def _add(doc, page, kind, p, oid):
     elif kind == "add_strike":
         a = page.add_strikeout_annot(_quads(p, r))
         a.set_colors(stroke=color)
+    elif kind == "add_squiggly":
+        a = page.add_squiggly_annot(_quads(p, r))
+        a.set_colors(stroke=color)
+    elif kind == "add_rect" and p.get("whiteout"):
+        # White-out: a solid white box with no outline, a markup that can be
+        # moved or deleted (it covers what's under it; Redact removes it)
+        a = page.add_rect_annot(r)
+        a.set_colors(stroke=(1, 1, 1), fill=(1, 1, 1))
+        a.set_border(width=0)
+        a.set_opacity(1)
+        p = dict(p, subject=p.get("subject") or "White-out")
     elif kind in ("add_rect", "add_cloud"):
         a = page.add_rect_annot(r)
         _style_shape(a, color, p, kind)
@@ -1018,13 +1266,29 @@ def _add(doc, page, kind, p, oid):
         a = page.add_circle_annot(r)
         _style_shape(a, color, p, kind)
     elif kind == "add_stamp":
-        s = p.get("stamp", 0)
-        a = page.add_stamp_annot(r, stamp=s if isinstance(s, int) else 0)
+        img = _stamp_image(p)
+        if img:                    # one of your own stamps (stampkit.py)
+            a = page.add_stamp_annot(r, stamp=_turn_image(img, page.rotation))
+        else:
+            s = p.get("stamp", 0)
+            s = s if isinstance(s, int) else 0
+            if page.rotation % 360:
+                # a standard stamp would lie sideways on a turned page:
+                # draw it the way the page is seen, then put that picture
+                a = page.add_stamp_annot(r, stamp=_turn_image(
+                    _standard_png(s, (r * page.rotation_matrix).normalize()),
+                    page.rotation))
+                a.set_name(_STAMP_NAMES.get(s, "Approved"))
+            else:
+                a = page.add_stamp_annot(r, stamp=s)
     elif kind == "add_textbox":
+        # the box was drawn as the reader sees the sheet: on a rotated
+        # sheet only the text is turned, the box already fits
         a = page.add_freetext_annot(
             r, str(p.get("text", "")), fontsize=_size(p, 12),
             text_color=color, border_width=_width(p, 1.5)
-            if p.get("border") else 0)
+            if p.get("border") else 0,
+            **({"rotate": _rot(page)} if _rot(page) else {}))
     elif kind == "add_callout":
         tip = _point(p, "tip") or fitz.Point(r.x0 - 40, r.y1 + 30)
         knee = fitz.Point(r.x0 if tip.x < r.x0 else r.x1,
@@ -1032,7 +1296,8 @@ def _add(doc, page, kind, p, oid):
         a = page.add_freetext_annot(
             r, str(p.get("text", "")), fontsize=_size(p, 11),
             text_color=color, border_width=1, callout=[tip, knee],
-            line_end=fitz.PDF_ANNOT_LE_OPEN_ARROW)
+            line_end=fitz.PDF_ANNOT_LE_OPEN_ARROW,
+            **({"rotate": _rot(page)} if _rot(page) else {}))
     elif kind == "add_count":
         if p.get("look", LOOK) == "takeoff":
             a, dot = _count_marker(page, pt, str(p.get("n", "")), color,
@@ -1213,7 +1478,8 @@ def _set_layer(doc, annots, name):
 
 SUBJECTS = {
     "add_highlight": "Highlight", "add_underline": "Underline",
-    "add_strike": "Strikeout", "add_rect": "Rectangle",
+    "add_strike": "Strikeout", "add_squiggly": "Squiggly",
+    "add_rect": "Rectangle",
     "add_ellipse": "Ellipse", "add_cloud": "Cloud", "add_stamp": "Stamp",
     "add_textbox": "Text Box", "add_text": "Text", "add_note": "Note",
     "add_callout": "Callout",
@@ -1330,9 +1596,10 @@ def _add_badge(doc, page, pts, rect, oid):
     r = _badge_at(page, pts, rect)
     if r is None:
         return None
+    r, kw = _upright(page, r)
     b = page.add_freetext_annot(r, BADGE_TEXT, fontsize=BADGE_SIZE,
                                 text_color=BADGE_RGB, fill_color=BADGE_FILL,
-                                border_width=0.6, align=1)
+                                border_width=0.6, align=1, **kw)
     _tag(doc, b, oid)
     doc.xref_set_key(b.xref, "PSBadge", "true")
     return b
@@ -1366,7 +1633,7 @@ def is_pending(doc, annot):
     return m.endswith(REVIEW_SUFFIX) and status_of(doc, annot) != "Accepted"
 
 
-def _quads(p, r):
+def _quads(p, r, flat=False):
     """Text-markup area: the exact text-line rects if given, else the box."""
     rects = []
     for q in p.get("rects") or []:
@@ -1376,7 +1643,22 @@ def _quads(p, r):
             continue
         if not rr.is_empty:
             rects.append(rr)
-    return rects or r
+    return rects or (_strips(r) if flat else r)
+
+
+def _strips(r, step=6.0, most=240):
+    """Box fallback for text markup (no text under the drag). MuPDF draws a
+    highlight quad with curved sides whose bulge grows with the quad's height
+    (about a quarter of it on each side), so one tall quad comes out as a huge
+    oval that runs off the drag box. Thin stacked strips (flat, edge to edge,
+    no overlap) give back a plain rectangle."""
+    r = fitz.Rect(r)
+    if r.is_empty or r.height <= step:
+        return [r]
+    n = min(most, max(1, int(r.height / step + 0.999)))
+    h = r.height / n
+    return [fitz.Rect(r.x0, r.y0 + i * h, r.x1, r.y0 + (i + 1) * h)
+            for i in range(n)]
 
 
 def _delete(page, p):
@@ -1488,6 +1770,13 @@ def _set_annot(page, p):
         elif "subject" in p and not subj.startswith(TAKEOFF + ":") \
                 and p["subject"]:
             a.set_info(subject=str(p["subject"])[:100])
+            changed = True
+        if isinstance(p.get("fields"), dict) and p["fields"]:
+            # Markups List column values (a Tool Chest tool applied to a
+            # markup that is already drawn - Dec 11): added to its own
+            merged = dict(fields_of(page.parent, a) or {})
+            merged.update(p["fields"])
+            set_fields(page.parent, a, merged)
             changed = True
         if "width" in p and atype in BORDERED:
             a.set_border(width=_width(p))
@@ -1772,7 +2061,7 @@ def _set_captions(page, p):
             continue
         r = fitz.Rect(lab.rect)
         page.delete_annot(lab)
-        new = _label(page, fitz.Point(r.x0, r.y1 - 3), want, 8, color, True)
+        new = _label(page, _label_anchor(page, r), want, 8, color, True)
         _tag(doc, new, t)
         doc.xref_set_key(new.xref, "PSLabel", "true")
         if mode != "both":
@@ -1806,7 +2095,7 @@ def _relabel_shape(page, shape, mtype, value, unit, group):
                 and doc.xref_get_key(x.xref, "PSLabel")[1] == "true"]:
         r = fitz.Rect(lab.rect)
         page.delete_annot(lab)
-        new = _label(page, fitz.Point(r.x0, r.y1 - 3), text, 8, color, True)
+        new = _label(page, _label_anchor(page, r), text, 8, color, True)
         _tag(doc, new, tag)
         doc.xref_set_key(new.xref, "PSLabel", "true")
     if m and m != 1:
@@ -1875,6 +2164,8 @@ FILLABLE = {fitz.PDF_ANNOT_SQUARE, fitz.PDF_ANNOT_CIRCLE,
 FIELD_TYPES = {
     "text": "PDF_WIDGET_TYPE_TEXT", "checkbox": "PDF_WIDGET_TYPE_CHECKBOX",
     "combo": "PDF_WIDGET_TYPE_COMBOBOX", "list": "PDF_WIDGET_TYPE_LISTBOX",
+    "radio": "PDF_WIDGET_TYPE_RADIOBUTTON",
+    "signature": "PDF_WIDGET_TYPE_SIGNATURE",
 }
 
 
@@ -1886,6 +2177,8 @@ def _add_field(doc, page, r, p, oid):
     if any(w.field_name == name for pg in doc for w in pg.widgets()):
         log.warning("a field named %r already exists", name)
         return False
+    if ftype == fitz.PDF_WIDGET_TYPE_RADIOBUTTON:
+        return _add_radio_group(doc, page, r, name, p, oid)
     w = fitz.Widget()
     w.rect = r
     w.field_type = ftype
@@ -1904,6 +2197,87 @@ def _add_field(doc, page, r, p, oid):
     if a is not None:
         _tag(doc, a, oid)
     return True
+
+
+def _add_radio_group(doc, page, r, name, p, oid):
+    """Radio buttons: one per choice, stacked down the box drawn (side by
+    side when the box is wider than tall), each with its words beside it.
+    Built as one real radio group - a parent field with a kid per
+    button, each with its own "on" name - so picking one clears the
+    others in every PDF reader."""
+    choices = [str(c).strip() for c in p.get("choices") or [] if
+               str(c).strip()][:12] or ["Yes", "No"]
+    n = len(choices)
+    across = r.width > r.height * 1.5
+    step = (r.width if across else r.height) / n
+    side = max(8.0, min(14.0, (r.height if across else step) - 4))
+    kids = []
+    for i, label in enumerate(choices):
+        if across:
+            x0, y0 = r.x0 + i * step, r.y0 + (r.height - side) / 2
+        else:
+            x0, y0 = r.x0, r.y0 + i * step + (step - side) / 2
+        w = fitz.Widget()
+        w.field_type = fitz.PDF_WIDGET_TYPE_RADIOBUTTON
+        w.field_name = f"{name}.{i}"
+        w.rect = fitz.Rect(x0, y0, x0 + side, y0 + side)
+        w.border_color = (0, 0, 0)
+        w.border_width = 1
+        w.field_value = False
+        a = page.add_widget(w)
+        if a is None:
+            return False
+        _tag(doc, a, oid)
+        kids.append((a.xref, re.sub(r"[^A-Za-z0-9]", "_", label) or
+                     f"Choice{i + 1}"))
+        page.insert_text((x0 + side + 3, y0 + side * 0.8), label[:40],
+                         fontsize=max(7.0, side * 0.75))
+    # one parent field holds the kids (a radio group)
+    parent = doc.get_new_xref()
+    doc.update_object(parent, "<</FT/Btn/Ff 49152/T " +
+                      fitz.get_pdf_str(name) + "/V/Off/Kids[" +
+                      " ".join(f"{x} 0 R" for x, _l in kids) + "]>>")
+    seen = set()
+    for x, on in kids:
+        while on in seen:
+            on += "_"
+        seen.add(on)
+        obj = doc.xref_object(x, compressed=True)
+        nd = re.search(r"/N\s*<<(.*?)>>", obj)
+        states = dict((k, v) for k, v in re.findall(
+            r"/(\w+)\s+(\d+) 0 R", nd.group(1))) if nd else {}
+        for k in ("T", "FT", "Ff", "V"):
+            doc.xref_set_key(x, k, "null")
+        doc.xref_set_key(x, "Parent", f"{parent} 0 R")
+        off = states.pop("Off", None)
+        onx = next(iter(states.values()), None)
+        if off and onx:
+            doc.xref_set_key(x, "AP", f"<</N<</Off {off} 0 R/{on} {onx} 0 R>>"
+                                      f"/D<</Off {off} 0 R/{on} {onx} 0 R>>>>")
+        doc.xref_set_key(x, "AS", "/Off")
+    form = doc.xref_get_key(doc.pdf_catalog(), "AcroForm")
+    fx = int(form[1].split()[0]) if form[0] == "xref" else None
+    if fx:
+        fields = doc.xref_get_key(fx, "Fields")[1]
+        refs = [int(v) for v in re.findall(r"(\d+) 0 R", fields)
+                if int(v) not in {x for x, _l in kids}]
+        doc.xref_set_key(fx, "Fields", "[" + " ".join(
+            f"{v} 0 R" for v in refs + [parent]) + "]")
+    return True
+
+
+def _set_field_calc(doc, p):
+    """A text field's calculation and number format (Dec 11): the form's
+    own scripts are written by formcalc.setup from what is asked, never
+    taken from the op."""
+    from . import formcalc
+    calc = p.get("calc") if isinstance(p.get("calc"), dict) else None
+    fmt = p.get("fmt") if isinstance(p.get("fmt"), dict) else None
+    try:
+        return bool(formcalc.setup(doc, str(p.get("name") or ""), calc, fmt))
+    except ValueError as e:
+        log.info("field calculation refused: %s", e)
+        return False
 
 
 def _set_field(page, p):
@@ -2118,6 +2492,7 @@ def has_similar(page, kind, rect, tol=1.0):
     types = {"add_highlight": fitz.PDF_ANNOT_HIGHLIGHT,
              "add_underline": fitz.PDF_ANNOT_UNDERLINE,
              "add_strike": fitz.PDF_ANNOT_STRIKE_OUT,
+             "add_squiggly": fitz.PDF_ANNOT_SQUIGGLY,
              "add_rect": fitz.PDF_ANNOT_SQUARE,
              "add_cloud": fitz.PDF_ANNOT_SQUARE,
              "add_ellipse": fitz.PDF_ANNOT_CIRCLE}
@@ -2138,12 +2513,35 @@ def text_rects(page, rect):
     coordinates, so words are turned to screen ones before comparing.)"""
     rect = fitz.Rect(rect)
     lines = {}
-    for x0, y0, x1, y1, _w, block, line, _n in page.get_text("words"):
+    for x0, y0, x1, y1, _w, block, line, _n in _tight_words(page):
         wr = from_page(page, fitz.Rect(x0, y0, x1, y1))
-        if wr.intersects(rect) and (wr & rect).get_area() >= 0.3 * wr.get_area():
+        if wr.is_empty or not wr.intersects(rect):
+            continue
+        mid = fitz.Point((wr.x0 + wr.x1) / 2, (wr.y0 + wr.y1) / 2)
+        if mid in rect or \
+                (wr & rect).get_area() >= 0.3 * wr.get_area():
             key = (block, line)
             lines[key] = lines[key] | wr if key in lines else wr
     return list(lines.values())
+
+
+def _tight_words(page):
+    """The page's words with glyph boxes as tall as the letters, not the
+    font's full line height (Dec 8: emailed invoices whose fonts report
+    huge ascent/descent gave line rects several lines tall; the stacked
+    highlights, drawn with round ends, merged into one big yellow oval).
+    The switch is global, so it is put back as it was found."""
+    try:
+        prev = fitz.TOOLS.set_small_glyph_heights()
+    except Exception:                                     # noqa: BLE001
+        return page.get_text("words")
+    if prev:
+        return page.get_text("words")
+    fitz.TOOLS.set_small_glyph_heights(True)
+    try:
+        return page.get_text("words")
+    finally:
+        fitz.TOOLS.set_small_glyph_heights(False)
 
 
 CUTOUT = "cutout"
@@ -2208,6 +2606,20 @@ def totals_items(doc, include_cutouts=False):
             if not it.get("pending")]
 
 
+def pages_of(doc):
+    """(number, page) for every page that can be read. A truncated or
+    damaged file can list pages MuPDF can't find ("cannot find page 27"):
+    those are left out, once logged, instead of stopping the panels (stress
+    test, Dec 5)."""
+    for pno in range(doc.page_count):
+        try:
+            page = doc.load_page(pno)
+        except Exception as e:                            # noqa: BLE001
+            log.warning("page %d can't be read: %s", pno + 1, e)
+            continue
+        yield pno, page
+
+
 def _takeoff_items(doc, include_cutouts=False):
     """All measurements in the document, for the quantities panel.
 
@@ -2215,59 +2627,176 @@ def _takeoff_items(doc, include_cutouts=False):
     belong to: its "value" is the net area, "gross" the area as drawn,
     "cutouts" how many, and "hole_perimeter" the openings' edge length
     (for forms, trim and the like). Cutouts themselves are left out unless
-    include_cutouts is set."""
-    scales = vports = None
+    include_cutouts is set.
+
+    Everything here is worked out sheet by sheet (a cutout's area, a
+    typical-sheet multiplier and a roof are all on the same sheet), so
+    each sheet's items are kept with a fingerprint of the sheet and its
+    markups and reused while it is unchanged (Dec 11, Bluebeam gap "large
+    sets": on a 200-sheet job with 5,000 measurements every takeoff click
+    re-read all 5,000 - three times - and took 4 s)."""
+    memo = _takeoff_memo(doc)
+    key = bool(include_cutouts)
+    out = []
+    ctx = {}
+    for pno, page in pages_of(doc):
+        sig = _page_sig(doc, page)
+        hit = memo.get((pno, key))
+        if hit is not None and hit[0] == sig:
+            out.extend(_copy_items(hit[1]))
+            continue
+        items = _takeoff_page(doc, pno, page, include_cutouts, ctx)
+        memo[(pno, key)] = (sig, _copy_items(items))
+        out.extend(items)
+    for k in [k for k in memo if k[0] >= doc.page_count]:
+        del memo[k]                       # pages deleted since
+    return out
+
+
+def warm_takeoff(doc, pages):
+    """Read the takeoff of sheets `pages` into the memo ahead of time (the
+    viewer does it a few sheets at a time while the app is idle after a
+    big job opens), so the first takeoff click doesn't read them all."""
+    memo = _takeoff_memo(doc)
+    ctx = {}
+    for pno in pages:
+        if not 0 <= pno < doc.page_count:
+            continue
+        try:
+            page = doc.load_page(pno)
+        except Exception:                                 # noqa: BLE001
+            continue
+        sig = _page_sig(doc, page)
+        hit = memo.get((pno, False))
+        if hit is None or hit[0] != sig:
+            memo[(pno, False)] = (sig, _copy_items(
+                _takeoff_page(doc, pno, page, False, ctx)))
+
+
+def _takeoff_memo(doc):
+    """The per-sheet takeoff memo kept on the open document; emptied when
+    the scales change (a cutout's edge length is worked out with them)."""
+    try:
+        sc = repr(sorted(_all_scales(doc).items()))
+    except Exception:                                     # noqa: BLE001
+        sc = None
+    memo = getattr(doc, "_qs_takeoff_memo", None)
+    if memo is None or getattr(doc, "_qs_takeoff_scales", None) != sc:
+        memo = {}
+        try:
+            doc._qs_takeoff_memo = memo
+            doc._qs_takeoff_scales = sc
+        except Exception:                                 # noqa: BLE001
+            pass                    # a document that can't hold it: no memo
+    return memo
+
+
+def _page_sig(doc, page):
+    """A fingerprint of a sheet as takeoff reads it: the page object (its
+    multiplier, its markup list) and every markup's own dictionary
+    (subject, points, multiplier, status, review, extra settings...).
+    Any change there - by this program, a plug-in or an undo - makes a
+    different fingerprint."""
+    try:
+        parts = [page.xref, doc.xref_object(page.xref, compressed=True)]
+        for a in iter_annots(page):
+            parts.append(doc.xref_object(a.xref, compressed=True))
+        return hash(tuple(parts))
+    except Exception:                                     # noqa: BLE001
+        return object()                     # never equal: read it again
+
+
+def page_memo(doc, name, pno, fn):
+    """fn(page) for sheet `pno`, kept on the open document with the
+    sheet's fingerprint (_page_sig) and reused while the sheet and its
+    markups are unchanged. For per-sheet reads that walk every markup
+    (Takeoff panel colours, ...): on a big job only the sheets that
+    changed are read again. The result is shared: don't change it."""
+    try:
+        store = doc.__dict__.setdefault("_qs_page_memo", {})
+    except Exception:                                     # noqa: BLE001
+        return fn(doc[pno])
+    page = doc[pno]
+    sig = _page_sig(doc, page)
+    hit = store.get((name, pno))
+    if hit is not None and hit[0] == sig:
+        return hit[1]
+    val = fn(page)
+    store[(name, pno)] = (sig, val)
+    return val
+
+
+_NESTED = ("rect", "ref", "extra", "roof")      # the item keys that hold
+                                                # a list or a dict
+
+
+def _copy_items(items):
+    """Copies callers can change without changing the memo."""
+    out = []
+    for it in items:
+        c = it.copy()
+        for k in _NESTED:
+            v = c.get(k)
+            if v is not None:
+                c[k] = v.copy()
+        out.append(c)
+    return out
+
+
+def _takeoff_page(doc, pno, page, include_cutouts, ctx):
+    """One sheet's measurements, worked out as _takeoff_items describes."""
     out, cutouts, roofs = [], [], {}
     verts = {}                       # id(item) -> outline (for cutouts)
-    for pno, page in enumerate(doc):
-        for a in iter_annots(page):
-            if not maybe_takeoff(doc, a):
-                continue                 # (most markups: no .info needed)
-            subj = (a.info or {}).get("subject", "")
-            if not subj.startswith(TAKEOFF + ":"):
-                continue
-            parts = subj.split(":", 5)
-            parts += [""] * (6 - len(parts))
-            _, mtype, value, unit, group, parent = parts[:6]
-            try:
-                value = float(value)
-            except ValueError:
-                continue
-            item = {"page": pno, "type": mtype, "value": value,
-                    "unit": unit, "group": group,
-                    "label": (a.info or {}).get("content", ""),
-                    "ref": ref(a), "rect": list(a.rect), "tag": tag_of(a),
-                    "multiplier": multiplier_of(doc, a),
-                    "pending": is_pending(doc, a),
-                    "origin": origin(doc, a)}
-            from . import measure_extra
-            ex = measure_extra.read(doc, a)
-            if ex:
-                item["extra"] = ex
-            r = roof_of(doc, a)
-            if r is not None and mtype != CUTOUT:
-                roofs[id(item)] = r
-            if mtype == CUTOUT:
-                if scales is None:
-                    scales, vports = read_scales(doc), read_viewports(doc)
-                item["parent"] = parent
-                verts[id(item)] = [tuple(v) for v in (a.vertices or [])]
-                item["perimeter"] = _perimeter(a, scale_at(
-                    doc, pno, [tuple(v) for v in (a.vertices or [])],
-                    scales, vports))
-                cutouts.append(item)
-                if include_cutouts:
-                    out.append(item)
-                continue
-            if mtype == "area":
-                item.update(gross=value, cutouts=0, hole_perimeter=0.0)
-                verts[id(item)] = [tuple(v) for v in (a.vertices or [])]
-            elif mtype == "length":
-                # corners and segments of a run (Nov 4 takeoff list #11):
-                # elbows, bends, posts
-                n = len(a.vertices or [])
-                item.update(segments=max(0, n - 1), corners=max(0, n - 2))
-            out.append(item)
+    for a in iter_annots(page):
+        if not maybe_takeoff(doc, a):
+            continue                 # (most markups: no .info needed)
+        subj = (a.info or {}).get("subject", "")
+        if not subj.startswith(TAKEOFF + ":"):
+            continue
+        parts = subj.split(":", 5)
+        parts += [""] * (6 - len(parts))
+        _, mtype, value, unit, group, parent = parts[:6]
+        try:
+            value = float(value)
+        except ValueError:
+            continue
+        item = {"page": pno, "type": mtype, "value": value,
+                "unit": unit, "group": group,
+                "label": (a.info or {}).get("content", ""),
+                "ref": ref(a), "rect": list(a.rect), "tag": tag_of(a),
+                "multiplier": multiplier_of(doc, a),
+                "pending": is_pending(doc, a),
+                "origin": origin(doc, a)}
+        from . import measure_extra
+        ex = measure_extra.read(doc, a)
+        if ex:
+            item["extra"] = ex
+        r = roof_of(doc, a)
+        if r is not None and mtype != CUTOUT:
+            roofs[id(item)] = r
+        if mtype == CUTOUT:
+            if "scales" not in ctx:
+                ctx["scales"] = read_scales(doc)
+                ctx["vports"] = read_viewports(doc)
+            scales, vports = ctx["scales"], ctx["vports"]
+            item["parent"] = parent
+            verts[id(item)] = [tuple(v) for v in (a.vertices or [])]
+            item["perimeter"] = _perimeter(a, scale_at(
+                doc, pno, [tuple(v) for v in (a.vertices or [])],
+                scales, vports))
+            cutouts.append(item)
+            if include_cutouts:
+                out.append(item)
+            continue
+        if mtype == "area":
+            item.update(gross=value, cutouts=0, hole_perimeter=0.0)
+            verts[id(item)] = [tuple(v) for v in (a.vertices or [])]
+        elif mtype == "length":
+            # corners and segments of a run (Nov 4 takeoff list #11):
+            # elbows, bends, posts
+            n = len(a.vertices or [])
+            item.update(segments=max(0, n - 1), corners=max(0, n - 2))
+        out.append(item)
     by_tag = {(it["page"], it["tag"]): it for it in out
               if it["type"] == "area" and it["tag"]}
     kids = {}
@@ -2476,7 +3005,7 @@ def _relabel_multiplier(page, tag, m, color):
             continue
         r = fitz.Rect(lab.rect)
         page.delete_annot(lab)
-        new = _label(page, fitz.Point(r.x0, r.y1 - 3), want, 8, color, True)
+        new = _label(page, _label_anchor(page, r), want, 8, color, True)
         _tag(doc, new, tag)
         doc.xref_set_key(new.xref, "PSLabel", "true")
 
@@ -2542,7 +3071,7 @@ def refresh_area_labels(doc, pno):
             color = (shape[0].colors.get("stroke") if shape else None) \
                 or (1, 0, 0)
             page.delete_annot(lab)
-            new = _label(page, fitz.Point(r.x0, r.y1 - 3), want, 8,
+            new = _label(page, _label_anchor(page, r), want, 8,
                          color, True)
             _tag(doc, new, it["tag"])
             doc.xref_set_key(new.xref, "PSLabel", "true")
@@ -2698,6 +3227,44 @@ def _legend_icon(page, kind, box):
     return out
 
 
+class _SeenPage:
+    """A rotated sheet as the reader sees it: rects and points given to
+    the add_*_annot calls are in seen (rotated) space and are turned back
+    into the page's own space; text is turned to read upright. Lets the
+    legend lay itself out once for every rotation (stress test, Dec 5:
+    legends were sideways on /Rotate 270 sheets)."""
+
+    def __init__(self, page):
+        self._p = page
+        self._back = page.derotation_matrix
+        self.rect = page.rect              # already the seen size
+        self.parent = page.parent
+
+    def __getattr__(self, name):
+        return getattr(self._p, name)
+
+    def _r(self, r):
+        return fitz.Rect(r) * self._back
+
+    def add_rect_annot(self, r):
+        return self._p.add_rect_annot(self._r(r))
+
+    def add_circle_annot(self, r):
+        return self._p.add_circle_annot(self._r(r))
+
+    def add_polyline_annot(self, pts):
+        return self._p.add_polyline_annot([fitz.Point(q) * self._back
+                                           for q in pts])
+
+    def add_polygon_annot(self, pts):
+        return self._p.add_polygon_annot([fitz.Point(q) * self._back
+                                          for q in pts])
+
+    def add_freetext_annot(self, r, text, **kw):
+        kw.setdefault("rotate", _rot(self._p))
+        return self._p.add_freetext_annot(self._r(r), text, **kw)
+
+
 def _add_legend(doc, page, p, oid):
     """A markup legend: a framed table of swatch, description and quantity,
     one row per kind of markup. All its parts share the op's tag.
@@ -2709,6 +3276,9 @@ def _add_legend(doc, page, p, oid):
     rows = [x for x in p.get("rows") or [] if isinstance(x, dict)][:60]
     if r is None:
         return False
+    if _rot(page):                 # laid out as the reader sees the sheet
+        r = fitz.Rect(r) * page.rotation_matrix
+        page = _SeenPage(page)
     style = p.get("style") if p.get("style") in legend.STYLES else "classic"
     title = str(p.get("title") or "Legend")[:60]
     take = style == "takeoff"
@@ -2889,6 +3459,9 @@ def serialize_annot(doc, a):
                 except ValueError:
                     pass
         d["fontsize"] = size
+        rt, rv = doc.xref_get_key(a.xref, "Rotate")
+        if rt == "int" and int(rv) % 360:
+            d["rotate"] = int(rv) % 360       # upright on a rotated sheet
     return d
 
 
@@ -2932,12 +3505,13 @@ def _draw_imported(page, d):
     elif t == fitz.PDF_ANNOT_INK and v:
         a = page.add_ink_annot([[tuple(q) for q in s] for s in v])
     elif t in (fitz.PDF_ANNOT_HIGHLIGHT, fitz.PDF_ANNOT_UNDERLINE,
-               fitz.PDF_ANNOT_STRIKE_OUT):
+               fitz.PDF_ANNOT_STRIKE_OUT, fitz.PDF_ANNOT_SQUIGGLY):
         quads = [fitz.Quad(*[fitz.Point(q) for q in v[i:i + 4]])
                  for i in range(0, len(v) - 3, 4)] or r
         fn = {fitz.PDF_ANNOT_HIGHLIGHT: page.add_highlight_annot,
               fitz.PDF_ANNOT_UNDERLINE: page.add_underline_annot,
-              fitz.PDF_ANNOT_STRIKE_OUT: page.add_strikeout_annot}[t]
+              fitz.PDF_ANNOT_STRIKE_OUT: page.add_strikeout_annot,
+              fitz.PDF_ANNOT_SQUIGGLY: page.add_squiggly_annot}[t]
         a = fn(quads)
     elif t == fitz.PDF_ANNOT_FREE_TEXT:
         fill = c.get("fill")
@@ -2945,7 +3519,9 @@ def _draw_imported(page, d):
             r, info.get("content", ""), fontsize=d.get("fontsize", 10),
             text_color=stroke if c.get("stroke") else (0, 0, 0),
             fill_color=tuple(fill) if fill else None,
-            border_width=1 if fill else 0)
+            border_width=1 if fill else 0,
+            **({"rotate": d["rotate"]} if d.get("rotate") in (90, 180, 270)
+               else {}))
         a.set_info(title=info.get("title", ""),
                    subject=info.get("subject", ""))
         return a

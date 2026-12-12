@@ -77,8 +77,12 @@ def _add_pages():
         "The first time QuantiSheet opens, pick the work you do most.",
         ["The first time QuantiSheet opens, it asks <b>What do you mostly "
          "do?</b>",
-         "Choose <b>Estimator</b>, <b>Project Manager</b>, <b>Service</b> "
-         "or <b>Office</b>. Or click <b>Skip</b>.",
+         "Choose <b>Just PDFs</b>, <b>Estimator</b>, <b>Project Manager</b>, "
+         "<b>Service</b> or <b>Office</b>. Or click <b>Skip</b>.",
+         "<b>Just PDFs</b> makes QuantiSheet a plain PDF editor: Home, PDF "
+         "Management, Markup, Review, Tools and Help. Click <b>Takeoff and "
+         "Estimating</b> on the quick bar to show the other tabs, and "
+         "click it again to hide them.",
          "Your choice sets the quick bar pins. It also hides tabs that role "
          "does not need: Project Manager hides Estimate, Service hides "
          "Takeoff, and Office hides Takeoff and Estimate. Estimator keeps "
@@ -121,7 +125,8 @@ def _add_pages():
          "The menu starts with <b>Set Scale</b>, <b>Length</b>, "
          "<b>Area</b> and <b>Count</b>. When you clicked on PDF text, "
          "<b>Edit Text Here</b> edits that text in place.",
-         "It also has <b>Redact Area</b>, <b>Snapshot</b> and <b>New RFI "
+         "It also has <b>Redact Area</b>, <b>White-out Area</b>, "
+         "<b>Snapshot</b> and <b>New RFI "
          "Here</b>, plus <b>Again:</b> rows for the last tools you used.",
          "Then <b>Rotate This Page</b> and <b>Insert Pages From PDF "
          "Here</b>.",
@@ -135,6 +140,9 @@ def _add_pages():
          "New RFI Here starts an RFI on this sheet and opens the RFI "
          "panel.",
          "Redact Area starts the Redact tool. See Keeping files safe.",
+         "White-out Area starts the White-out tool: drag a box to cover "
+         "what's there in white. It is a markup - move it or delete it. "
+         "The words under it stay in the file; use Redact to remove them.",
          "Length, Area and Count are the tools in Measure by hand. Set "
          "Scale is in Set the scale."],
         practice=False)
@@ -610,6 +618,9 @@ def _add_pages():
          "in the saved file.",
          "<b>Redact Area</b> (right-click the page) removes the text, line "
          "art and picture under the box, then checks that nothing is left. "
+         "Pick the box colour when it asks (black unless you change it); "
+         "it starts from the markup colour you picked and remembers your "
+         "choice. Search &amp; Redact has the same colour list. "
          "After you save, the saved file is checked for the redacted "
          "words.",
          "When a PDF comes back without its QuantiSheet data (email and "
@@ -623,7 +634,9 @@ def _add_pages():
          "Copy</b>, <b>Overwrite</b> or Cancel.",
          "Tools > <b>Back Up My QuantiSheet Data</b> and Tools > "
          "<b>Restore QuantiSheet Data From a Backup</b>. A backup also "
-         "runs once a week on its own.",
+         "runs once a day on its own, in Documents\\QuantiSheet Backups. "
+         "If QuantiSheet's settings are ever emptied, it offers the last "
+         "backup back when it starts.",
          "Takeoff > <b>Export to Sage 300 Job Cost (CSV)</b> shows a "
          "preview first. It writes the import file and a reversal file "
          "next to it.",
@@ -631,7 +644,7 @@ def _add_pages():
          "before it runs."],
         ["If the redaction check fails, the redaction is undone and you "
          "are told.",
-         "The weekly backup goes to Documents\\QuantiSheet Backups, and the "
+         "The daily backup goes to Documents\\QuantiSheet Backups, and the "
          "last four are kept. A backup holds your signing key and Back "
          "Office data, so keep it private.",
          "The Sage export preview shows the number of lines, the job and "

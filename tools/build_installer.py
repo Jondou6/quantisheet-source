@@ -406,6 +406,35 @@ def license_gate(result=None):
     return True
 
 
+BUILD_ID = os.path.join(ROOT, "app", "build_id.py")
+
+
+def build_id():
+    """The commit being built, short ("78d163b"), with "+changes" when the
+    folder has uncommitted changes; "" without git."""
+    try:
+        sha = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"],
+                             cwd=ROOT, capture_output=True, text=True,
+                             timeout=30).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain",
+                                "--untracked-files=no"], cwd=ROOT,
+                               capture_output=True, text=True,
+                               timeout=60).stdout.strip()
+    except Exception:                                     # noqa: BLE001
+        return ""
+    return (sha + "+changes" if sha and dirty else sha)
+
+
+def stamp_build(bid):
+    """app/build_id.py says which commit this build is (the app shows
+    "1.1.60 (78d163b)"); put back to "" after the build."""
+    with open(BUILD_ID, encoding="utf-8") as fh:
+        text = fh.read()
+    text = re.sub(r'^BUILD = .*$', f"BUILD = {bid!r}", text, flags=re.M)
+    with open(BUILD_ID, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
 def run(skip_program=False, program_only=False):
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     open(LOG, "w").close()
@@ -461,13 +490,20 @@ def run(skip_program=False, program_only=False):
         log("1/5 checks done (no agreement since 1.0.0)")
 
         dist, work = os.path.join(BUILD, "dist"), os.path.join(BUILD, "work")
+        # (read before stamping: the stamp itself is a change)
+        bid = build_id()
+        log("   build", bid or "(no git: no commit label)")
         if not skip_program:
             sh([sys.executable, "-m", "pip", "install", "-q",
                 "pyinstaller>=6.3,<7"])
             log("2/5 PyInstaller ready")
-            sh([sys.executable, "-m", "PyInstaller", "--clean",
-                "--noconfirm", "--distpath", dist, "--workpath", work,
-                os.path.join(ROOT, "quantisheet.spec")], timeout=3600)
+            stamp_build(bid)
+            try:
+                sh([sys.executable, "-m", "PyInstaller", "--clean",
+                    "--noconfirm", "--distpath", dist, "--workpath", work,
+                    os.path.join(ROOT, "quantisheet.spec")], timeout=3600)
+            finally:
+                stamp_build("")
         app_dir = os.path.join(dist, DIST_NAME)
         exe = os.path.join(app_dir, branding.EXE)
         if not os.path.isfile(exe):
@@ -499,7 +535,7 @@ def run(skip_program=False, program_only=False):
                                "from https://jrsoftware.org/isdl.php")
         check_branding()
         os.makedirs(RELEASE, exist_ok=True)
-        pub = legal._pub().get("name") or "QuantiSheet"
+        pub = legal.developer()
         made = []
         # Nov 25: the four setups (tester and public, program and server)
         # are compiled side by side, and the two MSIs beside them - one
@@ -515,6 +551,8 @@ def run(skip_program=False, program_only=False):
                 if edition == "public":
                     base = base.replace("QuantiSheet-Beta", "QuantiSheet-"
                                         "Public-Beta")
+                # (the file name stays -<version>.exe: the release tools
+                # look for it; the program itself says which commit)
                 base += f"-{__version__}"
                 setups.append(([iscc, "/Q", f"/DAppVersion={__version__}",
                                 f"/DAppPublisher={pub}", f"/DSourceDir={src}",
@@ -639,7 +677,7 @@ def claims_only():
         iscc = find_iscc() or install_inno()
         out = build_claims(iscc, os.path.join(BUILD, "dist"),
                            os.path.join(BUILD, "work"),
-                           legal._pub().get("name") or "QuantiSheet")
+                           legal.developer())
         status(("done " + out) if out else "failed (claims) - see the log")
     except Exception as e:                              # noqa: BLE001
         log("CLAIMS BUILD FAILED:", e)

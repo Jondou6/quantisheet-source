@@ -34,6 +34,9 @@ from . import annotate, takeoff
 log = logging.getLogger(__name__)
 
 SUFFIX = ".qsweb.json"
+# A job saved by QuantiSheet on the web carries the same marks inside the
+# PDF (web_app/web-jobs.js, Dec 1); taken in on open, like the sidecar.
+EMBEDDED = "quantisheet_webmarks.json"
 METHOD = "browser viewer"
 MAX_BYTES = 4 * 1024 * 1024
 MAX_MARKS = 5000
@@ -86,8 +89,13 @@ def clean(data):
             continue
         if m["type"] == "count":
             pts = pts[:1]
-        out["marks"].append({"page": m["page"], "type": m["type"],
-                             "pts": pts, "group": _text(m.get("group"), 60)})
+        mark = {"page": m["page"], "type": m["type"],
+                "pts": pts, "group": _text(m.get("group"), 60)}
+        c = m.get("color")              # a Tool Chest tool's (Dec 11)
+        if isinstance(c, list) and len(c) == 3 and all(
+                _num(x) is not None and 0 <= x <= 1 for x in c):
+            mark["color"] = [float(x) for x in c]
+        out["marks"].append(mark)
     return out
 
 
@@ -169,7 +177,7 @@ def build(doc, data):
             counts[key] += 1
             marks.append((pno, "add_count", {
                 "pt": [ppts[0].x, ppts[0].y], "n": counts[key],
-                "color": color_for("count", group),
+                "color": m.get("color") or color_for("count", group),
                 "measure": {"type": "count", "value": 1, "unit": "ea",
                             "group": group, "method": METHOD}}))
             continue
@@ -194,12 +202,13 @@ def build(doc, data):
         label = measure_extra.label_text(m["type"], value, unit_text, group,
                                          {}, takeoff.fmt)
         payload = {"pts": [[q.x, q.y] for q in ppts],
-                   "color": color_for(m["type"], group), "label": label,
+                   "color": m.get("color") or color_for(m["type"], group),
+                   "label": label,
                    "measure": {"type": m["type"], "value": round(value, 4),
                                "unit": unit_text, "group": group,
                                "method": METHOD}}
         if kind == "add_polygon":
-            payload["fill"] = color_for("area", group)
+            payload["fill"] = m.get("color") or color_for("area", group)
         marks.append((pno, kind, payload))
     return marks, skipped
 
@@ -295,16 +304,39 @@ def read(path):
         return None
 
 
+def read_embedded(doc):
+    """The web version's marks carried inside the PDF, or None."""
+    try:
+        if EMBEDDED not in doc.embfile_names():
+            return None
+        raw = doc.embfile_get(EMBEDDED)
+        if len(raw) > MAX_BYTES:
+            return {}
+        return json.loads(raw.decode("utf-8"))
+    except Exception:                                     # noqa: BLE001
+        log.warning("web takeoff inside the PDF unreadable")
+        return {}
+
+
 def take(view, path):
-    """Put the browser's marks beside `path` into the open document
-    `view`, as one step Undo takes back, and remove the marks file.
-    Returns (measurements added, left out) or None when there were none."""
-    data = read(path)
-    side = sidecar(path)
+    """Put the browser's marks beside `path` - or, for a job saved by the
+    web version, inside the PDF - into the open document `view`, as one
+    step Undo takes back, and remove the marks (the file beside it, or the
+    attachment: saving the job then keeps them as measurements). Returns
+    (measurements added, left out) or None when there were none."""
+    data = read(path) if path else None
+    side = sidecar(path) if path else None
+    inside = False
     if data is None:
-        if os.path.isfile(side):        # unreadable or too big: not kept
+        if side and os.path.isfile(side):   # unreadable or too big: not kept
             _remove(side)
-        return None
+        data = read_embedded(view.doc)
+        if data is None:
+            return None
+        inside = True
+        if not data:                        # unreadable: dropped
+            _drop_embedded(view.doc)
+            return None
     marks, skipped = build(view.doc, data)
     added = 0
     hint, view.method_hint = view.method_hint, None
@@ -320,8 +352,19 @@ def take(view, path):
             added += len(more)
     finally:
         view.method_hint = hint
-    _remove(side)
+    if inside:
+        _drop_embedded(view.doc)
+    else:
+        _remove(side)
     return added, skipped
+
+
+def _drop_embedded(doc):
+    try:
+        from . import embfiles
+        embfiles.delete(doc, EMBEDDED)
+    except Exception:                                     # noqa: BLE001
+        log.debug("web marks attachment not removed", exc_info=True)
 
 
 def _remove(path):

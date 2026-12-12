@@ -80,8 +80,10 @@ class ContactDialog(QDialog):
         if isinstance(pq, dict) and pq:
             from . import prequal
             pts, notes, _st, _lim = prequal.score(pq)
+            appr = prequal.approval_summary(self.contact)
             lab = QLabel(f"Prequal answers received {pq.get('received', '')}"
-                         f": score {pts}/100. " + " ".join(notes))
+                         f": score {pts}/100. " + " ".join(notes) +
+                         (f"\nApprovals: {appr}." if appr else ""))
             lab.setWordWrap(True)
             v.addWidget(lab)
         bb = QDialogButtonBox(QDialogButtonBox.Save |
@@ -106,13 +108,76 @@ class ContactDialog(QDialog):
         self.accept()
 
 
+class BulkDialog(QDialog):
+    """Edit Selected: tick a field to change it on every selected
+    company; an unticked field is left as each company has it."""
+
+    def __init__(self, parent=None, count=0):
+        super().__init__(parent)
+        self.setWindowTitle("Edit Selected Companies")
+        v = QVBoxLayout(self)
+        top = QLabel(f"Tick what to change on the <b>{count}</b> selected "
+                     "companies. Anything not ticked stays as it is.")
+        top.setWordWrap(True)
+        v.addWidget(top)
+        form = QFormLayout()
+        self.rows = {}
+        for key, label in (("division", "CSI division"), ("trade", "Trade"),
+                           ("type", "Type"), ("city", "City"),
+                           ("state", "State"),
+                           ("prequal", "Prequalification"),
+                           ("favorite", "★ Favorite"),
+                           ("certs", "Add certification")):
+            if key == "division":
+                w = QComboBox()
+                w.addItems(DIVISIONS)
+            elif key == "prequal":
+                w = QComboBox()
+                w.addItems(subdir.PREQUAL)
+            elif key == "favorite":
+                w = QComboBox()
+                w.addItems(["Yes", "No"])
+            elif key == "certs":
+                w = QComboBox()
+                w.addItems(subdir.CERTS)
+            else:
+                w = QLineEdit()
+            tick = QCheckBox(label)
+            w.setEnabled(False)
+            tick.toggled.connect(w.setEnabled)
+            form.addRow(tick, w)
+            self.rows[key] = (tick, w)
+        v.addLayout(form)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+
+    def values(self):
+        """(changes, certifications to add) for the ticked rows."""
+        changes, certs = {}, []
+        for key, (tick, w) in self.rows.items():
+            if not tick.isChecked():
+                continue
+            val = w.currentText() if isinstance(w, QComboBox) \
+                else w.text().strip()
+            if key == "certs":
+                certs.append(val)
+            elif key == "favorite":
+                changes[key] = val == "Yes"
+            else:
+                changes[key] = val
+        return changes, certs
+
+
 class DirectoryWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         v = QVBoxLayout(self)
         row = QHBoxLayout()
         self.text = QLineEdit()
-        self.text.setPlaceholderText("Search company, contact, trade, city…")
+        self.text.setPlaceholderText("Search company, contact, trade, city, "
+                                     "phone… (close spellings count)")
         self.text.setClearButtonEnabled(True)
         # filter 250 ms after the last keystroke, not per keystroke over a
         # 36,000-company list (review 3b C5)
@@ -150,6 +215,10 @@ class DirectoryWidget(QWidget):
         for label, icon, fn, tip in (
                 ("New", "new", self.add, "Add a company"),
                 ("Edit", "edit", self.edit, "Edit the selected company"),
+                ("Edit Selected…", "edit", self.edit_many,
+                 "Change the division, trade, state and more on every "
+                 "selected company at once (Ctrl or Shift+click to "
+                 "select several)"),
                 ("★ Favorite", "star", self.favorite,
                  "Favorites are listed first and offered first for bids"),
                 ("Delete", "delete", self.delete, ""),
@@ -157,6 +226,12 @@ class DirectoryWidget(QWidget):
                  "Email a fillable prequalification PDF"),
                 ("Read Returned Prequal…", "import", self.read_prequal,
                  "Read a filled-in prequalification PDF and score it"),
+                ("Prequal Approvals…", "checklist", self.prequal_approvals,
+                 "Each department approves or rejects the selected "
+                 "company's prequalification"),
+                ("Approval Steps…", "settings", self.approval_steps,
+                 "Who has to approve a prequalification (Estimating, "
+                 "Safety, Risk...). None: one person decides"),
                 ("Import from Excel…", "import", self.import_file, ""),
                 ("Unlock Company Contacts…", "lock", self.unlock_contacts,
                  "Add the company's contact list that came with this "
@@ -185,6 +260,7 @@ class DirectoryWidget(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.table.setSortingEnabled(True)
         self.table.horizontalHeader().setSectionResizeMode(
             1, QHeaderView.Stretch)
@@ -225,6 +301,10 @@ class DirectoryWidget(QWidget):
                     val = "★" if c.get("favorite") else ""
                 elif k == "_prequal":
                     val = subdir.prequal_status(c)
+                    if val == "Pending" and c.get("prequal_approvals") \
+                            is not None:
+                        from . import prequal
+                        val = prequal.approval_summary(c) or val
                     if val == "Not prequalified":
                         val = ""
                 else:
@@ -243,7 +323,10 @@ class DirectoryWidget(QWidget):
                                 "; ".join(bits) + more + "</span>")
         else:
             self.alerts.setText("")
+        meant = subdir.did_you_mean(self.text.text(), self.contacts) \
+            if rows and self.text.text().strip() else ""
         self.note.setText(
+            (f"Showing {meant}. " if meant else "") +
             f"{len(rows)} of {len(self.contacts)} contacts. Kept only on this "
             f"computer ({subdir.path()}) - never in the program or an "
             "installer.")
@@ -255,6 +338,12 @@ class DirectoryWidget(QWidget):
             return None
         return subdir.get(self.table.item(r, 0).data(Qt.UserRole),
                           self.contacts)
+
+    def selected_ids(self):
+        """Every selected row's contact id, top to bottom."""
+        rows = sorted({i.row() for i in self.table.selectedIndexes()})
+        return [self.table.item(r, 0).data(Qt.UserRole) for r in rows
+                if self.table.item(r, 0) is not None]
 
     def _reload(self):
         self.contacts = subdir.load()
@@ -284,7 +373,34 @@ class DirectoryWidget(QWidget):
         self._reload()
         return out
 
+    def edit_many(self, changes=None, add_certs=None):
+        """Change the same fields on every selected company."""
+        ids = self.selected_ids()
+        if not ids:
+            QMessageBox.information(
+                self, "Company Directory",
+                "Select the companies first. Ctrl+click or Shift+click "
+                "selects several, Ctrl+A selects the whole list shown.")
+            return 0
+        if changes is None:
+            dlg = BulkDialog(self, len(ids))
+            if not dlg.exec():
+                return 0
+            changes, add_certs = dlg.values()
+        if not changes and not add_certs:
+            return 0
+        n = subdir.update_many(ids, changes, add_certs or ())
+        self._reload()
+        return n
+
     def favorite(self):
+        ids = self.selected_ids()
+        if len(ids) > 1:                # several: all on, or all off
+            picked = [subdir.get(i, self.contacts) for i in ids]
+            on = not all(c and c.get("favorite") for c in picked)
+            subdir.update_many(ids, {"favorite": on})
+            self._reload()
+            return on
         c = self.selected()
         if c is None:
             return None
@@ -293,6 +409,16 @@ class DirectoryWidget(QWidget):
         return on
 
     def delete(self, confirm=True):
+        ids = self.selected_ids()
+        if len(ids) > 1:
+            if confirm and QMessageBox.question(
+                    self, "Company Directory",
+                    f"Delete the {len(ids)} selected companies? This "
+                    "can't be undone.") != QMessageBox.Yes:
+                return 0
+            n = subdir.remove_many(ids)
+            self._reload()
+            return n
         c = self.selected()
         if c is None:
             return 0
@@ -379,7 +505,94 @@ class DirectoryWidget(QWidget):
         if got is None:
             return None
         st, lim = got
+        names = prequal.steps()
+        if names and st == "Approved":
+            # with approval steps, "Approve" starts them; the company is
+            # approved when the last step says yes
+            st = "Pending"
         prequal.apply(c, ans, st, lim)
+        if names:
+            prequal.restart(c)
+        out = subdir.upsert(c)
+        self._reload()
+        if names and st == "Pending" and decide is None:
+            QMessageBox.information(
+                self, "Prequalification",
+                f"{c.get('company')} is waiting on "
+                f"{', '.join(names)}. Each one approves or rejects under "
+                "Prequal Approvals.")
+        return out
+
+    def approval_steps(self, names=None):
+        """Company Directory > Approval Steps: the departments that must
+        approve a prequalification, one per line (none: one person
+        decides)."""
+        from . import prequal
+        if names is None:
+            cur = prequal.steps()
+            text, ok = QInputDialog.getMultiLineText(
+                self, "Prequal Approval Steps",
+                "Who has to approve a prequalification, in order, one per "
+                "line.\nLeave it empty and one person approves, as "
+                "before.", "\n".join(cur or prequal.DEFAULT_STEPS))
+            if not ok:
+                return None
+            names = text.splitlines()
+        return prequal.set_steps(names)
+
+    def prequal_approvals(self, step=None, decision=None, note=None,
+                          by=None):
+        """Approve or reject one step of the selected company's
+        prequalification (asked when not given)."""
+        from . import prequal, settings
+        c = self.selected()
+        if c is None:
+            QMessageBox.information(self, "Prequal Approvals",
+                                    "Select a company first.")
+            return None
+        names = prequal.steps()
+        if not names:
+            QMessageBox.information(
+                self, "Prequal Approvals",
+                "No approval steps are set up, so one person approves: "
+                "use Edit, or Read Returned Prequal. Set up steps with "
+                "Approval Steps.")
+            return None
+        if step is None:
+            rows = prequal.approvals(c)
+            labels = [f"{r['step']}: " + (
+                f"{r['decision']} by {r['by'] or '?'} {r['on']}"
+                + (f" - {r['note']}" if r['note'] else "")
+                if r["decision"] else "waiting") for r in rows]
+            pick, ok = QInputDialog.getItem(
+                self, "Prequal Approvals",
+                f"{c.get('company')}: {prequal.approval_summary(c)}\n\n"
+                "Pick the step to decide:", labels, 0, False)
+            if not ok:
+                return None
+            step = rows[labels.index(pick)]["step"]
+        if decision is None:
+            pick, ok = QInputDialog.getItem(
+                self, "Prequal Approvals", f"{step}:",
+                ["Approve", "Reject", "Clear this step"], 0, False)
+            if not ok:
+                return None
+            decision = {"Approve": "Approved", "Reject": "Rejected"}.get(
+                pick, "")
+        if note is None:
+            note = ""
+            if decision == "Rejected":
+                note, ok = QInputDialog.getText(
+                    self, "Prequal Approvals", "Why is it rejected?")
+                if not ok or not note.strip():
+                    return None
+        if by is None:
+            by = settings.get("author") or ""
+        try:
+            prequal.decide(c, step, decision, by, note)
+        except ValueError as e:
+            QMessageBox.warning(self, "Prequal Approvals", str(e))
+            return None
         out = subdir.upsert(c)
         self._reload()
         return out

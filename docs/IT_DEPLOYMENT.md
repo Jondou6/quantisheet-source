@@ -154,11 +154,13 @@ Users can't change these inside the program. `LicenseKey`, `AcceptAgreement` and
 | `DisableRateLookup` | on/off | No labor-rate downloads. |
 | `DisableDocuSign` | on/off | No DocuSign requests (QuantiSheet's own signing still works). |
 | `DisableDropbox` | on/off | No Dropbox open and save (File > Open from Dropbox, Save to Dropbox). |
+| `DisableProcore` | on/off | No Procore Link (Project > Procore Link, and Send to Procore on RFIs and pay applications). |
 | `DropboxAppKey` | text | The App key of the company's Dropbox app, so users only sign in (see "Dropbox" below). Not a secret; the App secret is never needed. |
 | `DisableQuantiLink` | on/off | No Send with QuantiLink (Home tab). |
 | `QuantiLinkURL` | text | The office's QuantiLink server, e.g. `https://files.example.com` (https required). |
 | `QuantiLinkKey` | text | The office's shared QuantiLink access key (`qlt_...`). With `QuantiLinkURL` set too, users can't change the connection. Left out of support bundles. |
-| `DisableAI` | on/off | Local AI features off. |
+| `DisableAI` | on/off | Local AI features off, and the MCP server for AI assistants (`QuantiSheet.exe mcp`, docs/MCP_SERVER.md) won't start. |
+| `DisableCloudAI` | on/off | Users can't turn on Claude or another online AI service with their own key (Review > AI Connection; off until a user turns it on), so the AI features stay on the local model and no document text goes to `api.anthropic.com` or any other AI service. An AI program on the PC itself (localhost, such as LM Studio) stays allowed; `DisableAI` turns that off too. |
 | `DisableUpdateCheck` | on/off | No daily update check: the team copy's check for a newer version, and the Microsoft Store copy's reminder when the Store has an update waiting (the Store does the install). |
 | `DisablePackageStatus` | on/off | No live package status (Package Tracker > Check Status). |
 | `DisableErrorReports` | on/off | Team copy only: removes Help > Send Error Reports Automatically (off unless a tester turns it on). |
@@ -171,7 +173,7 @@ Every setting is read from the same registry keys, so Group Policy works the sam
 
 | Setting | Setup copy (team / tester) | Microsoft Store copy |
 |---|---|---|
-| `LicenseKey`, `SkipEmailSignIn`, `PriceDatabasePath`, `RelayURL`, `RelayToken`, `DisableAI`, `AIHost`, `OfflineMode`, `DisableAerial`, `DisableWeather`, `DisableRateLookup`, `DisableDocuSign`, `DisableDropbox`, `DropboxAppKey`, `DisableQuantiLink`, `QuantiLinkURL`, `QuantiLinkKey`, `DisablePackageStatus`, `LogDirectory` | Yes | Yes |
+| `LicenseKey`, `SkipEmailSignIn`, `PriceDatabasePath`, `RelayURL`, `RelayToken`, `DisableAI`, `DisableCloudAI`, `AIHost`, `OfflineMode`, `DisableAerial`, `DisableWeather`, `DisableRateLookup`, `DisableDocuSign`, `DisableDropbox`, `DisableProcore`, `DropboxAppKey`, `DisableQuantiLink`, `QuantiLinkURL`, `QuantiLinkKey`, `DisablePackageStatus`, `LogDirectory` | Yes | Yes |
 | `DisableUpdateCheck` | Turns off the signed daily check | Turns off the Store-update reminder |
 | `DisableErrorReports` | Removes Help > Send Error Reports Automatically | Not in the Store copy |
 | `DisableBrowserAddon` | Turns off the add-on's direct line and its links | Turns off its links (the Store copy has no direct line) |
@@ -193,10 +195,13 @@ Opening, marking up, measuring, estimating and printing drawings never use the i
 | Labor-rate downloads | `api.bls.gov`, `data.bls.gov` | `DisableRateLookup` |
 | DocuSign signature requests | `*.docusign.net` (your account's base URL) | `DisableDocuSign` |
 | Dropbox open and save | `www.dropbox.com`, `api.dropboxapi.com`, `content.dropboxapi.com` | `DisableDropbox` |
+| Procore Link (only after a user signs in, and only when they click Send; RFIs, pay applications and bid PDFs go into the Procore project they pick) | `login.procore.com`, `api.procore.com` (a Procore sandbox: `login-sandbox.procore.com`, `sandbox.procore.com`) | `DisableProcore` |
 | Send with QuantiLink (only when a user clicks Send) | the office's own QuantiLink server (`QuantiLinkURL`), https | `DisableQuantiLink` |
 | Local AI | `localhost:11434` (or `AIHost`) – stays on your network | `DisableAI` |
+| Claude with a user's own API key (off until a user turns it on in Review > AI Connection; the AI features' prompts, which carry document text, go to Anthropic) | `api.anthropic.com` | `DisableCloudAI` (or `DisableAI`, `OfflineMode`) |
+| Another AI service with a user's own key (off until a user turns it on in Review > AI Connection; the prompts, which carry document text, go to the service they pick; https only; redirects aren't followed) | the address the user picks: the built-in choices are `api.x.ai`, `api.openai.com`, `generativelanguage.googleapis.com`, `openrouter.ai`; any other https address can be typed | `DisableCloudAI` (or `DisableAI`, `OfflineMode`) |
 | Live package status (Package Tracker > Check Status, only with that carrier's keys; only the tracking number is sent) | `onlinetools.ups.com`, `apis.fedex.com`, `apis.usps.com`, `api-eu.dhl.com` | `DisablePackageStatus` |
-| Update check (team copy only; once a day and Help > Check for Updates Now) | `pub-1121abaa7290424187564108985e68a0.r2.dev` (the team update host, Cloudflare R2; set in `app/updatecheck.py` `UPDATE_BASE`) | `DisableUpdateCheck` |
+| Update check (team copy only; once a day and Help > Check for Updates Now) | `updates.quantisheet.com` (the team update host: private files, served only to team builds; set in `app/updatecheck.py` `UPDATE_BASE`) | `DisableUpdateCheck` |
 | Automatic error reports (team copy only, and only after a tester turns on Help > Send Error Reports Automatically; a short report with no drawings, job files, file names, prices or logs) | `reports.quantisheet.com` | `DisableErrorReports` |
 | Collaboration | your own relay (`RelayURL`), TCP 8765 and 8766 | don't set a relay |
 

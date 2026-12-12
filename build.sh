@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build a single-file QuantiSheet executable into dist/ (macOS / Linux).
+# Build the QuantiSheet program into dist/ (macOS / Linux).
+# The Linux packages (AppImage, .deb, snap): tools/build_linux.py, docs/LINUX.md.
 set -euo pipefail
 cd "$(dirname "$0")"
 

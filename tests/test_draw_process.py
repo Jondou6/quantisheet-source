@@ -23,6 +23,8 @@ def drawer(monkeypatch):
     w = render_worker.get()
     yield w
     w.stop()
+    render_worker.stop_pool()
+    render_worker._helpers.clear()
     render_worker._worker = None
 
 

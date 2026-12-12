@@ -53,8 +53,8 @@ def package_rows(store):
 
 def coverage_rows(store):
     rows = [["Package", "Title", "Company", "Contact", "Email", "Status",
-             "Invited", "Viewed", "Responded", "Addenda ack'd", "Late",
-             "Amount", "Missing lines", "Note"]]
+             "Invited", "Opened", "Viewed", "Files taken", "Responded",
+             "Addenda ack'd", "Late", "Amount", "Missing lines", "Note"]]
     for r in sorted(store.list("bidpkg"), key=lambda r: r.get("_no", "")):
         adds = [str(a.get("number")) for a in r.get("addenda") or []
                 if isinstance(a, dict)]
@@ -65,7 +65,11 @@ def coverage_rows(store):
             rows.append([r.get("_no", ""), r.get("title", ""),
                          b.get("company", ""), b.get("contact", ""),
                          b.get("email", ""), b.get("status", ""),
-                         b.get("invited", ""), (b.get("viewed") or "")[:10],
+                         b.get("invited", ""), (b.get("opened") or "")[:10],
+                         (b.get("viewed") or "")[:10],
+                         ", ".join(d.get("name", "") for d in
+                                   b.get("downloads") or []
+                                   if isinstance(d, dict)),
                          (b.get("responded") or "")[:10], ack,
                          "late" if b.get("late") else "",
                          num(b.get("amount")) if num(b.get("amount"))

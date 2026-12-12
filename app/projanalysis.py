@@ -468,10 +468,14 @@ def ai_summary(doc, rows, ask=None):
 def with_ai_summary(rows, text):
     """The rows with the AI summary added (or replaced) after the
     pattern-read summary."""
+    from .ai import review
     rows = [r for r in rows if r["key"] != "ai_summary"]
-    row = {"key": "ai_summary", "label": "6. Summary (local AI)",
+    short = review.short_name()
+    row = {"key": "ai_summary",
+           "label": "6. Summary (local AI)" if short == "Local AI" else
+           f"6. Summary ({short})",
            "value": text, "page": None, "section": "",
-           "text": "written by the AI on this PC from the first pages - "
+           "text": f"written by {review.ai_name()} from the first pages - "
                    "check it against the specs", "also": []}
     i = next((n + 1 for n, r in enumerate(rows) if r["key"] == "summary"),
              len(rows))

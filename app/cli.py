@@ -132,6 +132,9 @@ def build_parser():
                    help="print the report instead of writing a zip")
     p = sub.add_parser("policy", help="show the IT (Group Policy) settings "
                        "in effect")
+    sub.add_parser("mcp", help="let an AI assistant (Claude and others, "
+                   "over MCP) read PDFs, markups, takeoff and prices; "
+                   "--folder limits it to a folder")
     p = sub.add_parser("version", help="version and edition of this copy")
     p.add_argument("--out", help="also write it as JSON to this file (the "
                    "windowed program has no console when a script runs it)")
@@ -257,6 +260,10 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] in (["printer"], ["print-helper"]):
         return _printer(argv)
+    if argv[:1] == ["mcp"]:
+        # the MCP server for AI assistants (Claude and others)
+        from .mcp_server import main as mcp_main
+        return mcp_main(argv[1:])
     if argv[:1] == ["genset"]:
         # its own options (--brief, --sf ...) go straight through
         from .genset.__main__ import main as genset_main

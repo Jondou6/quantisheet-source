@@ -1,7 +1,7 @@
 """Why a file didn't open, in words that say what to do (Venice #9, Nov 4),
 and a repair pass for a damaged PDF (Venice #10).
 
-Kinds: "missing", "permission", "in_use", "not_pdf", "damaged",
+Kinds: "missing", "empty", "permission", "in_use", "not_pdf", "damaged",
 "password", "internal". Each has a plain message and a next step; the
 technical detail goes in Details.
 """
@@ -26,6 +26,9 @@ TEXT = {
     "damaged": ("This PDF is damaged.",
                 "QuantiSheet can try to repair a copy (your file isn't "
                 "changed). Otherwise ask for a new copy of the file."),
+    "empty": ("This file is empty (0 bytes).",
+              "It didn't finish downloading or copying. Get the file "
+              "again; there is nothing in this one to repair."),
     "password": ("This PDF needs a password.",
                  "Ask whoever sent it for the password."),
     "internal": ("QuantiSheet hit a problem opening this file.",
@@ -39,6 +42,11 @@ def classify(exc, path=""):
     if isinstance(exc, FileNotFoundError) or \
             (path and not os.path.exists(path)):
         return "missing"
+    try:                       # 0 bytes offered "repair" first (Dec 5)
+        if path and os.path.isfile(path) and os.path.getsize(path) == 0:
+            return "empty"
+    except OSError:
+        pass
     if isinstance(exc, PermissionError):
         win = getattr(exc, "winerror", None)
         return "in_use" if win in (32, 33) else "permission"
@@ -99,3 +107,145 @@ def repair(path, out=None):
         doc.close()
     log.info("repaired %s -> %s", path, out)
     return out
+
+
+# ---- good copies of a damaged file (stress test, Dec 5) --------------------
+# QuantiSheet keeps a copy from before the first in-place save of a
+# session and automatic revisions, both in this computer's data folder
+# (before Dec 11: "<name>.pdf.bak" and "<name>.pdf.versions" beside the
+# file, still looked for). When the file
+# itself opens damaged, those are offered before a repair.
+
+def _reads_whole(path):
+    import fitz
+    try:
+        d = fitz.open(path)
+    except Exception:                                     # noqa: BLE001
+        return False
+    try:
+        if d.is_repaired or d.needs_pass:
+            return not d.is_repaired and d.needs_pass
+        return d.page_count > 0
+    except Exception:                                     # noqa: BLE001
+        return False
+    finally:
+        d.close()
+
+
+def good_copies(path):
+    """Copies of `path` that open whole, newest first:
+    [{"kind": "backup"|"version", "path", "when" (epoch s), "label"}]."""
+    import datetime
+    import json
+    out = []
+    from . import safeio, versions
+    d = safeio.backup_dir(path)
+    name = os.path.basename(path)
+    for bak in (os.path.join(d, name), os.path.join(d, "earlier " + name),
+                path + ".bak"):       # ".bak" beside it: before Dec 11
+        if os.path.isfile(bak) and _reads_whole(bak):
+            out.append({"kind": "backup", "path": bak,
+                        "when": os.path.getmtime(bak)})
+    vdir = versions.find_dir(path) or ""
+    try:
+        with open(os.path.join(vdir, "index.json"), encoding="utf-8") as f:
+            revs = json.load(f).get("revisions") or []
+    except (OSError, ValueError, AttributeError):
+        revs = []
+    for r in sorted(revs, key=lambda r: r.get("ts", 0), reverse=True)[:10]:
+        name = os.path.basename(str(r.get("file", "")))
+        p = os.path.join(vdir, name)
+        if name.endswith(".pdf") and os.path.isfile(p) and _reads_whole(p):
+            out.append({"kind": "version", "path": p,
+                        "when": float(r.get("ts") or os.path.getmtime(p))})
+            break                      # the newest good one is enough
+    for c in out:
+        when = datetime.datetime.fromtimestamp(c["when"])
+        c["label"] = ("the backup copy" if c["kind"] == "backup" else
+                      "the last saved version") + \
+            f" ({when:%b %d %H:%M})"
+    out.sort(key=lambda c: c["when"], reverse=True)
+    return out
+
+
+def restore_copy(path, src):
+    """Put the good copy `src` back as `path`. The damaged file is kept
+    beside it as "<name> (damaged).pdf", never deleted. Returns that
+    path."""
+    import shutil
+    base, _ext = os.path.splitext(path)
+    aside = f"{base} (damaged).pdf"
+    n = 2
+    while os.path.exists(aside):
+        aside = f"{base} (damaged {n}).pdf"
+        n += 1
+    tmp = path + ".restoring"
+    shutil.copy2(src, tmp)
+    if os.path.exists(path):
+        os.replace(path, aside)
+    else:
+        aside = None
+    os.replace(tmp, path)
+    log.info("restored %s from %s (damaged copy: %s)", path, src, aside)
+    return aside
+
+
+def good_copy_note(path):
+    """" QuantiSheet kept a good copy: ..." for a notice, or ""."""
+    try:
+        good = good_copies(path)
+    except Exception:                                     # noqa: BLE001
+        return ""
+    if not good:
+        return ""
+    return f" QuantiSheet kept a good copy: {good[0]['path']} " \
+        f"({good[0]['label']})."
+
+
+def _ask_good_copy(parent, head, copies):
+    from PySide6.QtWidgets import QMessageBox
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Warning)
+    box.setWindowTitle("Open")
+    box.setText(f"{head}\n\nQuantiSheet kept a good copy of this file. "
+                "Open it in place of the damaged one? The damaged file is "
+                "kept beside it as \"(damaged).pdf\".")
+    buttons = [box.addButton(f"Use {c['label']}", QMessageBox.AcceptRole)
+               for c in copies]
+    b_rep = box.addButton("Repair a Copy", QMessageBox.ActionRole)
+    box.addButton(QMessageBox.Cancel)
+    box.setDefaultButton(buttons[0])
+    box.exec()
+    hit = box.clickedButton()
+    if hit in buttons:
+        return buttons.index(hit)
+    return "repair" if hit is b_rep else None
+
+
+def offer_good_copy(win, path, head, recover=None, show=None):
+    """A damaged file QuantiSheet kept a good copy of: offer it before a
+    repair. `recover(head, copies)` stands in for the box (index, "repair"
+    or None). Returns "none" (no good copy: the usual repair offer),
+    "repair" (they chose Repair), or what opening the good copy returned
+    (False when cancelled)."""
+    copies = good_copies(path)
+    if not copies:
+        return "none"
+    pick = (recover or (lambda h, c: _ask_good_copy(win, h, c)))(head,
+                                                                 copies)
+    if pick is None or pick == "repair":
+        return pick or False
+    try:
+        aside = restore_copy(path, copies[pick]["path"])
+    except Exception as ex:                               # noqa: BLE001
+        log.warning("restore of %s failed", path, exc_info=True)
+        (show or win._open_error_box)(
+            f"{os.path.basename(path)}: QuantiSheet couldn't put the good "
+            "copy back.", f"The copy is at {copies[pick]['path']}.",
+            f"{type(ex).__name__}: {ex}")
+        return False
+    ok = win.open_path(path)
+    if ok:
+        win._flash(f"Opened {copies[pick]['label']}. The damaged file was "
+                   f"kept as {os.path.basename(aside or '')}", 20000)
+    return ok

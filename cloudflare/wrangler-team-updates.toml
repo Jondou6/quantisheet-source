@@ -1,0 +1,15 @@
+# Team updates, private (see README.md). Deploy from this folder:
+#   npx wrangler deploy -c wrangler-team-updates.toml
+name = "quantisheet-team-updates"
+main = "team-updates-worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = false
+routes = [{ pattern = "updates.quantisheet.com", custom_domain = true }]
+
+[[r2_buckets]]
+binding = "TEAM"
+bucket_name = "quantisheet-team-updates"
+
+[vars]
+# the PUBLIC half of the team build key (app/data/beta_pubkey.txt)
+BETA_PUBKEY = "PASTE-FROM-app/data/beta_pubkey.txt"

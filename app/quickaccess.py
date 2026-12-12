@@ -5,7 +5,7 @@ much to find and use features"; the 10 fixes from Chief's review).
      same list as Simple Menus' Pinned group), right-click any ribbon
      button > Pin to Quick Bar, drag to reorder, right-click to unpin.
   2. Right-click on empty paper: Set Scale, Length / Area / Count, Edit
-     Text Here, Redact Area, Snapshot, New RFI Here, Paste.
+     Text Here, Redact Area, White-out Area, Snapshot, New RFI Here, Paste.
   3. Ctrl+K also finds sheets ("A2.1"), takeoff items, Tool Chest tools
      and RFIs, and "Show Me Where" lights up a command's ribbon button.
   4. Auto scale when a set opens (title-block scales that read cleanly);
@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QDialogButtonBox,
                                QToolButton, QVBoxLayout)
 
 from . import settings
+from .pdffirst import KEY as PDF_ROLE, ROLE as _PDF_ROLE, S_MORE
 
 log = logging.getLogger(__name__)
 
@@ -65,8 +66,9 @@ FOLD = [
     (("Tools", "Convert"), (PDF_TAB, "Create & Convert")),
 ]
 # left to right on the PDF Management tab
-PDF_GROUPS = ("Create & Convert", "Pages", "Page Marks", "Content", "Forms",
-              "Sign", "E-Sign", "Protect", "Standards")
+PDF_GROUPS = ("Create & Convert", "Pages", "Page Marks", "Clean Up",
+              "Content", "Forms", "Sign", "E-Sign", "Protect", "Links",
+              "Standards")
 # left to right (Nov 5); the classic tabs fit in where they used to be
 TAB_ORDER = ("Home", "PDF Management", "Markup", "Takeoff", "Estimate",
              "Civil", "Review", "AI", "3D Model", "Project", "Module",
@@ -91,6 +93,7 @@ def fold(tab, group):
 
 # tabs a role doesn't need (Show All Tabs brings them back)
 ROLES = {
+    PDF_ROLE: _PDF_ROLE,            # Just PDFs comes first (plan item 9)
     "estimator": {"label": "Estimator",
                   "about": "Takeoff, pricing and bids",
                   "hide": set(),
@@ -148,7 +151,10 @@ def is_text_document(doc, sample=12):
 def hidden_tabs(doc):
     if settings.get(S_SHOW_ALL, False):
         return set()
-    hide = set(ROLES.get(settings.get(S_ROLE) or "", {}).get("hide", ()))
+    role = settings.get(S_ROLE) or ""
+    hide = set(ROLES.get(role, {}).get("hide", ()))
+    if role == PDF_ROLE and settings.get(S_MORE, False):
+        hide = set()                # Takeoff and Estimating was clicked
     if settings.get(S_FOLLOW, True):
         if doc is None:
             hide |= NO_FILE_HIDE
@@ -233,6 +239,12 @@ def refresh(win):
             sm.build()
         except Exception:                                 # noqa: BLE001
             log.debug("simple menus rebuild", exc_info=True)
+    lay = getattr(win, "layouts", None)     # the left bar shows the pins too
+    if lay is not None and getattr(lay, "rail", None) is not None:
+        try:
+            lay.fill_rail()
+        except Exception:                                 # noqa: BLE001
+            log.debug("left bar rebuild", exc_info=True)
 
 
 def find(win, name):
@@ -441,6 +453,7 @@ def page_menu_items(win, page_pt=None):
         if blk is not None:
             rows.append(("Edit Text Here", lambda: v.edit_text_here(page_pt)))
     cmd("Redact Area", "Redact")
+    cmd("White-out Area", "White-out")
     cmd("Snapshot", "Snapshot")
     if v is not None and page_pt is not None:
         rows.append(("New RFI Here…", lambda: win.new_rfi_at(page_pt)))
@@ -665,7 +678,44 @@ def chest_tools(win):
     return out
 
 
-def number_key(win, n):
+TYPED_GAP = 1.0      # seconds: a second digit this soon is a typed number
+
+
+def number_key(win, n, now=None):
+    """Key n (0-9) on the drawing. One digit picks Tool Chest tool n. A
+    second digit right after it means a number is being typed (750 typed
+    beside the page box armed the Doors count, stress test Dec 5): the
+    tool picked by the first digit is put back as it was, and the number
+    goes to the page box. Returns the tool, "typed", "" or None (no tool
+    n)."""
+    import time
+    v = getattr(win, "_view", None)
+    now = time.monotonic() if now is None else now
+    last = getattr(win, "_digit_seq", None)
+    if last and now - last["at"] < TYPED_GAP:
+        last["digits"] += str(n)
+        last["at"] = now
+        if not last.get("undone") and v is not None:
+            last["undone"] = True
+            before = last["before"]
+            v.count_group = before["count_group"]
+            win.set_tool(before["tool"], ask=False)
+            v.style = before["style"]
+            win._update_status()
+        box = getattr(getattr(win, "page_nav", None), "page_box", None)
+        if box is not None:
+            box.setFocus()
+            box.setText(last["digits"])
+        win._flash(f"Typed {last['digits']}: it's in the page box (Enter "
+                   "goes to that page). Keys 1-9 one at a time pick Tool "
+                   "Chest tools.", 6000)
+        return "typed"
+    win._digit_seq = {"at": now, "digits": str(n), "before": {
+        "tool": getattr(v, "tool", None),
+        "style": dict(getattr(v, "style", None) or {}),
+        "count_group": getattr(v, "count_group", None)}}
+    if n == 0:
+        return ""
     tools = chest_tools(win)
     if 1 <= n <= min(9, len(tools)):
         win.use_chest_tool(tools[n - 1])
@@ -853,9 +903,12 @@ def apply_role(win, role):
     if r is None:
         return None
     settings.set(S_ROLE, role)
+    settings.set(S_MORE, False)
     set_pins(r["pins"])
     refresh(win)
     update_tabs(win)
+    from . import pdffirst
+    pdffirst.sync(win)
     return role
 
 
@@ -895,6 +948,17 @@ class WelcomeDialog(QDialog):
         more.addWidget(bring)
         more.addWidget(keys)
         lay.addLayout(more)
+        import sys
+        self.default_app = None
+        if sys.platform.startswith("win"):      # plan item 9
+            from . import pdffirst
+            self.default_app = QPushButton(pdffirst.DEFAULT_APP + "…")
+            self.default_app.setToolTip(
+                "Opens Windows' Default apps page so you can pick "
+                "QuantiSheet for PDF files.")
+            self.default_app.clicked.connect(
+                lambda: pdffirst.make_default(self.win))
+            lay.addWidget(self.default_app)
 
     def bring_data(self):
         try:
@@ -1669,6 +1733,25 @@ def apply_scale_rows(win, view, rows):
     return n
 
 
+def sheet_label(v, i):
+    """'A-101 - FLOOR PLAN' for page `i` of view `v` (kept with the Ctrl+K
+    names), else the PDF's own page label, else '' (Find's list, Dec 5)."""
+    from . import sheets
+    cache = getattr(v, "_palette_labels", None)
+    if cache is None or cache[0] is not v.doc:
+        cache = (v.doc, {})
+        v._palette_labels = cache
+    pg = v.doc[i]
+    key = (pg.xref, tuple(pg.get_contents()))
+    lab = cache[1].get(key)
+    if lab is None:
+        try:
+            lab = cache[1][key] = sheets.label_for(pg) or ""
+        except Exception:                                 # noqa: BLE001
+            lab = ""
+    return lab or (pg.get_label() or "")
+
+
 LABELS_AHEAD = 12          # sets of this many pages get Ctrl+K names read
 
 
@@ -1684,12 +1767,26 @@ def labels_on_open(view, path):
     doc = view.doc
 
     def done(found):
+        try:
+            if getattr(doc, "is_closed", False):
+                return
+        except Exception:                                 # noqa: BLE001
+            return
         cache = getattr(view, "_palette_labels", None)
         if cache is None or cache[0] is not doc:
             cache = (doc, {})
             view._palette_labels = cache
         for k, lab in found.items():
             cache[1].setdefault(k, lab)
+    # Dec 5: read across the drawing processes, which have the set open
+    # already - a separate reader opened the file again (3.8 s on an
+    # 80 MB set) and read 600 sheets alone
+    try:
+        from . import render_worker
+        if render_worker.labels(path, range(n), done):
+            return True
+    except Exception:                                     # noqa: BLE001
+        log.debug("sheet names in the drawing processes", exc_info=True)
     return bg.run(lambda: scale_proc.sheet_labels(path, range(n)), done,
                   lambda e: log.info("sheet names on open: %s", e), view)
 

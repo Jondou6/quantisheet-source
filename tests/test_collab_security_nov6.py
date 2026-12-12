@@ -56,7 +56,9 @@ def _ws_for(protocol, host, port):
     """What wsUrl() gives, worked out from its two rules (kept in step
     with the pages by the test below)."""
     if port == "8766":
-        return f"ws://{host.split(':')[0]}:8765"
+        # Dec 4: an https page on the pages port talks wss:// too
+        return (f"{'wss' if protocol == 'https:' else 'ws'}://"
+                f"{host.split(':')[0]}:8765")
     return f"{'wss' if protocol == 'https:' else 'ws'}://{host}/"
 
 
@@ -64,13 +66,15 @@ def _ws_for(protocol, host, port):
 def test_socket_rules_https_and_local_pairing(name):
     body = _ws_body(_page(name))
     assert 'location.port === "8766"' in body
-    assert "ws://${location.hostname}:8765" in body
+    assert '"wss" : "ws"}://${location.hostname}:8765' in body
     assert '"https:" ? "wss" : "ws"' in body
     assert "://${location.host}/" in body
     assert _ws_for("https:", "hub.example.test", "") == \
         "wss://hub.example.test/"
     assert _ws_for("http:", "192.168.1.20:8766", "8766") == \
         "ws://192.168.1.20:8765"
+    assert _ws_for("https:", "192.168.1.20:8766", "8766") == \
+        "wss://192.168.1.20:8765"
     assert _ws_for("http:", "localhost:8000", "8000") == \
         "ws://localhost:8000/"
 

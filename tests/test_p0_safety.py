@@ -29,6 +29,9 @@ def win(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("QUANTISHEET_SMOKE", "1")
     for name in ("information", "warning"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: 0))
+    # the Redact box (with its colour list, Dec 2) answers black
+    monkeypatch.setattr("app.redact_color.ask_redact",
+                        lambda parent=None, picker=None: (0.0, 0.0, 0.0))
     monkeypatch.setattr(QMessageBox, "question",
                         staticmethod(lambda *a, **k: QMessageBox.Yes))
     monkeypatch.setattr(QMessageBox, "exec", lambda self: 0)   # never block

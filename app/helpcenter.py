@@ -82,10 +82,12 @@ tut("navigate", "Getting started", "Open, view and move around", 4,
 # ------------------------------------------------------------- editing
 tut("edittext", "Editing PDFs", "Edit text and pictures on the page", 4,
     "Change words, fonts and pictures right on the page.",
-    ["PDF Management tab > <b>Edit Text</b>. Every paragraph and picture "
-     "gets a light outline.",
-     "Click inside a paragraph and type. It keeps the paragraph's own font "
-     "and wraps to its box.",
+    ["PDF Management tab > <b>Edit Text</b>. Point at any text: the piece "
+     "you would change is tinted and outlined - a whole paragraph, or on a "
+     "form just that one label or value.",
+     "Click it and type. It keeps its own font. A paragraph wraps to its "
+     "box; a single line grows to the right as you type (Enter starts a "
+     "second line). Nothing else on the form moves.",
      "Use the small bar above it for font, size, <b>B</b>old, <i>I</i>talic, "
      "colour and alignment (applies to the selected words, or the whole "
      "paragraph). Ctrl+B and Ctrl+I work too.",
@@ -105,6 +107,8 @@ tut("pages", "Editing PDFs", "Organize, combine and split pages", 3,
      "big thumbnail.",
      "Drag thumbnails to reorder. Select several with Ctrl or Shift, then "
      "Rotate, Duplicate, Delete or Reverse.",
+     "<b>Extract</b> saves the selected pages as a new PDF, in the order "
+     "and turned the way they are shown. The open PDF isn't changed.",
      "Click <b>Apply</b> - the whole change is one undo step, and each "
      "sheet keeps its scale.",
      "File > <b>Combine Files</b> joins PDFs and images into one PDF; "
@@ -119,15 +123,21 @@ tut("sign", "Editing PDFs", "Forms, signatures and signing requests", 5,
      "and Date - click where each goes.",
      "Document > <b>Prepare Form</b> finds the blanks in a flat form and "
      "turns them into fields.",
+     "Document > <b>Field Calculations</b> makes a field the sum, product, "
+     "average, smallest or largest of other fields, or a formula such as "
+     "Labor + Material * 1.1, and shows amounts as $1,234.00. The form "
+     "then adds itself up as it is filled in, here and in other PDF "
+     "programs.",
      "To send for signature: Document > <b>Request Signatures</b>. Add "
      "signers in order, drag signature, initials, date and text boxes "
      "onto the pages for each, and Send. Signers get an email link and sign "
      "in any browser - no account.",
      "Document > <b>Signature Requests</b> shows who has signed, sends "
      "reminders and gets the signed PDF with its certificate of "
-     "completion.",
+     "completion. The audit trail is sealed inside the signed PDF too; "
+     "File > Sign > <b>Verify Signatures</b> checks it.",
      "Owners who require DocuSign: choose it under Send with."],
-    try_=["Request Signatures"], practice=False)
+    try_=["Request Signatures", "Field Calculations"], practice=False)
 
 # ------------------------------------------------------------- markup
 tut("markup", "Markup and review", "Markups, Tool Chest and the Markups "
@@ -328,7 +338,7 @@ tut("countlabel", "Takeoff", "Count by Label: tags and tag families", 3,
      "Choose <b>One item per tag</b> (P-1, P-2 … as separate items) or "
      "<b>All as one item</b> with a name you type, then <b>Count</b>.",
      "Without a wildcard a tag matches whole words only - D1 is not D10."],
-    ["Scanned sheets are searched with OCR when it is installed."],
+    ["Scanned sheets are searched with OCR, which is built in."],
     try_=["Count by Label"])
 
 tut("walls", "Takeoff", "Wall areas, rise/drop, convert and copies", 4,
@@ -366,6 +376,10 @@ tut("toolsets", "Takeoff", "Tool sets, legends and the takeoff standard", 4,
      "double-click the .qstools file (or Open a Tool Set File) and get the "
      "same sets, statuses and Markups List columns. A set of the same name "
      "is replaced, so everyone stays the same.",
+     "Have a <b>.btx</b> tool set file? Open a Tool Set File and pick "
+     "it (or drag it onto QuantiSheet). Its tools arrive as a set with "
+     "their kind, name, colours, line width, opacity and Markups List "
+     "values (as Column 1, Column 2, ...: rename them under Edit).",
      "The <b>Takeoff (Metric)</b> set keeps quantities in m, m\u00b2 and "
      "m\u00b3 even on a sheet scaled in feet.",
      "A tool with a unit cost adds Unit Cost and Total Cost (Value x Unit "
@@ -394,6 +408,25 @@ tut("aisetup", "AI tools", "Set up the local AI (optional)", 3,
     ["When Ollama isn't installed or running, or the model is missing, "
      "QuantiSheet says so in one line and carries on - nothing waits for it.",
      "Your administrator can turn the AI off for everyone (DisableAI)."],
+    practice=False)
+
+tut("aiconnect", "AI tools", "Use Claude, Grok, ChatGPT or another AI "
+    "(optional)", 3,
+    "The AI helpers can run on an online AI service you already pay for "
+    "instead of the AI on this PC. It is off until you turn it on.",
+    ["Click <b>Review</b> > <b>AI Connection</b>.",
+     "Pick <b>Claude</b>, or <b>Another AI service</b> and then the "
+     "service: Grok, ChatGPT, Gemini, OpenRouter, an AI program on this "
+     "PC, or <b>type its address</b> for any other service your company "
+     "uses.",
+     "Paste your key from the service's website, click <b>List "
+     "Models</b>, pick a model, then <b>Test the Key</b> and <b>Save</b>."],
+    ["With an online service on, the AI helpers send the text they read "
+     "from your documents to that service, and it bills your key. "
+     "Drawings themselves aren't sent. Pick <b>Local AI</b> to keep "
+     "everything on this PC again; your keys are kept for next time.",
+     "Your administrator can turn the online services off for everyone "
+     "(DisableCloudAI)."],
     practice=False)
 
 tut("aitakeoff", "AI tools", "AI Takeoff: a whole plan set in one go", 4,
@@ -493,7 +526,11 @@ tut("voice", "AI tools", "Voice commands", 2,
      "What was heard shows in the status bar. Say <i>stop listening</i> "
      "or press Ctrl+Shift+V again to turn it off."],
     ["It uses Windows' own speech recognition: offline, private, no "
-     "account. A headset microphone works best in a noisy office."],
+     "account. A headset microphone works best in a noisy office.",
+     "If the microphone can't be opened, the box says why (microphone "
+     "access turned off in Windows, the microphone turned off or "
+     "unplugged, or another program using it), with a button that opens "
+     "the Windows setting and Try Again."],
     ["Voice Commands"], practice=False)
 
 # ------------------------------------------------------------- estimating
@@ -503,6 +540,11 @@ tut("estimate", "Estimating", "From quantities to an estimate", 6,
      "footing, metal stud wall, TPO roof ...) for each takeoff group.",
      "Assemblies turn quantities into materials, labor and equipment with "
      "formulas you can edit.",
+     "Build your own in the Assembly Editor: add parts from the <b>Parts "
+     "Library</b> (double-click or drag), use <b>Insert in formula</b> for "
+     "the names, and watch <b>Try it</b>. <b>Trade Packs</b> adds "
+     "drywall, framing, concrete and flooring assemblies; <b>Import "
+     "PlanSwift</b> brings your PlanSwift templates and parts.",
      "<b>Cost Books</b> holds your prices; <b>Labor Rates &amp; Crews</b> "
      "your crews and burden.",
      "The <b>Estimate</b> panel shows the priced lines; Export Assembly "
@@ -775,7 +817,11 @@ tut("autosave", "Working together", "AutoSave, recovery and versions", 2,
      "If QuantiSheet closes unexpectedly, the next start offers to recover "
      "your work - or File > Recover Unsaved Files.",
      "File > <b>Version History</b> lists earlier saved versions to "
-     "compare or restore."],
+     "compare or restore. They are kept on this computer, so a save "
+     "leaves only the PDF in its folder.",
+     "If a save can't be written because another program or person has "
+     "the file locked, QuantiSheet says so and offers Save As. The file "
+     "is left as it was and your changes stay open."],
     try_=["AutoSave"], practice=False)
 
 
@@ -880,7 +926,8 @@ tut("aerial", "Takeoff", "Aerial photo takeoff (paving, grading, "
 tut("exports", "Working together", "Export: Excel, Word, CAD and images",
     3, "Get drawings, markups and quantities into other programs.",
     ["File > <b>Export To</b>: Word, Excel, PowerPoint, web page, text, "
-     "AutoCAD DXF (this page), PDF/A, PNG or JPEG images.",
+     "AutoCAD DXF (this page), PDF/A, PNG or JPEG images. The Word "
+     "file keeps the page's columns, pictures, fonts and tables.",
      "Quantities: Takeoff tab > <b>Export Quantities (CSV)</b> or "
      "<b>Link Quantities to Excel</b> (the workbook updates when the "
      "takeoff changes).",
@@ -907,7 +954,8 @@ tut("ocr", "Editing PDFs", "Scanned sets: make them searchable", 3,
      "References work on the scanned pages too.",
      "Document > <b>Accessibility Check</b> lists what a screen reader "
      "would miss; Spec Book Sections splits a spec book by section."],
-    ["OCR uses Tesseract, which must be installed on the PC."],
+    ["OCR is built in: nothing to install. When the Tesseract program "
+     "is installed, QuantiSheet uses it instead."],
     ["Make Searchable (OCR)…"], practice=False)
 
 
@@ -1076,7 +1124,7 @@ tut("levelboard", "Estimating", "Leveling Board and trade scope sheets", 4,
      "cell to change it or type their price.",
      "<b>Use Low in Estimate</b> puts the leveled low into the estimate."],
     ["Scanned quotes and phone photos of quotes are read with OCR "
-     "(Tesseract) - check the numbers it reads.",
+     "- check the numbers it reads.",
      "Bid Leveling and Bid-Day packages still work as before."],
     try_=["Leveling Board"], practice=False)
 
@@ -1215,6 +1263,40 @@ tut("bidworkbook", "Estimating", "Bid form workbook, addenda and builder's "
      "The base bid in the quote request comes from the estimate; change it "
      "before sending if the bid moves."],
     try_=["Bid Form Workbook"], practice=False)
+
+tut("bidformexcel", "Estimating", "Fill a bid form from your spreadsheet", 3,
+    "Put the prices from your finished Excel bid sheet on the owner's bid "
+    "form - typed or scanned - with the math checked.",
+    ["Estimate > <b>Fill Bid Form from Excel</b> (on the web: Bid Tools > "
+     "<b>Bid Form from Excel</b>). The open PDF is used, or pick the bid "
+     "form or the whole spec book, then pick the completed spreadsheet.",
+     "<b>Find</b> shows the pages the bid form is on; change them if they "
+     "aren't right.",
+     "<b>Fill &amp; Check</b> puts each unit price and extended amount on the "
+     "form - in the form's own boxes, or in new boxes in the blank cells of "
+     "a scan - and the total under the last line. Every line is checked "
+     "(quantity x unit price) against the spreadsheet, and the total against "
+     "the sum; anything that doesn't add up is red. Nothing is saved until "
+     "you click <b>Save Filled PDF</b>.",
+     "The filled PDF does its own math: change a unit price in it and the "
+     "extended amount and the total change too.",
+     "<b>Save Bid Form Pages as Own File</b> saves just the bid form pages "
+     "of a spec book as a PDF of their own, ready to fill and send.",
+     "Keep it up to date: with <b>Keep the saved PDF up to date</b> ticked, "
+     "the saved PDF is linked to the spreadsheet. Every time you save the "
+     "spreadsheet (while QuantiSheet is open) the PDF is filled again and "
+     "the math checked: a short note says it's updated, or the mismatches "
+     "are listed. Estimate > <b>Linked Bid Forms</b> shows them (Fill Now, "
+     "Unlink). On iPhone and iPad, open the filled job and tap <b>Fill from "
+     "Linked Excel</b>, then pick the spreadsheet in Files."],
+    ["Amounts the owner already printed on the form (an allowance) are left "
+     "alone and counted in the total.",
+     "If the form and the spreadsheet list different lines, QuantiSheet "
+     "matches them by description. If you tick it, the AI picked in "
+     "Review > AI Connection can help; the box says where the text goes "
+     "(nothing leaves this PC with Local AI). The fill and the math check "
+     "never use AI."],
+    try_=["Fill Bid Form from Excel"], practice=False)
 
 
 # ------------------------------------------------------------- shortcuts

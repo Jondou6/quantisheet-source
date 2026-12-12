@@ -1,0 +1,53 @@
+{
+ "windows": {
+  "source": "guide_src.txt",
+  "version": "app",
+  "flags": [
+   "win",
+   "desktop"
+  ],
+  "menus": true,
+  "subtitle": "Construction takeoff and estimating for Windows",
+  "file": "QuantiSheet Features and How-To Guide - Windows.pdf"
+ },
+ "mac": {
+  "source": "guide_src.txt",
+  "version": "1.1.58",
+  "flags": [
+   "mac",
+   "desktop"
+  ],
+  "menus": true,
+  "menu_skip": [
+   "QuantiSheet Printer"
+  ],
+  "subtitle": "Construction takeoff and estimating for Mac",
+  "file": "QuantiSheet Features and How-To Guide - Mac.pdf"
+ },
+ "linux": {
+  "source": "guide_src.txt",
+  "version": "app",
+  "flags": [
+   "linux",
+   "desktop"
+  ],
+  "menus": true,
+  "menu_skip": [
+   "QuantiSheet Printer",
+   "Enter License Key"
+  ],
+  "subtitle": "Construction takeoff and estimating for Linux",
+  "file": "QuantiSheet Features and How-To Guide - Linux.pdf"
+ },
+ "ios": {
+  "source": "guide_src_ios.txt",
+  "version": "web",
+  "store_build": "1.1.60-w6p",
+  "flags": [
+   "ios"
+  ],
+  "menus": false,
+  "subtitle": "Takeoff and PDF editing on iPad and iPhone",
+  "file": "QuantiSheet Features and How-To Guide - iPad and iPhone.pdf"
+ }
+}

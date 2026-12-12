@@ -1,5 +1,4 @@
-// Open in QuantiSheet: takeoff in the add-on's viewer (Jon, Nov 27,
-// option B): set a scale, click out lengths, areas and counts.
+// Open in QuantiSheet: takeoff in the add-on's viewer: set a scale, click out lengths, areas and counts.
 //
 // What is drawn here is a working picture. The numbers shown are a
 // preview. Nothing is written into the PDF: Open in QuantiSheet sends
@@ -17,6 +16,11 @@
                    [0.8, 0.2, 0.55], [0.45, 0.35, 0.15]];
 
   function colorFor(mark) {
+    // a Tool Chest tool's own colour (Dec 11), else the item's colour
+    if (okColor(mark.color) && mark.type !== "calibrate") {
+      return "rgb(" + mark.color.map((v) => Math.round(v * 255)).join(",") +
+        ")";
+    }
     const name = mark.group || "";
     if (!name || mark.type === "cutout" || mark.type === "calibrate") {
       return COLORS[mark.type] || "#333";
@@ -25,6 +29,159 @@
     for (const ch of name) sum += ch.codePointAt(0);
     const c = PALETTE[sum % PALETTE.length];
     return "rgb(" + c.map((v) => Math.round(v * 255)).join(",") + ")";
+  }
+
+  function okColor(c) {
+    return Array.isArray(c) && c.length === 3 &&
+      c.every((v) => typeof v === "number" && v >= 0 && v <= 1);
+  }
+
+  // ---- Tool Chest (Dec 11): saved, named, coloured takeoff tools in
+  // sets, the same .qstools files the desktop app saves and opens -----
+  const TOOLSET_FORMAT = "quantisheet-tool-sets";
+  // desktop tool id -> what can be clicked out here
+  const WEB_KIND = { measure_length: "length", measure_polylength: "length",
+                     measure_area: "area", count: "count" };
+  // the desktop's default sets (app/toolchest.py DEFAULT), the tools this
+  // viewer can draw; the tests compare them
+  const DEFAULT_SETS = {
+    "Takeoff": [
+      { name: "Interior Wall", tool: "measure_polylength",
+        color: [0.85, 0.1, 0.1], subject: "Interior Wall" },
+      { name: "Exterior Wall", tool: "measure_polylength",
+        color: [0.1, 0.3, 0.85], subject: "Exterior Wall" },
+      { name: "Flooring", tool: "measure_area", color: [0.2, 0.65, 0.2],
+        subject: "Flooring" },
+      { name: "Ceiling", tool: "measure_area", color: [0.55, 0.3, 0.75],
+        subject: "Ceiling" },
+      { name: "Doors", tool: "count", color: [0.9, 0.45, 0],
+        subject: "Doors" },
+      { name: "Outlets", tool: "count", color: [0.85, 0.1, 0.1],
+        subject: "Outlets" },
+      { name: "Light Fixtures", tool: "count", color: [0.75, 0.6, 0],
+        subject: "Light Fixtures" }
+    ]
+  };
+  const CHEST_KEY = "qs-toolchest";
+  const RECENT_KEY = "qs-toolchest-recent";
+  const RECENT_MAX = 6;
+
+  // A tool from a file or storage, with only what a tool has, or null
+  // (as app/toolchest.py clean_tool). Tools this viewer can't draw (a
+  // wall area, a cloud...) are kept, so a set saved here loses nothing.
+  function cleanTool(t) {
+    if (!t || typeof t !== "object") return null;
+    const name = String(t.name || "").trim().slice(0, 60);
+    if (!name || typeof t.tool !== "string") return null;
+    const out = { name, tool: t.tool.slice(0, 40) };
+    for (const k of ["color", "fill"]) if (okColor(t[k])) out[k] = t[k].slice();
+    for (const [k, lo, hi] of [["width", 0, 50], ["opacity", 0.05, 1],
+                               ["unit_cost", 0, 1e9]]) {
+      if (typeof t[k] === "number" && t[k] >= lo && t[k] <= hi) out[k] = t[k];
+    }
+    for (const k of ["subject", "unit", "rise", "height", "openings",
+                     "depth", "line_style", "hatch", "layer"]) {
+      if (typeof t[k] === "number" && ["rise", "height", "openings"].includes(k)) {
+        out[k] = t[k];
+      } else if (typeof t[k] === "string" && t[k].trim()) {
+        out[k] = t[k].trim().slice(0, 60);
+      }
+    }
+    if (t.fields && typeof t.fields === "object" && !Array.isArray(t.fields)) {
+      const f = {};
+      for (const [k, v] of Object.entries(t.fields).slice(0, 30)) {
+        const key = String(k).trim().slice(0, 40);
+        if (!key) continue;
+        if (typeof v === "number" && isFinite(v)) f[key] = v;
+        else if (typeof v === "string") f[key] = v.slice(0, 120);
+      }
+      if (Object.keys(f).length) out.fields = f;
+    }
+    return out;
+  }
+
+  // {sets, statuses, columns} from a .qstools file's text; throws Error
+  // with a sentence to show when it isn't one
+  function readSets(text) {
+    let d;
+    try { d = JSON.parse(text); } catch (e) {
+      throw new Error("That file can't be read as a tool set.");
+    }
+    if (!d || d.format !== TOOLSET_FORMAT || !d.sets ||
+        typeof d.sets !== "object") {
+      throw new Error("That file isn't a QuantiSheet tool set.");
+    }
+    const sets = {};
+    for (const [n, items] of Object.entries(d.sets).slice(0, 50)) {
+      const name = String(n).trim().slice(0, 60);
+      if (!name || !Array.isArray(items)) continue;
+      const tools = items.slice(0, 200).map(cleanTool).filter(Boolean);
+      if (tools.length) sets[name] = tools;
+    }
+    if (!Object.keys(sets).length) {
+      throw new Error("That tool set file has no tools in it.");
+    }
+    const out = { sets };
+    if (Array.isArray(d.statuses)) out.statuses = d.statuses.slice(0, 50);
+    if (Array.isArray(d.columns)) out.columns = d.columns.slice(0, 40);
+    return out;
+  }
+
+  function writeSets(chest, names) {
+    const sets = {};
+    for (const n of names) if (chest[n]) sets[n] = chest[n].map(cleanTool).filter(Boolean);
+    return JSON.stringify({ format: TOOLSET_FORMAT, version: 1, sets }, null, 2);
+  }
+
+  // Can tool `t` restyle measurement `m` (Apply mode)? Only one of its
+  // own kind: a length tool on a length.
+  function fitsMark(t, m) {
+    return !!t && !!m && WEB_KIND[t.tool] === m.type;
+  }
+
+  // give measurement m the tool's item name and colour
+  function applyTool(t, m) {
+    if (!fitsMark(t, m)) return false;
+    m.group = String(t.subject || t.name).slice(0, 60);
+    if (okColor(t.color)) m.color = t.color.slice();
+    else delete m.color;
+    return true;
+  }
+
+  const chest = { sets: null, recent: [], set: "", apply: null, find: "" };
+
+  function loadChest() {
+    let got = null;
+    try { got = JSON.parse(localStorage.getItem(CHEST_KEY) || "null"); } catch (e) { /* none */ }
+    const sets = {};
+    if (got && typeof got === "object") {
+      for (const [n, items] of Object.entries(got)) {
+        if (Array.isArray(items)) {
+          const tools = items.map(cleanTool).filter(Boolean);
+          if (tools.length) sets[n] = tools;
+        }
+      }
+    }
+    chest.sets = Object.keys(sets).length ? sets : JSON.parse(JSON.stringify(DEFAULT_SETS));
+    try {
+      const r = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+      chest.recent = (Array.isArray(r) ? r : []).map(cleanTool).filter(Boolean)
+        .slice(0, RECENT_MAX);
+    } catch (e) { chest.recent = []; }
+    if (!chest.sets[chest.set]) chest.set = Object.keys(chest.sets)[0] || "";
+  }
+
+  function saveChest() {
+    try {
+      localStorage.setItem(CHEST_KEY, JSON.stringify(chest.sets));
+      localStorage.setItem(RECENT_KEY, JSON.stringify(chest.recent));
+    } catch (e) { /* private window: kept for this page only */ }
+  }
+
+  function noteRecent(t) {
+    chest.recent = [t].concat(chest.recent.filter((x) =>
+      !(x.name === t.name && x.tool === t.tool))).slice(0, RECENT_MAX);
+    saveChest();
   }
 
   const INCH = 72;                       // PDF points to the inch
@@ -253,14 +410,24 @@
   // p moved onto a drawn line end (or one of the measurements' own
   // corners) when one is close; p itself when not, or when Snap is off.
   // A finger covers more of the screen than a mouse pointer, so a tap
-  // reaches further for a line end.
-  function snap(page, p, px) {
+  // reaches a little further for a line end (12 px; 20 pulled a phone
+  // cut-out's corners onto nearby lines in a live test).
+  // A cut-out's corners snap only to the measurements' own corners: inside
+  // an area the drawing is thick with short line ends (hatching, ticks,
+  // text) that pulled a phone cut-out's corners 3-7 px off and took 118 sq
+  // ft for a 97.5 sq ft opening in live tests).
+  function snap(page, p, px, ownOnly) {
     const on = panel && panel.querySelector("#qsSnap");
     if (on && !on.checked) return p;
-    const reach = (px || 9) / (view(page).viewport.scale || 1);
+    let reach = (px || 9) / (view(page).viewport.scale || 1);
+    // zoomed out, 12 screen px is 75+ pt of paper: a cut-out corner moves
+    // at most 12 pt (a Pixel cut-out corner jumped ~80 pt onto another
+    // measurement's corner)
+    if (ownOnly) reach = Math.min(reach, 12);
     const own = [];
     for (const m of state.marks) if (m.page === page) own.push(...m.pts);
     let best = nearest(gridOf(own), p, reach);
+    if (ownOnly) return best ? [best[0], best[1]] : p;
     const grid = snaps.get(page);
     if (!grid) loadSnaps(page);
     else if (grid !== "loading") {
@@ -277,7 +444,8 @@
     if (e && e.shiftKey && now && now.page === page && now.pts.length) {
       return square(now.pts[now.pts.length - 1], p);
     }
-    return snap(page, p, e && e.pointerType === "touch" ? 20 : 9);
+    return snap(page, p, e && e.pointerType === "touch" ? 12 : 9,
+                (now ? now.type : state.tool) === "cutout");
   }
 
   // How far point p is from the line a-b.
@@ -398,10 +566,10 @@
     }
     return {
       v: 1, scales,
-      marks: state.marks.map((m) => ({
+      marks: state.marks.map((m) => Object.assign({
         page: m.page, type: m.type, group: m.group || "",
         pts: m.pts.map((p) => [p[0], p[1]])
-      }))
+      }, okColor(m.color) ? { color: m.color.slice() } : {}))
     };
   }
 
@@ -420,7 +588,10 @@
       const old = Date.now() - 24 * 60 * 60 * 1000;
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (!k || !k.startsWith("qs-takeoff:") || /[?&]src=/.test(k)) {
+        // (the web version's takeoff, kept per file, stays until it is
+        // cleared too: its keys start "qs-takeoff:file:")
+        if (!k || !k.startsWith("qs-takeoff:") || /[?&]src=/.test(k) ||
+            k.startsWith("qs-takeoff:file:")) {
           continue;
         }
         let at = 0;
@@ -582,7 +753,7 @@
       }
       if (m.page === page) drawMark(svg, m, false);
     }
-    if (state.tool && state.tool !== "erase" && state.tool !== "move" &&
+    if (state.tool && state.tool !== "erase" && state.tool !== "move" && state.tool !== "apply" &&
         state.at &&
         state.at.page === page) {
       const [x, y] = toScreen(page, state.at.pt);
@@ -650,7 +821,7 @@
     e.preventDefault();
     e.stopPropagation();
     let pt = toPdf(page, svg, e);
-    if (state.tool !== "erase") pt = aim(page, pt, e);
+    if (state.tool !== "erase" && state.tool !== "apply") pt = aim(page, pt, e);
     if (state.tool === "erase") {
       const i = markAt(state.marks, page, pt,
                        8 / (view(page).viewport.scale || 1));
@@ -660,13 +831,32 @@
       }
       return;
     }
+    if (state.tool === "apply") {
+      // Apply mode: a tapped measurement takes the tool's name and colour
+      const i = markAt(state.marks, page, pt,
+                       8 / (view(page).viewport.scale || 1));
+      if (i < 0) return;
+      if (applyTool(chest.apply, state.marks[i])) {
+        changed();
+        say("Now " + state.marks[i].group + ". Tap another, or tap the " +
+            "tool again to stop.");
+      } else {
+        const k = WEB_KIND[chest.apply.tool] || "";
+        const an = k === "area" ? "an " : "a ";
+        say(an.charAt(0).toUpperCase() + an.slice(1) + k + " tool only " +
+            "goes on " + an + k + " measurement.");
+      }
+      return;
+    }
     if (state.tool === "count") {
-      state.marks.push({ page, type: "count", pts: [pt], group: group() });
+      state.marks.push(withColor({ page, type: "count", pts: [pt],
+                                   group: group() }));
       changed();
       return;
     }
     if (!state.now || state.now.page !== page) {
-      state.now = { page, type: state.tool, pts: [], group: group() };
+      state.now = withColor({ page, type: state.tool, pts: [],
+                              group: group() });
     }
     if (e.detail > 1) return;            // the second click of a double
     state.now.pts.push(pt);
@@ -678,8 +868,18 @@
     hint();
   }
 
+  // the Tool Chest tool in use gives its colour to what is clicked out
+  // with it, while the name box still holds its name
+  function withColor(m) {
+    if (state.color && okColor(state.color.color) &&
+        m.group === state.color.group && m.type !== "calibrate") {
+      m.color = state.color.color.slice();
+    }
+    return m;
+  }
+
   function onMove(e, page, svg) {
-    if (!state.tool || state.tool === "erase") return;
+    if (!state.tool || state.tool === "erase" || state.tool === "apply") return;
     if (state.tool === "move") {
       const d = state.drag;
       if (!d || d.page !== page) return;
@@ -813,6 +1013,9 @@
               "Erase again when done."
               : t === "move" ? "Drag a corner of a measurement to where " +
                 "it should be. Click Move again when done."
+              : t === "apply" ? "Tap a measurement to give it " +
+                ((chest.apply && chest.apply.name) || "the tool") +
+                "'s name and colour. Tap the tool again when done."
             : typeof window !== "undefined" && window.QS_WEB
               ? "Numbers here are a preview, from the scale you set. " +
                 "Download them with Quantities (CSV), or Save for " +
@@ -951,6 +1154,22 @@
       "<button id='qsDone' style=\"" + btn + "\">Done</button>" +
       "<button id='qsUndo' style=\"" + btn + "\">Undo</button>" +
       "<button id='qsClear' style=\"" + btn + "\">Clear</button></div>" +
+      "<div id='qsChest' style='margin-top:6px;border-top:1px solid " +
+      "#e0e6e5;padding-top:4px'>" +
+      "<div style='display:flex;gap:6px;align-items:center;flex-wrap:wrap'>" +
+      "<b>Tool Chest</b><select id='qsSet' style='max-width:150px'></select>" +
+      "<label><input type='checkbox' id='qsApply'> Apply to tapped</label>" +
+      "</div>" +
+      "<input id='qsFind' size='18' placeholder='Find a tool...' " +
+      "style='margin:3px 0'>" +
+      "<div id='qsChestList'></div>" +
+      "<div><button id='qsSaveTool' style=\"" + btn + "\">Save as tool" +
+      "</button><button id='qsOpenSet' style=\"" + btn + "\">Open set " +
+      "file</button><button id='qsSaveSet' style=\"" + btn + "\">Save set " +
+      "file</button><button id='qsDelTool' style=\"" + btn + "\">" +
+      "Remove tool</button></div>" +
+      "<input type='file' id='qsSetFile' accept='.qstools,.json," +
+      "application/json' hidden></div>" +
       "<div id='qsTotals' style='margin-top:6px;" +
       "border-top:1px solid #e0e6e5;padding-top:4px'></div>" +
       "<div id='qsHint' style='margin-top:6px;color:#4d5f5c'></div>";
@@ -985,6 +1204,7 @@
     for (const b of panel.querySelectorAll("button[data-tool]")) {
       b.addEventListener("click", () => setTool(b.dataset.tool));
     }
+    buildChest(btn);
     // finishes a length or area without a double-click (a finger can't
     // double-click reliably; Enter does the same on a keyboard)
     panel.querySelector("#qsDone").addEventListener("click", () => finish());
@@ -1010,6 +1230,200 @@
     hint();
   }
 
+  // ---- Tool Chest in the column ---------------------------------------
+  let removing = false;
+
+  function buildChest(btn) {
+    loadChest();
+    const g = panel.querySelector("#qsGroup");
+    // typing another name: back to that name's own colour
+    g.addEventListener("input", () => {
+      if (state.color && g.value.trim() !== state.color.group) state.color = null;
+    });
+    panel.querySelector("#qsSet").addEventListener("change", (e) => {
+      chest.set = e.target.value;
+      renderChest();
+    });
+    panel.querySelector("#qsFind").addEventListener("input", (e) => {
+      chest.find = e.target.value;
+      renderChest();
+    });
+    panel.querySelector("#qsApply").addEventListener("change", (e) => {
+      if (!e.target.checked && state.tool === "apply") setTool("apply");
+      chest.apply = null;
+      renderChest();
+      say(e.target.checked ? "Apply to tapped: pick a tool, then tap the " +
+          "measurements that should become it." : "");
+    });
+    panel.querySelector("#qsSaveTool").addEventListener("click", saveAsTool);
+    panel.querySelector("#qsDelTool").addEventListener("click", () => {
+      removing = !removing;
+      renderChest();
+      say(removing ? "Tap a tool in this set to remove it. Tap Remove " +
+          "tool again when done." : "");
+    });
+    const file = panel.querySelector("#qsSetFile");
+    panel.querySelector("#qsOpenSet").addEventListener("click", () => file.click());
+    file.addEventListener("change", () => {
+      const f = file.files && file.files[0];
+      file.value = "";
+      if (!f) return;
+      if (/\.btx$/i.test(f.name)) {
+        say("A .btx tool set opens in the QuantiSheet desktop " +
+            "app (Tool Chest > Open a Tool Set File). Save it there as a " +
+            ".qstools file to use it here.");
+        return;
+      }
+      f.text().then((text) => {
+        const got = readSets(text);
+        const names = Object.keys(got.sets);
+        for (const n of names) chest.sets[n] = got.sets[n];
+        chest.set = names[0];
+        saveChest();
+        renderChest();
+        say("Opened " + names.map((n) => "'" + n + "'").join(", ") +
+            " (a set with the same name is replaced).");
+      }).catch((e) => say(e.message || "That file can't be read."));
+    });
+    panel.querySelector("#qsSaveSet").addEventListener("click", () => {
+      if (!chest.sets[chest.set]) return;
+      const blob = new Blob([writeSets(chest.sets, [chest.set])],
+                            { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = chest.set.replace(/[\\/:*?"<>|]+/g, "-") + ".qstools";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      say("Saved '" + chest.set + "' as a .qstools file: open it in the " +
+          "desktop app or on another phone or tablet.");
+    });
+    renderChest();
+  }
+
+  function chip(t, where, i) {
+    const b = document.createElement("button");
+    const kind = WEB_KIND[t.tool];
+    const c = okColor(t.color) ? "rgb(" + t.color.map((v) =>
+      Math.round(v * 255)).join(",") + ")" : "#888";
+    b.style.cssText = "padding:5px 9px;margin:2px 3px 2px 0;border:1px " +
+      "solid #9fb1ae;border-radius:5px;background:#f3f6f5;cursor:pointer;" +
+      "font:600 12px system-ui,sans-serif;display:inline-flex;gap:6px;" +
+      "align-items:center";
+    const dot = document.createElement("span");
+    dot.style.cssText = "width:11px;height:11px;border-radius:50%;flex:none;" +
+      "background:" + c;
+    b.appendChild(dot);
+    b.appendChild(document.createTextNode(t.name));
+    b.title = kind ? t.name + " (" + kind + ")" :
+      t.name + ": this kind of tool works in the desktop app";
+    if (!kind && !removing) b.disabled = true, b.style.opacity = 0.45;
+    const on = chest.apply && chest.apply.name === t.name &&
+      chest.apply.tool === t.tool && state.tool === "apply";
+    if (on) { b.style.background = "#0e6a60"; b.style.color = "#fff"; }
+    b.addEventListener("click", () => {
+      if (removing && where === "set") {
+        chest.sets[chest.set].splice(i, 1);
+        if (!chest.sets[chest.set].length) delete chest.sets[chest.set];
+        if (!chest.sets[chest.set]) chest.set = Object.keys(chest.sets)[0] || "";
+        saveChest();
+        renderChest();
+        return;
+      }
+      useChestTool(t);
+    });
+    return b;
+  }
+
+  function renderChest() {
+    if (!panel) return;
+    const sel = panel.querySelector("#qsSet");
+    const list = panel.querySelector("#qsChestList");
+    if (!sel || !list) return;
+    sel.textContent = "";
+    for (const n of Object.keys(chest.sets)) {
+      const o = document.createElement("option");
+      o.value = o.textContent = n;
+      sel.appendChild(o);
+    }
+    sel.value = chest.set;
+    list.textContent = "";
+    const words = chest.find.toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = (t) => words.every((w) =>
+      (t.name + " " + (t.subject || "") + " " + (WEB_KIND[t.tool] || ""))
+        .toLowerCase().includes(w));
+    const rec = chest.recent.filter((t) => WEB_KIND[t.tool] && shown(t));
+    if (rec.length && !removing) {
+      const h = document.createElement("div");
+      h.textContent = "Recent";
+      h.style.cssText = "color:#4d5f5c;margin-top:2px";
+      list.appendChild(h);
+      for (const t of rec) list.appendChild(chip(t, "recent"));
+      const h2 = document.createElement("div");
+      h2.textContent = chest.set;
+      h2.style.cssText = "color:#4d5f5c;margin-top:2px";
+      list.appendChild(h2);
+    }
+    (chest.sets[chest.set] || []).forEach((t, i) => {
+      if (shown(t)) list.appendChild(chip(t, "set", i));
+    });
+    const del = panel.querySelector("#qsDelTool");
+    if (del) del.style.background = removing ? "#a33" : "";
+    if (del) del.style.color = removing ? "#fff" : "";
+  }
+
+  // Use a tool: its name goes in the name box and its colour on what is
+  // clicked out; with Apply to tapped on, tapped measurements become it
+  function useChestTool(t) {
+    const kind = WEB_KIND[t.tool];
+    if (!kind) return;
+    noteRecent(t);
+    if (panel.querySelector("#qsApply").checked) {
+      chest.apply = t;
+      if (state.tool !== "apply") setTool("apply");
+      else hint();
+      renderChest();
+      return;
+    }
+    const g = panel.querySelector("#qsGroup");
+    const name = String(t.subject || t.name).slice(0, 60);
+    g.value = name;
+    state.color = okColor(t.color) ? { group: name, color: t.color.slice() } : null;
+    if (state.tool !== kind) setTool(kind);
+    renderChest();
+    say("Tool Chest: " + t.name + ". " + (kind === "count" ?
+      "Tap each one." : "Tap the corners; Done to finish."));
+  }
+
+  // what is being clicked out now, kept as a tool in "My Tools"
+  function saveAsTool() {
+    const kind = ["length", "area", "count"].includes(state.tool) ? state.tool
+      : null;
+    const name = group();
+    if (!kind || !name) {
+      say("Pick Length, Area or Count and type a name first; then Save " +
+          "as tool keeps them as one tool.");
+      return;
+    }
+    const tool = { length: "measure_polylength", area: "measure_area",
+                   count: "count" }[kind];
+    let color = state.color && state.color.group === name ? state.color.color
+      : null;
+    if (!color) {
+      let sum = 0;
+      for (const ch of name) sum += ch.codePointAt(0);
+      color = PALETTE[sum % PALETTE.length].slice();
+    }
+    const set = chest.sets["My Tools"] || (chest.sets["My Tools"] = []);
+    const t = cleanTool({ name, tool, color, subject: name });
+    const at = set.findIndex((x) => x.name === name && x.tool === tool);
+    if (at >= 0) set[at] = t; else set.push(t);
+    chest.set = "My Tools";
+    saveChest();
+    renderChest();
+    say("Saved '" + name + "' in My Tools.");
+  }
+
   function toolbarButton() {
     const right = document.getElementById("toolbarViewerRight");
     if (!right || document.getElementById("qsTakeoffBtn")) return;
@@ -1030,11 +1444,58 @@
     right.insertBefore(b, open ? open.nextSibling : right.firstChild);
   }
 
+  // Right-click (or a long press) on a measured area: Cut-out (it was
+  // hard to find on the toolbar alone)
+  function areaMenu(e) {
+    const div = e.target && e.target.closest && e.target.closest(".page[data-page-number]");
+    if (!div || !state.marks.length) return;
+    const page = Number(div.dataset.pageNumber) - 1;
+    const pv = view(page);
+    if (!pv || !pv.viewport) return;
+    const r = (div.querySelector(".canvasWrapper") || div).getBoundingClientRect();
+    const p = pv.viewport.convertToPdfPoint(e.clientX - r.left, e.clientY - r.top);
+    const i = markAt(state.marks, page, p, 6 / (pv.viewport.scale || 1));
+    if (i < 0 || state.marks[i].type !== "area") return;
+    e.preventDefault();
+    closeAreaMenu();
+    const m = document.createElement("div");
+    m.id = "qsAreaMenu";
+    m.style.cssText = "position:fixed;z-index:200001;left:" + e.clientX + "px;top:" +
+      e.clientY + "px;background:#fff;border:1px solid #9fb3b0;border-radius:6px;" +
+      "box-shadow:0 2px 8px rgba(0,0,0,.25);padding:4px;font:13px system-ui,sans-serif";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.id = "qsAreaCutout";
+    b.textContent = "Cut-out (deduct from this area)";
+    b.style.cssText = "display:block;border:0;background:none;padding:7px 10px;" +
+      "font:600 13px system-ui,sans-serif;color:#0e6a60;cursor:pointer;white-space:nowrap";
+    b.addEventListener("click", () => {
+      closeAreaMenu();
+      if (panel && panel.hidden) { dock(true); showPanel(); }
+      if (state.tool !== "cutout") setTool("cutout");
+    });
+    m.appendChild(b);
+    document.body.appendChild(m);
+    setTimeout(() => document.addEventListener("pointerdown", awayFromMenu, true), 0);
+  }
+
+  function awayFromMenu(e) {
+    const m = document.getElementById("qsAreaMenu");
+    if (m && !m.contains(e.target)) closeAreaMenu();
+  }
+
+  function closeAreaMenu() {
+    const m = document.getElementById("qsAreaMenu");
+    if (m) m.remove();
+    document.removeEventListener("pointerdown", awayFromMenu, true);
+  }
+
   function start() {
     app = window.PDFViewerApplication;
     restore();
     build();
     toolbarButton();
+    document.addEventListener("contextmenu", areaMenu);
     app.eventBus.on("pagerendered", (e) => draw(e.pageNumber - 1));
     app.eventBus.on("pagechanging", showPanel);
     app.eventBus.on("pagesloaded", drawAll);
@@ -1069,7 +1530,8 @@
     module.exports = { pathLength, polygonArea, PRESETS, data, totals,
                        state, markAt, parseLength, scaleInText, lineEnds,
                        gridOf, nearest, square, cornerAt, PALETTE,
-                       colorFor };
+                       colorFor, cleanTool, readSets, writeSets, fitsMark,
+                       applyTool, DEFAULT_SETS, WEB_KIND, okColor };
     return;
   }
   document.addEventListener("webviewerloaded", () => {
@@ -1098,8 +1560,71 @@
     if (app && app.pdfViewer) drawAll();
   }
 
+  // The pages were reordered, deleted or added (the web version's page
+  // tools): `order` lists, for each page of the new document, the old
+  // page index it came from (null for a page that is new). Measurements
+  // and scales follow their page; those on a deleted page go.
+  function remapPages(order) {
+    const to = {};
+    order.forEach((old, i) => { if (old !== null && old !== undefined) to[old] = i; });
+    state.now = null;
+    state.hover = null;
+    state.marks = state.marks.filter((m) => m.page in to)
+      .map((m) => Object.assign({}, m, { page: to[m.page] }));
+    const sc = {};
+    for (const [k, v] of Object.entries(state.scales)) {
+      if (k in to) sc[to[k]] = v;
+    }
+    state.scales = sc;
+    snaps.clear();
+    keep();
+    return state.marks.length;
+  }
+
+  // A job file's takeoff (the web version's Open Job): replaces what is
+  // shown. d = {scales: [{page, all, ppu, unit, name}], marks: [...]};
+  // marks may carry the web version's own fields (desk, deskPts).
+  function load(d) {
+    state.now = null;
+    state.hover = null;
+    state.scales = {};
+    state.everyPage = null;
+    for (const sc of (d && d.scales) || []) {
+      const v = { ppu: sc.ppu, unit: sc.unit, name: sc.name || "" };
+      if (sc.all) state.everyPage = v;
+      else state.scales[sc.page] = v;
+    }
+    state.marks = ((d && d.marks) || []).filter((m) => m && Array.isArray(m.pts))
+      .map((m) => Object.assign({}, m, { pts: m.pts.map((p) => [p[0], p[1]]) }));
+    snaps.clear();
+    keep();
+    if (app && app.pdfViewer) drawAll();
+    if (panel) {
+      if (state.marks.length) dock(true);
+      showPanel();
+      hint();
+    }
+    return state.marks.length;
+  }
+
   window.QSTakeoff = { data, totals, useKey,
+                       load,
+                       marksFull: () => state.marks.map((m) => Object.assign({}, m,
+                         { pts: m.pts.map((p) => [p[0], p[1]]) })),
                        stop: () => { if (state.tool) setTool(state.tool); },
+                       remapPages,
                        count: () => state.marks.length,
-                       open: () => { if (panel) { dock(true); showPanel(); } } };
+                       open: () => { if (panel) { dock(true); showPanel(); } },
+                       // measure with an assembly (the web's Assemblies
+                       // Take Off, as the desktop's): its name goes on the
+                       // takeoff, so its parts and costs fill in
+                       takeWith: (name, measure) => {
+                         if (!panel) return false;
+                         dock(true); showPanel();
+                         const g = panel.querySelector("#qsGroup");
+                         if (g) { g.value = String(name || ""); g.dispatchEvent(new Event("input")); }
+                         const tool = { length: "length", area: "area", count: "count" }[measure] || "length";
+                         if (state.tool !== tool) setTool(tool);
+                         return true;
+                       } };
 })();

@@ -77,6 +77,11 @@ class HubError(Exception):
     pass
 
 
+# a 1x1 transparent GIF: the invitation's "was it opened" image
+PIXEL_GIF = base64.b64decode(
+    "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+
+
 def now_iso():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
@@ -1287,6 +1292,49 @@ class Hub:
         self._activity(slug, user, action, f"{rec.get('_no', '')} "
                                            f"{rec.get('title', '')}")
 
+    # ---- planroom tracking (Dec 11, PreconSuite gap): when the email was
+    # opened (a 1x1 image in the invite) and which files each bidder took
+    # from their no-login link, first time only, on the bidder's row
+    def _seen_text(self, row, rec):
+        docs = [f for f in rec.get("documents") or [] if isinstance(f, dict)]
+        got = row.get("downloads") or []
+        bits = []
+        if row.get("opened"):
+            bits.append("opened " + str(row["opened"])[:10])
+        if row.get("viewed"):
+            bits.append("link " + str(row["viewed"])[:10])
+        if docs:
+            bits.append(f"{len(got)} of {len(docs)} files")
+        return "; ".join(bits)
+
+    def _bid_opened(self, token):
+        """The invitation email was opened (its image was loaded)."""
+        inv, data, rec = self._invite(token)
+        if inv.get("opened"):
+            return
+        inv["opened"] = now_iso()
+        self._save(self._p("invites", inv["token"] + ".json"), inv)
+        row = self._bidder_row(rec, inv)
+        row.setdefault("opened", inv["opened"])
+        row["seen"] = self._seen_text(row, rec)
+        self._touch(inv["project"], "bidpkg", data, rec, inv["company"],
+                    "opened the invitation")
+
+    def _bid_downloaded(self, inv, data, rec, sha):
+        row = self._bidder_row(rec, inv)
+        got = row.setdefault("downloads", [])
+        if any(isinstance(d, dict) and d.get("sha256") == sha for d in got):
+            return
+        name = next((f.get("name") for f in rec.get("documents") or []
+                     if isinstance(f, dict) and f.get("sha256") == sha), "")
+        got.append({"sha256": sha, "name": _text(name, 200),
+                    "at": now_iso()})
+        if not row.get("viewed"):
+            row["viewed"] = now_iso()
+        row["seen"] = self._seen_text(row, rec)
+        self._touch(inv["project"], "bidpkg", data, rec, inv["company"],
+                    f"downloaded {_text(name, 80) or 'a file'}")
+
     def op_bid_open(self, a, ctx):
         inv, data, rec = self._invite(a.get("token"))
         row = self._bidder_row(rec, inv)
@@ -1296,6 +1344,7 @@ class Hub:
             if row.get("status") in (None, "", "Invited"):
                 row["status"] = "Viewed"
             row["viewed"] = inv["viewed"]
+            row["seen"] = self._seen_text(row, rec)
             self._touch(inv["project"], "bidpkg", data, rec,
                         inv["company"], "viewed bid package")
         meta = self._load(self._p("projects", inv["project"], "meta.json"),
@@ -1529,6 +1578,16 @@ class Hub:
                         return 404, "text/plain", b"not found"
                     with open(p, "rb") as f:
                         return 200, "image/png", f.read()
+                m = re.fullmatch(r"/hub/open/([A-Za-z0-9_-]{16,64})\.gif",
+                                 path)
+                if m:
+                    # always the same image: a wrong or withdrawn link
+                    # learns nothing from the answer
+                    try:
+                        self._bid_opened(m.group(1))
+                    except HubError:
+                        pass
+                    return 200, "image/gif", PIXEL_GIF
                 m = re.fullmatch(r"/hub/bid/([A-Za-z0-9_-]{16,64})/"
                                  r"([0-9a-f]{64})", path)
                 if m:
@@ -1543,6 +1602,7 @@ class Hub:
                         return 404, "text/plain", b"not found"
                     with open(p, "rb") as f:
                         body = f.read()
+                    self._bid_downloaded(inv, _d, rec, m.group(2))
                     return 200, ("application/pdf" if body[:4] == b"%PDF"
                                  else "application/octet-stream"), body
                 m = re.fullmatch(r"/hub/att/([^/]+)/([0-9a-f]{64})", path)

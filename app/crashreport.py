@@ -90,7 +90,7 @@ def _log_tail(n=LOG_TAIL):
 
 
 def _header(kind):
-    from . import __version__
+    from . import version_label
     try:
         from .diagnostics import windows
         win = windows()
@@ -102,7 +102,7 @@ def _header(kind):
     return (f"QuantiSheet crash report\n"
             f"What: {kind}\n"
             f"When: {datetime.datetime.now().isoformat(timespec='seconds')}\n"
-            f"Version: {__version__}\n"
+            f"Version: {version_label()}\n"
             f"Windows: {osline}\n"
             f"Thread: {threading.current_thread().name}\n")
 

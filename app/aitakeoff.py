@@ -1581,7 +1581,9 @@ def _silt_fence(doc, rows, res):
             def grey(c):
                 return bool(c) and max(c) - min(c) < 0.05 and \
                     0.15 < max(c) < 0.85
-            gs = [g for g in gs if not grey(g.get("color"))] or gs
+            # chief's audit (Dec 11): when every chain is grey the fence
+            # is all existing - none of it is priced as new fence
+            gs = [g for g in gs if not grey(g.get("color"))]
             if gs:
                 g = max(gs, key=lambda g: g["markers"])
                 L = g["length_ft"]

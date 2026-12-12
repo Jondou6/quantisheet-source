@@ -1,0 +1,62 @@
+# The web deploy check (Dec 11): the web build, served at /app/ with the
+# site's /app/ security policy (cloudflare/site/app-csp.txt), opens a PDF
+# with no policy violation, its Python engine reaches ready, and a 30 ft
+# reference line calibrates and measures 30.00 ft and 600.00 sq ft at
+# page-fit, 75% and 200% on mixed sheet sizes, as a computer and as an
+# iPhone. The same check runs on every web build before it is zipped:
+#   python tools/fetch_pyodide.py && python tools/build_web_app.py out/web
+name: Web deploy check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - web_app/**
+      - browser_extension/takeoff.js
+      - browser_extension/pdfjs/**
+      - tools/build_web_app.py
+      - tools/web_modules.txt
+      - tools/web_test/deploy_check.js
+      - tools/fetch_pyodide.py
+      - cloudflare/site/**
+      - .github/workflows/web-check.yml
+  pull_request:
+    paths:
+      - web_app/**
+      - browser_extension/takeoff.js
+      - browser_extension/pdfjs/**
+      - tools/build_web_app.py
+      - tools/web_modules.txt
+      - tools/web_test/deploy_check.js
+      - tools/fetch_pyodide.py
+      - cloudflare/site/**
+      - .github/workflows/web-check.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: _incoming/pyodide
+          key: pyodide-0.29.5-${{ hashFiles('tools/build_web_app.py') }}
+      - name: Pyodide (checked against the build's sha256)
+        run: python tools/fetch_pyodide.py
+      - name: Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Build the web version and run the deploy check
+        run: python tools/build_web_app.py out/web

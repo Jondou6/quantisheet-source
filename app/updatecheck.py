@@ -14,14 +14,16 @@ for Updates Now):
   2. The manifest must carry a valid Ed25519 signature from the build PC
      (app/data/update_pubkey.txt). No key, or a bad signature: nothing is
      offered (fails closed).
-  3. If its version is newer than this copy and not skipped, the window
-     shows a notice: Update now / Later / Skip this version.
+  3. If its version is newer than this copy: the automatic check
+     (Dec 3, Jon) downloads it in the background and it installs by
+     itself when QuantiSheet closes (or at the next start) - no clicking;
+     see keep_ready / install_ready. Help > Check for Updates Now still
+     shows the notice: Update now / Later / Skip this version.
   4. Update now: the installer is downloaded (only from DOWNLOAD_HOSTS,
      HTTPS only), its size and SHA-256 are checked, and a mismatch
      deletes it. QuantiSheet closes (unsaved work is asked about), the
      hash is checked AGAIN, and the setup installs with a progress bar and
-     no questions, then starts QuantiSheet again (QUIET_SWITCHES). It
-     never runs without the person clicking Update now.
+     no questions, then starts QuantiSheet again (QUIET_SWITCHES).
 
 Turn it off: Help > "Check for Updates Automatically" (setting
 "update_check_enabled"), or IT: policy DisableUpdateCheck or OfflineMode.
@@ -43,11 +45,14 @@ from urllib.parse import urlparse
 log = logging.getLogger(__name__)
 
 # ---- where -----------------------------------------------------------------
-# Hosting: Cloudflare R2 (Pages caps files at 25 MiB; the installer is
-# ~121 MB). ONE value: the public R2 base URL plus an unguessable folder.
-# The signed version.json and the installer both live under it.
-# Bucket quantisheet-updates (set up Nov 1 2026, public r2.dev address).
-UPDATE_BASE = "https://pub-1121abaa7290424187564108985e68a0.r2.dev/1ff3f159332530fe277b9b0f"
+# Team updates are private (Dec 2, final decision): the signed version.json
+# and the installer live in a private R2 bucket (no public address) behind
+# updates.quantisheet.com (cloudflare/team-updates-worker.js), which hands
+# them only to a request carrying a team build's signed stamp. The address
+# isn't the secret; the files are. (Until 1.1.58 they were in a public R2
+# folder; tools/r2_release.py keeps that folder up to date while the team
+# moves over - its address is in a private file on the build PC only.)
+UPDATE_BASE = "https://updates.quantisheet.com"
 UPDATE_HOST = urlparse(UPDATE_BASE).hostname
 MANIFEST_URL = UPDATE_BASE.rstrip("/") + "/team/version.json"
 MANIFEST_HOSTS = frozenset({UPDATE_HOST})
@@ -57,6 +62,8 @@ CHANNEL = "team"
 SIG_CONTEXT = b"quantisheet-update-manifest|v1|"
 PUBKEY_FILE = "update_pubkey.txt"
 USER_AGENT = "QuantiSheet"
+# a tool on the build PC may set this to a stamp it made (verify_update)
+BUILD_HEADER = None
 INTERVAL = 24 * 3600                  # at most one automatic check a day
 TIMEOUT = 10                          # seconds, manifest
 DOWNLOAD_TIMEOUT = 60                 # seconds per read, installer
@@ -70,6 +77,11 @@ S_LAST = "update_last_check"          # epoch seconds of the last attempt
 S_SKIP = "update_skip_version"        # "1.0.3": don't offer this one
 S_WAITING = "update_waiting"          # {"version", "notes"} offered, not in
 S_SEEN = "update_seen_version"        # the version that last ran
+S_FETCHING = "update_fetching"        # an automatic download is under way
+#                                       (left set = QuantiSheet was closed
+#                                       before it finished: check again)
+S_READY = "update_ready"              # downloaded and checked, installs on
+#                                       close / next start (Dec 3, Jon)
 
 
 class UpdateError(Exception):
@@ -183,6 +195,10 @@ def due(now=None):
         last = float(settings.get(S_LAST) or 0)
     except (TypeError, ValueError):
         last = 0.0
+    # Dec 4: QuantiSheet was closed while an update was still downloading -
+    # the next start picks it up again instead of waiting a day
+    if settings.get(S_FETCHING):
+        return True
     # a clock set back (last in the future) counts as due
     return last <= 0 or last > now or now - last >= INTERVAL
 
@@ -216,10 +232,19 @@ def _open(url, hosts, timeout):
         raise UpdateError(f"not an allowed HTTPS address: {url}")
     from . import policy
     policy.check("update", url)
-    # only these headers: nothing about the PC, the person or the copy
-    req = urllib.request.Request(url, headers={
-        "User-Agent": USER_AGENT, "Accept": "*/*",
-        "Cache-Control": "no-cache"})
+    # only these headers: nothing about the PC or the person. The update
+    # host also gets this team build's stamp (the same for every team copy
+    # of this version) - the private update files are only for team builds
+    headers = {"User-Agent": USER_AGENT, "Accept": "*/*",
+               "Cache-Control": "no-cache"}
+    if (urlparse(url).hostname or "").lower() == UPDATE_HOST:
+        stamp = BUILD_HEADER
+        if stamp is None:
+            from . import betalicense
+            stamp = betalicense.build_header()
+        if stamp:
+            headers["X-QuantiSheet-Build"] = stamp
+    req = urllib.request.Request(url, headers=headers)
     opener = urllib.request.build_opener(_SafeRedirects(hosts))
     return opener.open(req, timeout=timeout)
 
@@ -547,7 +572,88 @@ QUIET_SWITCHES = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
                   "/CLOSEAPPLICATIONS", "/QSRELAUNCH"]
 
 
-def launch_installer(path, info, run=None):
+# Automatic updates (Dec 3, Jon: "Just do an automatic update. no
+# clicking"): a newer team version found by the daily check downloads in
+# the background, then installs by itself when QuantiSheet closes - a
+# progress bar, no questions, nothing reopens, nothing interrupted. If it didn't (the PC shut down
+# with QuantiSheet open), it installs at the next start and QuantiSheet
+# opens again on the new version.
+CLOSE_SWITCHES = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+                  "/CLOSEAPPLICATIONS"]
+START_SWITCHES = QUIET_SWITCHES
+MAX_TRIES = 2              # a setup that keeps failing isn't run forever
+_launched = False          # a setup was started by this run already
+
+
+def keep_ready(info, path):
+    """Remember a downloaded, checked installer for the automatic install.
+    Only what is needed to check it again is kept."""
+    from . import settings
+    settings.set(S_READY, {
+        "version": str(info["version"]), "size": int(info["size"]),
+        "sha256": str(info["sha256"]).lower(),
+        "signer": info.get("signer") or None,
+        "path": path, "tries": 0})
+
+
+def ready_update(local_version=None):
+    """(info, path) of the automatic update waiting to install: newer than
+    this copy, not tried too often, and the file still exactly what was
+    checked. Anything else is forgotten. None when there's nothing."""
+    from . import settings
+    r = settings.get(S_READY)
+    if not isinstance(r, dict):
+        return None
+    try:
+        info = {"version": str(r["version"]), "size": int(r["size"]),
+                "sha256": str(r["sha256"]), "signer": r.get("signer")}
+        path = str(r["path"])
+        tries = int(r.get("tries") or 0)
+    except (KeyError, TypeError, ValueError):
+        settings.set(S_READY, None)
+        return None
+    local = local_version or current_version()
+    if (parse_version(info["version"]) is None
+            or not is_newer(info["version"], local)
+            or tries >= MAX_TRIES or not os.path.isfile(path)
+            or os.path.basename(path) != os.path.basename(
+                installer_path(info, os.path.dirname(path)))
+            or not verify_file(path, info)):
+        settings.set(S_READY, None)
+        return None
+    return info, path
+
+
+def install_ready(when="close", run=None, local_version=None):
+    """Start the waiting automatic update: when="close" (QuantiSheet is
+    closing: a progress bar, nothing reopens) or "start" (a progress bar, then
+    QuantiSheet opens again). Returns the version started, or None.
+    Never raises."""
+    from . import settings
+    global _launched
+    if _launched:
+        return None
+    try:
+        ok, _why = eligible(manual=False)
+        if not ok:
+            return None
+        got = ready_update(local_version)
+        if not got:
+            return None
+        info, path = got
+        r = dict(settings.get(S_READY))
+        r["tries"] = int(r.get("tries") or 0) + 1   # counted before running
+        settings.set(S_READY, r)
+        launch_installer(path, info, run=run,
+                         switches=CLOSE_SWITCHES if when == "close"
+                         else START_SWITCHES)
+        return info["version"]
+    except Exception:                                     # noqa: BLE001
+        log.info("automatic update didn't start", exc_info=True)
+        return None
+
+
+def launch_installer(path, info, run=None, switches=None):
     """Run the downloaded setup with QUIET_SWITCHES, only after its SHA-256
     is checked once more. Started with CreateProcess (Popen), not
     ShellExecute, so QuantiSheet itself never asks Windows to elevate it.
@@ -576,7 +682,9 @@ def launch_installer(path, info, run=None):
     if run is None:
         import subprocess
         run = lambda a: subprocess.Popen(a, close_fds=True)  # noqa: E731
-    run([path] + QUIET_SWITCHES)
+    global _launched
+    run([path] + list(switches or QUIET_SWITCHES))
+    _launched = True
     return True
 
 

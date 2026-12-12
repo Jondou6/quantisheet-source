@@ -119,6 +119,7 @@ def _run_ps(script, timeout=TIMEOUT):
 def check(manual=False, run=None, now=None):
     """Never raises. (status, info) like updatecheck.check:
         "ineligible" / "not_due" / "error" / "current" /
+        "ask_store" (the Store isn't asked from here - see below) /
         "not_from_store" (installed from a package file, not the Store) /
         "available" (info {"version": "1.0.3.0" or "", "notes": ""})."""
     import time
@@ -131,9 +132,17 @@ def check(manual=False, run=None, now=None):
         if not manual and not updatecheck.due(now):
             return "not_due", None
         settings.set(updatecheck.S_LAST, now)
-        if run is None and sys.platform != "win32":
-            return "error", "not Windows"
-        out = (run or _run_ps)(PS_SCRIPT)
+        if run is None:
+            # Dec 4: the check never had an answer. Windows gives the
+            # package's identity to the program itself, not to a program
+            # it starts (checked on a PC with the Store copy: PowerShell
+            # started inside the package had the identity, a PowerShell
+            # started by it did not), so the Store refused the question
+            # every time. Until the program asks the Store itself, it
+            # doesn't ask at all: the Store updates this copy on its own,
+            # and Check for Updates Now opens the Store's page.
+            return "ask_store", None
+        out = run(PS_SCRIPT)
         if signature(out) in NOT_FROM_STORE:
             return "not_from_store", signature(out)
         got = parse(out)

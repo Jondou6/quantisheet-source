@@ -1,0 +1,246 @@
+@h1 About this guide | about
+This guide lists what QuantiSheet can do on an iPad and an iPhone and shows, step by step, how to do the main jobs. It covers QuantiSheet through build {V}.
+The first screen of the app shows the build you have, under the name: for example "Version {STORE}".
+@if store<w6t
+@note **Which build do I have?** The App Store app is build {STORE}. Tools added after that build are marked in this guide with **Next update**. They arrive in the App Store app with its next update. Everything not marked is in the app now.
+@endif
+Buttons are written like **Save PDF**. A path is written like **More tools > Estimate**: tap More tools, then Estimate.
+@h1 1. What QuantiSheet is on iPad and iPhone | what | samepage
+QuantiSheet on an iPad or iPhone opens a plan or any other PDF, measures lengths, areas and counts on it, and edits the PDF itself: text, white-out, redaction, shapes, pictures, pages, signatures. It also carries the estimate, the bid tools, the calculators and the service desk from QuantiSheet on a computer.
+- **Your PDF stays on the device.** Nothing is uploaded. There is no account and nothing to sign in to.
+- **One file is the job.** **Save Job** writes the PDF with your edits and your takeoff inside it. The same file opens in QuantiSheet on a Windows PC or a Mac, with the takeoff in it.
+- **The same numbers as the desktop.** The estimate, bid tools, calculators and PDF tools run the desktop program's own code on the device, so they give the same results.
+@h2 What you need
+- An iPad or an iPhone. The App Store page lists the oldest iOS and iPadOS it runs on.
+- Nothing else. There is nothing to add and nothing to set up.
+@h2 Install and update
+1. Install QuantiSheet from the App Store: search for QuantiSheet.
+1. Updates come through the App Store.
+1. The first screen shows your build under the name.
+QuantiSheet is open source under the GNU AGPL-3.0 license. **Source code (AGPL-3.0)** on the first screen, and at the bottom of **More** on an iPhone, links to the source code of your build.
+@img ios-iphone-start.jpg + ios-iphone-plan.jpg | iPhone: the first screen, and a plan open with the tools along the bottom | 30%
+
+@h1 2. Features at a glance | glance
+@h2 Open and view
+- Open a PDF from Files, iCloud Drive or any other place the Files picker shows.
+- Thumbnails, find, page up and down, go to a page, fit, zoom with the buttons, a pinch or a double tap.
+- Recent jobs are listed on the first screen, kept on this device only.
+- A phone remembers the zoom you left each file at.
+@h2 Takeoff
+- Set the scale from a list, use the scale printed on the sheet, or set it by two points on a dimension you know.
+- Length, Area, Cut-out and Count, each under a name you type (Walls, Doors).
+- Move, Erase, Undo and Clear. Snap to the drawing's line ends.
+- Totals by name as you measure. **Quantities (CSV)** downloads them.
+- Takeoff made in QuantiSheet on a computer shows when the job opens.
+@h2 Edit the PDF
+- Add text, white-out, redaction boxes, rectangles, ellipses, lines and arrows; draw with a finger; highlight; add a picture.
+- Change the PDF's own words: tap them, drag them, resize them or type over them.
+- Pages: delete, rotate, reorder and insert. Drag a thumbnail to move its page.{{store<w6u| Next update: tick pages and extract them as a new PDF.}}{{!store<w6u| Tick pages and extract them as a new PDF.}}
+- **Find & Redact**: find words, phone numbers, emails, card numbers or dates and redact them all.{{store<w6s| **Next update.**}}
+- **Password & Split**: password protect, remove security, split and extract.{{store<w6s| **Next update.**}}
+- **Make Searchable (OCR)**: scanned pages are read on the device so they can be searched.{{store<w6s| **Next update.**}}
+- **PDF Tools**: links, stamps, bookmarks, page clean-up, form math and accessibility.
+- **Forms add themselves up**: a fillable form's totals and subtotals are worked out as you fill it in, and amounts show as the form's maker set them ($1,234.00).{{store<w6z| **Next update.**}} The web version works out the calculations other PDF programs write (sums, products, averages, smallest, largest and simple formulas) without running anything in the PDF; a total worked out by a script of its own is not, and the page says so.
+@h2 Fill and sign
+- Signature and initials drawn once with a finger and kept on the device.
+- Fill Text, Check Mark and Date, placed with a tap.
+@h2 Estimate and bid
+- **Estimate**: every priced item, a unit cost and cost code for each takeoff group, overhead, profit and tax, added lines, and the Estimate workbook, Assemblies workbook and Proposal PDF.
+- **Bid Tools**: Spec Checklist, Leveling Board, Revisions and Pre-bid.
+- **Bid Form from Excel**: your completed spreadsheet put on the owner's bid form, with every line checked.{{store<w6s| **Next update.**}}
+- **Bid Prep**: the spec book's bid forms, insurance, liquidated damages, builder's risk, allowances, alternates and unit prices with their pages.{{store<w6t| **Next update.**}}
+- **Calculators**: concrete, brick and block, roofing, rebar, beam, column, footing, metal studs, steel, earthwork, aggregate, drywall and paint.
+@h2 Service
+- The service desk: work orders, agreements, maintenance checklists, the refrigerant log, the flat-rate pricebook, quotes and the rest, 19 windows in all.
+
+@h1 3. Find your way around | around
+@h2 On an iPhone
+- **Top bar:** thumbnails, find, page up, the page number, page down, **Fit** and **More** (the three dots).
+- **Bottom bar:** **Open**, **Edit**, **Save PDF**, **Fill & Sign**, **Takeoff** and **More tools**.
+- **More tools** opens a sheet with Estimate, Service, Bid Tools, Bid Prep, PDF Tools and Calculators.
+- **More** (top right) opens a sheet with zoom, **Pages**, **Save Job**, **Print**, first and last page, rotate, **Service tools** and document properties.
+- **Zoom:** the minus and plus buttons at the lower right of the page, a pinch, or a double tap to zoom in and back.
+- Turn the phone on its side and a wide phone gets the iPad's layout.
+@img ios-iphone-more-tools.jpg + ios-iphone-edit.jpg | iPhone: More tools, and the editing tools in the bottom bar's place | 30%
+@h2 On an iPad
+- **Top row:** the thumbnails button, then **Open**, **Edit**, **Save PDF**, **Fill & Sign**, **Takeoff**, **Estimate**, **Service** and **Bid Tools** as plain words. Search, save and the **>>** menu are small icons at the right.
+- **>> menu:** Print, first page, last page, rotate, Bid Prep, PDF Tools, Make Searchable and document properties.
+- **Edit on:** a rail of tools down the left side. The picked tool's options (shapes, font, size, colour) show in one strip under the top row.
+- **Takeoff on:** the takeoff column on the right.
+- **Zoom and pages:** at the lower right of the page.
+@img ios-ipad-takeoff.jpg | iPad: the tools along the top, the editing rail on the left and the takeoff column on the right | 56%
+
+@h1 4. How-to guides | howto
+@h2 4.1 Open a PDF and move around | h41
+1. Tap **Open a PDF** on the first screen, or **Open** at any time, and pick the file.
+1. Swipe to scroll. Pinch to zoom, or use the minus and plus buttons. On an iPhone a double tap zooms in and back; **Fit** fits the page to the screen.
+1. Tap the thumbnails button to see every page; tap a page to go to it. On an iPhone the thumbnails fill the screen and close when you pick a page.
+1. Tap the magnifier to find words. If the pages are scans, the find bar offers **Scans? Make Searchable**{{store<w6s| (next update)}}.
+1. {{store<w6y|**Next update.** }}No PDF to hand? Tap **Try Sample Floor Plan** under **Open a PDF**. It opens a made-up practice floor plan with its scale (1/4" = 1'-0") already set: tap **Length** or **Area** in the takeoff panel and tap on the plan.
+1. A job you saved before is listed under **Recent jobs** on the first screen. The list is kept on this device; removing a job from the list does not touch the saved file.
+@h2 4.2 Set the scale and measure | h42
+1. Tap **Takeoff**. On an iPhone the takeoff strip opens above the bottom bar; on an iPad it is the column on the right.
+1. **Set the scale first.** If the sheet has a scale printed on it, QuantiSheet shows "This page says ..." with **Use it**. Otherwise pick one from **Set scale...**, or tap **By two points**, tap both ends of a dimension you know, type its length and tap **Set**. Tick **for every page** when the whole set is at one scale.
+1. Type a name in **Name** (Walls, Doors). Measurements with the same name are added together.
+1. **Length:** tap along the run, then tap **Done**. **Area:** tap each corner, then **Done**. **Count:** tap each one.
+1. **Cut-out:** tap **Cut-out** and outline the part to take out of an area. A long press on a measured area offers Cut-out too.
+1. **Move** drags a point, **Erase** removes a measurement, **Undo** takes back the last step and **Clear** removes everything on the job (it asks first).
+1. **Snap to the drawing's line ends** pulls your taps onto the ends of the drawing's lines. Untick it for free taps.
+The totals list under the tools adds up by name as you go.
+**Tool Chest**{{store<w7a| (next update)}}: saved takeoff tools, each with its name and colour, under the measuring tools.
+1. Tap a tool (Exterior Wall, Flooring, Doors) and measure: the name box fills in and what you measure takes the tool's colour. **Recent** lists the tools you used last; **Find a tool** narrows the list.
+1. **Apply to tapped:** tick it, tap a tool, then tap measurements already on the page. Each becomes that tool's name and colour and keeps its size. A length tool goes only on lengths, an area tool only on areas.
+1. **Save as tool:** pick Length, Area or Count, type a name and tap **Save as tool**. It goes in **My Tools**.
+1. **Open set file** opens a .qstools tool set saved by QuantiSheet on a computer (or on another phone or tablet); **Save set file** downloads the set shown, to open on a computer or another device. **Remove tool** takes tools out of a set.
+1. Tools that only work on a computer (wall area, volume, clouds and other markups) are shown greyed. A .btx tool set opens in QuantiSheet on a computer; save it there as a .qstools file to use it here. Sets that follow a shared drive are on the computer only; open the shared file here to get a copy.
+@img ios-iphone-takeoff.jpg | iPhone: the takeoff strip, with the scale first | 30%
+@h2 4.3 Save your work | h43
+- **Save Job** downloads the job: the PDF with your edits and your takeoff inside it. Open that file again here, or in QuantiSheet on a computer, and the takeoff is there. Use this to keep working later. (iPhone: **More > Save Job**, or Save Job in the editing tools; iPad: in the takeoff column and on the editing rail.)
+- **Save PDF** downloads the PDF with your edits, signatures and redactions written in.
+- **Quantities (CSV)** downloads the totals for a spreadsheet.
+- **Save for QuantiSheet** downloads a small file to put beside the PDF on a computer. QuantiSheet takes the measurements in when it opens that PDF and works the quantities out itself.
+iOS asks where to save each download; pick a folder in Files.
+@h2 4.4 Edit the PDF | h44
+Tap **Edit**. The tools show along the bottom on an iPhone and down the left side on an iPad: **Done**, **Select**, **Text**, **White-out**, **Redact**, **Shapes**, **Draw**, **Highlight**, **Image**, **Delete**, **Save Job**, **Save PDF** and **Pages**.
+- **Text:** tap empty paper and type. Pick the font, size and colour in the options strip.
+- **White-out:** drag a box to cover what is there in white. The words under it stay in the file; use Redact to remove them for good.
+- **Shapes:** rectangle, ellipse, line and arrow. **Draw** draws with a finger and **Highlight** highlights words or draws a highlight; both have colour and thickness in the options strip. **Image** adds a picture.
+- **Select** picks something you added, to move it; **Delete** removes it.
+- Tap **Done** when you finish, then **Save PDF** or **Save Job**.
+@h2 4.5 Change the PDF's own words | h45
+1. Tap **Edit**, then **Text**.
+1. Tap the words. They get a box with a handle at each corner, and **Edit** and **Delete** above it.
+1. Drag the box to move the words. Drag a corner to make them bigger or smaller.
+1. Tap the box, or **Edit**, to type over them. Font, size and colour in the options strip change the picked words.
+1. Tap empty paper to let the words go. **Save PDF** takes the old words out of the page and writes the new ones.
+One finger still scrolls the page while Text is on. Words on sheets turned a quarter or half turn can be changed too.
+@img ios-iphone-words.jpg + ios-iphone-signature.jpg | Changing the PDF's own words, and drawing a signature | 30%
+@h2 4.6 Pages | h46
+- Tap **Pages** (in the editing tools, or **More > Pages** on an iPhone) to delete, rotate, reorder or insert pages, then **Apply**.
+- {{store<w6u|**Next update.** }}**Extract:** tick the box on each page you want, then tap **Extract N pages**. They are saved as a new PDF, in the order and turned the way the window shows them. With nothing ticked it saves the picked page. The open PDF is not changed, and the new file is checked before it is offered.
+- In the thumbnails, hold a page and drag it to move it. Holding it at the edge of the list scrolls the list.
+- **Save PDF** writes the new order. Takeoff stays on its page.
+- **Rotate** in **More** or **>>** turns the view only; Pages turns the PDF itself.
+@h2 4.7 Fill and sign | h47
+1. Tap **Fill & Sign**. Its tools take the bottom bar's place: **Done**, **Signature**, **Initials**, **Fill Text**, **Check Mark**, **Date**, **Delete**, **Save PDF**, **Change Signature** and **Change Initials**.
+1. The first time, **Signature** opens a pad. Draw with your finger and tap **Save**. It is kept on this device, so you draw it once.
+1. Tap the page where the signature goes. Drag it to move it, drag its round corner to resize it, and tap its red x to delete it.
+1. **Fill Text** types on a line, **Check Mark** ticks a box and **Date** puts today's date. Tap a text twice to change it.
+1. Tap **Save PDF** to download the signed PDF.
+A swipe still scrolls the page while a tool is picked; only a tap places something. These are drawn signatures, the kind you make with a pen. They are not certificate-based digital signatures.
+@h2 4.8 Redact | h48
+- **Redact** (editing tools): drag a box over what has to go. **Save PDF** removes what is under each box: the text, the line art touching it, the picture under it and any form field, markup or link over it.
+@if store<w6s
+@note **Next update.** In build {STORE}, check the saved PDF after redacting. From the next update the rest of the page stays as text you can search and copy, the saved file is read back and proven before it is kept, and Find & Redact is added.
+@endif
+- **Find & Redact**{{store<w6s| (next update)}} (**Find** in the editing tools): find words or phrases, phone numbers, emails, Social Security numbers, card numbers or dates across the PDF. Each match gets a Redact box you can check, move or delete before you save.
+- The saved file is read back and checked before it is offered{{store<w6s| (next update)}}. If anything that was under a box is still in the file, the save stops with "Nothing was saved".
+- A PDF locked with a password is refused; remove its security first.
+@h2 4.9 Password and split | h49
+{{store<w6s|**Next update.** }}Tap **Password & Split** in the editing tools (iPhone: also **More**, after Pages).
+- **Password Protect:** a password to open the PDF, limits on printing, copying and editing with a separate permissions password, or both. It saves a new protected copy; the open PDF is not changed.
+- **Remove Security:** saves an unlocked copy, or unlocks and keeps working. It needs the PDF's permissions password.
+- **Split:** every few pages, at each top-level bookmark, or by the page ranges you type, one file each. **Extract** puts the pages you type in one file. Save each part on its own, or all of them in a .zip.
+- A protected PDF is split only after Remove Security.
+Every file is opened again and checked before it is offered, and a file that fails the check is not saved.
+@if !store<w6s
+@img ios-iphone-password.jpg + ios-iphone-ocr.jpg | Password Protect, and Make Searchable after reading the scanned pages | 30%
+@endif
+@h2 4.10 Make scanned pages searchable (OCR) | h410
+{{store<w6s|**Next update.** }}**Make Searchable (OCR)** reads scanned pages on the device and gives them an invisible text layer, so Find, copying and Bid Prep can read them. It is in **More** on an iPhone (after Pages), in the **>>** menu on an iPad, and on the find bar as **Scans? Make Searchable**.
+1. QuantiSheet first says what each page is: has its own text, scanned, a scan with a few typed words, a photo, blank, or already read. The scanned pages are picked for you; you can type pages instead (2, 176-207).
+1. Start it. A page with its own text is never read and never changed. The page looks exactly the same afterwards.
+1. Each page read is marked **Text read by OCR** on screen. A page where nothing readable was found is listed in red as still not searchable, and pages read with low confidence are listed to check.
+1. The open PDF becomes the searchable one; **Save PDF** keeps it, and **Save searchable copy** downloads it.
+Each word is written on its own box, so selecting or finding a word covers it on the scan. OCR is a best guess, in English only for now. It can misread a letter (I for l, 0 for O), so check numbers that matter against the page. Handwriting and photos are not read. A large set takes time on a phone.
+@h2 4.11 PDF Tools | h411
+**PDF Tools** (iPhone: **More tools**; iPad: the **>>** menu or the takeoff column) opens {{!store<w6z|six}}{{store<w6z|five}} tabs:
+- **Links:** every link in the PDF; link words; make web addresses clickable; turn QR codes into links; remove web links; save the list.
+- **Stamps:** your own stamps (kept on this device) and the standard ones (Received, Reviewed, Approved as Noted and others), placed in a corner of the page with one tap.
+- **Bookmarks:** move, nest, rename and sort; make one every few pages; import them from text.
+- **Pages:** delete blank pages, trim white margins, find duplicates, reverse the order, count the words{{store<w6z|.}}{{!store<w6z|, and **Save as Word**: a Word document that keeps the page's columns, pictures, fonts and tables.}}{{!store<w7b| **Print Check** checks the PDF for a printer or plan room against a profile (PDF/X-4, PDF/X-1a or Plan room): fonts embedded, pictures sharp enough, colour, page boxes, markups and scripts, with the pages; **Fix and Make PDF/X** adds what a print file needs (output intent, trim box, markups flattened into the page) and lists anything left, such as a font that isn't embedded.}}
+- **Form Math:**{{store<w6z| **Next update.**}} make a form's field work itself out: the sum, product, average, smallest or largest of other fields, or a formula such as Labor + Material * 1.1 (field names, numbers, + - * / and brackets; it is checked as you type), and show amounts as $1,234.00, a number or a percent. The form then adds itself up as it is filled in, here and in other PDF readers.
+- **Accessibility:** the title and language, the tags in reading order, and descriptions for pictures (alt text).
+@h2 4.12 Estimate | h412
+1. Tap **Estimate** (iPhone: **More tools > Estimate**). The first time it takes a moment while the estimating engine loads.
+1. Every takeoff group is listed. Type a **unit cost** and a **cost code** for each; they are kept inside the job.
+1. Set **Overhead %**, **Profit %** and **Sales tax %**. Add a line of your own for anything not measured.
+1. Fill in the proposal details: client, project, scope of work, inclusions, exclusions, qualifications, terms and how long it is valid.
+1. Download the **Estimate** workbook, the **Assemblies** workbook or the **Proposal** PDF.
+1. Tap **Save**, then **Save Job** to keep the prices with the job.
+The Estimate window also opens the Calculators, Assemblies and the other estimating windows.
+- {{store<w6x|**Next update.** }}**Assemblies > Assembly Library:** **Trade Packs** adds ready-made drywall, framing, concrete and flooring assemblies; **Import PlanSwift** takes a .zip of PlanSwift's Templates folder (a phone can't pick a folder). In the Assembly Editor, search the **Parts Library**, tap a part and **Add to Assembly** (there is no dragging on a phone or iPad); **Insert in formula** adds a measurement, property or part above to the selected part's formula.
+@h2 4.13 Bid Tools | h413
+Tap **Bid Tools** (iPhone: **More tools > Bid Tools**). Files you pick here, such as the spec book or sub quotes, are read on the device and never uploaded.
+- **Spec Checklist:** pick the spec book and see what it requires that the takeoff never counted. Give each item a decision and a note; they are kept in the job.
+- **Leveling Board:** **New From Trade** makes a trade's scope from the takeoff. Add sub quotes; lines are matched to your scope, gaps are plugged with your own number, and the board shows the leveled low and the gaps against your takeoff.
+- **Revisions:** pick a newer set or addendum and see each changed sheet's change in quantity and bid price.
+- **Pre-bid:** which sheets were reviewed and whether every markup and cloud is accounted for.
+@h2 4.14 Fill a bid form from your spreadsheet | h414
+{{store<w6s|**Next update.** }}**Bid Tools > Bid Form from Excel** puts your completed spreadsheet on the owner's bid form in the open PDF, typed or scanned.
+1. Open the bid form PDF, or the whole spec book.
+1. Tap **Spreadsheet...** and pick your completed spreadsheet.
+1. Tap **Find Bid Form** to find the form's pages, or type them (13-14).
+1. Tap **Fill & Check**. The unit prices, extended amounts and total go on the form, the PDF does its own math, and every line is checked against the spreadsheet. A line that does not match is shown in red with the reason.
+1. **Save Job** keeps the filled form. **Bid Form Pages as Own File** saves only the form's pages.
+If the PDF was filled before from a linked spreadsheet on a computer, the window says which spreadsheet it is linked to and which pages, so one tap fills it again. No AI fills or checks anything. Check the filled form against the owner's instructions before it goes out.
+@h2 4.15 Bid Prep | h415
+{{store<w6t|**Next update.** }}Open the spec book and tap **Bid Prep** (iPhone: **More tools**; iPad: the **>>** menu or the takeoff column). It lists, each with the pages it is on:
+- the bid forms, including supplements, affidavits and certifications;
+- insurance requirements, with the limits read off those pages;
+- liquidated damages, every amount per day as printed;
+- builder's risk: who provides it, and the deductible;
+- allowances, alternates and unit prices, each numbered item with its words.
+Tap a page button to go there. Each item is a card tagged **Found**, **Only mentioned** or **Not found**, with its answer in a line where one was read: the amount per day, "3 allowances, $14,000 in total", who provides builder's risk. No AI and no guessing: every line is words found on a page. Scanned pages that could not be read are named in a banner at the top, because "not found" on a scanned page only means "not read"; tap **Read the Scanned Pages (OCR)** in the banner (4.10), then open Bid Prep again. Check each item against the book before you rely on it.
+- An item with no answer shows its **next step**: where the pages themselves point ("as stated in the Agreement") and whether that document is in the file, or where the item usually is.
+- **Make Contents Clickable** turns the table of contents lines into links to their sections. **Remove Contents Links** takes them out.
+- **Bid Prep Packet PDF** makes a summary you can hand on, followed by the pages found: the project, each item with its answer, and page numbers that open that page in the packet. **Copy as Text** copies the list.
+@if !store<w6t
+@img ios-iphone-bid-prep.jpg | Bid Prep on a made-up spec book | 30%
+@endif
+@h2 4.16 Calculators | h416
+**Calculators** (iPhone: **More tools**; iPad: in the Estimate window; {{store<w6v|**next update:** }}on both, **Calculators** on the first screen, with no PDF open) are the desktop's own: Concrete, Brick & Block, Roofing, Rebar, Beam / Header, Column / Post, Footing Size, Metal Studs, Structural Steel, Earthwork, Aggregate / Asphalt, Drywall and Paint.
+- Pick the calculator from the list at the top and type the sizes. A takeoff group can fill the sizes for you.
+- **Add to Estimate** puts the quantities on this job's estimate.
+The structural calculators are preliminary and for estimating only. The engineer of record's drawings and calculations come first.
+@h2 4.17 Service tools | h417
+Tap **Service** (iPhone: **More tools > Service**, or **Service tools** on the first screen; no PDF has to be open). The windows are the desktop's: Service Work Order, Service Agreements, Maintenance Checklist, Agreement Visit Calendar, Refrigerant Log, Backflow Test Report, Flat-Rate Pricebook, Truck Stock, Tech Recommendations, T&M Tag, Build-to-Service Handover, Dispatch Board, Customer History, Good / Better / Best Quotes, Tune-up Planner, Warranty Registrations, Changeout Proposal, Load Report and Service Settings.
+- Their records are kept on this device.
+- An invoice can be shared as a PDF through the iPhone's own share sheet (Mail and the rest), for example to your office. Nothing goes through a server.
+@h2 4.18 Work with QuantiSheet on a computer | h418
+- **From the device to the computer:** **Save Job** and open the file in QuantiSheet on a Windows PC or a Mac. Your measurements come in and QuantiSheet works the quantities out itself.
+- **From the computer to the device:** open a PDF saved by QuantiSheet. Its lengths, areas, cut-outs and counts show, with the page scales.
+- **Follow a shared plan:** when someone shares a document from QuantiSheet on a computer with Live Collaboration, point the camera at the code they show to follow along and mark up.
+
+@h1 5. Only on Windows and Mac | diff
+The iPad and iPhone version has the takeoff, editing, estimate, bid and service tools above. These are on the Windows and Mac versions only:
+- Automatic takeoff: Auto Scale across a set, Auto Area, rooms, walls and doors, Count Symbol and Count by Label, AI Takeoff, Check Takeoff and Trade Takeoff.
+- Project Center (RFIs, submittals, punch list, daily logs, schedule, cost), the Bid Board, bid packages and the Company Directory, with prequalification approval steps and Procore Link. A sub you invite opens your bid page and its files on any phone or tablet with no login, and you see on the computer which files they took.
+- Compare revisions side by side, digital signatures and signature requests, the Action Wizard, and export to other file types.
+- In the Tool Chest: shared sets that follow a file on a shared drive, opening .btx tool sets, Apply to Selected for markups other than lengths, areas and counts, and tools for wall area, volume, clouds and other markups.
+- Undo and redo for edits. Takeoff has its own **Undo**; an edit is removed with **Delete**.
+- The export to civil estimating programs.
+The Windows guide and the Mac guide list all of these.
+
+@h1 6. Tips, FAQ and troubleshooting | faq
+**Is my drawing uploaded anywhere?** No. The PDF is opened from the device and stays on it. There is no account and no server behind the app.
+**My quantities look wrong.** Check the scale first. Use **By two points** on a dimension you know. A half-size print makes a printed scale wrong.
+**The measuring tools do nothing.** Set a scale first; the scale row is at the top of the takeoff strip.
+**A tool says "Open a PDF first".** Tap it and pick a file, or tap **Open**.
+**I closed the app. Is my takeoff gone?** Takeoff is kept on the device for each file until you clear it, and a job you saved is under Recent jobs. To be safe, tap **Save Job** before you leave: the file has everything in it.
+**Find finds nothing.** The pages are probably scans. Use **Make Searchable (OCR)**{{store<w6s| (next update)}}, then find again.
+**Estimate, Bid Tools or PDF Tools takes a while to open.** The first time in a session, the engine that runs the desktop's code has to load. After that it is quick.
+**Save PDF says the PDF is locked.** A password-protected PDF cannot be edited and saved. Remove its security first{{store<w6s| (Password & Split, next update)}}.
+**Can I sign with a certificate?** Not here. Fill & Sign makes drawn signatures. Certificate signatures are in the Windows and Mac versions.
+@h2 Tips
+- Set the scale and tick **for every page** before the first measurement.
+- Name every group before you measure, so the totals read well.
+- **Save Job** often, and keep the file in a folder that backs up.
+- On an iPhone, turn it on its side for a wider sheet.
+
+@h1 7. Help and support | help
+- QuantiSheet is developed and published by {PUBLISHER}.
+- QuantiSheet's site: [[https://quantisheet.com/]]
+- The privacy policy: [[https://quantisheet.com/privacy.html]]
+- The source code of your build: **Source code (AGPL-3.0)** on the first screen.
+When you report a problem, give the build shown on the first screen, the device, and what you tapped.

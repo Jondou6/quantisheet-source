@@ -664,8 +664,11 @@ def bid_invite(ctx, r):
         if not to or not mail.valid(to.split(";")[0].strip()):
             continue
         link = links.get(b.get("token"))
+        pixel = ""
+        if link and invite_boost.track_opens():
+            pixel = invite_boost.pixel_url(_bid_link(ctx, ""), b["token"])
         m = invite_boost.build_invite(r, dict(b, email=to), project, sender,
-                                      link or "", sheets)
+                                      link or "", sheets, pixel=pixel)
         body = m["text"]
         if not link:
             body += "\n\nThe bid documents are attached."
@@ -1286,12 +1289,99 @@ def st(*names):
     return lambda r: r.get("status") in names
 
 
+# ------------------------------------------------------------- Procore
+def _procore_project(ctx):
+    """The Procore project this project sends to, asked the first time."""
+    from .. import procore
+    pid, name = procore.project_link(ctx.store)
+    if pid:
+        return pid, name
+    ps = procore.projects()
+    if not ps:
+        ctx.notify("Your Procore company has no projects you can see.")
+        return None, ""
+    labels = [(f"{p['number']} - " if p["number"] else "") + p["name"]
+              for p in ps]
+    pick = ctx.ask("Send to which Procore project?", labels)
+    if not pick:
+        return None, ""
+    p = ps[labels.index(pick)]
+    procore.set_project_link(ctx.store, p["id"], p["name"])
+    return p["id"], p["name"]
+
+
+def _procore(ctx, r, key):
+    from .. import policy, procore
+    if not procore.signed_in() or not procore.company()[0]:
+        ctx.notify("Sign in to Procore and pick the company first "
+                   "(Project > Procore Link).")
+        return None
+    try:
+        pid, pname = _procore_project(ctx)
+        if not pid:
+            return None
+        if key == "rfi":
+            mgrs = procore.rfi_managers(pid)
+            if not mgrs:
+                ctx.notify(f"{pname} has no one who may manage RFIs for "
+                           "your account.")
+                return None
+            if len(mgrs) == 1:
+                mid = mgrs[0][0]
+            else:
+                pick = ctx.ask("RFI manager in Procore",
+                               [m[1] for m in mgrs])
+                if not pick:
+                    return None
+                mid = next(m[0] for m in mgrs if m[1] == pick)
+            from .report import temp_pdf
+            files = [temp_pdf(ctx.store, "rfi", r)]
+            for a in r.get("attachments") or []:
+                try:
+                    files.append(ctx.store.attachment_path(a))
+                except Exception:                       # noqa: BLE001
+                    logging.getLogger(__name__).debug("ignored error",
+                                                      exc_info=True)
+            got = procore.send_rfi(pid, r, mid, files)
+            r["procore_id"] = got["id"]
+            r["procore_no"] = got["number"]
+            r["procore_link"] = got["link"]
+            ctx.notify(f"Sent to Procore ({pname}) as RFI "
+                       f"#{got['number'] or got['id']}.")
+            return r
+        path = _pa_pdf(ctx, r)
+        got = procore.send_document(pid, path, "payapp")
+        r["procore_file"] = got["name"]
+        r["procore_sent"] = _today()
+        ctx.notify(f"Put {got['name']} in {pname}'s Documents, in "
+                   f"{got['folder']}.")
+        return r
+    except (procore.ProcoreError, policy.Blocked) as e:
+        ctx.notify(str(e))
+        return None
+
+
+def rfi_procore(ctx, r):
+    return _procore(ctx, r, "rfi")
+
+
+def pa_procore(ctx, r):
+    return _procore(ctx, r, "payapp")
+
+
+def _procore_on():
+    from .. import procore
+    return bool(procore.client_id())
+
+
 ACTIONS = {
     "rfi": [("Send RFI", "mail", st("Draft"), rfi_send),
             ("Close with Response", "close",
              lambda r: r.get("status") == "Open" and bool(r.get("answer")),
              rfi_close),
-            ("Reopen", "undo", st("Closed"), reopen)],
+            ("Reopen", "undo", st("Closed"), reopen),
+            ("Send to Procore", "sync", lambda r: _procore_on() and
+             not r.get("procore_id"), rfi_procore)],
     "submittal": [
         ("Send for Review", "mail",
          st("Draft", "Not Submitted", "Submitted"), sub_send),
@@ -1317,7 +1407,9 @@ ACTIONS = {
                      obs_reject)],
     "issue": [("Email Responsible", "mail", st("Open"), issue_email),
               ("Close", "close", st("Open"), close),
-              ("Reopen", "undo", st("Closed"), reopen)],
+              ("Reopen", "undo", st("Closed"), reopen),
+            ("Send to Procore", "sync", lambda r: _procore_on() and
+             not r.get("procore_id"), rfi_procore)],
     "transmittal": [("Send", "mail", st("Draft"), tr_send),
                     ("Mark Acknowledged", "close", st("Sent"), tr_ack)],
     "meeting": [("Topics to Issues", "flag", lambda r: True, meet_issues),
@@ -1356,7 +1448,9 @@ ACTIONS = {
                 bool(r.get("lines")), pa_submit),
                ("Mark Certified", "close", st("Submitted"), pa_certify),
                ("Record Payment", "dollar", st("Submitted", "Certified"),
-                pa_paid)],
+                pa_paid),
+               ("Send to Procore", "sync", lambda r: _procore_on() and
+                bool(r.get("lines")), pa_procore)],
     "bidpkg": [("Send Invitations", "mail",
                 lambda r: r.get("status") in ("Draft", "Open") and any(
                     not b.get("token") and not b.get("invited")

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog,
 
 from . import bidform_xl as BX
 from .dmoney import c2 as _c2
+from .openfile import open_file as _open_file
 
 
 class BidFormWorkbook(QDialog):
@@ -21,7 +22,7 @@ class BidFormWorkbook(QDialog):
         self.setWindowTitle("Bid Form Workbook")
         self.resize(640, 420)
         self.open_result = open_result
-        self.open_file = open_file or (lambda p: os.startfile(p))
+        self.open_file = open_file or _open_file
         self.project = project
         self.src = None
         self.doc = None

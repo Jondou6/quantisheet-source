@@ -36,6 +36,13 @@ SCOPE_NAMES = {"open": "Open", "priced": "Priced",
 CHANGE_SUBJECT = "Revision change"          # overlay.CHANGE_SUBJECT
 
 
+# Create Proposal's warning when the bid isn't locked (here, not in the
+# main window, so the web version has it without the desktop's windows)
+UNLOCKED_BID_WARNING = ("This bid isn't locked yet. Run Estimate > Pre-bid "
+                        "Checklist to make sure every sheet, markup and "
+                        "revision is accounted for before it goes out.")
+
+
 class PrebidError(Exception):
     pass
 

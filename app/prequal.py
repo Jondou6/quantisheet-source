@@ -233,3 +233,108 @@ def apply(contact, ans, status=None, limit=None, months=12, today=None):
         if ans.get(k) and not c.get(k):
             c[k] = ans[k]
     return c
+
+
+# ------------------------------------------------------ approval steps
+# Dec 11 (PreconSuite's prequal gap): with approval steps set up
+# (Company Directory > Approval Steps; suggested: Estimating, Safety and
+# Risk / Finance), a sub is approved only when every step has said yes.
+# Any "no" rejects. With no steps (the default) one person decides, as
+# before. Each decision keeps who, when
+# and why on the contact (prequal_approvals).
+
+DEFAULT_STEPS = ["Estimating", "Safety", "Risk / Finance"]
+
+
+def steps():
+    """The approval steps, in order (the "prequal_steps" setting)."""
+    from . import settings
+    s = settings.get("prequal_steps", None) or []
+    return [str(x).strip()[:40] for x in s if str(x).strip()]
+
+
+def set_steps(names):
+    from . import settings
+    clean = []
+    for n in names or []:
+        n = str(n).strip()[:40]
+        if n and n.lower() not in (c.lower() for c in clean):
+            clean.append(n)
+    settings.set("prequal_steps", clean)
+    return clean
+
+
+def approvals(contact, step_names=None):
+    """[{step, decision ("" / Approved / Rejected), by, on, note}] for
+    every step, in order."""
+    names = steps() if step_names is None else step_names
+    have = {str(a.get("step")): a for a in contact.get("prequal_approvals")
+            or [] if isinstance(a, dict)}
+    out = []
+    for n in names:
+        a = have.get(n) or {}
+        out.append({"step": n, "decision": a.get("decision") or "",
+                    "by": a.get("by") or "", "on": a.get("on") or "",
+                    "note": a.get("note") or ""})
+    return out
+
+
+def approval_summary(contact, step_names=None):
+    """"2 of 3 approved - waiting on Risk / Finance", "Rejected by
+    Safety", or "" with no steps."""
+    rows = approvals(contact, step_names)
+    if not rows:
+        return ""
+    no = [r for r in rows if r["decision"] == "Rejected"]
+    if no:
+        return f"Rejected by {no[0]['step']}"
+    ok = [r for r in rows if r["decision"] == "Approved"]
+    wait = [r["step"] for r in rows if r["decision"] != "Approved"]
+    if not wait:
+        return f"Approved by all {len(rows)} steps"
+    return (f"{len(ok)} of {len(rows)} approved - waiting on "
+            f"{', '.join(wait)}")
+
+
+def decide(contact, step, decision, by="", note="", limit=None, months=12,
+           step_names=None, today=None):
+    """Record one step's decision on the contact (changed and returned).
+    The contact becomes Approved (until `months` from today) when the last
+    step approves, Rejected when any step rejects, Pending otherwise."""
+    if decision not in ("Approved", "Rejected", ""):
+        raise ValueError("Approve or reject.")
+    names = steps() if step_names is None else step_names
+    if step not in names:
+        raise ValueError(f"{step} is not one of the approval steps.")
+    if decision == "Rejected" and not str(note or "").strip():
+        raise ValueError("Say why it is rejected - the note goes on the "
+                         "company.")
+    today = today or date.today()
+    rows = [a for a in contact.get("prequal_approvals") or []
+            if isinstance(a, dict) and a.get("step") != step]
+    if decision:
+        rows.append({"step": step, "decision": decision,
+                     "by": str(by or "").strip()[:80],
+                     "on": today.isoformat(),
+                     "note": str(note or "").strip()[:500]})
+    contact["prequal_approvals"] = rows
+    state = approvals(contact, names)
+    if any(r["decision"] == "Rejected" for r in state):
+        contact["prequal"] = "Rejected"
+        contact.pop("prequal_exp", None)
+    elif all(r["decision"] == "Approved" for r in state):
+        contact["prequal"] = "Approved"
+        contact["prequal_exp"] = (today + timedelta(
+            days=round(months * 30.44))).isoformat()
+        if limit:
+            contact["prequal_limit"] = f"{float(limit):.0f}"
+    else:
+        contact["prequal"] = "Pending"
+        contact.pop("prequal_exp", None)
+    return contact
+
+
+def restart(contact):
+    """A new questionnaire starts the approvals over."""
+    contact["prequal_approvals"] = []
+    return contact

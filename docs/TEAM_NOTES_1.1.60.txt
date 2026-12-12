@@ -1,0 +1,4 @@
+QuantiSheet 1.1.60
+- Team copies: an update that installs by itself no longer shows "Update available - click to install". Nothing shows while it downloads; once it is downloaded, the status bar says it installs when you close QuantiSheet. There is nothing to click.
+- Team copies: if QuantiSheet is closed while an update is still downloading, the download is picked up the next time QuantiSheet starts, instead of a day later.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.60 - the full source of this build. Help > About shows the same link.

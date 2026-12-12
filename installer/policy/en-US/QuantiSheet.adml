@@ -25,6 +25,8 @@
       <string id="DisableAI_Help">Turns off the local AI features (AI Takeoff, AI review, brief reading, RFI finder).</string>
       <string id="AIHost">Ollama address (default http://localhost:11434)</string>
       <string id="AIHost_Help">Address of the Ollama server the local AI features use. Default: http://localhost:11434 (each PC runs its own). Use a shared server, for example http://ai-server:11434, to avoid installing the model on every PC.</string>
+      <string id="DisableCloudAI">No online AI service with a user's own key - Claude or any other (Review &gt; AI Connection): the AI features stay on the local model</string>
+      <string id="DisableCloudAI_Help">Turns off Review &gt; AI Connection &gt; Claude and &gt; Another AI service, where a user can send the AI features' prompts (which carry document text) to an online AI service with their own key instead of the local model: Anthropic (api.anthropic.com), or a service they pick such as xAI (api.x.ai), OpenAI (api.openai.com), Google (generativelanguage.googleapis.com), OpenRouter (openrouter.ai) or any https address. Both are off until a user turns them on. An AI program on the PC itself (localhost) stays allowed. OfflineMode turns the online services off too; DisableAI turns all of it off.</string>
       <string id="OfflineMode">No internet use at all (every item below)</string>
       <string id="OfflineMode_Help">Enable to stop QuantiSheet from using the internet at all: aerial photos, address lookup, site layers, weather, labor-rate downloads, DocuSign and Dropbox are turned off. Drawings, takeoff and estimating work as normal.</string>
       <string id="DisableAerial">No aerial photos, address lookup or site layers (USGS, Census, FEMA, USFWS)</string>
@@ -37,6 +39,8 @@
       <string id="DisableDocuSign_Help">Turns off DocuSign signature requests. QuantiSheet's own signing still works.</string>
       <string id="DisableDropbox">No Dropbox open and save (dropbox.com)</string>
       <string id="DisableDropbox_Help">Turns off File &gt; Open from Dropbox and Save to Dropbox. These contact www.dropbox.com, api.dropboxapi.com and content.dropboxapi.com, only when a user runs them.</string>
+      <string id="DisableProcore">No Procore Link (sending RFIs, pay applications and bids into Procore)</string>
+      <string id="DisableProcore_Help">Turns off Project &gt; Procore Link and Send to Procore on RFIs and pay applications. These contact login.procore.com and api.procore.com (a sandbox: login-sandbox.procore.com and sandbox.procore.com), only after a user signs in and only when they send.</string>
       <string id="DisableUpdateCheck">No daily update check: the team copy's check for a newer version, and the Microsoft Store copy's reminder when the Store has an update waiting</string>
       <string id="DisableUpdateCheck_Help">Turns off the once-a-day update check. The team copy downloads one small signed file from the team update host (see IT_DEPLOYMENT.md), sends no user data, and installs an update only when the user clicks Update now. The Microsoft Store copy asks the Microsoft Store on this PC whether an update is waiting and shows a reminder; the Store does the download and install. Help &gt; Check for Updates Now still works when the user picks it.</string>
       <string id="DisablePackageStatus">No live package status from the carriers (Package Tracker &gt; Check Status)</string>

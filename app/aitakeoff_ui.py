@@ -72,7 +72,9 @@ class AITakeoffDialog(QDialog):
         self.check_btn = QPushButton("3. Check Takeoff")
         self.check_btn.setEnabled(False)
         self.check_btn.clicked.connect(self.check)
-        self.ai_btn = QPushButton("Write Scope Summary (local AI)")
+        from .ai import review
+        self.ai_btn = QPushButton("Write Scope Summary "
+                                  f"({review.short_name()})")
         self.ai_btn.setEnabled(False)
         self.ai_btn.clicked.connect(self.scope)
         self.book_btn = QPushButton("4. Estimate Workbook (Excel)")
@@ -137,14 +139,14 @@ class AITakeoffDialog(QDialog):
         """Scanned sheets with no text are made searchable first (Nov 17),
         as one Undo step, so the set can be read in one go. Returns how
         many pages got text; self.ocr_note says what happened."""
-        from . import acrobat, ocr
+        from . import acrobat, ocr_engine
         self.ocr_note = ""
         pages = ait.ocr_needed(doc)
         if not pages:
             return 0
-        if not ocr.find_tesseract():
+        if not ocr_engine.engine():
             self.ocr_note = (f" {len(pages)} scanned sheet(s) have no text "
-                             "and OCR (Tesseract) isn't installed - their "
+                             "and OCR isn't available in this copy - their "
                              "sheet names and rooms can't be read.")
             return 0
         dlg = QProgressDialog("Reading scanned sheets…", "Skip", 0,

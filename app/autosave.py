@@ -218,12 +218,27 @@ class AutoSaver(QObject):
             # a full rewrite reloads the document under you; leave that
             # to a real Save and keep a recovery copy meanwhile
             return False
+        from . import jobsafe
+        if jobsafe.changed_since(path, getattr(v, "_seen", None)):
+            # someone else saved it since we opened / last saved it: never
+            # overwrite their work in the background; Save asks
+            self.problem = f"{os.path.basename(path)} was changed by " \
+                           "someone else - kept a recovery copy instead. " \
+                           "Save to choose what to keep."
+            return False
         try:
             self.win._write(path, view=v)
         except Exception as e:
             self.problem = f"Couldn't save {os.path.basename(path)} " \
                            f"({e}) - kept a recovery copy instead"
             return False
+        # what is on disk now is ours: remember it, so the next Save
+        # doesn't say someone else changed it (stress test, Dec 5)
+        try:
+            self.win._job_saved(path, view=v)
+        except Exception:                                 # noqa: BLE001
+            log.warning("after autosave of %s", path, exc_info=True)
+            v._seen = jobsafe.fingerprint(path)
         v.dirty = False
         if v is self.win._view:
             self.win._update_status()

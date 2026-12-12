@@ -169,3 +169,102 @@ def test_windows_speech_engine_starts():
     if "error" in got:
         msg = next(m for s, m in states if s == "error")
         assert "microphone" in msg.lower() or "speech" in msg.lower()
+        assert lis.error_kind
+
+
+class _FakeHelper:
+    """Stands in for the PowerShell helper: prints these lines and ends."""
+
+    def __init__(self, lines, code=3):
+        self.stdout = iter(line + "\n" for line in lines)
+        self.code = code
+
+    def wait(self):
+        return self.code
+
+    def poll(self):
+        return self.code
+
+
+def _run_helper(lines, code=3):
+    states = []
+    lis = voice.Listener(lambda *a: None, lambda s, m: states.append((s, m)))
+    lis.proc = _FakeHelper(lines, code)
+    lis._read_lines()
+    return lis, states
+
+
+def test_voice_says_the_real_reason_not_no_microphone(caplog):
+    """Dec 11 (Jon: "says it cant find a microphone but I am using a laptop
+    with one built in"): a microphone Windows shows as working is never
+    reported as missing; the box names it and what Windows said, and the
+    log keeps the reason."""
+    import logging
+    caplog.set_level(logging.WARNING, logger="app.voice")
+    lis, states = _run_helper([
+        "DIAG\topening the microphone, try 1: COMException 0x80045052 busy / ",
+        "ERROR\tbusy\tMicrophone Array (Made-up Audio)\tThe device is in use.",
+    ])
+    msg = next(m for s, m in states if s == "error")
+    assert lis.error_kind == "busy"
+    assert "Microphone Array (Made-up Audio)" in msg
+    assert "couldn't open it" in msg and "The device is in use." in msg
+    assert "No microphone found" not in msg
+    assert "0x80045052" in caplog.text and "busy" in caplog.text
+
+
+@pytest.mark.parametrize("kind, has, page", [
+    ("privacy", "Let desktop apps access your microphone",
+     "ms-settings:privacy-microphone"),
+    ("disabled", "is turned off in Windows", "ms-settings:sound"),
+    ("unplugged", "isn't plugged in", "ms-settings:sound"),
+    ("nomic", "doesn't show a microphone", "ms-settings:sound"),
+    ("busy", "couldn't open it", "ms-settings:sound"),
+    ("recognizer", "No speech recognizer", "ms-settings:speech"),
+])
+def test_each_microphone_problem_has_its_own_words_and_setting(kind, has,
+                                                               page):
+    lis, states = _run_helper([f"ERROR\t{kind}\tMade-up Mic\t"])
+    assert has in next(m for s, m in states if s == "error")
+    assert voice.SETTINGS_PAGE[kind][1] == page
+    assert "\u2014" not in voice.explain(kind, "Made-up Mic", "x")
+
+
+def test_the_helper_checks_access_and_retries_before_giving_up():
+    ps = voice._PS
+    assert "No microphone found" not in ps
+    assert ps.index("Blocked") < ps.index("SetInputToDefaultAudioDevice")
+    assert "ConsentStore\\microphone" in ps and "NonPackaged" in ps
+    assert "$i -le 4" in ps and "MMDevices\\Audio\\Capture" in ps
+    assert "$ProgressPreference = 'SilentlyContinue'" in ps
+
+
+def test_voice_box_opens_the_setting_or_tries_again(qapp, win, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    from app.voice_ui import VoiceControl
+    vc = VoiceControl(win)
+    seen, opened, started = [], [], []
+    press = {"text": ""}
+
+    def fake_exec(box):
+        seen.append((box.text(), [b.text() for b in box.buttons()]))
+        hit = [b for b in box.buttons() if b.text() == press["text"]]
+        monkeypatch.setattr(QMessageBox, "clickedButton",
+                            lambda self: hit[0] if hit else None)
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+    monkeypatch.setattr(VoiceControl, "open_settings",
+                        staticmethod(opened.append))
+    monkeypatch.setattr(vc.listener, "start", lambda: started.append(1))
+    press["text"] = "Open Microphone Settings"
+    vc._error_box(voice.explain("privacy"), "privacy")
+    assert opened == ["ms-settings:privacy-microphone"] and not started
+    assert "Try Again" in seen[0][1]
+    press["text"] = "Try Again"
+    vc._error_box(voice.explain("busy", "Made-up Mic"), "busy")
+    assert started == [1] and "Open Sound Settings" in seen[1][1]
+    # a computer that isn't Windows: just the reason, nothing to open
+    press["text"] = ""
+    vc._error_box(voice.available()[1] or "x", "")
+    assert not any("Settings" in b or b == "Try Again" for b in seen[2][1])

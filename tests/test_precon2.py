@@ -408,3 +408,60 @@ def test_users_dialog(env, qapp_pm):
     d.table.selectRow(1)
     d.remove(confirm=False)
     assert d.table.rowCount() == 1
+
+
+def test_prequal_approval_steps(env, qapp_pm, tmp_path):
+    """Dec 11: with approval steps, a sub is approved only when every
+    department says yes; any no rejects, with the reason kept."""
+    from datetime import date
+    from app import prequal
+    from app.subdir_ui import DirectoryWidget
+    assert prequal.steps() == []                  # off: one person decides
+    c = {"company": "Volt"}
+    assert prequal.approval_summary(c) == ""
+    names = prequal.set_steps(["Estimating", "Safety", " safety ", "",
+                               "Risk / Finance"])
+    assert names == ["Estimating", "Safety", "Risk / Finance"]
+    d = date(2026, 12, 11)
+    prequal.decide(c, "Safety", "Approved", "Sam", today=d)
+    assert c["prequal"] == "Pending"
+    assert prequal.approval_summary(c) == \
+        "1 of 3 approved - waiting on Estimating, Risk / Finance"
+    prequal.decide(c, "Estimating", "Approved", "Pat", today=d)
+    prequal.decide(c, "Risk / Finance", "Approved", "Ria", limit=750000,
+                   today=d)
+    assert c["prequal"] == "Approved" and c["prequal_limit"] == "750000"
+    assert c["prequal_exp"].startswith("2027-12")
+    assert subdir.prequal_ok(c, 500000, today=d)
+    try:
+        prequal.decide(c, "Safety", "Rejected", "Sam", today=d)
+        raise AssertionError("a rejection needs a reason")
+    except ValueError:
+        pass
+    prequal.decide(c, "Safety", "Rejected", "Sam", "EMR 1.4", today=d)
+    assert c["prequal"] == "Rejected" and "prequal_exp" not in c
+    assert prequal.approval_summary(c) == "Rejected by Safety"
+    try:
+        prequal.decide(c, "Legal", "Approved")
+        raise AssertionError("not a step")
+    except ValueError:
+        pass
+    # in the window: Approve on a returned form starts the steps
+    w = DirectoryWidget()
+    w.add({"company": "Spark Co", "email": "est@spark.example"})
+    w.table.selectRow(0)
+    w.send_prequal(gc="Example Builders")
+    pdf = mail.OUTBOX[-1]["attachments"][0]
+    filled = tmp_path / "back.pdf"
+    _fill(pdf, filled, {"legal_name": "Spark Co", "years": "9",
+                        "safety_program": "Yes", "bond_single": "$1M"})
+    w.table.selectRow(0)
+    out = w.read_prequal(str(filled), decide=lambda *a: ("Approved", a[3]))
+    assert out["prequal"] == "Pending" and out["prequal_approvals"] == []
+    assert w.table.item(0, 10).text().startswith("0 of 3 approved")
+    for step, who in (("Estimating", "Pat"), ("Safety", "Sam"),
+                      ("Risk / Finance", "Ria")):
+        w.table.selectRow(0)
+        out = w.prequal_approvals(step, "Approved", by=who)
+    assert out["prequal"] == "Approved"
+    assert w.table.item(0, 10).text() == "Approved"

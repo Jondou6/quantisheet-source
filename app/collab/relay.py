@@ -1,5 +1,7 @@
 """Collaboration relay: forwards messages between everyone in a room, and
-serves the mobile web app (collab/web) over plain HTTP.
+serves the mobile web app (collab/web) - on its own HTTP port, and (Dec 4)
+on the relay port too, so an encrypted relay serves the phone pages and
+the wss:// connection from one https:// address.
 
 Rooms are protected by a password: the first person to join a room sets
 it, and everyone after must supply the same one. An optional server-wide
@@ -23,7 +25,11 @@ from .relaycore import FORWARDED, MAX_MESSAGE, Rooms  # noqa: F401
 
 try:                                    # websockets >= 13
     from websockets.asyncio.server import serve as _serve
+    from websockets.datastructures import Headers as _Headers
+    from websockets.http11 import Response as _Response
+    _NEW_API = True
 except ImportError:                     # older releases
+    _NEW_API = False
     try:
         from websockets import serve as _serve
     except ImportError:
@@ -75,12 +81,74 @@ class Relay:
     def rooms(self):
         return self.room_set.rooms
 
+    def http_get(self, path, headers=None):
+        """(status, content type, body) for a plain GET on the relay's own
+        port (Dec 4): the phone pages and /hub/ come from the same
+        address as the WebSocket, so a phone accepts this relay's
+        certificate once (https:// and wss:// on one port)."""
+        import mimetypes
+        from urllib.parse import unquote
+        from .relaycore import safe_join
+        path = (path or "/").split("?", 1)[0]
+        if path.startswith("/hub/"):
+            return self.hub.get(path, headers)
+        if path in ("", "/"):
+            path = "/index.html"
+        full = safe_join(WEB_DIR, unquote(path))
+        if full is None or not os.path.isfile(full):
+            return 404, "text/plain", b"not found"
+        with open(full, "rb") as f:
+            body = f.read()
+        return 200, mimetypes.guess_type(full)[0] or \
+            "application/octet-stream", body
+
+    def _process_request(self):
+        def is_upgrade(headers):
+            return "websocket" in str(headers.get("Upgrade", "")).lower()
+
+        def page(path, headers):
+            # Dec 5 (Chief's PR 19 re-check): pages come from the relay's
+            # own port only when it is encrypted (https://). An unencrypted
+            # relay keeps its pages on the separate page port, so its
+            # WebSocket port answers a plain GET with nothing but a pointer
+            if self.ssl_ctx is None:
+                return 426, "text/plain", (
+                    "This is the relay's WebSocket port. Its pages are on "
+                    f"port {self.http_port}.").encode()
+            return self.http_get(path, headers)
+
+        if _NEW_API:
+            def process(connection, request):
+                if is_upgrade(request.headers):
+                    return None
+                status, ctype, body = page(request.path, request.headers)
+                reason = {200: "OK", 403: "Forbidden",
+                          426: "Upgrade Required"}.get(status, "Not Found")
+                return _Response(
+                    status, reason,
+                    _Headers([("Content-Type", ctype),
+                              ("Content-Length", str(len(body))),
+                              *([("Upgrade", "websocket")]
+                                if status == 426 else []),
+                              ("Cache-Control", "no-store")]), body)
+            return process
+
+        async def process_old(path, request_headers):
+            if is_upgrade(request_headers):
+                return None
+            status, ctype, body = page(path, request_headers)
+            return status, [("Content-Type", ctype),
+                            ("Content-Length", str(len(body))),
+                            ("Cache-Control", "no-store")], body
+        return process_old
+
     async def run(self, ready=None):
         if _serve is None:
             raise RuntimeError("The 'websockets' package is not installed.")
         kw = {"ssl": self.ssl_ctx} if self.ssl_ctx else {}
         async with _serve(self._ws, self.host, self.ws_port,
-                          max_size=MAX_MESSAGE, ping_interval=20, **kw):
+                          max_size=MAX_MESSAGE, ping_interval=20,
+                          process_request=self._process_request(), **kw):
             if ready:
                 ready()
             await asyncio.Future()
@@ -148,7 +216,11 @@ class RelayHandle:
         its logs; the page removes it from the address bar."""
         ip = lan_ip()
         s = "s" if self.tls else ""
-        web = f"http{s}://{ip}:{self.http_port}/"
+        # encrypted: the phone pages come from the relay's own port, so
+        # the phone accepts one certificate for the page and the
+        # connection (Dec 4)
+        web_port = self.ws_port if self.tls else self.http_port
+        web = f"http{s}://{ip}:{web_port}/"
         if self.token:
             web += f"#t={self.token}"
         return (f"ws{s}://{ip}:{self.ws_port}", web)

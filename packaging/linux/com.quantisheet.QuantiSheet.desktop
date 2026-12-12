@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=QuantiSheet
+GenericName=PDF Takeoff and Editor
+Comment=Construction takeoff, estimating and PDF editing
+Exec=quantisheet %U
+Icon=com.quantisheet.QuantiSheet
+Terminal=false
+Categories=Office;Viewer;Engineering;
+Keywords=PDF;takeoff;construction;estimating;plans;blueprint;measure;markup;sign;
+MimeType=application/pdf;x-scheme-handler/quantisheet;
+StartupNotify=true
+StartupWMClass=QuantiSheet

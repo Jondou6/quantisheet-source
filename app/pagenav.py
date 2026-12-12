@@ -58,10 +58,10 @@ class PageNav(QFrame):
         h.addWidget(sep)
         h.addSpacing(6)
         btn("−", "Zoom out (Ctrl+-)", lambda: win._zoom(0.8), "zoom_out")
-        self.zoom_lbl = QLabel("100%")
-        self.zoom_lbl.setObjectName("PageNavText")
-        self.zoom_lbl.setFixedWidth(46)
-        self.zoom_lbl.setAlignment(Qt.AlignCenter)
+        from .zoombox import ZoomBox      # type a zoom (Dec 5)
+        self.zoom_lbl = ZoomBox(win)
+        self.zoom_lbl.setObjectName("PageNavBox")
+        self.zoom_lbl.setFixedWidth(52)
         h.addWidget(self.zoom_lbl)
         btn("+", "Zoom in (Ctrl++)", lambda: win._zoom(1.25), "zoom")
         btn("↔", "Fit width (Ctrl+2)", win.fit_width, "fit_width")
@@ -141,7 +141,7 @@ class PageNav(QFrame):
         if not self.page_box.hasFocus():
             self.page_box.setText(str(v.page + 1))
         self.count.setText(f"/ {n}")
-        self.zoom_lbl.setText(f"{v.zoom * 100:.0f}%")
+        self.zoom_lbl.show_zoom(v.zoom)
         for b, on in ((self.first_b, v.page > 0), (self.prev_b, v.page > 0),
                       (self.next_b, v.page < n - 1),
                       (self.last_b, v.page < n - 1)):

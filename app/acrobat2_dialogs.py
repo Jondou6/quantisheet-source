@@ -2,7 +2,7 @@
 import os
 
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QProgressDialog,
     QPushButton, QVBoxLayout, QApplication, QDoubleSpinBox
 )
@@ -71,6 +71,13 @@ class BatchDialog(QDialog):
         form.addRow("Watermark text", self.watermark)
         form.addRow("Page number format", self.page_format)
         form.addRow("Password", self.password)
+        from . import preflight
+        self.profile = QComboBox()
+        self.profile.addItems(list(preflight.PROFILES))
+        self.pdfx = QCheckBox("Fix what it can and save as PDF/X (output "
+                              "intent, trim box, markups flattened)")
+        form.addRow("Preflight profile", self.profile)
+        form.addRow("", self.pdfx)
         lay.addLayout(form)
         lay.addWidget(QLabel("<b>3. Save results to</b>"))
         row2 = QHBoxLayout()
@@ -124,6 +131,12 @@ class BatchDialog(QDialog):
                              "</font>")
         elif self.checks["protect"].isChecked() and not self.password.text():
             self.msg.setText("<font color=red>Enter a password.</font>")
+        elif self.checks["protect"].isChecked() and \
+                self.checks["preflight"].isChecked() and \
+                self.pdfx.isChecked():
+            self.msg.setText("<font color=red>A PDF/X file can't have a "
+                             "password. Untick Password protect or Save "
+                             "as PDF/X.</font>")
         else:
             self.accept()
 
@@ -133,7 +146,9 @@ class BatchDialog(QDialog):
                 self.out.text().strip(),
                 {"watermark": self.watermark.text(),
                  "page_format": self.page_format.text(),
-                 "password": self.password.text()})
+                 "password": self.password.text(),
+                 "profile": self.profile.currentText(),
+                 "pdfx": self.pdfx.isChecked()})
 
 
 def run_with_progress(parent, paths, actions, out_dir, options):

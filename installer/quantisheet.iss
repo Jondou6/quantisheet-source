@@ -7,7 +7,7 @@
   #define AppVersion "0.12.3"
 #endif
 #ifndef AppPublisher
-  #define AppPublisher "QuantiSheet"
+  #define AppPublisher "Allstate Services LLC"
 #endif
 #ifndef OutputBase
   #define OutputBase "QuantiSheet-Beta-Setup-" + AppVersion
@@ -54,7 +54,7 @@ RestartApplications=no
 Name: "desktopicon"; Description: "Put a QuantiSheet shortcut on the Desktop"; GroupDescription: "Shortcuts:"
 Name: "openwith"; Description: "Add QuantiSheet to ""Open with"" for PDF files"; GroupDescription: "Shortcuts:"
 Name: "shellverbs"; Description: "Add QuantiSheet actions to the right-click menu (combine, reduce size, convert to PDF)"; GroupDescription: "Shortcuts:"
-Name: "ocr"; Description: "Install Tesseract OCR (makes scanned drawings searchable)"; GroupDescription: "Optional extras (downloaded during setup):"; Flags: unchecked
+Name: "ocr"; Description: "Also install the Tesseract OCR program (OCR is built in; QuantiSheet uses this instead when it is there)"; GroupDescription: "Optional extras (downloaded during setup):"; Flags: unchecked
 Name: "ai"; Description: "Install local AI - Ollama and its model, about 2 GB (AI review, RFI finder)"; GroupDescription: "Optional extras (downloaded during setup):"; Flags: unchecked
 
 [Files]
@@ -87,6 +87,13 @@ Root: HKA; Subkey: "Software\Classes\QuantiSheet.pdf\shell\open"; ValueType: str
 Root: HKA; Subkey: "Software\Classes\QuantiSheet.pdf\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\QuantiSheet.exe"" ""%1"""; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: none; ValueName: "QuantiSheet.pdf"; Flags: uninsdeletevalue; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\Applications\QuantiSheet.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\QuantiSheet.exe"" ""%1"""; Flags: uninsdeletekey; Tasks: openwith
+Root: HKA; Subkey: "Software\Classes\Applications\QuantiSheet.exe\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "QuantiSheet"; Tasks: openwith
+; Dec 3 (Jon): "Open with" showed the early test build's name - Windows
+; saved it (MuiCache) and never re-reads it. Clear it so Windows takes the
+; name from the program again ("QuantiSheet"); also the one for the
+; program's old install folder.
+Root: HKCU; Subkey: "Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache"; ValueType: none; ValueName: "{app}\QuantiSheet.exe.FriendlyAppName"; Flags: deletevalue
+Root: HKCU; Subkey: "Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache"; ValueType: none; ValueName: "{localappdata}\Programs\PDF Studio\QuantiSheet.exe.FriendlyAppName"; Flags: deletevalue
 ; QuantiSheet tool set files (Tool Chest > Save Sets as a File): this is
 ; the program's own file type, so double-clicking one opens it in
 ; QuantiSheet and adds the sets to the Tool Chest (Nov 2)
@@ -282,6 +289,23 @@ begin
        '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+// The Microsoft Store copy is installed too (Dec 4): it uses the same
+// settings, recovery copies and price database, so removing this copy
+// must not offer to delete them.
+function StoreCopyInstalled(): Boolean;
+var
+  Names: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if RegGetSubkeyNames(HKCU, 'Software\Classes\Local Settings\Software\' +
+      'Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages',
+      Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if Pos('JonDougherty.QuantiSheet_', Names[I]) = 1 then
+        Result := True;
+end;
+
 // uninstall: stop the print helper first, or it keeps the program folder
 // open and files are left behind (Chief's r45 review, item 7)
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -293,8 +317,10 @@ begin
   // "delete my data" (Chief's Store review): QuantiSheet's own settings,
   // recovery copies and price database, and its sign-in memory - never
   // the user's drawings or job folders. Asked; No is the default, and a
-  // silent uninstall keeps everything.
-  if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
+  // silent uninstall keeps everything. Never asked while the Store copy
+  // is installed: it uses the same data.
+  if (CurUninstallStep = usPostUninstall) and not UninstallSilent and
+     not StoreCopyInstalled() then
   begin
     Data := ExpandConstant('{%USERPROFILE}\.quantisheet');
     // (no line may start with "#": the preprocessor reads it)

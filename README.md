@@ -1,12 +1,43 @@
 # QuantiSheet
 
 Cross-platform PDF review, markup, quantity takeoff, live collaboration, and
-signing. Desktop (PySide6) + mobile web app + command line.
+signing. Desktop (PySide6: Windows, Mac, Linux) + QuantiSheet on the web
+(in any browser at https://quantisheet.com/app/, and inside the iPhone,
+iPad and Android apps) + command line.
+
+## Platforms
+
+| Platform | What it is |
+| --- | --- |
+| Windows | the full desktop app (installer, or the [Microsoft Store](https://apps.microsoft.com/detail/9MZM8WD6CS7W)) |
+| Mac | the same desktop app, native for macOS (Mac App Store and a direct download), with the same menus, tabs and tools; not a browser version |
+| Linux | the same desktop app (.deb and snap); see [docs/LINUX.md](docs/LINUX.md) |
+| Web | [quantisheet.com/app](https://quantisheet.com/app/) in any browser (it runs on the device; nothing is uploaded), built for iPhone, iPad and Android too (App Store and Google Play) |
+
+OCR (making scanned pages searchable) is built in on every one of them:
+nothing to install.
 
 The program file is `QuantiSheet.exe`, the settings folder
 `~/.quantisheet` and the install folder `...\QuantiSheet`. Files saved
 under the program's earlier name are converted when they are opened
 (`app/oldnames.py`).
+
+## Editions
+
+- **Windows installer** (`tools/build_installer.py`) and the **Mac** and
+  **Linux** builds: the full desktop program.
+- **Microsoft Store** ([9MZM8WD6CS7W](https://apps.microsoft.com/detail/9MZM8WD6CS7W),
+  `tools/build_msix.py`): the same program, with no
+  licence key (the Store handles who gets it). The Microsoft Store
+  updates it; QuantiSheet's own update check is off in that copy.
+- **QuantiSheet on the web** (`tools/build_web_app.py`): Mozilla's PDF.js
+  viewer with QuantiSheet's takeoff, editing, signing, estimating and bid
+  tools, and the desktop's own estimating code running in the browser
+  (Pyodide). The PDF is opened from the device and stays on it: nothing
+  is uploaded and there is no account. Live at
+  https://quantisheet.com/app/, and the same build runs inside the
+  iPhone, iPad and Android apps. Before a web build or the site's worker
+  goes live, the deploy check runs (see `cloudflare/site/README.md`).
 
 ## Install (Windows)
 
@@ -17,7 +48,7 @@ its tests and puts a shortcut on the Desktop:
 | Program | Used for | |
 | --- | --- | --- |
 | Python 3.12 | running QuantiSheet | required |
-| Tesseract OCR | making scanned sheets searchable | recommended |
+| Tesseract OCR | OCR is built in; when this program is installed QuantiSheet uses it instead | optional |
 | Ollama + llama3.2 model (~2 GB) | AI review, Find RFIs, translate | optional |
 | LibreOffice (~350 MB) | Word/Excel/PowerPoint to PDF when Microsoft Office isn't installed | optional |
 
@@ -33,7 +64,9 @@ install-deps-log.txt.
 
 Optional:
 - **AI review**: install [Ollama](https://ollama.com), then `ollama pull llama3.2`
-- **OCR** (scanned pages): install Tesseract
+- **OCR** (scanned pages) is built in (PyMuPDF's Tesseract, with the English
+  data in `app/data/tessdata`). If the Tesseract program is installed,
+  QuantiSheet uses it instead.
 
 ## Run
 
@@ -61,8 +94,9 @@ On Linux, Qt needs a few system libraries even offscreen:
 
 The program lands in `dist/QuantiSheet/` (`QuantiSheet.exe`). With no arguments it opens the desktop app;
 with a command (`quantisheet rules in.pdf out.pdf`) it runs the CLI.
-Pushing a `v*` tag to GitHub builds Windows, macOS and Linux versions and
-attaches them to a release.
+Releases are built on a PC with these scripts (and `tools/build_installer.py`,
+`tools/build_msix.py`, `tools/build_web_app.py`); no GitHub workflow builds
+them from a tag.
 
 ## Installer for testers (Windows)
 

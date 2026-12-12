@@ -37,7 +37,7 @@ def test_stage_of_each_bidder():
 def test_open_pixel_and_intent_links_update_the_record():
     p = _pkg()
     assert fu.pixel_url("https://hub.test", "ta") == \
-        "https://hub.test/bid.gif?t=ta"
+        "https://hub.test/hub/open/ta.gif"
     fu.record(p, "ta", "opened", when="2026-10-03")
     a = p["bidders"][0]
     assert a["opened"] == "2026-10-03" and fu.stage(a) == "opened"

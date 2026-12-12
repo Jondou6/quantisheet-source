@@ -41,6 +41,10 @@ SETTINGS = {
                         "relay-token.txt)"),
     "DisableAI": (bool, "Turn off the local AI features"),
     "AIHost": (str, "Ollama address (default http://localhost:11434)"),
+    "DisableCloudAI": (bool, "No online AI service with a user's own "
+                             "key - Claude or any other (Review > AI "
+                             "Connection): the AI features stay on the "
+                             "local model"),
     "OfflineMode": (bool, "No internet use at all (every item below)"),
     "DisableAerial": (bool, "No aerial photos, address lookup or site "
                             "layers (USGS, Census, FEMA, USFWS)"),
@@ -48,6 +52,8 @@ SETTINGS = {
     "DisableRateLookup": (bool, "No labor-rate downloads (BLS)"),
     "DisableDocuSign": (bool, "No DocuSign signature requests"),
     "DisableDropbox": (bool, "No Dropbox open and save (dropbox.com)"),
+    "DisableProcore": (bool, "No Procore Link (sending RFIs, pay "
+                             "applications and bids into Procore)"),
     "DisableUpdateCheck": (bool, "No daily update check: the team copy's "
                                  "check for a newer version, and the "
                                  "Microsoft Store copy's reminder when the "
@@ -113,11 +119,24 @@ NETWORK = {
     "docusign": ("DisableDocuSign", ["*.docusign.net"]),
     "dropbox": ("DisableDropbox", ["www.dropbox.com", "api.dropboxapi.com",
                                    "content.dropboxapi.com"]),
+    # Procore Link: only after a user signs in, only when they click Send
+    # (procore.py ENVS)
+    "procore": ("DisableProcore", ["login.procore.com", "api.procore.com",
+                                   "login-sandbox.procore.com",
+                                   "sandbox.procore.com"]),
     # Send with QuantiLink: only the office's own server, only when
     # someone clicks Send (quantilink.py)
     "quantilink": ("DisableQuantiLink", ["the QuantiLink server "
                                          "(QuantiLinkURL)"]),
     "ai": ("DisableAI", ["localhost:11434 (or AIHost)"]),
+    # only when a user turns on Claude or another AI service with their
+    # own key (off by default; app/ai/cloud.py, app/ai/compat.py). An AI
+    # program on the PC itself (localhost) counts as "ai", not this.
+    "cloudai": ("DisableCloudAI", ["api.anthropic.com",
+                                   "the AI service the user picks, e.g. "
+                                   "api.x.ai, api.openai.com, "
+                                   "generativelanguage.googleapis.com, "
+                                   "openrouter.ai"]),
     # Package Tracker > Check Status (packages_live.HOSTS), only with a
     # carrier's keys and only when someone clicks it
     "packages": ("DisablePackageStatus", ["onlinetools.ups.com",
