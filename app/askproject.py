@@ -403,7 +403,14 @@ TOPICS = (
              r"payment\s+bonds?",
      "anchor": r"performance\s+(?:and\s+payment\s+)?bonds?|payment\s+bonds?",
      "avoid": r"bid\s+(?:bond|security|guarant\w+)|retain\w*",
-     "value": (rf"(?P<v>{_PCT})",),
+     # "each in an amount at least equal to the Contract Price" (EJCDC
+     # 6.01) is the answer in words, with no percent sign
+     "value": (rf"(?P<v>{_PCT})",
+               r"(?P<v>(?:at\s+least\s+)?equal\s+to\s+(?:one\s+hundred\s+"
+               r"percent\s+(?:\(100%\)\s+)?of\s+)?(?:the\s+)?(?:full\s+)?"
+               r"contract\s+(?:price|sum|amount))",
+               r"(?P<v>(?:the\s+)?(?:full|total)\s+(?:amount\s+of\s+the\s+)?"
+               r"contract\s+(?:price|sum|amount))"),
      "blank": (), "unit": "the percentage"},
     {"key": "retainage", "label": "Retainage",
      "ask": r"retain\w*|retention|held\s+back|hold\s?back|withh\w+",

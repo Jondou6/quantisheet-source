@@ -141,7 +141,7 @@ INDEX = """<!doctype html>
 # web-tablet.js). Part of the
 # web version's own number, so each stage is a new number even when the
 # desktop's hasn't moved.
-WEB_STAGE = "w6zb"  # w6za + Ask the Project (the answer read from the open PDF, with its sentence and page); w6za was: w6z + Read Aloud picks the device's British voice; w6z was: w6y (Translate Document) + edits to a PDF its owner locked are saved in an unlocked marked-up copy, after it asks
+WEB_STAGE = "w6zc"  # w6zb + PDF Tools > Pages > Export to Excel (a report in its rows and columns); w6zb was: w6za + Ask the Project (the answer read from the open PDF, with its sentence and page); w6za was: w6z + Read Aloud picks the device's British voice; w6z was: w6y (Translate Document) + edits to a PDF its owner locked are saved in an unlocked marked-up copy, after it asks
 
 
 def build_id():

@@ -159,6 +159,7 @@ QuantiSheet is open source under the GNU AGPL-3.0 license. {{!mac|**Help > About
 - **File > Save As > Reduced Size PDF** saves a smaller copy straight away (1.1.22).
 - Create PDFs from other files{{win| and from any program (the QuantiSheet printer)}}; headers, footers, page and Bates numbers, watermarks, crop; password protection; search and redact; flatten; layers; preflight and PDF/X; the Action Wizard for many files at once; auto-markup by rules.
 - Export to documents (.docx), spreadsheets (.xlsx), slides (.pptx), web page, text, DXF (CAD), {{!mac|PDF/A, }}PNG and JPEG; export markups (XFDF); external issue with pricing stripped.
+[1.1.65] - **Export To > Excel** puts a report in its rows and columns, with real numbers and dates, even when the report has no ruled lines (1.1.65).
 [1.1.61] - **Links** (list, draw, check and fix links, make web addresses clickable, add a QR code), **My Stamps**, more bookmark editing, **Tags, Reading Order & Alt Text**, and **Clean Up Pages** (blank pages, white margins, duplicates, reverse order) (1.1.61).
 [1.1.63] - **Straighten Scanned Pages** turns tilted scans level without re-making the picture (1.1.63).
 [1.1.61] - **Sealed Markup History** (1.1.61): a record inside the PDF of who added, changed or removed markups and when, with a check that says if the record was altered.
@@ -657,6 +658,7 @@ These run on your PC with Ollama (see 4.10, Optional local AI). Nothing leaves t
 [1.1.61] - **Highlight** (1.1.61): dragging over words highlights each line at the height of its letters, and dragging where there are no words draws a plain rectangle.
 @h2 4.35 Export and smaller files | h427
 - **File > Export To**: document (.docx), workbook (.xlsx), slides (.pptx), web page, text, DXF (this page), {{!mac|PDF/A, }}PNG or JPEG images.{{mac| PDF/A is not in the Mac App Store version.}}
+[1.1.65] - **File > Export To > Excel** (1.1.65) keeps a page's rows and columns. A table drawn with lines goes on its own sheet. A report with no lines (a check register, a job cost report, a price list) goes on the **Text** sheet with each line of the report as a row and each column as a column, and the pages of a report line up one under the other. Amounts are real numbers shown with two decimals and dates such as 12-11-2026 are real dates, so they add up and sort. Plain paragraphs come out one line per row with their page number. A scanned page has no text to export: QuantiSheet says which pages are scans{{!mac|; run **Document > Make Searchable (OCR)** and export again}}{{mac|. The Mac App Store version has no OCR, so make the scan searchable in another program first}}.
 - The **Export** button at the right end of the quick bar remembers what you chose last: click its arrow to pick any export, then click the button to run the same export again.
 - **File > Export Markups (XFDF)** for another PDF program; **Import Markups** reads them back.
 - **File > Export > External Issue (strip pricing)** keeps markups and removes prices, margins and job data for people outside the company.

@@ -457,3 +457,20 @@ def test_another_word_for_it_finds_the_passage():
 def test_long_fill_in_lines_are_one_blank():
     assert ap._split("Bid: " + "_" * 60 + " dollars") == [
         "Bid: " + "_" * 12 + " dollars"]
+
+
+def test_bonds_equal_to_the_contract_price():
+    import fitz
+    d = fitz.open()
+    pg = d.new_page()
+    pg.insert_textbox(
+        fitz.Rect(72, 110, 540, 700),
+        "GENERAL CONDITIONS\n6.01 Performance, Payment, and Other Bonds\n"
+        "A. Contractor shall furnish a performance bond and a payment "
+        "bond, each in an amount at least equal to the Contract Price, as "
+        "security for the faithful performance and payment of all of "
+        "Contractor's obligations under the Contract.", fontsize=11)
+    res = ap.answer("Are performance and payment bonds required?",
+                    ap.sources(d, None, "b.pdf"), use_ai=False)
+    assert res["direct"]["kind"] == "value"
+    assert res["direct"]["headline"] == "at least equal to the Contract Price"

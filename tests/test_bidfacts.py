@@ -615,3 +615,159 @@ def test_question_set_report_shows_answer_page_badge():
     said = ar.spoken(res[3])
     assert said == f"Liquidated damages, $1,000 per day (Book.pdf p. " \
                    f"{at['ld']})."
+
+
+# ---- round 8: what the real books got wrong (made-up twins of the pages) ----
+def test_alternates_listed_on_a_unit_price_bid_form():
+    # item, quantity, unit, words, blanks - under "Additive Alternate Bid
+    # Items" at the foot of the schedule
+    f = _facts(
+        "BID FORM - UNIT PRICE\n00311-4\nRiver Road Force Main\n"
+        "1.\n239\nLF\n6\" PVC Force Main\n________\n________\n$______\n"
+        "$______\n2.\n20\nLF\n6\" Gravity Sewer\n________\n________\n"
+        "$______\n$______\n3.\n1\nEA\n4\" Cap\n________\n________\n$______\n"
+        "$______\n4.\n2\nEA\n6\" Plug Valve\n________\n________\n"
+        "$______\n$______\n5.\n30\nLF\nAsphalt Drive\n________\n"
+        "________\n$______\n$______\nTOTAL OF BID: $__________\n"
+        "Additive Alternate Bid Items\nThe following bid items will be "
+        "utilized at the discretion of the Owner. These costs SHOULD NOT "
+        "be included as part of the total Base Bid.\n"
+        "1.\n1\nLS\nElm St. Pump Station\nWetwell Lining\n_________\n"
+        "_________\n$_____\n$_____\n2.\n1\nLS\nElm St. Pump Station\n"
+        "Polymer Wetwell\n_________\n_________\n$_____\n$_____\n"
+        "3.\n1\nLS\nOak St. Pump\nStation Wetwell Lining\n_________\n"
+        "_________\n$_____\n$_____\nTOTAL OF ALTERNATES: $__________")
+    a = f["alternates"]
+    assert a["status"] == ANSWERED and a["value"] == "3 alternates"
+    assert a["answer"].startswith("3 additive alternates: 1: Elm St. Pump "
+                                  "Station Wetwell Lining")
+    assert a["page"] == 0
+    assert f["unit_prices"]["status"] == ANSWERED
+    assert f["unit_prices"]["answer"].startswith("Yes")
+
+
+def test_alternates_as_headings_on_the_bid_form():
+    f = _facts(
+        "SECTION 00300\nBID FORM\nBID SCHEDULE\nTotal Lump Sum Base Bid\n"
+        "$ ____________\nDEDUCTIVE ALTERNATES\nThe award shall be "
+        "determined using the Total Amount Base Bid in combination with "
+        "either Deductive Alternate No. 1 or Deductive Alternate No. 2 as "
+        "chosen by the OWNER.",
+        "SECTION 00300\nBID FORM\n \nDEDUCTIVE ALTERNATE NO. 1 \n(Required) "
+        "\n1. \nRemove the following work:  All labor necessary for the "
+        "demolition of drying beds #2 and #3 pertaining to Deductive \n"
+        "Alternate No. 1 as specified. \n \nDeduct Amount $ ____________ \n"
+        " \nDEDUCTIVE  ALTERNATE NO. 2 \n(Required) \n1. \nAll work "
+        "included in Deductive Alternate No. 1 plus the following: Remove "
+        "the new digesters. \n \nDeduct Amount $ ____________ \n")
+    a = f["alternates"]
+    assert a["status"] == ANSWERED
+    assert a["answer"].startswith("2 deductive alternates")
+    assert a["page"] == 1
+    texts = [s["value"] for s in a["sources"]]
+    assert any("drying beds" in x for x in texts)
+    assert any("digesters" in x for x in texts)
+    # the sentence that wrapped ("...Deductive / Alternate No. 1 as
+    # specified") is not a third heading
+    assert len(a["sources"]) == 2
+
+
+def test_no_alternates_is_still_none():
+    f = _facts("BID FORM\nBase Bid: $________\nNo alternates are "
+               "requested for this project. The Owner may consider an "
+               "alternate method of shoring.")
+    assert f["alternates"]["status"] == MISSING
+
+
+def test_blank_on_the_bid_form_beats_day_counts_elsewhere():
+    f = _facts(
+        "BID FORM\n1.5 The undersigned Bidder agrees to commence work on "
+        "the date of the Notice to Proceed and shall fully complete the "
+        "Work within ________ (Bidder to insert) calendar days.",
+        "SECTION 01 77 00 CLOSEOUT PROCEDURES\nSubmit a written request "
+        "for inspection a minimum of 5 days before the date the Work will "
+        "be completed.",
+        "SECTION 01 79 00 DEMONSTRATION AND TRAINING\nSchedule training "
+        "at least 10 days before Substantial Completion of the Work.")
+    t = f["contract_time"]
+    assert t["status"] == BLANK and t["page"] == 0
+    assert "You fill in" in t["answer"]
+
+
+def test_the_agreements_time_is_not_buried_in_other_day_counts():
+    f = _facts(
+        "AGREEMENT\n4.03 The Work will be substantially complete within "
+        "170 days after the date when the Contract Times commence to run, "
+        "and completed and ready for final payment within 180 days after "
+        "the date when the Contract Times commence to run.",
+        "GENERAL CONDITIONS\nContractor shall submit the schedule within "
+        "15 days after the stated scheduled date of completion of each "
+        "activity. Engineer will review within 30 days after completion "
+        "of the submittal. Complete corrective work within 14 days.")
+    t = f["contract_time"]
+    assert t["status"] == ANSWERED
+    assert t["answer"].startswith("170 days to Substantial Completion, "
+                                  "180 days to final completion")
+    assert {s["page"] for s in t["sources"]} == {0}
+
+
+def test_bid_security_not_the_two_percent_of_a_revised_bid():
+    f = _facts(
+        "INVITATION FOR BIDS\nEach Bid must be accompanied by a Bid Bond "
+        "in an amount of five percent (5%) of the total Bid.",
+        "INSTRUCTIONS TO BIDDERS\nBid security shall be a bid bond in the "
+        "amount of 5% of the Bid.",
+        "INSTRUCTIONS TO BIDDERS\nRevised Bids which result in an increase "
+        "in excess of two percent (2%) of the original Bid must have the "
+        "Bid guaranty adjusted accordingly.")
+    b = f["bid_bond"]
+    assert b["status"] == ANSWERED and b["value"] == "5%"
+
+
+def test_retainage_not_the_states_tax_withholding():
+    f = _facts(
+        "AGREEMENT\nProgress payments: the Owner shall retain ten percent "
+        "(10%) of each progress payment as retainage until the Work is "
+        "complete.",
+        "SUPPLEMENTARY CONDITIONS\nThe State Tax Commission requires the "
+        "Owner to withhold 2% of each payment to a nonresident contractor, "
+        "over and above the retainage.",
+        "SPECIAL PROVISIONS\nWithholding on payments to nonresident "
+        "taxpayers: the Owner shall withhold 7% of payments to "
+        "corporations and 5% to individuals.")
+    r = f["retainage"]
+    assert r["status"] == ANSWERED and r["value"] == "10%", r["answer"]
+
+
+def test_builders_risk_named_a_paragraph_before_the_words():
+    f = _facts(
+        "GENERAL CONDITIONS\nProperty Insurance: 5.6. Unless otherwise "
+        "provided in the Supplementary Conditions, CONTRACTOR shall "
+        "purchase and maintain property insurance upon the Work at the "
+        "site in the amount of the full replacement cost thereof. This "
+        "insurance shall: 5.6.1. include the interests of OWNER and "
+        "CONTRACTOR; 5.6.2. be written on a Builder's Risk \"all-risk\" "
+        "policy form.",
+        "SUPPLEMENTARY CONDITIONS\nAutomobile Liability: $500,000. "
+        "Builder's Risk or All Risk Insurance: Full Contract Value of the "
+        "insurable portions of the Work Flood Insurance: as required.")
+    b = f["builders_risk"]
+    assert b["status"] == ANSWERED and b["value"] == "Contractor"
+    assert "full Contract Value of the insurable portions of the Work" in \
+        b["answer"]
+
+
+def test_unit_price_schedule_past_the_first_page_of_the_form():
+    f = _facts(
+        "BID FORM\nARTICLE 3 - BASIS OF BID\n3.01 Lump Sum Bids: Bidder "
+        "will complete the Work for the following lump sum price, "
+        "together with any Unit Prices indicated in Paragraph 3.02: "
+        "$__________",
+        "3.02 Unit Price Bids\nBidder will perform the following Work at "
+        "the indicated unit prices:\nItem No. Description Unit Estimated "
+        "Quantity Bid Unit Price Bid Amount\n1 Mobilization LS 1 $ $\n"
+        "2 Silt fence LF 400 $ $\n3 Rock excavation CY 50 $ $\n"
+        "4 Topsoil SY 900 $ $\nTotal of All Unit Price Bid Items $")
+    u = f["unit_prices"]
+    assert u["status"] == ANSWERED and u["answer"].startswith("Yes"), \
+        u["answer"]

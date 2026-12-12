@@ -6677,6 +6677,12 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             else:
                 msg = f"Exported {os.path.basename(str(target))}"
             self._flash(msg)
+            # scans have no text to put in a workbook: say so, instead
+            # of handing over an empty sheet without a word (Dec 11)
+            scans = list(getattr(out, "scanned", ()) or ())
+            if fmt == "xlsx" and scans:
+                QMessageBox.information(self, "Export", acrobat.scan_note(
+                    scans, self._view.doc.page_count if self._view else 0))
         n = self._view.doc.page_count
         self._in_background("Export", f"Exporting {n} pages...", jobs[fmt],
                             done)

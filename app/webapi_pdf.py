@@ -407,6 +407,22 @@ def pages_reverse(path, out):
     return _save(doc, out)
 
 
+def export_excel(path, out):
+    """File > Export To > Excel, as the desktop does it (acrobat.py):
+    ruled tables on their own sheets, every other page's text in its rows
+    and columns. {"sheets", "scanned" (pages from 1 with no text), "note"
+    (what to tell the person about them, or "")}."""
+    from . import acrobat
+    doc = _doc(path)
+    n = acrobat.export_excel(doc, out)
+    scanned = list(n.scanned)
+    note = acrobat.scan_note(scanned, doc.page_count) if scanned else ""
+    return {"sheets": int(n), "scanned": scanned,
+            "empty": bool(scanned) and len(scanned) >= doc.page_count,
+            "note": note.replace("Document > Make Searchable (OCR)",
+                                 "Make Searchable (OCR)")}
+
+
 def word_count(path):
     from . import pageclean
     got = pageclean.word_count(_doc(path))
@@ -481,5 +497,6 @@ webapi.CALLS.update({
     "pages_straighten": pages_straighten,
     "compare_overlay": compare_overlay, "toolset_read": toolset_read,
     "pages_reverse": pages_reverse, "word_count": word_count,
+    "export_excel": export_excel,
     "tags_get": tags_get, "tag_picture": tag_picture, "tags_set": tags_set,
 })

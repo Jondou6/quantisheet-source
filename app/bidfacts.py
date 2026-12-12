@@ -309,6 +309,7 @@ class _Book:
     def __init__(self, texts, report):
         self.n = len(texts)
         self.flat = [_flat(t) for t in texts]
+        self.texts = [str(t or "") for t in texts]
         self.report = report
         self.where = report.get("where") or [""] * self.n
         self.front = front_pages(texts, report)
@@ -494,6 +495,31 @@ def _clause(t, a, b, back=200, fwd=140):
     return cut, (b + m.end() if m else hi)
 
 
+_T_FORM = re.compile(r"\bbid\s+form\b|form\s+of\s+(?:bid|proposal)|"
+                     r"\bproposal\b|\bagreement\b|\bbid\s+schedule\b", re.I)
+_T_FORM_NOT = re.compile(r"general\s+conditions|supplement\w+\s+"
+                         r"(?:general\s+)?conditions|instructions|"
+                         r"information\s+for\s+bidders|special\s+"
+                         r"(?:conditions|provisions)", re.I)
+_T_CLAUSE = re.compile(
+    r"substantial(?:ly)?\s+complet|contract\s+times?\b|time\s+(?:of|for)"
+    r"\s+completion|(?:fully|entirely)\s+complete|complet\w+\s+(?:of\s+)?"
+    r"(?:the\s+)?(?:entire\s+|whole\s+)?(?:work|project)\b|ready\s+for"
+    r"\s+final\s+payment", re.I)
+
+
+def _t_strong(book, p, clause, n):
+    """Is this where a book states its contract time: the bid form or the
+    Agreement, or a clause worded as the contract time, and a length a
+    job can have (under 30 days is a notice period, not a contract)."""
+    if n < 30:
+        return False
+    head = book.sec(p) + " " + book.flat[p][:200]
+    if _T_FORM.search(head) and not _T_FORM_NOT.search(head):
+        return True
+    return bool(_T_CLAUSE.search(clause))
+
+
 def contract_time(book):
     key = "contract_time"
     got, blanks = [], []          # (what, n, kind, src)
@@ -536,6 +562,7 @@ def contract_time(book):
                         re.search(r"notice\s+to\s+proceed", pre[-260:],
                                   re.I))
             got.append({"what": what, "n": n, "kind": kind, "from": ntp,
+                        "strong": _t_strong(book, p, cl, n),
                         "src": _src(book, p, t, m.start(), m.end(),
                                     f"{n} {kind}")})
         for m in _T_BLANK.finditer(t):
@@ -545,9 +572,21 @@ def contract_time(book):
                 continue
             kind = " ".join((m.group("kind") or m.group("kind2")
                              ).lower().split())
-            blanks.append({"kind": kind, "src": _src(
-                book, p, t, m.start(), m.end(), "")})
+            blanks.append({"kind": kind,
+                           "strong": _t_strong(book, p, t[a:b], 999),
+                           "src": _src(book, p, t, m.start(), m.end(), "")})
+    # The bid form and the Agreement state the contract time. A day count
+    # elsewhere that merely sits near the word "complete" ("5 days before
+    # requesting inspection", "15 days after the scheduled date") is not
+    # it: when a strong place speaks, only strong places are heard.
+    if any(g["strong"] for g in got):
+        got = [g for g in got if g["strong"]]
+    elif any(b["strong"] for b in blanks):
+        got = []
+    elif got and all(g["n"] < 30 for g in got) and blanks:
+        got = []
     if not got and blanks:
+        blanks.sort(key=lambda b: not b["strong"])
         b = blanks[0]
         t = book.flat[b["src"]["page"]]
         ntp = " They run from the Notice to Proceed." if re.search(
@@ -768,6 +807,32 @@ _BB_NONE = re.compile(r"(?:no\s+bid\s+(?:bond|security)\s+(?:is\s+|will\s+be"
                       r"\s+)?not\s+(?:be\s+)?required)", re.I)
 
 
+_BB_REVISE = re.compile(r"in\s+excess\s+of|increase[sd]?\b|revis\w+|"
+                        r"adjust\w+|decrease[sd]?\b", re.I)
+
+
+def _most(got):
+    """The percentage said on at least two pages when every other one is
+    said on a single page - else None (a real disagreement)."""
+    pages = {}
+    for g in got:
+        if g.get("pct") is not None:
+            pages.setdefault(g["pct"], set()).add(g["src"]["page"])
+    rank = sorted(pages.items(), key=lambda kv: -len(kv[1]))
+    if len(rank) > 1 and len(rank[0][1]) >= 2 and len(rank[1][1]) == 1:
+        return rank[0][0]
+    return None
+
+
+def _first_pct(got):
+    seen, out = set(), []
+    for g in got:
+        if g.get("pct") is not None and g["pct"] not in seen:
+            seen.add(g["pct"])
+            out.append(g)
+    return out
+
+
 def bid_bond(book):
     key = "bid_bond"
     got = []
@@ -791,6 +856,10 @@ def bid_bond(book):
                 if _BB_NOT.search(between) or _BB_NOT.search(
                         t[m.end():m.end() + 50]):
                     continue
+                if _BB_REVISE.search(t[max(a, m.start() - 120):
+                                       m.end() + 60]):
+                    continue      # "an increase in excess of two percent
+                                  # (2%) ... must have the guaranty adjusted"
                 base = _BB_BASE.search(t, m.end(), m.end() + 80)
                 of = " ".join(base.group(1).lower().split()) if base else \
                     "bid"
@@ -806,8 +875,13 @@ def bid_bond(book):
         if g["src"] not in srcs:
             srcs.append(g["src"])
     if len(pcts) > 1:
+        top = _most(got)
+        if top is not None:
+            got = [g for g in got if g.get("pct") == top]
+            pcts = {top}
+    if len(pcts) > 1:
         said = "; ".join(f"{_g(g['pct'])}% (page {g['src']['page'] + 1})"
-                         for g in got if g.get("pct") is not None)
+                         for g in _first_pct(got))
         return _fact(key, CHECK, "The book gives more than one amount: " +
                      said + ".", "", srcs[0], srcs[:6],
                      "Check the Instructions to Bidders.")
@@ -1016,6 +1090,12 @@ _RT_UPTO = re.compile(r"up\s+to|not\s+(?:to\s+)?exceed(?:ing)?|not\s+more\s+"
                       r"retained|may\s+withhold", re.I)
 
 
+_RT_TAX = re.compile(r"\btax(?:es|payers?|ation|able)?\b|non-?\s?residents?|"
+                     r"department\s+of\s+revenue|tax\s+commission|over\s+and"
+                     r"\s+above\s+the\s+retain|income|payroll|\bwages?\b|"
+                     r"internal\s+revenue", re.I)
+
+
 def retainage(book):
     key = "retainage"
     got, notes = [], []
@@ -1046,6 +1126,11 @@ def retainage(book):
                 gap = t[min(rm.end(), m.end()):max(rm.start(), m.start())]
                 if len(gap) > 170:
                     continue
+                if _RT_TAX.search(t[max(0, min(rm.start(), m.start()) - 260):
+                                    max(rm.end(), m.end()) + 200]):
+                    continue      # the state's 2% / 7% tax withholding on
+                                  # nonresidents, "over and above the
+                                  # retainage"
                 tail = t[m.end():m.end() + 130]
                 if v >= 50:
                     # "90 percent of Work completed (with the balance
@@ -1203,6 +1288,48 @@ def insurance(book):
     return _missing(book, key)
 
 
+_BR = re.compile(r"builder['\u2019]?s['\u2019]?[\s-]+risk|\ball[\s-]+risk\b",
+                 re.I)
+_BR_WHO = re.compile(
+    r"\b(owner|contractor)\s+(?:shall|will|must|is\s+(?:required\s+)?to)\s+"
+    r"(?:purchase|provide|procure|carry|obtain|secure|maintain|take\s+out|"
+    r"furnish|effect)[^.;]{0,90}?(?:property|builder['\u2019]?s['\u2019]?"
+    r"[\s-]+risk|all[\s-]+risk|fire)\s+(?:and\s+\w+\s+)?insurance", re.I)
+_BR_AMT = re.compile(
+    r"builder['\u2019]?s['\u2019]?[\s-]+risk(?:\s+or\s+all[\s-]+risk)?\s+"
+    r"insurance\s*:\s*((?:full|100\s*%|one\s+hundred)(?:[^.:;]{4,80}?"
+    r"\bwork|[^.:;]{4,80}?(?:value|price|cost|sum)))\b", re.I)
+
+
+def _br_who(book):
+    """(who, source, amount) when the conditions say who buys the property
+    insurance that is written as builder's risk: EJCDC's "CONTRACTOR
+    shall purchase and maintain property insurance upon the Work ... This
+    insurance shall ... be written on a Builder's Risk 'all-risk' form"
+    names the party a paragraph before the words "builder's risk"."""
+    who, amount = None, ""
+    for p in book.front:
+        t = book.flat[p]
+        for m in _BR.finditer(t):
+            near = None
+            for w in _BR_WHO.finditer(t, max(0, m.start() - 1300),
+                                      min(len(t), m.end() + 300)):
+                if near is None or abs(w.start() - m.start()) < abs(
+                        near.start() - m.start()):
+                    near = w
+            if near and who is None:
+                who = (near.group(1).capitalize(), _src(
+                    book, p, t, near.start(), near.end(),
+                    near.group(1).capitalize()))
+        a = _BR_AMT.search(t)
+        if a and not amount:
+            amount = " ".join(a.group(1).split())
+            amount = amount[0].lower() + amount[1:]
+    if who is None:
+        return None
+    return who[0], who[1], amount
+
+
 def builders_risk(book):
     key = "builders_risk"
     it = book.items.get("builders_risk") or {}
@@ -1227,6 +1354,16 @@ def builders_risk(book):
         return _fact(key, CHECK, "The book says the Owner in one place and "
                      "the Contractor in another.", "", srcs[0], srcs[:6],
                      "The Supplementary Conditions usually govern.")
+    if not who:
+        found = _br_who(book)
+        if found:
+            name, src, amount = found
+            ans = f"The {name} carries builder's risk."
+            if amount:
+                ans += f" Amount: {amount}."
+            if ded:
+                ans += f" Deductible {ded}."
+            return _fact(key, ANSWERED, ans, name, src, [src] + srcs[:5])
     secs = it.get("sections") or []
     if secs or srcs:
         s = srcs[0] if srcs else {"page": secs[0]["start"], "section":
@@ -1320,37 +1457,102 @@ def allowances(book):
 
 _ALT_HEAD = re.compile(r"(?P<kind>add(?:itive)?|deduct(?:ive)?)?\s*alternates?"
                        r"(?:\s+bid)?(?:\s+items?)?\s*:?", re.I)
-_ALT_ROW = re.compile(r"(?:^|\s)(\d{1,2})\.\s+(?:\d{5}\s+)?([A-Z][^$_]{2,70}?)"
-                      r"\s+(?:LS|EA|LF|SF|SY|CY|TON|L\.S\.)?\s*\d*\s*\$\s*_{2,}")
+_UNIT = r"(?:LS|EA|LF|SF|SY|CY|TON|TONS|GAL|VF|L\.S\.|EACH)"
+_ALT_ROW = re.compile(
+    r"(?:^|\s)(\d{1,2})\.\s+(?:\d{5}\s+)?(?:[\d,.]+\s+" + _UNIT + r"\s+)?"
+    r"([A-Z][^$_]{2,70}?)\s+(?:" + _UNIT + r"\s*\d*\s*)?(?:_{3,}|\$\s*_{2,})")
+# "DEDUCTIVE ALTERNATE NO. 1" / "Alternate No. 2: Solar array" on a line
+# of its own: the bid form's (or Section 01 23 00's) heading for one.
+# "...pertaining to Deductive\nAlternate No. 1 as specified" is a sentence
+# that wrapped, not a heading: what follows the number starts in lower
+# case.
+_ALT_LINE = re.compile(
+    r"^[ \t]*(?:(add|deduct)\w*[ \t]+)?alternate[ \t]+(?:bid[ \t]+)?"
+    r"(?:(?:no\.?|number|#)[ \t]*)?(\d{1,2}|[A-H])\b[ \t]*[:.\-–]?[ \t]*"
+    r"(.*)$", re.I | re.M)
+
+
+def _alt_headings(book, pages):
+    """{number: {"kind", "text", "v"}} from the headings."""
+    out = {}
+    for p in pages:
+        raw = book.texts[p]
+        for m in _ALT_LINE.finditer(raw):
+            rest = m.group(3).strip()
+            if rest and (rest[0].islower() or rest[0] in ",;)"):
+                continue
+            head = raw[m.start():m.end()]
+            if not rest and not head.strip().isupper() and not re.search(
+                    r"alternate\s+(?:no|number|#)", head, re.I):
+                continue
+            # the words under it: "(Required) 1. Remove the following..."
+            tail = _flat(raw[m.end():m.end() + 700])
+            body = rest if len(rest) > 12 else (rest + " " + tail).strip()
+            body = re.sub(r"^(?:\((?:required|optional)\)\s*)?(?:1\.\s+)?",
+                          "", body, flags=re.I)
+            body = re.split(r"\s+(?:(?:ADD|DEDUCT)\w*\s+)?ALTERNATE\s+"
+                            r"(?:NO\.?|NUMBER|#)\s*\w+|\s+(?i:deduct|add)"
+                            r"\s+(?i:amount)|\s*\$\s*_{2,}|\s+_{3,}",
+                            body)[0]
+            body = re.sub(r"^(?:Remove|Add|Delete)\s+the\s+following\s+"
+                          r"work:\s*", "", body)
+            end = _SENT_END.search(body)
+            desc = body[:end.start() + 1] if end and end.start() < 150 \
+                else body[:150]
+            if len(desc) < len(body):
+                desc = desc[:desc.rfind(" ")] + " ..." if not end or \
+                    end.start() >= 150 else desc
+            desc = desc.strip(" .") if not desc.endswith("...") else desc
+            if not desc and not m.group(1):
+                continue
+            no = m.group(2).upper()
+            kind = (m.group(1) or "").lower()
+            cur = out.get(no)
+            if cur and len(cur["text"]) >= len(desc):
+                cur["kind"] = cur["kind"] or kind
+                continue
+            out[no] = {"kind": kind or (cur or {}).get("kind", ""),
+                       "text": desc, "v": {
+                           "page": p, "where": book.sec(p),
+                           "quote": _tidy(head.strip() + " " + tail[:260]),
+                           "text": f"Alternate {no}: {desc}"}}
+    return out
 
 
 def alternates(book):
     key = "alternates"
     it = book.items.get("alternates") or {}
     nums = _numbered(it)
+    pages = sorted(set(book.front) | {
+        p for k in ("alternates", "bid_forms")
+        for s in (book.items.get(k) or {}).get("sections") or []
+        if s.get("how") != "with bid"
+        for p in range(s["start"], min(s["end"], book.n - 1) + 1)})
+    if not nums:
+        nums = _alt_headings(book, pages)
     rows = {}
     if not nums:
         # the bid form's own list under "Additive Alternate Bid Items":
-        # "1. 02500 Paving LS 1 $____" ... "TOTAL OF ALTERNATES"
-        for s in it.get("sections") or []:
-            for p in range(s["start"], min(s["end"], book.n - 1) + 1):
-                t = book.flat[p]
-                for h in re.finditer(r"(add(?:itive)?|deduct(?:ive)?)\s+"
-                                     r"alternates?(?:\s+bid)?(?:\s+items?)?",
-                                     t, re.I):
-                    end = re.search(r"total\s+of\s+(?:all\s+)?alternates|"
-                                    r"total\s+alternates|signature|"
-                                    r"respectfully", t[h.end():], re.I)
-                    seg = t[h.end():h.end() + (end.start() if end else 900)]
-                    for r in _ALT_ROW.finditer(seg):
-                        rows.setdefault((p, r.group(1)), {
-                            "kind": h.group(1).lower(), "text": " ".join(
-                                r.group(2).split()),
-                            "v": {"page": p, "where": book.sec(p),
-                                  "quote": seg[max(0, r.start() - 10):
-                                               r.end() + 20],
-                                  "text": f"Alternate {r.group(1)}: " +
-                                  " ".join(r.group(2).split())}})
+        # "1. 02500 Paving LS 1 $____" or "1. 1 LS Wetwell Lining ____"
+        # ... "TOTAL OF ALTERNATES"
+        for p in pages:
+            t = book.flat[p]
+            for h in re.finditer(r"(add(?:itive)?|deduct(?:ive)?)\s+"
+                                 r"alternates?(?:\s+bid)?(?:\s+items?)?",
+                                 t, re.I):
+                end = re.search(r"total\s+of\s+(?:all\s+)?alternates|"
+                                r"total\s+alternates|signature|"
+                                r"respectfully", t[h.end():], re.I)
+                seg = t[h.end():h.end() + (end.start() if end else 900)]
+                for r in _ALT_ROW.finditer(seg):
+                    rows.setdefault((p, r.group(1)), {
+                        "kind": h.group(1).lower(), "text": " ".join(
+                            r.group(2).split()),
+                        "v": {"page": p, "where": book.sec(p),
+                              "quote": _tidy(seg[max(0, r.start() - 10):
+                                                 r.end() + 20]),
+                              "text": f"Alternate {r.group(1)}: " +
+                              " ".join(r.group(2).split())}})
         nums = {no: x for (_p, no), x in rows.items()}
     if not nums:
         return _fact(key, MISSING, "None listed in this book.", "", None,
@@ -1377,6 +1579,17 @@ _LUMP = re.compile(r"lump[\s-]+sum|stipulated\s+sum|single\s+(?:lump\s+)?"
                    r"(?:price|sum)|base\s+bid", re.I)
 
 
+# "1. 239 LF 6-inch force main ____ ____ $____": item, quantity, unit
+_UP_ROW2 = re.compile(r"(?:^|\s)\d{1,3}\.?\s+[\d,]+(?:\.\d+)?\s+" + _UNIT +
+                      r"\s+\S", re.I)
+_UP_UNIT = re.compile(r"\s" + _UNIT + r"\s", re.I)
+_UP_HEAD = re.compile(
+    r"unit\s+price\s+bids?\b|at\s+the\s+(?:indicated|following|stated)\s+"
+    r"unit\s+prices|(?:estimated|est\.?|approx\w*)\s+quantit\w+[^.]{0,80}"
+    r"unit\s+price|unit\s+price[^.]{0,60}(?:estimated|est\.?)\s+quantit|"
+    r"bid\s+unit\s+price", re.I)
+
+
 def unit_prices(book):
     """Yes only for a real unit-price bid schedule: numbered Unit Price
     items, a bid form titled or laid out by unit prices. The words "unit
@@ -1395,23 +1608,45 @@ def unit_prices(book):
                      _vsrc(book, v0), [_vsrc(book, x["v"])
                                        for x in nums.values()][:12])
     for s in forms:
-        rows, first = 0, None
-        for p in range(s["start"], min(s["end"], book.n - 1) + 1):
-            k = len(_UP_ROW.findall(book.flat[p]))
+        rows, first, headed = 0, None, False
+        # the schedule can run a few pages past where the form's section
+        # was seen to end (Textile Court: form from p. 28, schedule 29-30)
+        for p in range(s["start"], min(s["end"] + 4, book.n - 1) + 1):
+            t = book.flat[p]
+            k = len(_UP_ROW.findall(t)) + len(_UP_ROW2.findall(t))
+            if _UP_HEAD.search(t):
+                # "Unit Price Bids" over a table: its unit column counts
+                k = max(k, len(_UP_UNIT.findall(t)) if len(
+                    _UP_UNIT.findall(t)) >= 3 else k)
+                headed = headed or k >= 1
             if k and first is None:
                 first = p
             rows += k
         titled = bool(re.search(r"unit\s+price", s.get("title") or "", re.I))
-        if rows >= 3 or (titled and rows >= 1) or (titled and first is None
-                                                   and s["end"] > s["start"]):
+        if rows >= 3 or ((titled or headed) and rows >= 1) or (
+                titled and first is None and s["end"] > s["start"]):
             p = first if first is not None else s["start"]
-            m = _UP_ROW.search(book.flat[p])
+            m = _UP_ROW.search(book.flat[p]) or _UP_ROW2.search(
+                book.flat[p]) or _UP_HEAD.search(book.flat[p])
             src = _src(book, p, book.flat[p], m.start(), m.end()) if m else \
                 {"page": p, "section": book.sec(p), "quote": s.get(
                     "title") or "", "value": ""}
             return _fact(key, ANSWERED, "Yes: the bid form is a unit-price "
                          "schedule (" + _pages(s["start"], s["end"]) + ").",
                          "unit-price bid form", src, [src])
+    # a schedule on a front page no bid-form section was seen to cover
+    for p in book.front:
+        t = book.flat[p]
+        k = len(_UP_ROW.findall(t)) + len(_UP_ROW2.findall(t))
+        head = _UP_HEAD.search(t)
+        if head and len(_UP_UNIT.findall(t)) >= 3:
+            k = max(k, len(_UP_UNIT.findall(t)))
+        if (head and k >= 3) or k >= 5:
+            m = head or _UP_ROW.search(t) or _UP_ROW2.search(t)
+            src = _src(book, p, t, m.start(), m.end())
+            return _fact(key, ANSWERED, "Yes: the bid form has a unit-price "
+                         f"schedule (page {p + 1}).", "unit-price bid form",
+                         src, [src])
     none = None
     for p in book.front:
         m = re.search(r"unit\s+prices?\s*:\s*(?:none|not\s+(?:used|"

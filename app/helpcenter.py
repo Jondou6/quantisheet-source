@@ -987,6 +987,11 @@ tut("exports", "Working together", "Export: Excel, Word, CAD and images",
     3, "Get drawings, markups and quantities into other programs.",
     ["File > <b>Export To</b>: Word, Excel, PowerPoint, web page, text, "
      "AutoCAD DXF (this page), PDF/A, PNG or JPEG images.",
+     "<b>Export To > Excel</b> keeps the page's rows and columns: a "
+     "table drawn with lines gets its own sheet, and a report with no "
+     "lines (a check register, a job cost report) goes on the Text sheet "
+     "with real numbers and dates. A scanned page has no text - run "
+     "Document > <b>Make Searchable (OCR)</b> first.",
      "Quantities: Takeoff tab > <b>Export Quantities (CSV)</b> or "
      "<b>Link Quantities to Excel</b> (the workbook updates when the "
      "takeoff changes).",

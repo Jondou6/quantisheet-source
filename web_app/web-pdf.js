@@ -220,6 +220,16 @@
       await write("qr_add", { page: page(), url: url.trim(), caption: caption.trim(), where: pick });
       await draw(); say("QR code added to page " + (page() + 1) + ". It's part of the page, with a link over it.");
     }));
+    // Export to Excel (Dec 11): the desktop's File > Export To > Excel
+    // (acrobat.export_excel), the workbook saved to this device.
+    on(top, "excel", () => run(async () => {
+      say("Reading the pages…");
+      const r = await call("export_excel", { out: "/job/export.xlsx" });
+      if (r.empty) return say(r.note, true);
+      const name = ((W().name && W().name()) || "document.pdf").replace(/\.pdf$/i, "") + ".xlsx";
+      download(await window.QSPy.readFile("/job/export.xlsx"), name, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      say("Saved " + name + (r.note ? ". " + r.note : "."), !!r.note);
+    }));
     on(top, "words", () => run(async () => {
       const text = prompt("Link every place these words appear (e.g. SEE A-501):");
       if (!text || text.trim().length < 2) return;
@@ -408,8 +418,9 @@
     top.innerHTML = btn("Delete Blank Pages", { a: "blank" }) + btn("Trim White Margins", { a: "trim" }) +
       btn("Find Duplicate Pages", { a: "dup" }) + btn("Reverse Page Order", { a: "rev" }) + btn("Straighten Scanned Pages", { a: "straight" }) +
       btn("Compare Revisions…", { a: "compare", title: "This PDF against another issue of the same set: what was added, removed and changed" }) + btn("Word Count", { a: "words" }) +
+      btn("Export to Excel", { a: "excel", title: "A report or a table in this PDF as an Excel workbook, in its rows and columns" }) +
       btn("Read Aloud", { a: "read", title: "The page read out by this device's own voice" });
-    body.innerHTML = "<p>Tidy a scanned or combined set: take out blank sheets and repeated pages, crop away empty white borders, put a set scanned backwards in order, or turn scanned pages that went through the scanner crooked level. Undo in the editing tools takes a change back.</p>";
+    body.innerHTML = "<p>Tidy a scanned or combined set: take out blank sheets and repeated pages, crop away empty white borders, put a set scanned backwards in order, or turn scanned pages that went through the scanner crooked level. Undo in the editing tools takes a change back.</p><p><b>Export to Excel</b> saves a report or a table in this PDF as a workbook, in its rows and columns.</p>";
     const list = (ps) => ps.map((p) => p + 1).join(", ");
     on(top, "blank", () => run(async () => {
       const r = await call("pages_blank", {});

@@ -674,33 +674,128 @@ def _col(n):
     return s
 
 
-def _xlsx_sheet(rows):
-    xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-           '<worksheet xmlns="http://schemas.openxmlformats.org/'
-           'spreadsheetml/2006/main"><sheetData>']
+# characters XML can't hold: one of them in a cell and Excel says the
+# workbook is damaged (a PDF's text can carry them)
+_XML_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
+# 1,234.50  $1,234.50  .00  -12  (1,234.50): a number as a report prints it
+_NUM = re.compile(r"-?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)?(?:\.[0-9]+)?")
+_PAREN = re.compile(r"\(\$?[0-9,]*\.[0-9]{2}\)")
+
+
+def _number(v):
+    """(number as Excel wants it, style) for a cell that is a number,
+    else None. Style 1 is money (two decimals, thousands commas)."""
+    t = v
+    neg = False
+    if _PAREN.fullmatch(t):            # (1,234.50): an accounting minus
+        t, neg = t[1:-1], True
+    elif t.endswith("-") and "." in t:     # 1,234.50-
+        t, neg = t[:-1], True
+    if t.startswith("-$"):
+        t = "-" + t[2:]
+    elif t.startswith("$"):
+        t = t[1:]
+    if not t or not t.isascii() or not _NUM.fullmatch(t) or \
+            not any(ch.isdigit() for ch in t):
+        return None
+    num = t.replace(",", "")
+    # 00101, 081113: codes, not numbers - the leading zeros stay
+    # (outside review via Chief, Nov 7 - M8)
+    if re.match(r"^-?0\d", num):
+        return None
+    if len(num.replace("-", "").replace(".", "")) > 15:
+        return None                    # Excel keeps 15 digits: stay text
+    money = bool(re.search(r"\.\d\d$", num))
+    if num.startswith("."):
+        num = "0" + num
+    elif num.startswith("-."):
+        num = "-0" + num[1:]
+    if neg:
+        num = num[1:] if num.startswith("-") else "-" + num
+    return num, (1 if money else 0)
+
+
+_DATE = re.compile(r"(\d{1,2})([-/])(\d{1,2})\2(\d{4})")
+
+
+def _date(v):
+    """(Excel day number, style) for 12-11-2026 or 12/11/2026 (month
+    first, a four-digit year), else None."""
+    m = _DATE.fullmatch(v)
+    if not m:
+        return None
+    try:
+        day = datetime.date(int(m.group(4)), int(m.group(1)),
+                            int(m.group(3)))
+    except ValueError:
+        return None
+    n = (day - datetime.date(1899, 12, 30)).days
+    if n < 61:                     # before March 1900 Excel counts wrong
+        return None
+    return str(n), (2 if m.group(2) == "-" else 3)
+
+
+def _xlsx_sheet(rows, dates=False):
+    body = []
+    wide = {}
     for r, row in enumerate(rows, 1):
-        xml.append(f'<row r="{r}">')
+        body.append(f'<row r="{r}">')
         for c, value in enumerate(row):
             ref = f"{_col(c)}{r}"
-            v = str(value or "").strip()
+            v = _XML_BAD.sub("", str("" if value is None else value)).strip()
             if len(v) > 32767:     # Excel's cell limit (L5)
                 v = v[:32700] + " … (cut: Excel holds 32,767 characters)"
-            num = v.replace(",", "").replace("$", "")
-            # 00101, 081113: codes, not numbers - the leading zeros stay
-            # (outside review via Chief, Nov 7 - M8)
-            if re.fullmatch(r"-?\d+(\.\d+)?", num) and \
-                    not re.match(r"^-?0\d", num):
-                xml.append(f'<c r="{ref}"><v>{num}</v></c>')
+            num = _number(v) or (dates and _date(v)) or None
+            if num:
+                st = f' s="{num[1]}"' if num[1] else ""
+                body.append(f'<c r="{ref}"{st}><v>{num[0]}</v></c>')
             elif v:
-                xml.append(f'<c r="{ref}" t="inlineStr"><is><t xml:space='
-                           f'"preserve">{escape(v)}</t></is></c>')
-        xml.append("</row>")
+                body.append(f'<c r="{ref}" t="inlineStr"><is><t xml:space='
+                            f'"preserve">{escape(v)}</t></is></c>')
+            if v and r <= 2000:
+                wide[c] = max(wide.get(c, 0), len(v))
+        body.append("</row>")
+    xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+           '<worksheet xmlns="http://schemas.openxmlformats.org/'
+           'spreadsheetml/2006/main">']
+    if wide:                       # columns wide enough to read
+        xml.append("<cols>")
+        for c in sorted(wide)[:16384]:
+            w = min(60, max(9, wide[c] + 2))
+            xml.append(f'<col min="{c + 1}" max="{c + 1}" width="{w}" '
+                       'customWidth="1"/>')
+        xml.append("</cols>")
+    xml.append("<sheetData>")
+    xml.extend(body)
     xml.append("</sheetData></worksheet>")
     return "".join(xml)
 
 
-def write_xlsx(path, sheets):
-    """sheets: [(name, rows)] -> a basic .xlsx Excel can open."""
+_STYLES = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+           '<styleSheet xmlns="http://schemas.openxmlformats.org/'
+           'spreadsheetml/2006/main"><numFmts count="2"><numFmt '
+           'numFmtId="164" formatCode="mm\\-dd\\-yyyy"/><numFmt numFmtId="165" '
+           'formatCode="mm/dd/yyyy"/></numFmts><fonts count="1"><font><sz val="11"/>'
+           '<name val="Calibri"/></font></fonts><fills count="2"><fill>'
+           '<patternFill patternType="none"/></fill><fill><patternFill '
+           'patternType="gray125"/></fill></fills><borders count="1">'
+           '<border><left/><right/><top/><bottom/><diagonal/></border>'
+           '</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" '
+           'fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4">'
+           '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+           '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" '
+           'applyNumberFormat="1"/>'
+           '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" '
+           'applyNumberFormat="1"/>'
+           '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" '
+           'applyNumberFormat="1"/></cellXfs><cellStyles count="1">'
+           '<cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+           '</styleSheet>')
+
+
+def write_xlsx(path, sheets, dates=False):
+    """sheets: [(name, rows)] -> a basic .xlsx Excel can open. With
+    `dates`, 12-11-2026 and 12/11/2026 become real Excel dates."""
     sheets = sheets or [("Sheet1", [["(no data)"]])]
     names = []
     for name, _ in sheets:
@@ -717,7 +812,9 @@ def write_xlsx(path, sheets):
                    'Extension="xml" ContentType="application/xml"/><Override '
                    'PartName="/xl/workbook.xml" ContentType="application/vnd.'
                    'openxmlformats-officedocument.spreadsheetml.sheet.main+xml'
-                   '"/>' + "".join(
+                   '"/><Override PartName="/xl/styles.xml" ContentType="'
+                   'application/vnd.openxmlformats-officedocument.'
+                   'spreadsheetml.styles+xml"/>' + "".join(
                        f'<Override PartName="/xl/worksheets/sheet{i + 1}.xml" '
                        'ContentType="application/vnd.openxmlformats-'
                        'officedocument.spreadsheetml.worksheet+xml"/>'
@@ -744,28 +841,219 @@ def write_xlsx(path, sheets):
                        f'<Relationship Id="rId{i + 1}" Type="http://schemas.'
                        'openxmlformats.org/officeDocument/2006/relationships/'
                        f'worksheet" Target="worksheets/sheet{i + 1}.xml"/>'
-                       for i in range(len(sheets))) + "</Relationships>")
+                       for i in range(len(sheets))) +
+                   f'<Relationship Id="rId{len(sheets) + 1}" Type="http://'
+                   'schemas.openxmlformats.org/officeDocument/2006/'
+                   'relationships/styles" Target="styles.xml"/>'
+                   "</Relationships>")
+        z.writestr("xl/styles.xml", _STYLES)
         for i, (_, rows) in enumerate(sheets):
-            z.writestr(f"xl/worksheets/sheet{i + 1}.xml", _xlsx_sheet(rows))
+            z.writestr(f"xl/worksheets/sheet{i + 1}.xml", _xlsx_sheet(rows, dates))
     return path
 
 
+# ---- a page's text in its rows and columns (Dec 11) -------------------------
+# A report printed to PDF (a check register, a job cost report, a price
+# list) has no ruled lines, so find_tables() finds nothing and every word
+# used to land on its own row in one column (a customer's check register,
+# Dec 11). Here the words are put back in rows by where they sit down the
+# page, and in columns by the white gaps that run down the page.
+
+_BINS = 2                  # histogram bins per point across the page
+
+
+def _page_rows(page):
+    """[[(x0, x1, text), ...], ...]: the page's rows top to bottom, each a
+    list of runs left to right. Words closer than a wide gap are one run
+    (a cell's words), a wide gap starts the next run."""
+    try:
+        words = page.get_text("words")
+    except Exception:                                  # noqa: BLE001
+        return []
+    words = [w for w in words if str(w[4]).strip()]
+    if not words:
+        return []
+    words.sort(key=lambda w: ((w[1] + w[3]) / 2, w[0]))
+    lines = []                 # [center, height, [words]]
+    for w in words:
+        yc, h = (w[1] + w[3]) / 2, max(1.0, w[3] - w[1])
+        for ln in reversed(lines[-6:]):
+            if abs(yc - ln[0]) <= 0.45 * min(h, ln[1]):
+                ln[2].append(w)
+                break
+        else:
+            lines.append([yc, h, [w]])
+    rows = []
+    for _, _, ws in lines:
+        ws.sort(key=lambda w: w[0])
+        runs = []
+        for w in ws:
+            h = max(1.0, w[3] - w[1])
+            if runs and w[0] - runs[-1][1] <= 0.6 * h:
+                runs[-1][1] = max(runs[-1][1], w[2])
+                runs[-1][2] += " " + w[4]
+            else:
+                runs.append([w[0], w[2], w[4]])
+        rows.append([tuple(r) for r in runs])
+    return rows
+
+
+def _gaps(hist):
+    """The white gaps between covered stretches of `hist`, as (start, end)
+    bins; the margins left and right are not gaps."""
+    out, start, seen = [], None, False
+    for i, n in enumerate(hist):
+        if n:
+            if start is not None and seen and i - start >= _BINS:
+                out.append((start, i))
+            start, seen = None, True
+        elif start is None:
+            start = i
+    return out
+
+
+def _page_hist(rows, width):
+    """How many table rows cover each bin across the page. A table row is
+    one with two or more runs; a run that reaches across a gap nearly
+    every other row keeps clear (a title, a long note) is left out."""
+    n = int(width * _BINS) + 2
+    table = [r for r in rows if len(r) > 1]
+    hist = [0] * n
+
+    def span(run):
+        a = max(0, min(n - 1, int(run[0] * _BINS)))
+        b = max(a + 1, min(n, int(run[1] * _BINS + 0.999)))
+        return a, b
+    for r in table:
+        for run in r:
+            a, b = span(run)
+            for i in range(a, b):
+                hist[i] += 1
+    few = max(1, len(table) // 10) if len(table) >= 4 else 0
+    if few:
+        low = _gaps([0 if v <= few else v for v in hist])
+        for r in table:
+            for run in r:
+                a, b = span(run)
+                if any(a < g0 and b > g1 for g0, g1 in low):
+                    for i in range(a, b):
+                        hist[i] -= 1
+    return hist
+
+
+def _lay_out(rows, seps):
+    """The rows as lists of cells: a run goes in the column it sits in (by
+    its middle; one that reaches over a gap, by its left edge)."""
+    out = []
+    for r in rows:
+        cells = {}
+        for x0, x1, text in r:
+            mid = (x0 + x1) / 2
+            crosses = any(x0 < s < x1 for s in seps)
+            at = x0 + 0.5 if crosses else mid
+            c = sum(1 for s in seps if s <= at)
+            cells[c] = (cells[c] + " " + text) if c in cells else text
+        out.append([cells.get(c, "") for c in range(max(cells) + 1)]
+                   if cells else [])
+    return out
+
+
+def text_grid(doc, pages=None):
+    """[(page index, [cells])]: the text of the pages laid out in rows and
+    columns. Pages that follow each other with the same columns share
+    them, so a report's pages line up in one sheet."""
+    out = []
+    group = []                 # [(page index, rows)] sharing columns
+    hist, ngaps, width = None, 0, None
+
+    def flush():
+        if not group:
+            return
+        seps = [(a + b) / 2 / _BINS for a, b in _gaps(hist)]
+        for pno, rows in group:
+            for cells in _lay_out(rows, seps):
+                if cells:
+                    out.append((pno, cells))
+        group.clear()
+
+    for pno in (range(doc.page_count) if pages is None else pages):
+        page = doc[pno]
+        rows = _page_rows(page)
+        if not rows:
+            continue
+        w = page.rect.width
+        h = _page_hist(rows, w)
+        own = len(_gaps(h))
+        if group and width == w:
+            both = [a + b for a, b in zip(hist, h)]
+            n = len(_gaps(both))
+            if n >= max(ngaps, own):
+                hist, ngaps = both, n
+                group.append((pno, rows))
+                continue
+        flush()
+        hist, ngaps, width = h, own, w
+        group.append((pno, rows))
+    flush()
+    return out
+
+
+def scan_note(scanned, total=0):
+    """What to tell the person when pages had no text to export."""
+    n = len(scanned)
+    if total and n >= total:
+        what = "This PDF is a scan (pictures of the pages)" if total > 1 \
+            else "This page is a scan (a picture of the page)"
+        what += ", so there was no text to put in Excel."
+    else:
+        pages = ", ".join(str(p) for p in scanned[:12]) + \
+            (" and more" if n > 12 else "")
+        what = (f"Page {pages} is a scan" if n == 1 else
+                f"{n} pages are scans ({pages})") + \
+            " with no text, so nothing from " + \
+            ("it" if n == 1 else "them") + " is in the workbook."
+    return what + ("\n\nUse Document > Make Searchable (OCR) to read the "
+                   "scan, then export to Excel again.")
+
+
+class _Count(int):
+    """The number of sheets written, with `scanned`: the pages (from 1)
+    that are scans with no text to export."""
+    scanned = ()
+
+
 def export_excel(doc, path):
-    """Excel (.xlsx): every table found in the PDF on its own sheet. If no
-    tables are found, one sheet with the text, line by line."""
+    """Excel (.xlsx): every ruled table found in the PDF on its own sheet,
+    and the text of every other page on a Text sheet, in the rows and
+    columns it has on the page. The count returned carries `.scanned`,
+    the pages that are pictures with no text (OCR them first)."""
     sheets = []
+    rest, scanned = [], []
     for pno, page in enumerate(doc):
-        for n, rows in enumerate(_tables(page), 1):
+        found = _tables(page)
+        for n, rows in enumerate(found, 1):
             sheets.append((f"Page {pno + 1} Table {n}", rows))
-    if not sheets:
-        rows = []
-        for pno, page in enumerate(doc):
-            for line in page.get_text().splitlines():
-                if line.strip():
-                    rows.append([pno + 1, line])
-        sheets = [("Text", [["Page", "Text"]] + rows)]
-    write_xlsx(path, sheets)
-    return len(sheets)
+        if not found:
+            if page.get_text().strip():
+                rest.append(pno)
+            elif page.get_images():
+                scanned.append(pno + 1)
+    grid = text_grid(doc, rest)
+    if grid or not sheets:
+        if any(len(cells) > 1 for _, cells in grid):
+            # in columns: the sheet is the page, as it reads on paper
+            rows = [cells for _, cells in grid]
+        else:
+            rows = [["Page", "Text"]] + [[pno + 1] + cells
+                                         for pno, cells in grid]
+        if not grid and scanned:
+            rows.append(["", scan_note(scanned, len(doc)).replace(
+                "\n\n", " ")])
+        sheets.append(("Text", rows))
+    write_xlsx(path, sheets, dates=True)
+    n = _Count(len(sheets))
+    n.scanned = tuple(scanned)
+    return n
 
 
 # ---- combine ------------------------------------------------------------------
