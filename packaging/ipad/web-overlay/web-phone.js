@@ -1,13 +1,13 @@
 // QuantiSheet on the web - the phone layout (a screen under 700 px wide).
 //
-// The iPad's layout (web-tablet.js, Adobe Acrobat's arrangement) brought
+// The iPad's layout (web-tablet.js) brought
 // down to a phone, with the same tools, names, order and icons (Roger,
 // Dec 7: "Do the phone that way. We need consistency"):
 //   * a 44 px bar on top: thumbnails, find, page up / page / page down,
 //     Fit and More
 //   * one slim row of icon tabs along the bottom: Open, Edit, Save PDF,
 //     Fill & Sign, Takeoff and More tools (Estimate, Service, Bid Tools
-//     and Calculators, in a sheet - as Acrobat's own "More tools")
+//     and Calculators, in a sheet)
 //   * zoom out / in in a small pill on the page's lower right, styled as
 //     the iPad's (and pinch, and a double tap)
 //   * Edit on: the iPad's tool rail, laid along the bottom in the tabs'
@@ -31,7 +31,7 @@
   // the website's toolbar order: the first five on the bottom row, the
   // rest in More tools
   const VIEW = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
-                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebBidPrep", "qsWebPdf", "qsWebCalc"];
+                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebBidPrep", "qsWebRfi", "qsWebField", "qsWebCount", "qsWeb3D", "qsWebSite", "qsWebChat", "qsWebPdf", "qsWebCalc"];
   const MAIN = 5;
   const SHAPES = ["rect", "ellipse", "line", "arrow"];
   // the icons, shared with the iPad's layout (web-tablet.js)
@@ -64,6 +64,12 @@
     qsWebService: SVG("<path d='M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 0-2-2z'/>"),
     qsWebBid: SVG("<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4V3h6v1M8 10h8M8 14h8M8 18h5'/>"),
     qsWebBidPrep: SVG("<path d='M6 3h9l3 3v15H6z'/><path d='M9 9l1.5 1.5L13 8M9 14l1.5 1.5L13 13M15 9h0M15 14h0'/>"),
+    qsWebField: SVG("<path d='M4 7h3l2-3h6l2 3h3v12H4z'/><circle cx='12' cy='13' r='4'/>"),
+    qsWebRfi: SVG("<path d='M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z'/><path d='M12 7v4M12 13.5h0'/>"),
+    qsWebCount: SVG("<circle cx='12' cy='12' r='7'/><path d='M12 5v14M5 12h14'/>"),
+    qsWeb3D: SVG("<path d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/><path d='M4 7.5l8 4.5 8-4.5M12 12v9'/>"),
+    qsWebChat: SVG("<path d='M4 5h16v11h-9l-5 4v-4H4z'/><path d='M8 9h8M8 12.5h5'/>"),
+    qsWebSite: SVG("<path d='M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z'/><path d='M9 3v15M15 6v15'/>"),
     qsWebPdf: SVG("<path d='M7 3h7l4 4v14H7z'/><path d='M14 3v4h4M10 12h5M10 16h5'/>"),
     qsWebCalc: SVG("<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M8 6h8v4H8zM8 14h1M12 14h1M16 14h0M8 18h1M12 18h1'/>")
   };
@@ -416,7 +422,7 @@
     if (job) job.after(save);
     // More tools while editing too: Bid Prep, Bid Tools, PDF Tools and
     // the rest were out of reach in Edit (Dec 8 testing)
-    const more = el("button", "qsEditMore", "More tools", "Bid Prep, Estimate, Service, Bid Tools, PDF Tools, Calculators", openTools);
+    const more = el("button", "qsEditMore", "More tools", "Bid Prep, RFI Pin, Estimate, Service, Bid Tools, PDF Tools, Calculators", openTools);
     more.className = "qsPhoneOnly";
     more.dataset.qsShort = "More";      // seven to a row: "More tools" was cut
     bar.appendChild(more);

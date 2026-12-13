@@ -1,10 +1,10 @@
 // QuantiSheet on the web - the iPad layout (700 to 1199 px wide, or up
 // to 1366 px on a touch screen: an iPad upright or on its side).
 //
-// Laid out the way Adobe Acrobat lays out an iPad, with QuantiSheet's own
+// Laid out for an iPad, with QuantiSheet's own
 // tools, names and takeoff workflow:
-//   * one row along the top: the thumbnails button where Acrobat has its
-//     home button, then the website's tools as plain words, in the
+//   * one row along the top: the thumbnails button on the left,
+//     then the website's tools as plain words, in the
 //     website's order (Open, Edit, Save PDF, Fill & Sign, Takeoff,
 //     Estimate, Service, Bid Tools); search, save and the >> menu small
 //     at the right
@@ -69,7 +69,7 @@
       // (not the >> menu's rows: at 44 px wide their names were cut to
       // "Pri", "Pre Mo"... on Roger's iPad, Dec 7)
       T + "#toolbarContainer .toolbarButton:not(.labeled){height:44px!important;width:44px;min-width:44px}" +
-      // the words: plain text, no boxes (as Acrobat's Edit, Export, Fill & Sign)
+      // the words: plain text, no boxes (Edit, Export, Fill & Sign)
       T + "#toolbarViewerRight>button{height:44px!important;padding:0 10px!important;margin:0!important;" +
       "border:0!important;border-radius:8px!important;background:transparent!important;" +
       "color:#1d2b29!important;font:500 16px system-ui,-apple-system,sans-serif!important;" +

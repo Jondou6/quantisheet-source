@@ -116,6 +116,39 @@
       window.QSTakeoff.useKey("file:" + fileName + ":" +
                               (doc ? doc.numPages : 0) + ":" + fp);
     }
+    if (sampleWanted) sampleReady();
+  }
+
+  // ---- the practice drawing (Dec 11: a visitor with no PDF can measure
+  // a room or a wall in two clicks). A made-up floor plan in the build
+  // (sample/practice-floor-plan.pdf, made by build_web_app.py), opened
+  // with its scale already set. Nothing is fetched from anywhere else.
+  const SAMPLE_NAME = "Practice floor plan (made up).pdf";
+  const SAMPLE_SCALE = { page: 0, all: true, ppu: 18, unit: "ft",
+                         name: "1/4\" = 1'-0\" (practice drawing)" };
+  let sampleWanted = false;
+  function openSample(app) {
+    sampleWanted = true;
+    nextName = SAMPLE_NAME;
+    const url = new URL("../../sample/practice-floor-plan.pdf", document.baseURI).href;
+    Promise.resolve(app.open({ url })).catch((e) => {
+      sampleWanted = false;
+      nextName = null;
+      console.error("sample:", e);
+      tell("The practice drawing couldn't be opened.");
+    });
+  }
+  function sampleReady() {
+    sampleWanted = false;
+    const t = window.QSTakeoff;
+    if (!t) return;
+    // the scale is set unless this browser already has one for it (the
+    // visitor's own measurements on it are kept)
+    const d = t.data();
+    if (!d.scales.length) t.load({ scales: [SAMPLE_SCALE], marks: d.marks });
+    if (t.open) t.open();
+    tell("A made-up practice drawing, scale 1/4\" = 1'-0\" already set. " +
+         "Pick Length or Area in the takeoff panel and click on the plan.");
   }
 
   function cleanName(name) {
@@ -263,6 +296,83 @@
     else app.eventBus.dispatch("openfile", { source: window });
   }
 
+  // ---- Christmas (Dec 12) --------------------------------------------------
+  // "Merry Christmas" in green with a Santa hat on that line, and "Jesus is
+  // the Reason For The Season" under it, on the first screen from Dec 1 to
+  // Jan 6 on the device's own calendar, as on quantisheet.com (chief, Dec 12:
+  // the hat on the Merry Christmas line only, never on the QuantiSheet name
+  // or icon). It goes away by itself on Jan 7 and comes back on Dec 1.
+  // To take it out for good: set XMAS_ON to false (one line).
+  const XMAS_ON = true;
+  const XMAS_GREEN = "#1f6b3a";               // quantisheet.com's .xmas-greet
+  function christmas(d) {
+    if (!XMAS_ON) return false;
+    d = d || new Date();
+    return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+  }
+  // the hat itself: red, with a white brim and bobble, drawn (no picture
+  // file, so it is the same in the website and inside the apps)
+  function santaHat(width) {
+    // a canvas: nothing is loaded, and it is sharp on any screen
+    const height = Math.round(width * 40 / 48), dpr = window.devicePixelRatio || 1;
+    const c = document.createElement("canvas");
+    c.width = Math.round(width * dpr);
+    c.height = Math.round(height * dpr);
+    c.style.width = width + "px";
+    c.style.height = height + "px";
+    c.setAttribute("aria-hidden", "true");
+    c.className = "qsSantaHat";
+    const g = c.getContext("2d");
+    if (!g) return c;
+    g.scale(width * dpr / 48, width * dpr / 48);   // drawn on a 48 x 40 grid
+    g.lineWidth = 1;
+    // the red cone, its tip flopping over to the right
+    const cone = new Path2D("M5 31 C7 18 15 6 28 5 C36 4.5 42 9 42 17 C42 21 40 24 39 25 " +
+                            "C38 19 35 15 31 15 C33 21 36 26 39 31 Z");
+    g.fillStyle = "#c8102e"; g.strokeStyle = "#8f0b20";
+    g.fill(cone); g.stroke(cone);
+    g.strokeStyle = "#e2405a"; g.lineWidth = 2; g.lineCap = "round";
+    g.stroke(new Path2D("M14 13 C18 9 23 7 28 7"));
+    // the white fur brim and the bobble
+    g.lineWidth = 1; g.fillStyle = "#ffffff"; g.strokeStyle = "#c9d3d1";
+    const brim = new Path2D("M6.5 28 H37.5 A4.5 4.5 0 0 1 37.5 37 H6.5 A4.5 4.5 0 0 1 6.5 28 Z");
+    g.fill(brim); g.stroke(brim);
+    g.beginPath(); g.arc(40, 27, 5, 0, Math.PI * 2); g.fill(); g.stroke();
+    return c;
+  }
+  // the two lines under the title; the hat sits on the end of "Merry
+  // Christmas" (inside the line's own box, so it never reaches the toolbar
+  // or the status bar); nothing outside the season
+  function christmasLines() {
+    if (!christmas()) return null;
+    const phone = window.innerWidth < 700;      // a phone: a little smaller
+    const box = document.createElement("div");
+    box.id = "qsXmas";
+    box.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:2px;" +
+      "margin-top:" + (phone ? 6 : 10) + "px;max-width:100%";
+    const merry = document.createElement("div");
+    merry.id = "qsXmasMerry";
+    merry.style.cssText = "position:relative;display:inline-block;white-space:nowrap;" +
+      "font:600 " + (phone ? 19 : 23) + "px system-ui,-apple-system,sans-serif;" +
+      "letter-spacing:-0.015em;line-height:1.2;color:" + XMAS_GREEN +
+      ";padding-right:" + (phone ? 14 : 16) + "px";
+    merry.appendChild(document.createTextNode("Merry Christmas"));
+    const size = phone ? 24 : 30;
+    const hat = santaHat(size);
+    hat.id = "qsXmasHat";
+    hat.style.cssText += ";position:absolute;right:" + (phone ? -10 : -12) + "px;top:" +
+      Math.round(-size * 0.45) + "px;transform:scaleX(-1) rotate(-14deg);pointer-events:none";
+    merry.appendChild(hat);
+    const reason = document.createElement("div");
+    reason.id = "qsXmasReason";
+    reason.textContent = "Jesus is the Reason For The Season";
+    reason.style.cssText = "font:600 " + (phone ? 15 : 18) + "px system-ui,-apple-system,sans-serif;" +
+      "letter-spacing:-0.01em;line-height:1.25;color:" + XMAS_GREEN + ";text-align:center";
+    box.append(merry, reason);
+    return box;
+  }
+  window.QSXmas = { on: christmas, hat: santaHat };
+
   // the first screen: one big button, and what happens to the file
   function welcome(app, show) {
     let box = document.getElementById("qsWelcome");
@@ -275,7 +385,9 @@
     box.id = "qsWelcome";
     box.style.cssText = "position:fixed;inset:32px 0 0 0;z-index:90000;" +
       "display:flex;flex-direction:column;align-items:center;" +
-      "justify-content:center;gap:14px;padding:24px;text-align:center;" +
+      // "safe": when a short phone can't fit it all, it starts at the top
+      // and scrolls, never cut off above the screen
+      "justify-content:safe center;overflow-y:auto;gap:14px;padding:24px;text-align:center;" +
       "background:#f6f8f7;color:#1d2b29;font:15px system-ui,sans-serif";
     const h = document.createElement("div");
     // "QuantiSheet Web" and the build's version (Roger, Dec 7: so the
@@ -291,6 +403,7 @@
     h.appendChild(ver);
     const v = buildVersion();
     if (v) ver.textContent = "Version " + v;
+    const xmas = christmasLines();
     const p = document.createElement("div");
     p.textContent = "Open a plan, set its scale and measure lengths, " +
       "areas and counts - or add text, drawing and pictures and save " +
@@ -302,6 +415,17 @@
     b.style.padding = "0 22px";
     b.style.background = "#0e6a60";
     b.style.color = "#fff";
+    // no PDF to hand: a made-up practice drawing, its scale set
+    const sample = button("qsWebSampleBig", "Try Sample Floor Plan",
+                          "Open a made-up practice drawing with its scale " +
+                          "already set, to try measuring", () => openSample(app));
+    sample.style.height = "40px";
+    sample.style.padding = "0 18px";
+    sample.style.margin = "0";
+    const sampleNote = document.createElement("div");
+    sampleNote.id = "qsWebSampleNote";
+    sampleNote.textContent = "A practice drawing (made up): measure a room or a wall in two clicks.";
+    sampleNote.style.cssText = "color:#4d5f5c;font-size:12px;margin-top:-8px";
     const note = document.createElement("div");
     note.textContent = "Your PDF stays on this device. Nothing is uploaded.";
     note.style.cssText = "color:#4d5f5c;font-size:13px;max-width:30em";
@@ -313,10 +437,14 @@
     const calc = button("qsWebCalcBig", "Calculators", "Concrete, block, roofing, rebar, steel, " +
                         "earthwork, drywall, paint and the other calculators - no PDF needed",
                         () => window.QSCalc && window.QSCalc.open && window.QSCalc.open(0));
+    // a site from an address, no PDF needed (web-site.js, Dec 12)
+    const site = button("qsWebSiteBig", "Aerial Site Takeoff", "A free aerial photo of a site by address, " +
+                        "measured for paving, striping, lawn care and snow - no PDF needed",
+                        () => window.QSSite && window.QSSite.open && window.QSSite.open("photo"));
     const tools = document.createElement("div");
     tools.id = "qsWelcomeTools";
     tools.style.cssText = "display:flex;flex-wrap:wrap;justify-content:center;gap:10px";
-    for (const t of [calc, svc]) {
+    for (const t of [calc, svc, site]) {
       t.style.height = "44px";            // a finger's size
       t.style.padding = "0 16px";
       t.style.margin = "0";
@@ -330,7 +458,16 @@
     dev.id = "qsWelcomeDeveloper";
     dev.textContent = "\u00a9 2026 " + DEVELOPER;
     dev.style.cssText = "color:#4d5f5c;font-size:12px";
-    box.append(h, p, b, tools, note, src, dev);
+    box.append(h);
+    if (xmas) box.append(xmas);
+    box.append(p, b, sample, sampleNote, tools, note, src, dev);
+    // nothing on it is squeezed when it has to scroll: it scrolls instead
+    if (!document.getElementById("qsWelcomeNoShrink")) {
+      const st = document.createElement("style");
+      st.id = "qsWelcomeNoShrink";
+      st.textContent = "#qsWelcome>*{flex-shrink:0}";
+      document.head.appendChild(st);
+    }
     document.body.appendChild(box);
     // this browser's recent jobs (web-jobs.js), when there are any
     if (window.QSJobs && window.QSJobs.fillRecent) window.QSJobs.fillRecent();
@@ -436,6 +573,7 @@
                    stopEditing: () => setEditing(window.PDFViewerApplication, false),
                    setName: (n) => { nextName = n; },
                    sourceUrl: () => sourceUrl(),
+                   openSample: () => openSample(window.PDFViewerApplication),
                    developer: DEVELOPER };
 
   function tell(text) {

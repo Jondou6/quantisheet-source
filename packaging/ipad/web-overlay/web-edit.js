@@ -11,7 +11,7 @@
 //   Text     tap words of the PDF to change them (or empty paper to add
 //            new text); drag them to move them; clear the box to delete.
 //            On a phone (web-phone.js's layout) a tap picks the words
-//            first, as Acrobat does: a box with a handle at each corner,
+//            first: a box with a handle at each corner,
 //            and Edit / Delete above it. Drag the box to move the words,
 //            a corner to make them bigger or smaller, tap the box (or
 //            Edit) to type. One finger still scrolls the page with Text on.
@@ -2184,7 +2184,7 @@
   QSEdit.openPages = openPages;
 
   // ---- one page moved: a thumbnail dragged in the side panel ------------
-  // (Roger, Dec 7, on his iPad: drag a thumbnail to reorder, as in Adobe.)
+  // (Roger, Dec 7, on his iPad: drag a thumbnail to reorder.)
   // The same as Pages' Apply with that one move: the edits are baked in,
   // the takeoff follows its pages, and Save PDF writes the new order.
   let moving = false;

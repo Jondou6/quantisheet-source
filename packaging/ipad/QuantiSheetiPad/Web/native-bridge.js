@@ -59,7 +59,10 @@
   // w6j's bottom row and pushing Set Scale / Calibrate off an iPhone SE.
   const P = "html:root body.qsPhone:not(:has(#qsMoreTools)) ";
   const TOUCH_CSS =
-    "#qsWebOpenBig,#qsWebServiceBig,#qsWebCalcBig{min-height:44px!important}" +
+    "#qsWebOpenBig,#qsWebServiceBig,#qsWebCalcBig,#qsWebSampleBig,#qsWebSiteBig{min-height:44px!important}" +
+    // w7t's newer toolbar buttons copy Bid Tools' look but not its height:
+    // 29 pt on a 13-inch iPad on its side (run 49045173213, Dec 13)
+    "#qsWebRfi,#qsWebChat,#qsWeb3D,#qsWebField,#qsWebSite,#qsWebCount{min-height:44px!important;box-sizing:border-box}" +
     // w6p's PDF Tools copies Bid Tools' look but not its height: 29 pt on
     // a 13-inch iPad on its side (run 47972411340, Dec 8)
     "#qsWebPdf,#qsWebPdf2,#qsWebBidPrep,#qsWebBidPrep2{min-height:44px!important;box-sizing:border-box}" +

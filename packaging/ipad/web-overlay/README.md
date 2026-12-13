@@ -1,11 +1,12 @@
 # Web files not served by the live site as pinned
 
-Web build 1.1.62-w6v-99d33c5 (zip SHA-256 bc298d5b...569f: the iPhone
-main-tools fix, Calculators on the start screen, Bid Prep, OCR, Password &
-Split, and everything since w6p) is pinned in web-manifest.sha256. These
-are the files that differ from web w6p; fetch_web_bundle.py takes them from
-here and every other file from the live site, checking every hash against
-the manifest.
+Web build 1.1.62-w7t-26bdc87 (pdfstudio-construction main at 26bdc87, PR 141;
+zip SHA-256 4075de89...f644: every calculator in Estimate > More tools >
+Calculators, the green Christmas greeting with the hat on "Merry Christmas",
+and everything merged since w6v) is pinned in web-manifest.sha256. Every
+file of that build except pdfjs/ and pyodide/ is kept here (they are
+unchanged from w6v); fetch_web_bundle.py takes these from here and the rest
+from the live site, checking every hash against the manifest.
 
-When this build is live: delete this folder and re-pin to the live hashes
+When this build is live: delete these files and re-pin to the live hashes
 (the live py/app.zip is re-zipped on deploy, so its hash changes).
