@@ -5,7 +5,8 @@
 //
 //   1 bid forms  2 insurance  3 liquidated damages  4 builder's risk
 //   5 allowances  6 alternates  8 unit prices: what was found, on which
-//   page - tap a page to go there; not found is said in red
+//   page - tap a page to go there; not found is said in red; each
+//   item's answer in a line, and the next step when there is none
 //   7 Make Contents Clickable: the contents rows become real PDF links to
 //   their sections (Save PDF keeps them)
 (function () {
@@ -17,36 +18,60 @@
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
   function base() { return ((W().name && W().name()) || "spec book.pdf").replace(/\.pdf$/i, ""); }
 
+  // Dec 11 ("more modern ... more professional"): the same look as
+  // the desktop window - each item a card with its name, a Found / Only
+  // mentioned / Not found tag and its answer in a line; a calm banner
+  // for the scanned pages with the button that reads them; one filled
+  // button (the packet), the rest outlined.
   function css() {
     const s = document.createElement("style");
     s.textContent =
-      "#qsBidPrep{position:fixed;inset:0;z-index:200000;background:rgba(20,30,28,.55);display:flex;align-items:center;justify-content:center}" +
-      "#qsBidPrep .box{background:#fff;border-radius:8px;width:min(980px,97vw);height:min(780px,94vh);display:flex;flex-direction:column;" +
-      "font:14px system-ui,-apple-system,sans-serif;color:#1d2b29}" +
-      "#qsBidPrep .hd{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #d5dedc}" +
-      "#qsBidPrep .hd b{font-size:16px;margin-right:auto}" +
-      "#qsBidPrep button{height:32px;padding:0 10px;border:1px solid #0e6a60;border-radius:4px;background:#fff;color:#0e6a60;" +
-      "font:600 13px system-ui,-apple-system,sans-serif;cursor:pointer}" +
-      "#qsBidPrep button.x{background:#0e6a60;color:#fff}" +
+      "#qsBidPrep{position:fixed;inset:0;z-index:200000;background:rgba(15,23,22,.5);display:flex;align-items:center;justify-content:center}" +
+      "#qsBidPrep .box{background:#f6f7f8;border-radius:14px;width:min(1000px,97vw);height:min(800px,94vh);display:flex;flex-direction:column;" +
+      "font:14px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;color:#16181d;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.28)}" +
+      "#qsBidPrep .hd{display:flex;align-items:center;gap:10px;padding:14px 18px 10px;background:#fff}" +
+      "#qsBidPrep .hd .ttl{margin-right:auto;min-width:0}" +
+      "#qsBidPrep .hd b{font-size:19px;letter-spacing:-.01em}" +
+      "#qsBidPrep .hd .bk{color:#5f6470;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      "#qsBidPrep button{height:34px;padding:0 13px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#16181d;" +
+      "font:600 13px system-ui,-apple-system,'Segoe UI',sans-serif;cursor:pointer}" +
+      "#qsBidPrep button:hover{background:#f1f3f5}" +
+      "#qsBidPrep button.main{background:#0e6a60;border-color:#0e6a60;color:#fff}#qsBidPrep button.main:hover{background:#0b5a51}" +
       "#qsBidPrep button:disabled{opacity:.45;cursor:default}" +
-      "#qsBidPrep .top{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px}" +
-      "#qsBidPrep .msg{padding:0 12px 6px;color:#4d5f5c;font-size:13px;min-height:18px}" +
+      "#qsBidPrep .top{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 12px;background:#fff;border-bottom:1px solid #e5e7eb}" +
+      "#qsBidPrep .stats{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 18px 0;font-size:13px;color:#16181d}" +
+      "#qsBidPrep .stats i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}" +
+      "#qsBidPrep .stats .pp{color:#5f6470}" +
+      "#qsBidPrep .msg{padding:8px 18px 6px;color:#5f6470;font-size:13px;min-height:18px}" +
       "#qsBidPrep .msg.warn{color:#b3261e;font-weight:600}" +
-      "#qsBidPrep .body{flex:1;overflow:auto;padding:0 12px 12px;-webkit-overflow-scrolling:touch}" +
-      "#qsBidPrep .warnbox{background:#fad6d2;color:#7a1a14;border-radius:6px;padding:8px 10px;margin:6px 0;font-weight:600}" +
-      "#qsBidPrep .addbox{background:#fff1bd;border-radius:6px;padding:8px 10px;margin:6px 0}" +
-      "#qsBidPrep .item{border:1px solid #d5dedc;border-radius:6px;margin:8px 0;overflow:hidden}" +
-      "#qsBidPrep .item>.t{padding:8px 10px;font-weight:600}" +
-      "#qsBidPrep .item>.t span{font-weight:400;display:block;font-size:13px;margin-top:2px}" +
-      "#qsBidPrep .found>.t{background:#d6f1de}#qsBidPrep .mentioned>.t{background:#fff1bd}#qsBidPrep .notfound>.t{background:#fad6d2;color:#7a1a14}" +
-      "#qsBidPrep .row{display:flex;gap:10px;align-items:flex-start;padding:6px 10px;border-top:1px solid #eef2f1}" +
-      "#qsBidPrep .row .w{flex:1;min-width:0}#qsBidPrep .row .q{color:#5d6d69;font-size:12px;margin-top:2px;overflow-wrap:anywhere}" +
-      "#qsBidPrep .row button.pg{flex:none;min-width:64px}" +
-      "#qsBidPrep details{border-top:1px solid #eef2f1}#qsBidPrep summary{padding:6px 10px;cursor:pointer;color:#0e6a60;font-weight:600}" +
+      "#qsBidPrep .body{flex:1;overflow:auto;padding:0 18px 18px;-webkit-overflow-scrolling:touch}" +
+      "#qsBidPrep .warnbox{background:#fdf3e1;border:1px solid #f0d9a8;border-left:4px solid #b54708;color:#16181d;border-radius:10px;" +
+      "padding:10px 12px;margin:6px 0 10px;font-size:13px}" +
+      "#qsBidPrep .warnbox b{color:#b54708;display:block;font-size:14px}" +
+      "#qsBidPrep .warnbox.err{background:#fdecea;border-color:#f3c4bf;border-left-color:#d92d20}#qsBidPrep .warnbox.err b{color:#b3261e}" +
+      "#qsBidPrep .warnbox button{margin-top:8px}" +
+      "#qsBidPrep .addbox{background:#fdf3e1;border:1px solid #f0d9a8;border-radius:10px;padding:8px 12px;margin:6px 0 10px;font-size:13px}" +
+      "#qsBidPrep .item{background:#fff;border:1px solid #e5e7eb;border-radius:12px;margin:10px 0;overflow:hidden;border-left:4px solid #9aa0ab}" +
+      "#qsBidPrep .item.found{border-left-color:#12865a}#qsBidPrep .item.mentioned{border-left-color:#b54708}#qsBidPrep .item.notfound{border-left-color:#d92d20}" +
+      "#qsBidPrep .item>.t{padding:11px 14px 10px;font-weight:700;font-size:15.5px}" +
+      "#qsBidPrep .item>.t .tag{display:inline-block;vertical-align:2px;margin-left:10px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;" +
+      "background:#e7eaee;color:#5f6470}" +
+      "#qsBidPrep .found>.t .tag{background:#dff3ea;color:#0d6b47}#qsBidPrep .mentioned>.t .tag{background:#fbead2;color:#93390a}" +
+      "#qsBidPrep .notfound>.t .tag{background:#fde0dc;color:#b3261e}" +
+      "#qsBidPrep .item>.t .ans{display:block;font-size:14px;color:#0e6a60;margin-top:3px}" +
+      "#qsBidPrep .item>.t span.sm{font-weight:400;display:block;font-size:12.5px;color:#5f6470;margin-top:2px}" +
+      "#qsBidPrep .row{display:flex;gap:10px;align-items:flex-start;padding:8px 14px;border-top:1px solid #eef0f2}" +
+      "#qsBidPrep .row .w{flex:1;min-width:0}#qsBidPrep .row .q{color:#5f6470;font-size:12.5px;margin-top:2px;overflow-wrap:anywhere}" +
+      "#qsBidPrep .row button.pg{flex:none;min-width:62px;height:28px;border:none;border-radius:999px;background:#e2f1ee;color:#0e6a60}" +
+      "#qsBidPrep .row button.pg:hover{background:#cfe8e3}" +
+      "#qsBidPrep .row.next .w{font-style:italic;color:#5f6470;font-size:13px}" +
+      "#qsBidPrep details{border-top:1px solid #eef0f2}#qsBidPrep summary{padding:8px 14px;cursor:pointer;color:#0e6a60;font-weight:600;font-size:13px}" +
       "@media (max-width: 700px){#qsBidPrep .box{width:100vw;height:100vh;border-radius:0}" +
+      "#qsBidPrep .hd{padding:12px 12px 8px}#qsBidPrep .stats{padding:8px 12px 0}#qsBidPrep .msg{padding:8px 12px 6px}#qsBidPrep .body{padding:0 12px 14px}" +
       // a phone: the buttons in one row that scrolls sideways, so the list has the screen
-      "#qsBidPrep .top{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}#qsBidPrep .top button{flex:none}}" +
-      "@media (pointer: coarse){#qsBidPrep button{min-height:44px;min-width:44px;font-size:15px}#qsBidPrep summary{min-height:44px;line-height:32px}}" +
+      "#qsBidPrep .top{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:0 12px 10px}#qsBidPrep .top button{flex:none}}" +
+      "@media (pointer: coarse){#qsBidPrep button{min-height:44px;min-width:44px;font-size:15px}#qsBidPrep .row button.pg{min-height:44px}" +
+      "#qsBidPrep summary{min-height:44px;line-height:28px}}" +
       // an iPad's top row is full: there Bid Prep is in the >> menu
       "html body.qsTablet #qsWebBidPrep{display:none!important}" +
       "html body.qsPhone #qsWebBidPrep2{display:none!important}" +
@@ -132,18 +157,35 @@
   function pg(p) { return "<button class='pg' data-p='" + Number(p) + "'>p. " + (Number(p) + 1) + "</button>"; }
   function range(a, b) { return a === b ? "page " + (a + 1) : "pages " + (a + 1) + "-" + (b + 1); }
 
+  const TAG = { found: "Found", mentioned: "Only mentioned", "not found": "Not found", "not read": "Not read" };
+
+  // "38 of 511 pages have no text... (scanned: pages 128-165). Anything on..."
+  // -> the first sentence in bold, the rest under it
+  function banner(text, cls, ocr) {
+    // the desktop's menu path means nothing here: the button below is it
+    text = String(text).replace(" (OCR, Document > Make Searchable on Windows)", " (OCR)");
+    const at = text.indexOf(". ");
+    const head = at > 0 ? text.slice(0, at + 1) : text, rest = at > 0 ? text.slice(at + 2) : "";
+    return "<div class='warnbox" + (cls ? " " + cls : "") + "'><b>" + esc(head) + "</b>" + esc(rest) +
+      (ocr ? "<div><button data-a='ocr'>Read the Scanned Pages (OCR)</button></div>" : "") + "</div>";
+  }
+
   function draw(r) {
     const body = box.querySelector(".body");
     let h = "";
-    if (r.error) h += "<div class='warnbox' style='font-size:16px'>" + esc(r.error) + "</div>";
-    if (r.warning) h += "<div class='warnbox'>" + esc(r.warning) + "</div>";
+    const canOcr = !!(r.no_text && r.no_text.length && window.QSOcr && window.QSOcr.open);
+    if (r.error) h += banner(r.error, "err", false);
+    if (r.warning) h += banner(r.warning, "", canOcr);
     for (const a of r.addenda || []) {
       h += "<div class='addbox'><b>" + esc(a.label) + "</b> is in this file (" + range(a.start, a.end) +
-        "): it can change anything below; its hits say so.</div>";
+        "): it can change anything below; lines read inside it say so.</div>";
     }
     for (const it of r.items) {
       const cls = it.status === "found" ? "found" : it.status === "mentioned" ? "mentioned" : "notfound";
-      h += "<div class='item " + cls + "'><div class='t'>" + esc(it.label) + "<span>" + esc(it.summary) + "</span></div>";
+      let note = it.summary || "";
+      if (it.status === "found" && note.indexOf("Found: ") === 0) note = note.charAt(7).toUpperCase() + note.slice(8);
+      h += "<div class='item " + cls + "'><div class='t'>" + esc(it.label) + "<span class='tag'>" + TAG[it.status] + "</span>" +
+        (it.headline ? "<span class='ans'>" + esc(it.headline) + "</span>" : "") + "<span class='sm'>" + esc(note) + "</span></div>";
       for (const s of it.sections) {
         const name = [s.number, s.title].filter(Boolean).join(" ");
         h += "<div class='row'>" + pg(s.start) + "<div class='w'>" + esc(name) + "<div class='q'>" + range(s.start, s.end) +
@@ -154,7 +196,10 @@
           (v.where ? esc(v.where) + ": " : "") + esc(v.quote) + "</div></div></div>";
       }
       if (it.mentions.length) {
-        h += "<details><summary>Also mentioned on " + it.mentions_total + " page(s)</summary>";
+        // all there is for the item: its mentions shown, not folded away
+        const lone = !it.sections.length && !it.values.length;
+        h += "<details" + (lone && it.mentions.length <= 8 ? " open" : "") + "><summary>" + (lone ? "Mentioned on " : "Also mentioned on ") +
+          it.mentions_total + " page(s)</summary>";
         for (const m of it.mentions) {
           h += "<div class='row'>" + pg(m.page) + "<div class='w'>" + esc(m.where || "Mentioned") + "<div class='q'>" +
             esc(m.quote) + "</div></div></div>";
@@ -162,13 +207,16 @@
         if (it.mentions_total > it.mentions.length) h += "<div class='row'><div class='w q'>Showing the first " + it.mentions.length + ".</div></div>";
         h += "</details>";
       }
+      for (const a of it.advice || []) {
+        h += "<div class='row next'>" + (a.page == null ? "" : pg(a.page)) + "<div class='w'>Next step: " + esc(a.text) + "</div></div>";
+      }
       h += "</div>";
     }
     const t = r.toc || { pages: [], entries: [], unlinked: [] };
     if (t.pages.length) {
       const ok = t.entries.length - t.unlinked.length;
-      h += "<div class='item found'><div class='t'>Table of contents<span>" + t.entries.length + " section(s) listed on " +
-        range(t.pages[0], t.pages[t.pages.length - 1]) + "; " + ok + " found in this file can be made clickable " +
+      h += "<div class='item'><div class='t'>Table of contents<span class='ans'>" + t.entries.length + " section(s) listed on " +
+        range(t.pages[0], t.pages[t.pages.length - 1]) + "</span><span class='sm'>" + ok + " found in this file can be made clickable " +
         "(Make Contents Clickable above).</span></div>";
       if (t.unlinked.length) {
         h += "<details><summary>" + t.unlinked.length + " listed but not found in this file (no link)</summary>";
@@ -180,18 +228,23 @@
       }
       h += "</div>";
     } else {
-      h += "<div class='item mentioned'><div class='t'>Table of contents<span>No contents page listing section numbers was found.</span></div></div>";
+      h += "<div class='item'><div class='t'>Table of contents<span class='sm'>No contents page listing section numbers was found.</span></div></div>";
     }
     body.innerHTML = h;
     body.querySelectorAll("button.pg").forEach((b) => { b.onclick = () => goPage(b.dataset.p); });
+    const ocr = body.querySelector("[data-a=ocr]");
+    if (ocr) ocr.onclick = () => { lastKey = ""; close(); window.QSOcr.open(); if (W().tell) W().tell("When the pages are searchable, open Bid Prep again: it reads the book again."); };
     const top = box.querySelector(".top");
     top.querySelector("[data-a=toc]").disabled = !(t.entries.length > t.unlinked.length);
     top.querySelector("[data-a=untoc]").disabled = !t.entries.length;
     const n = { found: 0, mentioned: 0, "not found": 0, "not read": 0 };
     for (const it of r.items) n[it.status]++;
+    const dot = (c, k, w) => "<span><i style='background:" + c + "'></i><b>" + k + "</b> " + w + "</span>";
+    box.querySelector(".stats").innerHTML = dot("#12865a", n.found, "found") + dot("#b54708", n.mentioned, "only mentioned") +
+      dot("#d92d20", n["not found"], "not found") + (n["not read"] ? dot("#d92d20", n["not read"], "not read") : "") +
+      "<span class='pp'>" + r.pages + " page(s) read</span>";
     if (r.error) say(r.error, true);
-    else say("Read " + r.pages + " page(s): " + n.found + " found, " + n.mentioned + " only mentioned, " + n["not found"] +
-      " not found. Every line is words found on a page: check it in the book.", n["not found"] > 0 || !!r.warning);
+    else say("Read " + r.pages + " page(s). Tap a page to open it. Every line is words found on a page: check it in the book.", false);
   }
 
   function key() {
@@ -216,10 +269,11 @@
     if (box) box.remove();
     box = document.createElement("div");
     box.id = "qsBidPrep";
-    box.innerHTML = "<div class='box'><div class='hd'><b>Bid Prep</b><button class='x'>Close</button></div>" +
-      "<div class='top'><button data-a='toc'>Make Contents Clickable</button><button data-a='untoc'>Remove Contents Links</button>" +
-      "<button data-a='pdf'>Bid Prep Packet PDF</button><button data-a='copy'>Copy as Text</button>" +
-      "<button data-a='again'>Read Again</button></div><div class='msg'></div><div class='body'></div></div>";
+    box.innerHTML = "<div class='box'><div class='hd'><div class='ttl'><b>Bid Prep</b><div class='bk'>" + esc(base()) + "</div></div>" +
+      "<button class='x'>Close</button></div>" +
+      "<div class='top'><button class='main' data-a='pdf'>Bid Prep Packet PDF</button><button data-a='toc'>Make Contents Clickable</button>" +
+      "<button data-a='untoc'>Remove Contents Links</button><button data-a='copy'>Copy as Text</button>" +
+      "<button data-a='again'>Read Again</button></div><div class='stats'></div><div class='msg'></div><div class='body'></div></div>";
     document.body.appendChild(box);
     box.querySelector(".x").onclick = close;
     const top = box.querySelector(".top");

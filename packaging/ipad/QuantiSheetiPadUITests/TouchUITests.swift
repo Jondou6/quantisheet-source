@@ -222,10 +222,27 @@ final class TouchUITests: XCTestCase {
         shot("start-screen")
         checkTouchTargets("start screen")
 
+        // web 1.1.62-w7t: Dec 1 to Jan 6 the start screen says "Merry
+        // Christmas" (hat on that line) and "Jesus is the Reason For The
+        // Season", on screen and clear of the status bar
+        let cal = Calendar.current, today = Date()
+        let month = cal.component(.month, from: today), day = cal.component(.day, from: today)
+        if month == 12 || (month == 1 && day <= 6) {
+            let merry = app.staticTexts["Merry Christmas"].firstMatch
+            let reason = app.staticTexts["Jesus is the Reason For The Season"].firstMatch
+            XCTAssertTrue(merry.waitForExistence(timeout: 10), "no Merry Christmas on the start screen")
+            XCTAssertTrue(reason.exists, "no Jesus is the Reason For The Season line")
+            let screen = app.windows.firstMatch.frame
+            note("christmas: merry=\(merry.frame) reason=\(reason.frame) screen=\(screen)")
+            XCTAssertGreaterThan(merry.frame.minY, 50, "Merry Christmas is under the status bar")
+            XCTAssertLessThanOrEqual(merry.frame.maxX, screen.maxX, "Merry Christmas runs off the screen")
+            XCTAssertLessThanOrEqual(reason.frame.maxX, screen.maxX, "the second line runs off the screen")
+        }
+
         XCTAssertTrue(fingerTap("Service tools"), "tap on Service tools did not reach the page")
         shot("after-tap-service-tools")
 
-        // web 1.1.62-w6v: Calculators beside Service tools opens with no PDF
+        // web 1.1.62-w6v and later: Calculators beside Service tools opens with no PDF
         app.terminate(); launch()
         XCTAssertTrue(button("Open a PDF").waitForExistence(timeout: 45))
         sleep(2)
