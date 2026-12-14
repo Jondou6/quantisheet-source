@@ -367,8 +367,9 @@ def run(argv=None):
         w._single_instance = singleinstance.listen(take)
     except Exception:
         logging.getLogger(__name__).debug("ignored error", exc_info=True)
-    if os.environ.get("QUANTISHEET_FINDER_CHECK"):
-        _finder_check(app, w, os.environ["QUANTISHEET_FINDER_CHECK"])
+    _chk = os.environ.get("QUANTISHEET_FINDER_CHECK") or _finder_request()
+    if _chk:
+        _finder_check(app, w, _chk)
     if take is not None and hasattr(app, "set_file_handler"):
         try:                # macOS: files opened from the Finder
             app.set_file_handler(take)
@@ -546,6 +547,23 @@ def _smoke(app, out_path):
 
 
 
+def _finder_request():
+    """The build check can't pass settings through a double-click: in the
+    sandboxed copy, a finder-check.request file in the app's own container
+    home asks for the check (macos-appstore.yml writes it; nobody else
+    can). Returns the result path, or None."""
+    if not os.environ.get("APP_SANDBOX_CONTAINER_ID"):
+        return None
+    req = os.path.join(os.path.expanduser("~"), "finder-check.request")
+    try:
+        with open(req, encoding="utf-8") as f:
+            out = f.read().strip()
+        os.remove(req)
+        return out or None
+    except OSError:
+        return None
+
+
 def _finder_check(app, w, out):
     """Mac App Store build check (macos-appstore.yml, Apple's review of
     Dec 13): this run was started with `open -a QuantiSheet file.pdf`
@@ -571,7 +589,16 @@ def _finder_check(app, w, out):
             t = w.tabs.widget(i)
             tabs.append([getattr(t, "path", None),
                          getattr(getattr(t, "doc", None), "page_count", None)])
+        import platform
+        try:
+            from PySide6 import __version__ as pyside
+            from PySide6.QtCore import qVersion
+            qt = [pyside, qVersion()]
+        except Exception:                                 # noqa: BLE001
+            qt = None
         res = {"asked": seen, "tabs": tabs, "errors": shown,
+               "readable": {p: os.access(p, os.R_OK) for p in seen},
+               "mac": platform.mac_ver()[0], "qt": qt,
                "seconds": round(_t.time() - t0, 1),
                "sandbox": bool(os.environ.get("APP_SANDBOX_CONTAINER_ID"))}
         res["ok"] = bool(seen) and not shown and any(
