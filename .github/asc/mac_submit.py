@@ -37,6 +37,10 @@ def call(method, path, body=None, **params):
     if not ok:
         print("     ", [(e.get("code"), (e.get("detail") or "")[:300])
                         for e in j.get("errors", [])])
+        for e in j.get("errors", []):        # Apple's reasons, if it gives them
+            more = (e.get("meta") or {}).get("associatedErrors")
+            if more:
+                print("      why:", json.dumps(more)[:1500])
     return ok, j
 
 
@@ -96,10 +100,23 @@ def main():
             print(f"NOT submitted: the version has build {v[3]}, "
                   f"confirmed build is {want or '(none)'}")
             return 1
-        # reuse a submission that is still being put together, else a new one
-        subs = submissions(aid, ["READY_FOR_REVIEW"])
-        if subs:
-            sid = subs[0]["id"]
+        # after a rejection the old submission stays open with "unresolved
+        # issues", still holding the version: send that one in again
+        # (Dec 14: a new submission refused the version with a 409).
+        # Otherwise reuse one being put together, else a new one.
+        unresolved = submissions(aid, ["UNRESOLVED_ISSUES"])
+        ready = submissions(aid, ["READY_FOR_REVIEW"])
+        if unresolved:
+            sid = unresolved[0]["id"]
+            print("resubmitting the rejected submission")
+            for r in ready:          # an empty one made by the failed try
+                okr, jr = call("GET", f"/v1/reviewSubmissions/{r['id']}/items")
+                if okr and not jr.get("data"):
+                    call("PATCH", f"/v1/reviewSubmissions/{r['id']}", {
+                        "data": {"type": "reviewSubmissions", "id": r["id"],
+                                 "attributes": {"canceled": True}}})
+        elif ready:
+            sid = ready[0]["id"]
         else:
             ok, j = call("POST", "/v1/reviewSubmissions", {"data": {
                 "type": "reviewSubmissions",
