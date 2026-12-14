@@ -3819,10 +3819,23 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         m.addAction("Clear List", lambda: settings.set("recent", []))
 
     def open_file(self):
-        paths, _ = QFileDialog.getOpenFileNames(
-            self, "Open PDF", "",
-            "PDF (*.pdf);;Zipped set of PDFs (*.zip);;"
-            "Saved email with PDFs attached (*.eml *.msg)")
+        paths = None
+        try:            # Mac App Store copy: the Mac's own Open box (Dec 13)
+            from . import macstore
+            if macstore.in_sandbox() and not os.environ.get(
+                    "QUANTISHEET_SMOKE"):
+                from . import settings as _s
+                paths = macstore.open_files_box("Open PDF", _s.last_dir())
+                if paths:
+                    _s.set("last_dir", os.path.dirname(paths[0]))
+        except Exception:                                 # noqa: BLE001
+            log.warning("Mac Open box", exc_info=True)
+            paths = None
+        if paths is None:
+            paths, _ = QFileDialog.getOpenFileNames(
+                self, "Open PDF", "",
+                "PDF (*.pdf);;Zipped set of PDFs (*.zip);;"
+                "Saved email with PDFs attached (*.eml *.msg)")
         for path in paths:
             self.open_path(path)
 
@@ -4117,6 +4130,22 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                     os.path.normcase(t.path) == os.path.normcase(path):
                 self.tabs.setCurrentIndex(i)
                 return True
+        try:            # Mac App Store copy: a file macOS didn't hand over
+            from . import macstore
+            if macstore.in_sandbox() and os.path.isfile(path) and \
+                    not macstore.borrow_qt_access(path):
+                got = macstore.ask_access([path])
+                if not got:
+                    return self._open_failed(
+                        path, PermissionError(1, "macOS did not hand this "
+                                              "file to QuantiSheet", path),
+                        "mac_access")
+                if os.path.realpath(got[0]) != os.path.realpath(path):
+                    return any([self.open_path(p) for p in got])
+                for extra in got[1:]:
+                    QTimer.singleShot(0, lambda p=extra: self.open_path(p))
+        except Exception:                                 # noqa: BLE001
+            log.debug("sandbox access check", exc_info=True)
         try:
             doc = fitz.open(path)
         except Exception as ex:

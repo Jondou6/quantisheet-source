@@ -1,7 +1,7 @@
 """Why a file didn't open, in words that say what to do (Venice #9, Nov 4),
 and a repair pass for a damaged PDF (Venice #10).
 
-Kinds: "missing", "empty", "permission", "in_use", "not_pdf", "damaged",
+Kinds: "missing", "empty", "permission", "mac_access", "in_use", "not_pdf", "damaged",
 "password", "internal". Each has a plain message and a next step; the
 technical detail goes in Details.
 """
@@ -31,6 +31,10 @@ TEXT = {
               "again; there is nothing in this one to repair."),
     "password": ("This PDF needs a password.",
                  "Ask whoever sent it for the password."),
+    "mac_access": ("macOS didn't give QuantiSheet access to this file.",
+                   "Open it with File > Open, or drag it onto the "
+                   "QuantiSheet window. macOS then lets QuantiSheet read "
+                   "it, now and next time."),
     "internal": ("QuantiSheet hit a problem opening this file.",
                  "Try again. If it keeps happening, use Help > Report an "
                  "Issue so it can be fixed."),
@@ -49,10 +53,10 @@ def classify(exc, path=""):
         pass
     if isinstance(exc, PermissionError):
         win = getattr(exc, "winerror", None)
-        return "in_use" if win in (32, 33) else "permission"
+        return "in_use" if win in (32, 33) else _no_access()
     if isinstance(exc, OSError) and getattr(exc, "errno", None) in (
             errno.EACCES, errno.EPERM):
-        return "permission"
+        return _no_access()
     text = str(exc).lower()
     if "password" in text or "encrypt" in text:
         return "password"
@@ -71,9 +75,22 @@ def classify(exc, path=""):
             if b"%PDF" not in head:
                 return "not_pdf"
             return "damaged"
-        except OSError:
-            pass
+        except OSError as e:
+            if getattr(e, "errno", None) in (errno.EACCES, errno.EPERM):
+                return _no_access()
     return "internal"
+
+
+def _no_access():
+    """A file this copy may not read: on the Mac App Store copy, that is
+    the sandbox (macOS didn't hand it over); elsewhere, permissions."""
+    try:
+        from . import macstore
+        if macstore.in_sandbox():
+            return "mac_access"
+    except Exception:                                     # noqa: BLE001
+        pass
+    return "permission"
 
 
 def _filename(path):

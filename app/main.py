@@ -367,6 +367,9 @@ def run(argv=None):
         w._single_instance = singleinstance.listen(take)
     except Exception:
         logging.getLogger(__name__).debug("ignored error", exc_info=True)
+    _chk = os.environ.get("QUANTISHEET_FINDER_CHECK") or _finder_request()
+    if _chk:
+        _finder_check(app, w, _chk)
     if take is not None and hasattr(app, "set_file_handler"):
         try:                # macOS: files opened from the Finder
             app.set_file_handler(take)
@@ -543,11 +546,75 @@ def _smoke(app, out_path):
 
 
 
+
+def _finder_request():
+    """The build check can't pass settings through a double-click: in the
+    sandboxed copy, a finder-check.request file in the app's own container
+    home asks for the check (macos-appstore.yml writes it; nobody else
+    can). Returns the result path, or None."""
+    if not os.environ.get("APP_SANDBOX_CONTAINER_ID"):
+        return None
+    req = os.path.join(os.path.expanduser("~"), "finder-check.request")
+    try:
+        with open(req, encoding="utf-8") as f:
+            out = f.read().strip()
+        os.remove(req)
+        return out or None
+    except OSError:
+        return None
+
+
+def _finder_check(app, w, out):
+    """Mac App Store build check (macos-appstore.yml, Apple's review of
+    Dec 13): this run was started with `open -a QuantiSheet file.pdf`
+    on the real Mac screen, so the PDF arrives as the Finder sends it.
+    Writes what opened, and any error box, to `out`, then quits."""
+    import json
+    import time as _t
+    from PySide6.QtCore import QTimer
+    shown, seen = [], []
+    w._open_error_box = lambda head, step_, details: shown.append(
+        [head, step_, str(details)[-600:]])
+    orig = w.open_path
+
+    def open_path(p, *a, **k):
+        seen.append(p)
+        return orig(p, *a, **k)
+    w.open_path = open_path
+    t0 = _t.time()
+
+    def done():
+        tabs = []
+        for i in range(w.tabs.count()):
+            t = w.tabs.widget(i)
+            tabs.append([getattr(t, "path", None),
+                         getattr(getattr(t, "doc", None), "page_count", None)])
+        import platform
+        try:
+            from PySide6 import __version__ as pyside
+            from PySide6.QtCore import qVersion
+            qt = [pyside, qVersion()]
+        except Exception:                                 # noqa: BLE001
+            qt = None
+        res = {"asked": seen, "tabs": tabs, "errors": shown,
+               "readable": {p: os.access(p, os.R_OK) for p in seen},
+               "mac": platform.mac_ver()[0], "qt": qt,
+               "seconds": round(_t.time() - t0, 1),
+               "sandbox": bool(os.environ.get("APP_SANDBOX_CONTAINER_ID"))}
+        res["ok"] = bool(seen) and not shown and any(
+            t[0] and os.path.basename(t[0]) in
+            [os.path.basename(s) for s in seen] for t in tabs)
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump(res, f, indent=1)
+        os._exit(0)
+    QTimer.singleShot(15000, done)
+
 def _smoke_sandbox(step, holder):
     """Mac App Store build check (macos-appstore.yml): it really runs in
     the App Sandbox, and what QuantiSheet needs still works there."""
     import socket
     import tempfile
+    from PySide6.QtWidgets import QApplication
     from . import macstore, safeio, settings
 
     def sandbox_on():
@@ -620,6 +687,72 @@ def _smoke_sandbox(step, holder):
                 oct(os.stat(src).st_mode & 0o777),
                 getattr(os.stat(src), "st_flags", None)]
     step("sandbox: features guide opens", guide)
+
+    def finder_open():
+        """A PDF outside the container, opened the way the Finder opens it
+        (an open-documents event; macos-appstore.yml starts this run with
+        `open -a`). Apple's review, Dec 13: "when we attempt to open any
+        PDF file the application will display an error"."""
+        import time as _t
+        want = os.environ.get("QUANTISHEET_SMOKE_FINDER")
+        if not want:
+            return "not asked for"
+        app = QApplication.instance()
+        end = _t.time() + 20
+        while not getattr(app, "_pending", None) and _t.time() < end:
+            app.processEvents()
+            _t.sleep(0.1)
+        got = list(getattr(app, "_pending", []) or [])
+        w = holder["w"]
+        shown = []
+        w._open_error_box = lambda head, step_, details: shown.append(
+            [head, step_, details])
+        res = {"events": got, "readable": os.access(want, os.R_OK)}
+        for p in got or [want]:
+            res[p] = bool(w.open_path(p))
+        res["errors"] = shown
+        # offscreen Qt gets no open-documents events (run 49185959978):
+        # the real-screen check after this run tests the Finder's route
+        if got and (shown or not all(res[p] for p in got)):
+            raise RuntimeError(str(res)[:1500])
+        return res
+    step("sandbox: PDF opened from the Finder", finder_open)
+
+    def outside_file():
+        """What a PDF outside the container that macOS did NOT grant looks
+        like (the case behind Apple's error), and what the window says."""
+        from . import openerrors
+        want = os.environ.get("QUANTISHEET_SMOKE_DENIED")
+        if not want:
+            return "not asked for"
+        import fitz
+        try:
+            fitz.open(want).close()
+            mu = "opened (not denied)"
+        except Exception as e:                            # noqa: BLE001
+            mu = f"{type(e).__name__}: {e}"
+        kind = None
+        try:
+            fitz.open(want)
+        except Exception as e:                            # noqa: BLE001
+            kind = openerrors.classify(e, want)
+        w = holder["w"]
+        shown = []
+        w._open_error_box = lambda head, step_, details: shown.append(
+            [head, step_, details])
+        w.open_path(want)
+        res = {"mupdf": mu, "kind": kind, "shown": shown,
+               "exists": os.path.exists(want),
+               "isfile": os.path.isfile(want)}
+        # not granted: it says so in words (not "hit a problem"), and
+        # nothing waits for a click under the smoke test
+        if mu.startswith("opened"):
+            return res
+        if kind != "mac_access" or len(shown) != 1 or \
+                "macOS didn't give QuantiSheet access" not in shown[0][0]:
+            raise RuntimeError(str(res)[:1500])
+        return res
+    step("sandbox: PDF macOS did not grant", outside_file)
 
     def voice():
         """View > Read Aloud has a voice: Qt's speech part and the Mac's

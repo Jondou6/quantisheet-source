@@ -138,15 +138,62 @@ jobs:
           CONT="$HOME/Library/Containers/com.quantisheet.app/Data"
           OUT="$CONT/smoke-sandbox.json"
           rm -f "$OUT"
-          QT_QPA_PLATFORM=offscreen QUANTISHEET_SMOKE="$OUT" \
-            "$APP/Contents/MacOS/QuantiSheet" > smoke-sandbox-stdout.txt 2>&1 &
-          PID=$!
+          # two PDFs outside the container (Apple's review, Dec 13): one
+          # handed over the way the Finder opens a file, one never granted
+          mkdir -p "$HOME/Desktop"
+          python3 - "$HOME/Desktop" <<'PY'
+          import sys, os
+          for n in ("Finder Open Test.pdf", "Not Granted.pdf"):
+              p = os.path.join(sys.argv[1], n)
+              body = b"BT /F1 24 Tf 72 720 Td (QuantiSheet) Tj ET"
+              objs = [b"<< /Type /Catalog /Pages 2 0 R >>",
+                      b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                      b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                      b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+                      b"<< /Length %d >>stream\n" % len(body) + body + b"\nendstream",
+                      b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+              out, offs = b"%PDF-1.4\n", []
+              for i, o in enumerate(objs, 1):
+                  offs.append(len(out))
+                  out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+              x = len(out)
+              out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+              out += b"".join(b"%010d 00000 n \n" % o for o in offs)
+              out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, x)
+              open(p, "wb").write(out)
+          PY
+          FINDER="$HOME/Desktop/Finder Open Test.pdf"
+          DENIED="$HOME/Desktop/Not Granted.pdf"
+          open -n -a "$APP" --env QT_QPA_PLATFORM=offscreen \
+            --env QUANTISHEET_SMOKE="$OUT" \
+            --env QUANTISHEET_SMOKE_FINDER="$FINDER" \
+            --env QUANTISHEET_SMOKE_DENIED="$DENIED" \
+            --stdout "$PWD/smoke-sandbox-stdout.txt" \
+            --stderr "$PWD/smoke-sandbox-stdout.txt" "$FINDER"
           for i in $(seq 1 150); do
-            kill -0 $PID 2>/dev/null || break
+            [ -f "$OUT" ] && sleep 3 && break
             sleep 2
           done
-          kill $PID 2>/dev/null || true
+          pkill -f "$APP/Contents/MacOS/QuantiSheet" 2>/dev/null || true
           echo "--- stdout/stderr ---"; tail -n 80 smoke-sandbox-stdout.txt || true
+          # the Finder's route on the real screen (offscreen Qt gets no
+          # open-documents events): open a fresh PDF the way a double-click
+          # does and see that it opens without an error box
+          sleep 2
+          CHECKPDF="$HOME/Desktop/Finder Check.pdf"
+          cp "$FINDER" "$CHECKPDF"
+          CHK="$CONT/finder-check.json"; rm -f "$CHK"
+          # as close to a double-click as a script gets: no -n, no --env
+          # (the request file in the container asks for the check)
+          echo "$CHK" > "$CONT/finder-check.request"
+          open -a "$APP" "$CHECKPDF" || true
+          sleep 7
+          screencapture -x "$PWD/finder-check-screen.png" || true
+          for i in $(seq 1 60); do [ -f "$CHK" ] && break; sleep 2; done
+          pkill -f "$APP/Contents/MacOS/QuantiSheet" 2>/dev/null || true
+          echo "--- Finder open check (real screen) ---"
+          cat "$CHK" 2>/dev/null || { echo "no result"; tail -n 40 finder-check-stdout.txt || true; }
+          cp "$CHK" finder-check.json 2>/dev/null || echo '{"ok": null}' > finder-check.json
           # sandbox refusals the system logged for this app
           log show --last 10m --style compact \
             --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "QuantiSheet"' \
@@ -163,6 +210,15 @@ jobs:
                     else v.get("error", "")[-400:])
               bad += not v.get("ok")
           print("overall ok:", r.get("ok"))
+          try:
+              f = json.load(open("finder-check.json"))
+          except Exception:
+              f = {"ok": None}
+          # the cause of Apple's rejection (builds 29/30: Qt kept the
+          # Finder's access for itself); a PDF from the Finder must open
+          print("Finder open check:", {True: "OK", False: "FAIL",
+                                       None: "no result"}[f.get("ok")])
+          bad += f.get("ok") is not True
           sys.exit(1 if bad or not r.get("ok") else 0)
           PY
 
@@ -295,6 +351,8 @@ jobs:
           name: QuantiSheet-macappstore-logs
           path: |
             smoke-sandbox.json
+            finder-check.json
+            finder-check-screen.png
             smoke-sandbox-stdout.txt
             sandbox-denials.txt
             sign-adhoc.txt

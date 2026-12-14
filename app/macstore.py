@@ -274,3 +274,149 @@ def forget_all():
             except Exception:                             # noqa: BLE001
                 pass
         _active.clear()
+
+
+# ---- asking macOS for a file it didn't hand over (Dec 13) -------------------
+# Apple's review of 1.1.63 build 24: "when we attempt to open any PDF file
+# the application will display an error". A sandboxed app reads a file
+# outside its container only when macOS has handed it over (the Open box,
+# a Finder open, a drag). When a path arrives without that (macOS 27.2 on
+# the reviewer's Mac), the store copy now shows the Mac's own Open box on
+# that file, which hands it over, instead of failing.
+
+def can_read(path):
+    """True when this process can read the file's first byte."""
+    try:
+        with open(path, "rb") as f:
+            f.read(1)
+        return True
+    except OSError:
+        return False
+
+
+def borrow_qt_access(path, create=False):
+    """The cause of Apple's rejection (Dec 13). Qt 6.10+ takes the access
+    macOS hands over with a file (Finder open, Open box, drag), keeps it
+    for its own QFile only, and gives the rest up (qtbase's
+    qdarwinsecurityscopedfileengine.mm: "We release the last access
+    here"). MuPDF reads with plain C calls, so it was refused. While a
+    QFile holds the file open, Qt has access again: in that moment make
+    our own security-scoped bookmark and start access on it, which we
+    keep. True when the file is readable afterwards."""
+    path = os.path.abspath(path)
+    exists = os.path.exists(path)
+    if exists and can_read(path):
+        return True
+    if not in_sandbox() or not (exists or create):
+        return False
+    try:
+        from PySide6.QtCore import QDirIterator, QFile, QIODevice
+        if os.path.isdir(path):
+            # a folder (Choose Folder boxes): Qt holds access while an
+            # iterator over it lives
+            f = QDirIterator(path)
+            f.close = lambda: None
+        else:
+            f = QFile(path)
+            # a Save box's new file: Qt may create it (empty) now; the
+            # save that follows writes it
+            mode = QIODevice.OpenModeFlag.ReadOnly if exists else \
+                QIODevice.OpenModeFlag.ReadWrite
+            if not f.open(mode):
+                return False
+        try:
+            raw = make_bookmark(path)
+            if raw:
+                url, _p, _stale = resolve_bookmark(raw)
+                if url is not None:
+                    with _lock:
+                        _active.pop(path, None)
+                        _start(url, path)
+        finally:
+            f.close()
+    except Exception:                                     # noqa: BLE001
+        log.debug("borrowing Qt's access failed for %s", path,
+                  exc_info=True)
+        return False
+    ok = can_read(path)
+    if ok:
+        remember([path])
+    return ok
+
+
+def _panel_urls(message, start_dir=None, pick=None, multiple=True,
+                types=None, files=True, folders=False):
+    """The Mac's own Open box (NSOpenPanel). Returns the NSURLs picked
+    (each already started for access), or []. Runs only on a Mac."""
+    from AppKit import NSApplication, NSModalResponseOK, NSOpenPanel
+    from Foundation import NSURL
+    panel = NSOpenPanel.openPanel()
+    panel.setCanChooseFiles_(files)
+    panel.setCanChooseDirectories_(folders)
+    panel.setAllowsMultipleSelection_(multiple)
+    panel.setResolvesAliases_(True)
+    if message:
+        panel.setMessage_(message)
+    if types:
+        try:
+            panel.setAllowedFileTypes_(list(types))
+        except Exception:                                 # noqa: BLE001
+            pass
+    if pick:
+        panel.setDirectoryURL_(NSURL.fileURLWithPath_(pick))
+    elif start_dir and os.path.isdir(start_dir):
+        panel.setDirectoryURL_(NSURL.fileURLWithPath_(start_dir))
+    NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+    if panel.runModal() != NSModalResponseOK:
+        return []
+    out = []
+    for url in panel.URLs():
+        _start(url, os.path.abspath(str(url.path())))
+        out.append(url)
+    return out
+
+
+def ask_access(paths, panel=None):
+    """For files this sandboxed copy can't read: the Mac's Open box,
+    pointed at the first one, so the person can hand them over with one
+    click. Returns the paths that are readable afterwards. `panel` stands
+    in for the box in tests."""
+    paths = [os.path.abspath(p) for p in paths if p]
+    if not paths or not (in_sandbox() or panel):
+        return [p for p in paths if can_read(p)]
+    if os.environ.get("QUANTISHEET_SMOKE") and panel is None:
+        return [p for p in paths if can_read(p)]     # nobody to click
+    names = ", ".join(os.path.basename(p) for p in paths[:3])
+    msg = (f"macOS needs your OK for QuantiSheet to open {names}. "
+           "Select it and click Open.")
+    try:
+        urls = (panel or _panel_urls)(msg, pick=paths[0],
+                                      multiple=len(paths) > 1)
+    except Exception:                                     # noqa: BLE001
+        log.warning("couldn't show the Open box", exc_info=True)
+        urls = []
+    picked = []
+    for u in urls:
+        picked.append(os.path.abspath(str(u.path()) if hasattr(u, "path")
+                                      else str(u)))
+    remember(picked)
+    want = {os.path.realpath(p) for p in paths}
+    got = [p for p in picked if os.path.realpath(p) in want and can_read(p)]
+    # the person may have picked other files too: open them as well
+    got += [p for p in picked if p not in got and can_read(p)]
+    return got
+
+
+def open_files_box(caption, start_dir="", types=("pdf", "zip", "eml", "msg")):
+    """File > Open in the store copy: the Mac's own Open box, straight from
+    AppKit, so each picked file is handed over and started for access
+    before QuantiSheet reads it (no Qt in between). Returns paths."""
+    try:
+        urls = _panel_urls(caption, start_dir=start_dir, multiple=True,
+                           types=types)
+    except Exception:                                     # noqa: BLE001
+        log.warning("the Mac's Open box failed; using Qt's", exc_info=True)
+        return None
+    paths = [os.path.abspath(str(u.path())) for u in urls]
+    remember(paths)
+    return paths
