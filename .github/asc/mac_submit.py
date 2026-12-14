@@ -115,6 +115,16 @@ def main():
                     call("PATCH", f"/v1/reviewSubmissions/{r['id']}", {
                         "data": {"type": "reviewSubmissions", "id": r["id"],
                                  "attributes": {"canceled": True}}})
+            # its items stay marked with the rejection: mark them resolved
+            # (the Resolution Center's "resolved" step), then send it in
+            okr, jr = call("GET", f"/v1/reviewSubmissions/{sid}/items")
+            for it in (jr.get("data") or []):
+                print("  item state", it["attributes"])
+                if it["attributes"].get("state") != "READY_FOR_REVIEW":
+                    call("PATCH", f"/v1/reviewSubmissionItems/{it['id']}", {
+                        "data": {"type": "reviewSubmissionItems",
+                                 "id": it["id"],
+                                 "attributes": {"resolved": True}}})
         elif ready:
             sid = ready[0]["id"]
         else:
