@@ -25,7 +25,7 @@ hidden += collect_submodules("modulor")    # Generate Set drawing kernel
 hidden += collect_submodules("shapely")    # envelope / site takeoff geometry
 hidden += ["manifold3d"]
 if sys.platform == "darwin":        # app/macstore.py imports it lazily
-    hidden += ["Foundation", "objc", "certifi"]
+    hidden += ["Foundation", "AppKit", "objc", "certifi"]
 # app/latedrop.py needs win32com.shell and win32com.server: the build
 # finds them through app's own imports (checked in the 1.1.46 build)
 hidden += ["PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",

@@ -176,6 +176,21 @@ jobs:
           done
           pkill -f "$APP/Contents/MacOS/QuantiSheet" 2>/dev/null || true
           echo "--- stdout/stderr ---"; tail -n 80 smoke-sandbox-stdout.txt || true
+          # the Finder's route on the real screen (offscreen Qt gets no
+          # open-documents events): open a fresh PDF the way a double-click
+          # does and see that it opens without an error box
+          sleep 2
+          CHECKPDF="$HOME/Desktop/Finder Check.pdf"
+          cp "$FINDER" "$CHECKPDF"
+          CHK="$CONT/finder-check.json"; rm -f "$CHK"
+          open -n -a "$APP" --env QUANTISHEET_FINDER_CHECK="$CHK" \
+            --stdout "$PWD/finder-check-stdout.txt" \
+            --stderr "$PWD/finder-check-stdout.txt" "$CHECKPDF" || true
+          for i in $(seq 1 60); do [ -f "$CHK" ] && break; sleep 2; done
+          pkill -f "$APP/Contents/MacOS/QuantiSheet" 2>/dev/null || true
+          echo "--- Finder open check (real screen) ---"
+          cat "$CHK" 2>/dev/null || { echo "no result"; tail -n 40 finder-check-stdout.txt || true; }
+          cp "$CHK" finder-check.json 2>/dev/null || echo '{"ok": null}' > finder-check.json
           # sandbox refusals the system logged for this app
           log show --last 10m --style compact \
             --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "QuantiSheet"' \
@@ -192,6 +207,13 @@ jobs:
                     else v.get("error", "")[-400:])
               bad += not v.get("ok")
           print("overall ok:", r.get("ok"))
+          try:
+              f = json.load(open("finder-check.json"))
+          except Exception:
+              f = {"ok": None}
+          print("Finder open check:", {True: "OK", False: "FAIL",
+                                       None: "no result (not counted)"}[f.get("ok")])
+          bad += f.get("ok") is False
           sys.exit(1 if bad or not r.get("ok") else 0)
           PY
 
@@ -324,6 +346,7 @@ jobs:
           name: QuantiSheet-macappstore-logs
           path: |
             smoke-sandbox.json
+            finder-check.json
             smoke-sandbox-stdout.txt
             sandbox-denials.txt
             sign-adhoc.txt

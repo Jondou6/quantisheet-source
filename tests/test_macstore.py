@@ -362,3 +362,96 @@ def test_store_copy_has_no_dwg_converter(store, tmp_path, monkeypatch):
     with pytest.raises(dwg.DwgError) as e:
         dwg.to_dxf(str(f), str(tmp_path / "out"))
     assert "Mac App Store" in str(e.value) and "DXF" in str(e.value)
+
+
+# ---- Apple's review of 1.1.63 build 24 (Dec 13): "when we attempt to open
+# any PDF file the application will display an error" ----------------------
+def _pdf(path):
+    import fitz
+    d = fitz.open()
+    d.new_page()
+    d.save(str(path))
+    d.close()
+    return str(path)
+
+
+def test_ungranted_file_is_named_as_a_mac_access_problem(sandbox, tmp_path,
+                                                         monkeypatch):
+    from app import openerrors
+    f = tmp_path / "AnnotatedBibExample.pdf"
+    f.write_bytes(b"%PDF-1.4")
+    assert openerrors.classify(PermissionError(1, "no"), str(f)) == \
+        "mac_access"
+    # what the reviewer's Mac did: MuPDF says "Failed to open file", and
+    # reading the file to see why is refused too (was "internal")
+
+    def refused(*a, **k):
+        raise PermissionError(1, "Operation not permitted")
+    monkeypatch.setattr(openerrors, "open", refused, raising=False)
+    kind = openerrors.classify(RuntimeError(
+        f"Failed to open file '{f}' as type pdf."), str(f))
+    assert kind == "mac_access"
+    head, step = openerrors.TEXT[kind]
+    assert "macOS" in head and "File > Open" in step
+
+
+def test_permission_outside_the_sandbox_is_unchanged(monkeypatch,
+                                                     tmp_path):
+    from app import openerrors
+    monkeypatch.setattr(macstore, "in_sandbox", lambda: False)
+    f = tmp_path / "a.pdf"
+    f.write_bytes(b"%PDF-1.4")
+    assert openerrors.classify(PermissionError(1, "no"), str(f)) == \
+        "permission"
+
+
+def test_ask_access_opens_the_mac_box_on_the_file(sandbox, store, tmp_path,
+                                                  monkeypatch):
+    monkeypatch.delenv("QUANTISHEET_SMOKE", raising=False)
+    kept = []
+    monkeypatch.setattr(macstore, "remember", lambda p: kept.extend(p))
+    f = _pdf(tmp_path / "plans.pdf")
+    other = _pdf(tmp_path / "specs.pdf")
+    asked = []
+
+    def panel(msg, pick=None, multiple=False):
+        asked.append((msg, pick, multiple))
+        return [f, other]
+    assert macstore.ask_access([f], panel=panel) == [f, other]
+    assert asked[0][1] == f and "plans.pdf" in asked[0][0]
+    assert kept == [f, other]
+    # Cancel: nothing to open
+    assert macstore.ask_access([f], panel=lambda *a, **k: []) == []
+
+
+def test_ask_access_shows_nothing_under_the_smoke_test(sandbox, tmp_path,
+                                                       monkeypatch):
+    monkeypatch.setenv("QUANTISHEET_SMOKE", "x")
+    monkeypatch.setattr(macstore, "_panel_urls",
+                        lambda *a, **k: pytest.fail("box shown"))
+    assert macstore.ask_access([str(tmp_path / "gone.pdf")]) == []
+
+
+def test_open_path_asks_macos_for_an_ungranted_pdf(qapp, sandbox, store,
+                                                   tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    monkeypatch.setattr(QMessageBox, "question",
+                        staticmethod(lambda *a, **k: QMessageBox.No))
+    from app.main_window import MainWindow
+    f = _pdf(tmp_path / "AnnotatedBibExample.pdf")
+    monkeypatch.setattr(macstore, "can_read", lambda p: False)
+    w = MainWindow()
+    shown = []
+    w._open_error_box = lambda head, step, details: shown.append(head)
+    try:
+        # the person cancels the Mac's box: a plain reason, not "a problem"
+        monkeypatch.setattr(macstore, "ask_access", lambda paths: [])
+        assert not w.open_path(f)
+        assert shown and "macOS didn't give QuantiSheet access" in shown[0]
+        # the person clicks Open: it opens
+        shown.clear()
+        monkeypatch.setattr(macstore, "ask_access", lambda paths: list(paths))
+        assert w.open_path(f)
+        assert not shown and w.tabs.count() >= 1
+    finally:
+        w.close()
