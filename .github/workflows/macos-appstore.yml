@@ -214,11 +214,11 @@ jobs:
               f = json.load(open("finder-check.json"))
           except Exception:
               f = {"ok": None}
-          # reported, not counted yet: on the runner the Finder's open
-          # event arrives without read access (build 29), and the store copy
-          # then asks with the Mac's Open box, which nobody clicks here
-          print("Finder open check:", {True: "OK", False: "NOT OPENED",
+          # the cause of Apple's rejection (builds 29/30: Qt kept the
+          # Finder's access for itself); a PDF from the Finder must open
+          print("Finder open check:", {True: "OK", False: "FAIL",
                                        None: "no result"}[f.get("ok")])
+          bad += f.get("ok") is not True
           sys.exit(1 if bad or not r.get("ok") else 0)
           PY
 

@@ -48,16 +48,24 @@ def _remember_saved(result):
     return result
 
 
-def _bookmark(result):
-    """Mac App Store copy: keep access to what was picked after a
+def _bookmark(result, saving=False):
+    """Mac App Store copy: take the access macOS gave with what was
+    picked back from Qt, which keeps it for QFile only (Apple's review,
+    Dec 13: MuPDF and Python couldn't read the file), and keep it after a
     restart (app/macstore.py). Elsewhere nothing happens."""
     try:
         from . import macstore
         if not macstore.is_store_build():
             return
         first = result[0] if isinstance(result, tuple) else result
-        paths = first if isinstance(first, list) else [first]
-        macstore.remember([p for p in paths if isinstance(p, str) and p])
+        paths = [p for p in (first if isinstance(first, list) else [first])
+                 if isinstance(p, str) and p]
+        for p in paths:
+            try:
+                macstore.borrow_qt_access(p, create=saving)
+            except Exception:                             # noqa: BLE001
+                pass
+        macstore.remember(paths)
     except Exception:                                     # noqa: BLE001
         pass
 
@@ -84,7 +92,7 @@ def _wrap(fn, dir_pos, saving=False):
                 head.append("")
         head[dir_pos] = _start_dir(head[dir_pos])
         out = _remember(fn(*head, *args[3:], **kw))
-        _bookmark(out)
+        _bookmark(out, saving)
         return _remember_saved(out) if saving else out
     call._quantisheet = True
     return call

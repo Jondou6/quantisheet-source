@@ -294,6 +294,56 @@ def can_read(path):
         return False
 
 
+def borrow_qt_access(path, create=False):
+    """The cause of Apple's rejection (Dec 13). Qt 6.10+ takes the access
+    macOS hands over with a file (Finder open, Open box, drag), keeps it
+    for its own QFile only, and gives the rest up (qtbase's
+    qdarwinsecurityscopedfileengine.mm: "We release the last access
+    here"). MuPDF reads with plain C calls, so it was refused. While a
+    QFile holds the file open, Qt has access again: in that moment make
+    our own security-scoped bookmark and start access on it, which we
+    keep. True when the file is readable afterwards."""
+    path = os.path.abspath(path)
+    exists = os.path.exists(path)
+    if exists and can_read(path):
+        return True
+    if not in_sandbox() or not (exists or create):
+        return False
+    try:
+        from PySide6.QtCore import QDirIterator, QFile, QIODevice
+        if os.path.isdir(path):
+            # a folder (Choose Folder boxes): Qt holds access while an
+            # iterator over it lives
+            f = QDirIterator(path)
+            f.close = lambda: None
+        else:
+            f = QFile(path)
+            # a Save box's new file: Qt may create it (empty) now; the
+            # save that follows writes it
+            mode = QIODevice.OpenModeFlag.ReadOnly if exists else \
+                QIODevice.OpenModeFlag.ReadWrite
+            if not f.open(mode):
+                return False
+        try:
+            raw = make_bookmark(path)
+            if raw:
+                url, _p, _stale = resolve_bookmark(raw)
+                if url is not None:
+                    with _lock:
+                        _active.pop(path, None)
+                        _start(url, path)
+        finally:
+            f.close()
+    except Exception:                                     # noqa: BLE001
+        log.debug("borrowing Qt's access failed for %s", path,
+                  exc_info=True)
+        return False
+    ok = can_read(path)
+    if ok:
+        remember([path])
+    return ok
+
+
 def _panel_urls(message, start_dir=None, pick=None, multiple=True,
                 types=None, files=True, folders=False):
     """The Mac's own Open box (NSOpenPanel). Returns the NSURLs picked

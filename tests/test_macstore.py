@@ -455,3 +455,43 @@ def test_open_path_asks_macos_for_an_ungranted_pdf(qapp, sandbox, store,
         assert not shown and w.tabs.count() >= 1
     finally:
         w.close()
+
+
+def test_access_is_taken_back_from_qt_while_qfile_holds_it(sandbox, store,
+                                                           tmp_path,
+                                                           monkeypatch):
+    """Qt 6.10+ keeps the access macOS gave with a file for QFile only;
+    MuPDF needs it for the process. borrow_qt_access opens the file with
+    QFile and, while Qt has access, starts our own (kept) access."""
+    f = _pdf(tmp_path / "AnnotatedBibExample.pdf")
+    state = {"ours": False, "qfile_open": False}
+    from PySide6.QtCore import QFile
+    real_open = QFile.open
+
+    def qopen(self, mode):
+        state["qfile_open"] = True
+        return real_open(self, mode)
+    monkeypatch.setattr(QFile, "open", qopen)
+
+    class Url:
+        def startAccessingSecurityScopedResource(self):
+            assert state["qfile_open"], "must start while Qt has access"
+            state["ours"] = True
+            return True
+    monkeypatch.setattr(macstore, "make_bookmark", lambda p: b"bm")
+    monkeypatch.setattr(macstore, "resolve_bookmark",
+                        lambda raw: (Url(), f, False))
+    monkeypatch.setattr(macstore, "can_read", lambda p: state["ours"])
+    kept = []
+    monkeypatch.setattr(macstore, "remember", lambda p: kept.extend(p))
+    monkeypatch.setattr(macstore, "_active", {})
+    assert macstore.borrow_qt_access(f)
+    assert os.path.abspath(f) in macstore._active and kept == [f]
+
+
+def test_qt_access_not_borrowed_outside_the_sandbox(monkeypatch, tmp_path):
+    monkeypatch.setattr(macstore, "in_sandbox", lambda: False)
+    monkeypatch.setattr(macstore, "can_read", lambda p: False)
+    monkeypatch.setattr(macstore, "make_bookmark",
+                        lambda p: pytest.fail("no bookmark off the sandbox"))
+    assert not macstore.borrow_qt_access(str(tmp_path / "x.pdf"))

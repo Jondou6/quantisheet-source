@@ -4133,7 +4133,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         try:            # Mac App Store copy: a file macOS didn't hand over
             from . import macstore
             if macstore.in_sandbox() and os.path.isfile(path) and \
-                    not macstore.can_read(path):
+                    not macstore.borrow_qt_access(path):
                 got = macstore.ask_access([path])
                 if not got:
                     return self._open_failed(
