@@ -548,6 +548,7 @@ def _smoke_sandbox(step, holder):
     the App Sandbox, and what QuantiSheet needs still works there."""
     import socket
     import tempfile
+    from PySide6.QtWidgets import QApplication
     from . import macstore, safeio, settings
 
     def sandbox_on():
@@ -620,6 +621,61 @@ def _smoke_sandbox(step, holder):
                 oct(os.stat(src).st_mode & 0o777),
                 getattr(os.stat(src), "st_flags", None)]
     step("sandbox: features guide opens", guide)
+
+    def finder_open():
+        """A PDF outside the container, opened the way the Finder opens it
+        (an open-documents event; macos-appstore.yml starts this run with
+        `open -a`). Apple's review, Dec 13: "when we attempt to open any
+        PDF file the application will display an error"."""
+        import time as _t
+        want = os.environ.get("QUANTISHEET_SMOKE_FINDER")
+        if not want:
+            return "not asked for"
+        app = QApplication.instance()
+        end = _t.time() + 20
+        while not getattr(app, "_pending", None) and _t.time() < end:
+            app.processEvents()
+            _t.sleep(0.1)
+        got = list(getattr(app, "_pending", []) or [])
+        w = holder["w"]
+        shown = []
+        w._open_error_box = lambda head, step_, details: shown.append(
+            [head, step_, details])
+        res = {"events": got, "readable": os.access(want, os.R_OK)}
+        for p in got or [want]:
+            res[p] = bool(w.open_path(p))
+        res["errors"] = shown
+        if shown or not got or not all(res[p] for p in got):
+            raise RuntimeError(str(res)[:1500])
+        return res
+    step("sandbox: PDF opened from the Finder", finder_open)
+
+    def outside_file():
+        """What a PDF outside the container that macOS did NOT grant looks
+        like (the case behind Apple's error), and what the window says."""
+        from . import openerrors
+        want = os.environ.get("QUANTISHEET_SMOKE_DENIED")
+        if not want:
+            return "not asked for"
+        import fitz
+        try:
+            fitz.open(want).close()
+            mu = "opened (not denied)"
+        except Exception as e:                            # noqa: BLE001
+            mu = f"{type(e).__name__}: {e}"
+        kind = None
+        try:
+            fitz.open(want)
+        except Exception as e:                            # noqa: BLE001
+            kind = openerrors.classify(e, want)
+        w = holder["w"]
+        shown = []
+        w._open_error_box = lambda head, step_, details: shown.append(
+            [head, step_, details])
+        w.open_path(want)
+        return {"mupdf": mu, "kind": kind, "shown": shown,
+                "exists": os.path.exists(want), "isfile": os.path.isfile(want)}
+    step("sandbox: PDF macOS did not grant", outside_file)
 
     def voice():
         """View > Read Aloud has a voice: Qt's speech part and the Mac's

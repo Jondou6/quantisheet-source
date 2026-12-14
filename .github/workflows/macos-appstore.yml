@@ -138,14 +138,43 @@ jobs:
           CONT="$HOME/Library/Containers/com.quantisheet.app/Data"
           OUT="$CONT/smoke-sandbox.json"
           rm -f "$OUT"
-          QT_QPA_PLATFORM=offscreen QUANTISHEET_SMOKE="$OUT" \
-            "$APP/Contents/MacOS/QuantiSheet" > smoke-sandbox-stdout.txt 2>&1 &
-          PID=$!
+          # two PDFs outside the container (Apple's review, Dec 13): one
+          # handed over the way the Finder opens a file, one never granted
+          mkdir -p "$HOME/Desktop"
+          python3 - "$HOME/Desktop" <<'PY'
+          import sys, os
+          for n in ("Finder Open Test.pdf", "Not Granted.pdf"):
+              p = os.path.join(sys.argv[1], n)
+              body = b"BT /F1 24 Tf 72 720 Td (QuantiSheet) Tj ET"
+              objs = [b"<< /Type /Catalog /Pages 2 0 R >>",
+                      b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                      b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                      b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+                      b"<< /Length %d >>stream\n" % len(body) + body + b"\nendstream",
+                      b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+              out, offs = b"%PDF-1.4\n", []
+              for i, o in enumerate(objs, 1):
+                  offs.append(len(out))
+                  out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+              x = len(out)
+              out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+              out += b"".join(b"%010d 00000 n \n" % o for o in offs)
+              out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, x)
+              open(p, "wb").write(out)
+          PY
+          FINDER="$HOME/Desktop/Finder Open Test.pdf"
+          DENIED="$HOME/Desktop/Not Granted.pdf"
+          open -n -a "$APP" --env QT_QPA_PLATFORM=offscreen \
+            --env QUANTISHEET_SMOKE="$OUT" \
+            --env QUANTISHEET_SMOKE_FINDER="$FINDER" \
+            --env QUANTISHEET_SMOKE_DENIED="$DENIED" \
+            --stdout "$PWD/smoke-sandbox-stdout.txt" \
+            --stderr "$PWD/smoke-sandbox-stdout.txt" "$FINDER"
           for i in $(seq 1 150); do
-            kill -0 $PID 2>/dev/null || break
+            [ -f "$OUT" ] && sleep 3 && break
             sleep 2
           done
-          kill $PID 2>/dev/null || true
+          pkill -f "$APP/Contents/MacOS/QuantiSheet" 2>/dev/null || true
           echo "--- stdout/stderr ---"; tail -n 80 smoke-sandbox-stdout.txt || true
           # sandbox refusals the system logged for this app
           log show --last 10m --style compact \
