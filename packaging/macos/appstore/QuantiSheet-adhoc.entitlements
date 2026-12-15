@@ -12,8 +12,6 @@
     <key>com.apple.security.network.client</key>
     <true/>
     <!-- The phone web app / relay listens on the local network. -->
-    <key>com.apple.security.network.server</key>
-    <true/>
     <!-- Files the person picks in Open / Save boxes, drops or opens
          from the Finder. -->
     <key>com.apple.security.files.user-selected.read-write</key>

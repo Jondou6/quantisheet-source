@@ -199,10 +199,15 @@ def test_app_store_entitlements():
     assert e["com.apple.application-identifier"] == \
         "U92FU2PF24.com.quantisheet.app"
     assert e["com.apple.developer.team-identifier"] == "U92FU2PF24"
-    for k in ("network.client", "network.server",
+    for k in ("network.client",
               "files.user-selected.read-write", "files.bookmarks.app-scope",
               "files.downloads.read-write", "print", "device.audio-input"):
         assert e["com.apple.security." + k] is True, k
+    # Apple review, Dec 15 (2.4.5): no incoming connections in the store
+    # copy (Start Relay and Google/OneDrive sign-in are off there)
+    assert "com.apple.security.network.server" not in e
+    assert "com.apple.security.network.server" not in \
+        _plist("QuantiSheet-adhoc.entitlements")
     # the camera only when there is an in-app camera to use it
     assert "com.apple.security.device.camera" not in e
     # no App Group until the Safari extension joins the store copy
