@@ -768,17 +768,30 @@ def _smoke_sandbox(step, holder):
     step("sandbox: read aloud voice", voice)
 
     def local_server():
+        """Apple review, Dec 15 (2.4.5): the store copy has no
+        network.server entitlement, so listening must be refused, and
+        the features that listened say they're off."""
         s = socket.socket()
         try:
-            s.bind(("0.0.0.0", 0))
-            s.listen(1)
-            port = s.getsockname()[1]
-            c = socket.create_connection(("127.0.0.1", port), timeout=5)
-            c.close()
-            return port
+            try:
+                s.bind(("0.0.0.0", 0))
+                s.listen(1)
+            except OSError as e:
+                refused = f"refused: {e}"
+            else:
+                raise RuntimeError("listening was allowed: is "
+                                   "network.server back in the entitlements?")
         finally:
             s.close()
-    step("sandbox: local network server", local_server)
+        from . import clouddrive
+        try:
+            clouddrive.begin_sign_in("microsoft")
+            raise RuntimeError("cloud drive sign-in still starts")
+        except clouddrive.CloudError as e:
+            if "Mac App Store version" not in str(e):
+                raise
+        return refused
+    step("sandbox: no listening (store copy)", local_server)
 
     def outgoing():
         import urllib.request

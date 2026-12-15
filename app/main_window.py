@@ -383,6 +383,17 @@ from .mw_ai import AiCommandsMixin          # noqa: E402
 from .mw_exchange import ExchangeMixin      # noqa: E402
 
 
+
+def _store_copy():
+    """The Mac App Store copy, which may not accept incoming connections
+    (Apple review, Dec 15, guideline 2.4.5)."""
+    try:
+        from . import macstore
+        return macstore.is_store_build()
+    except Exception:                                     # noqa: BLE001
+        return False
+
+
 class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
     def setWindowTitle(self, title):
         """Beta copies carry who they're licensed to in the title bar."""
@@ -6385,6 +6396,15 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return self._relay, fp
 
     def start_relay(self):
+        from . import macstore
+        if macstore.is_store_build():   # Apple review, Dec 15 (2.4.5)
+            QMessageBox.information(
+                self, "Relay", "Hosting a relay on this Mac isn't part of "
+                "the Mac App Store version of QuantiSheet, which may not "
+                "accept incoming connections. The direct-download Mac "
+                "version has it. Live Collaboration through QuantiSheet's "
+                "review server works here.")
+            return
         if self._relay:
             QMessageBox.information(self, "Relay", self._relay_summary(False))
             return
@@ -6406,7 +6426,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         from .collab_dialog import CollabDialog
         CollabDialog(self._view, self, relay=self._relay,
                      on_status=self._on_collab_status,
-                     start_relay=self._ensure_relay).exec()
+                     start_relay=None if _store_copy() else
+                     self._ensure_relay).exec()
         self._update_status()
 
     def shortcuts(self):

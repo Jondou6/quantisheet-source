@@ -103,6 +103,13 @@ class CollabDialog(QDialog):
             "phone or opening a link. Nothing to type.")
         here.setWordWrap(True)
         layout.addWidget(here)
+        try:            # Mac App Store copy: no hosting here (2.4.5)
+            from . import macstore
+            if macstore.is_store_build():
+                self.share_btn.hide()
+                here.hide()
+        except Exception:                                 # noqa: BLE001
+            pass
         # Dec 10: guests from another company, or anyone not on this
         # network, through QuantiSheet's review server (invite.py)
         self.share_out_btn = QPushButton("Share with people outside the office")

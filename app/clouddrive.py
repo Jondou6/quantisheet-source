@@ -1004,8 +1004,24 @@ class Receiver:
         self.servers = []
 
 
+def _store_copy():
+    try:
+        from . import macstore
+        return macstore.is_store_build()
+    except Exception:                                     # noqa: BLE001
+        return False
+
+
 def begin_sign_in(provider, port=None):
     """(receiver, url to open in the browser, verifier, redirect)."""
+    if _store_copy():
+        # Mac App Store copy (Apple review, Dec 15, 2.4.5): it may not
+        # accept incoming connections, which this sign-in needs to hear
+        # the browser come back
+        raise CloudError(PROVIDERS[provider].get("title", "This cloud drive")
+                         + " sign-in isn't part of the Mac App Store version "
+                         "of QuantiSheet. The direct-download Mac version "
+                         "has it. Dropbox works here.")
     if not client_id(provider):
         raise CloudError("Set the " + PROVIDERS[provider]["id_name"] +
                          " first.")

@@ -312,6 +312,9 @@ def sign_in(parent, key):
     state = dbx.new_state()
     rec = dbx.LoopbackReceiver(state)
     try:
+        from . import macstore
+        if macstore.is_store_build():   # no incoming connections (2.4.5)
+            raise OSError("Mac App Store copy: no listening")
         rec.start()
     except OSError:
         log.info("sign-in port %s not available; using a code", rec.port)
