@@ -222,8 +222,8 @@ final class TouchUITests: XCTestCase {
         shot("start-screen")
         checkTouchTargets("start screen")
 
-        // web 1.1.62-w7t: Dec 1 to Jan 6 the start screen says "Merry
-        // Christmas" (hat on that line) and "Jesus is the Reason For The
+        // web 1.1.62-w7t/w7v: Dec 1 to Jan 6 the start screen says "Merry
+        // Christmas" (the hat worn by its "M", w7v) and "Jesus is the Reason For The
         // Season", on screen and clear of the status bar
         let cal = Calendar.current, today = Date()
         let month = cal.component(.month, from: today), day = cal.component(.day, from: today)

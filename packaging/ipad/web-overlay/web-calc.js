@@ -222,9 +222,16 @@
 
   function draw(st) {
     const sel = box.querySelector(".head select");
-    if (sel.options.length !== st.tabs.length) {
+    if (sel.dataset.n !== String(st.tabs.length)) {
       sel.innerHTML = "";
       st.tabs.forEach((t, i) => sel.add(new Option(t, String(i))));
+      // Dec 15: the calculators that are their own windows (the desktop's
+      // More Calculators); Sheathing and Traced Grades need a PDF open
+      const g = document.createElement("optgroup");
+      g.label = "More calculators";
+      for (const [v, t] of MORE) g.appendChild(new Option(t, v));
+      sel.appendChild(g);
+      sel.dataset.n = String(st.tabs.length);
     }
     sel.value = String(st.tab);
     box.querySelector(".res").innerHTML = safeHtml(st.result);
@@ -472,6 +479,9 @@
     catch (e) { say(t); }
   }
 
+  const MORE = [["d:datecalc", "Date and Time Calculators…"], ["d:sheathing", "Wood Sheathing Helper… (PDF)"],
+                ["d:grades", "Earthwork From Traced Grades… (PDF)"]];
+
   async function open(tab) {
     css();
     if (box) box.remove();
@@ -485,8 +495,17 @@
     box.querySelector("[data-x=close]").addEventListener("click", () => { box.remove(); box = null; });
     box.querySelector("[data-x=copy]").addEventListener("click", copy);
     box.querySelector("[data-x=add]").addEventListener("click", addToEstimate);
-    box.querySelector(".head select").addEventListener("change", (e) =>
-      run(async () => { const st = await window.QSPy.call("calc_tab", { tab: Number(e.target.value) }); draw(st); say(""); return st; }));
+    box.querySelector(".head select").addEventListener("change", (e) => {
+      const v = e.target.value;
+      if (v.startsWith("d:")) {
+        const name = v.slice(2);
+        if (name === "grades")
+          return window.QSPy.ensure(["numpy"]).then(() => openDialog("grades"))
+            .catch((err) => console.error("grades:", err));
+        return openDialog(name);
+      }
+      return run(async () => { const st = await window.QSPy.call("calc_tab", { tab: Number(v) }); draw(st); say(""); return st; });
+    });
     return run(async () => {
       await window.QSPy.ready(say);
       const bytes = await jobBytes();

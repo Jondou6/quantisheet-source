@@ -340,28 +340,56 @@
     g.beginPath(); g.arc(40, 27, 5, 0, Math.PI * 2); g.fill(); g.stroke();
     return c;
   }
-  // the two lines under the title; the hat sits on the end of "Merry
-  // Christmas" (inside the line's own box, so it never reaches the toolbar
-  // or the status bar); nothing outside the season
+  // where the top of a capital sits, in px below the top of a line box of
+  // this font and line height (measured, so the hat's brim lands on the
+  // letter on every system font; an estimate if the browser can't say)
+  // (and the middle of the "M", from the line's left edge)
+  function capTop(font, px, lineHeight) {
+    const g = document.createElement("canvas").getContext("2d");
+    let asc = 0.92 * px, desc = 0.24 * px, cap = 0.71 * px, mid = 0.42 * px;
+    if (g) {
+      g.font = font;
+      const m = g.measureText("M");
+      if (m.fontBoundingBoxAscent) { asc = m.fontBoundingBoxAscent; desc = m.fontBoundingBoxDescent; }
+      if (m.actualBoundingBoxAscent) cap = m.actualBoundingBoxAscent;
+      if (m.width) mid = m.width / 2;
+    }
+    return { top: (lineHeight - (asc + desc)) / 2 + asc - cap, mid: mid };
+  }
+  // the two lines under the title; the Santa hat is worn by the "M" of
+  // "Merry": its brim sits on top of the letter, tilted a little, touching
+  // the top of the M with no gap (chief, Dec 15). Only on this line, never
+  // on the QuantiSheet name or icon; nothing outside the season.
   function christmasLines() {
     if (!christmas()) return null;
     const phone = window.innerWidth < 700;      // a phone: a little smaller
+    const px = phone ? 19 : 23, lh = Math.round(px * 1.2);
+    const size = phone ? 23 : 28;               // the hat's width
+    const font = "600 " + px + "px system-ui,-apple-system,sans-serif";
+    // the hat drawing is 48 x 40; mirrored, the brim's middle is at x 22
+    // and its bottom edge at y 37 (flipped about that middle, so it stays put)
+    const hatH = Math.round(size * 40 / 48);
+    const brimX = size * 22 / 48, brimY = hatH * 37 / 40;
+    const at = capTop(font, px, lh), top = at.top;
+    const sink = Math.max(1, Math.round(px * 0.06));   // fur over the letter's top
+    const lift = Math.max(0, Math.ceil(brimY - sink - top) + 2);  // room above the line
     const box = document.createElement("div");
     box.id = "qsXmas";
     box.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:2px;" +
-      "margin-top:" + (phone ? 6 : 10) + "px;max-width:100%";
+      "margin-top:" + (phone ? 2 : 4) + "px;max-width:100%";
     const merry = document.createElement("div");
     merry.id = "qsXmasMerry";
-    merry.style.cssText = "position:relative;display:inline-block;white-space:nowrap;" +
-      "font:600 " + (phone ? 19 : 23) + "px system-ui,-apple-system,sans-serif;" +
-      "letter-spacing:-0.015em;line-height:1.2;color:" + XMAS_GREEN +
-      ";padding-right:" + (phone ? 14 : 16) + "px";
+    merry.style.cssText = "position:relative;display:inline-block;white-space:nowrap;font:" + font +
+      ";letter-spacing:-0.015em;line-height:" + lh + "px;color:" + XMAS_GREEN +
+      ";padding-top:" + lift + "px";
+    // the words stay one piece of text (VoiceOver reads "Merry Christmas");
+    // the hat is placed over the M by measuring it
     merry.appendChild(document.createTextNode("Merry Christmas"));
-    const size = phone ? 24 : 30;
     const hat = santaHat(size);
     hat.id = "qsXmasHat";
-    hat.style.cssText += ";position:absolute;right:" + (phone ? -10 : -12) + "px;top:" +
-      Math.round(-size * 0.45) + "px;transform:scaleX(-1) rotate(-14deg);pointer-events:none";
+    hat.style.cssText += ";position:absolute;left:" + (at.mid - brimX).toFixed(1) +
+      "px;top:" + (lift + top + sink - brimY).toFixed(1) + "px;transform-origin:" + brimX.toFixed(1) +
+      "px " + brimY.toFixed(1) + "px;transform:rotate(-8deg) scaleX(-1);pointer-events:none";
     merry.appendChild(hat);
     const reason = document.createElement("div");
     reason.id = "qsXmasReason";
