@@ -20,9 +20,9 @@ on:
         type: boolean
         default: false
       review_action:
-        description: "App Review, macOS (needs Jon's yes on the exact build): cancel takes the version out of review; submit sends it in"
+        description: "App Review, macOS (needs Jon's yes on the exact build): cancel takes the version out of review; submit sends it in; release puts an approved version on sale"
         type: choice
-        options: [none, cancel, submit]
+        options: [none, cancel, submit, release]
         default: none
       confirm_build:
         description: "For submit: the Mac build number that must be attached"
@@ -92,6 +92,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.review_action == 'submit'
         env:
           ACTION: submit
+          CONFIRM_BUILD: ${{ inputs.confirm_build }}
+        run: python .github/asc/mac_submit.py
+      - name: Release the approved macOS version (by hand only)
+        if: github.event_name == 'workflow_dispatch' && inputs.review_action == 'release'
+        env:
+          ACTION: release
           CONFIRM_BUILD: ${{ inputs.confirm_build }}
         run: python .github/asc/mac_submit.py
       - name: Read the macOS listing state

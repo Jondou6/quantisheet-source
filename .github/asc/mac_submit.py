@@ -6,6 +6,8 @@ exact build:
                   is cancelled, so the version can be edited
   ACTION=submit   the editable macOS version is submitted for review;
                   CONFIRM_BUILD must be the build attached to it
+  ACTION=release  the approved macOS version (Pending Developer Release)
+                  goes on sale; CONFIRM_BUILD must be its build
 
 Never prints keys, tokens, emails or names.
 """
@@ -153,6 +155,29 @@ def main():
         if not ok:
             return 1
         print("SUBMITTED: state", j["data"]["attributes"].get("state"))
+        time.sleep(15)
+        for x in mac_versions(aid):
+            print("now: macOS version", x[1], x[2], "build", x[3])
+        return 0
+    if action == "release":
+        # Jon, Dec 15: release the Mac app as soon as Apple approves it
+        want = (os.environ.get("CONFIRM_BUILD") or "").strip()
+        v = next((x for x in mac_versions(aid)
+                  if x[2] == "PENDING_DEVELOPER_RELEASE"), None)
+        if v is None:
+            print("NOT released: no approved macOS version waiting for release")
+            return 2
+        if not want or v[3] != want:
+            print(f"NOT released: the version has build {v[3]}, "
+                  f"confirmed build is {want or '(none)'}")
+            return 1
+        ok, _ = call("POST", "/v1/appStoreVersionReleaseRequests", {"data": {
+            "type": "appStoreVersionReleaseRequests",
+            "relationships": {"appStoreVersion": {"data": {
+                "type": "appStoreVersions", "id": v[0]}}}}})
+        if not ok:
+            return 1
+        print("RELEASED: macOS", v[1], "build", v[3])
         time.sleep(15)
         for x in mac_versions(aid):
             print("now: macOS version", x[1], x[2], "build", x[3])
