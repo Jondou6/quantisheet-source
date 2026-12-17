@@ -1,0 +1,13 @@
+Translate Document in QuantiSheet on the web translates on the device
+with these, unchanged:
+
+translator-worker.js, bergamot-translator-worker.js and .wasm
+  from npm @browsermt/bergamot-translator 0.4.9, Mozilla Public License
+  2.0. Source: https://github.com/browsermt/bergamot-translator
+models/
+  Mozilla's Firefox translation models, Mozilla Public License 2.0.
+  Source: https://github.com/mozilla/translations (the files are the
+  released models listed in tools/translate_models.json of QuantiSheet's
+  source)
+
+The Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/
