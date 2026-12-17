@@ -1,4 +1,4 @@
-"""Venice #15/#16 (Nov 4): quantities add up exactly whatever order the
+"""review #15/#16 (Nov 4): quantities add up exactly whatever order the
 markups were drawn in, and the rounding policy is stated with the job."""
 import csv
 import decimal

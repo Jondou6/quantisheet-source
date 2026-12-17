@@ -198,7 +198,9 @@ const srv = http.createServer((q, r) => {
       const p = await pdf.getPage(i);
       const tc = await p.getTextContent();
       const ops = await p.getOperatorList();
-      pages.push({ text: tc.items.map((t) => t.str).join(' | '), images: ops.fnArray.filter((f) => f === window.pdfjsLib.OPS.paintImageXObject).length });
+      const an = await p.getAnnotations();
+      pages.push({ text: tc.items.map((t) => t.str).join(' | '), images: ops.fnArray.filter((f) => f === window.pdfjsLib.OPS.paintImageXObject).length,
+                   marks: an.map((a) => a.subtype + (a.lineEndings ? ':' + a.lineEndings.join('/') : '')) });
     }
     return { n: pdf.numPages, pages };
   }, saved.toString('base64'));
@@ -210,6 +212,10 @@ const srv = http.createServer((q, r) => {
   // Dec 8: only what is under the box goes; the rest of the page stays text
   say(!t2.includes('SECRET') && !t2.includes('12345') && t2.includes('PUBLIC TEXT') && read.pages[1].images === 0,
       'saved: the redacted words are gone for good, the rest of page 2 is still text: ' + t2);
+  // Dec 16 (chief's buyer test): the box, arrow and oval are markups a
+  // reader can pick and delete, not drawn into the page
+  const mk = read.pages[0].marks.slice().sort().join(',');
+  say(/Circle/.test(mk) && /Line:None\/OpenArrow/.test(mk) && /Square/.test(mk), 'saved: the shapes are markups (' + mk + ')');
   const st = saved.toString('latin1');
   say(st.startsWith('%PDF') && read.n === 2, 'saved PDF opens, 2 pages');
 

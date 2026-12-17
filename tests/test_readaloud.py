@@ -173,7 +173,7 @@ def test_the_web_version_cuts_the_words_the_same_way():
     r = subprocess.run(["node", "-e", js,
                         os.path.join(root, "web_app", "web-read.js"),
                         json.dumps(texts)], capture_output=True, text=True,
-                       timeout=60)
+                       encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout) == [readaloud.pieces(t) for t in texts]
 

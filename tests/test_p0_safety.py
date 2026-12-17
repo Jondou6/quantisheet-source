@@ -445,7 +445,7 @@ def test_signature_found_on_a_big_set_without_reading_pages(tmp_path,
 
 def test_signature_check_says_expiry_timestamp_and_long_term(tmp_path,
                                                               monkeypatch):
-    """Venice #4 (Nov 4): plain lines, not just 'intact'."""
+    """review #4 (Nov 4): plain lines, not just 'intact'."""
     out = _signed(tmp_path, monkeypatch)
     from app.sign import verify
     res = [r for r in verify.verify_document(out) if "field" in r]

@@ -2,7 +2,7 @@
  "activities": [
   {
    "_coll": "activity",
-   "_ext": "msp:1",
+   "_ext": "xmlsched:1",
    "_n": 1,
    "_no": "A0001",
    "_rev": 0,
@@ -18,7 +18,7 @@
   },
   {
    "_coll": "activity",
-   "_ext": "msp:2",
+   "_ext": "xmlsched:2",
    "_n": 2,
    "_no": "A0002",
    "_rev": 0,
@@ -41,7 +41,7 @@
   },
   {
    "_coll": "activity",
-   "_ext": "p6:1",
+   "_ext": "xer:1",
    "_n": 3,
    "_no": "A0003",
    "_rev": 0,
@@ -57,7 +57,7 @@
   },
   {
    "_coll": "activity",
-   "_ext": "p6:2",
+   "_ext": "xer:2",
    "_n": 4,
    "_no": "A0004",
    "_rev": 0,

@@ -1,5 +1,5 @@
-"""Bluebeam Tool Chest sets (.btx) open into the Tool Chest (plan item
-18.1, Dec 6). The samples are written here the way Bluebeam writes them:
+""".btx tool sets open into the Tool Chest (plan item
+18.1, Dec 6). The samples are written here the way .btx files hold them:
 each tool's PDF dictionary as hex text of zlib-packed bytes."""
 import os
 import zlib
@@ -49,7 +49,7 @@ ARROW = ("<</Type/Annot/Subtype/Line/LE[/None/OpenArrow]"
          "/Subj(Callout Arrow)/C[0 0 1]>>")
 
 
-def test_reads_bluebeam_measurements_and_markups(tmp_path):
+def test_reads_btx_measurements_and_markups(tmp_path):
     path = _file(tmp_path, "Estimating Tools", [
         _item("AnnotationMeasureArea", AREA),
         _item("AnnotationMeasureCount", COUNT),

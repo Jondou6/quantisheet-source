@@ -4,7 +4,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHeaderView, QLabel,
                                QTableWidget, QTableWidgetItem, QVBoxLayout)
 
-from . import bidsubmittal as bs, bidterms
+from . import bidsubmittal as bs, bidterms, cite
 
 
 class BidTermsDialog(QDialog):
@@ -34,7 +34,7 @@ class BidTermsDialog(QDialog):
         for r, f in enumerate(self.found):
             page = "" if f["page"] is None else str(f["page"] + 1)
             for c, val in enumerate((f["label"], f["value"], page,
-                                     f["text"])):
+                                     f.get("sentence") or f["text"])):
                 it = QTableWidgetItem(val)
                 if f["page"] is None:
                     it.setForeground(Qt.gray)
@@ -53,9 +53,12 @@ class BidTermsDialog(QDialog):
         v.addWidget(bb)
 
     def go(self, row):
-        page = self.found[row]["page"]
+        """The page, with the sentence highlighted (Dec 15)."""
+        f = self.found[row]
+        page = f["page"]
         if page is not None:
-            self.win._go_page(page)
+            cite.show(self.win, self.doc, page,
+                      f.get("sentence") or f.get("text") or "")
         return page
 
     def use_hold(self):
@@ -213,13 +216,16 @@ class ProjectAnalysisDialog(QDialog):
         return ls
 
     def go(self, row):
-        page = self.lines()[row][4]
+        """The page, with the sentence highlighted (Dec 15)."""
+        ln = self.lines()[row]
+        page = ln[4]
         if page is not None:
-            self.win._go_page(page)
+            cite.show(self.win, getattr(self, "doc", None) or
+                      self.win._view.doc, page, ln[3])
         return page
 
     def ai_summary(self, ask=None, wait=False):
-        """Ask the local AI (Ollama) for a 3-5 sentence scope summary and
+        """Ask the local AI (the local AI runtime) for a 3-5 sentence scope summary and
         add it as a row, marked as AI-written. `ask` and `wait` are for
         tests (no thread)."""
         from . import bg, projanalysis as pa

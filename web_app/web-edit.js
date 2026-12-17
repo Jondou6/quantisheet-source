@@ -11,7 +11,7 @@
 //   Text     tap words of the PDF to change them (or empty paper to add
 //            new text); drag them to move them; clear the box to delete.
 //            On a phone (web-phone.js's layout) a tap picks the words
-//            first, as Acrobat does: a box with a handle at each corner,
+//            first: a box with a handle at each corner,
 //            and Edit / Delete above it. Drag the box to move the words,
 //            a corner to make them bigger or smaller, tap the box (or
 //            Edit) to type. One finger still scrolls the page with Text on.
@@ -447,7 +447,44 @@
   // edits: {texts: [{page, orig: {rect, str} | null, x, y, str, size, font,
   // color}], shapes: [{page, kind, x1, y1, x2, y2, color, width}]}
   // Returns {doc, redactPages: [index], report: {removed, covered}}.
-  async function writeEdits(doc, edits) {
+  // the changed lines whose old words removeRuns can't take out of their
+  // page (tried on a copy), taken out by the PDF engine: {bytes, done:
+  // Set of those texts} or null (none, or no engine in this build - they
+  // are then covered, and Save says so)
+  async function stripUncleared(doc, edits) {
+    const olds = (edits.texts || []).filter((t) => t.orig);
+    if (!olds.length || !window.QSPy || !(window.QSRedact && await window.QSRedact.hasEngine())) return null;
+    const trial = await PDFLib.PDFDocument.load(await doc.save({ useObjectStreams: false }), { updateMetadata: false });
+    const pages = trial.getPages();
+    const std = await stdWidths();
+    const need = [];
+    const byPage = {};
+    for (const t of olds) (byPage[t.page] = byPage[t.page] || []).push(t);
+    for (const [pi, list] of Object.entries(byPage)) {
+      const page = pages[pi];
+      if (!page) continue;
+      let cleared = list.map(() => false);
+      try {
+        cleared = removeRuns(pageContent(trial, page), list.map((t) => t.orig.rect), widthReader(trial, page, std)).cleared;
+      } catch (e) { /* not readable here: the engine tries */ }
+      list.forEach((t, i) => { if (!cleared[i]) need.push(t); });
+    }
+    if (!need.length) return null;
+    const IN = "/job/strip-in.pdf", OUT = "/job/strip-out.pdf";
+    try {
+      await window.QSPy.ready(() => null);
+      const got = await window.QSPy.call("text_strip", { path: IN, out: OUT,
+        boxes: need.map((t) => ({ page: t.page, rect: t.orig.rect })) },
+        { [IN]: await doc.save({ useObjectStreams: false }) });
+      const bytes = await window.QSPy.readFile(OUT);
+      return { bytes, done: new Set(got.stripped.map((i) => need[i])) };
+    } catch (e) {
+      console.warn("edit: the engine couldn't take the old words out", e);
+      return null;
+    }
+  }
+
+  async function writeEdits(doc, edits, gone) {
     const pages = doc.getPages();
     const fonts = {};
     const font = async (name) => {
@@ -460,6 +497,7 @@
     // 1) the old words out of each page's own content
     const byPage = {};
     for (const t of edits.texts || []) {
+      if (gone && gone.has(t)) { report.removed++; continue; }   // the engine took them out
       if (t.orig) (byPage[t.page] = byPage[t.page] || []).push(t);
     }
     const redactPages = new Set();
@@ -500,6 +538,10 @@
       const page = pages[s.page];
       if (!page || s.kind === "whiteout" || s.kind === "redact") continue;
       const color = rgbOf(s.color), w = s.width || 1.5;
+      // boxes, ovals, lines and arrows go in as markups the PDF keeps
+      // apart from the page (a reader can select, move or delete them),
+      // not drawn into it (chief's buyer test, Dec 16)
+      if (MARKUP_KIND[s.kind] && addMarkup(doc, page, s, color, w)) continue;
       if (s.kind === "rect") {
         page.drawRectangle({ x: Math.min(s.x1, s.x2), y: Math.min(s.y1, s.y2),
                              width: Math.abs(s.x2 - s.x1), height: Math.abs(s.y2 - s.y1),
@@ -555,6 +597,179 @@
     }
     ops.push(PDFLib.popGraphicsState());
     page.pushOperators(...ops);
+  }
+
+  // A shape as a PDF markup (annotation): a Square, Circle or Line with
+  // its own look (an appearance stream), so every PDF reader shows it the
+  // same and lists it as a markup. False if it couldn't be made; then it
+  // is drawn into the page as before.
+  const MARKUP_KIND = { rect: "Square", ellipse: "Circle", line: "Line", arrow: "Line",
+                        cloud: "Square", callout: "FreeText", note: "Text" };
+  function addMarkup(doc, page, s, color, w) {
+    try {
+      const N = PDFLib.PDFName, ctx = doc.context;
+      const pad = w / 2 + (s.kind === "arrow" ? Math.max(6, w * 5) : s.kind === "cloud" ? CLOUD_BUMP : 1);
+      const x0 = Math.min(s.x1, s.x2) - pad, y0 = Math.min(s.y1, s.y2) - pad;
+      const x1 = Math.max(s.x1, s.x2) + pad, y1 = Math.max(s.y1, s.y2) + pad;
+      let ops, box = null;
+      if (s.kind === "cloud") {
+        ops = cloudOps(cloudPath(x0 + pad, y0 + pad, x1 - pad, y1 - pad), color, w);
+      } else if (s.kind === "note") {
+        ops = noteOps(x0 + pad, y0 + pad, 20);
+      } else if (s.kind === "callout") {
+        box = callout(s);
+        ops = calloutOps(s, box, color, w, doc);
+      } else if (s.kind === "rect") {
+        ops = PDFLib.drawRectangle({ x: Math.min(s.x1, s.x2), y: Math.min(s.y1, s.y2),
+          width: Math.abs(s.x2 - s.x1), height: Math.abs(s.y2 - s.y1), borderColor: color, borderWidth: w,
+          rotate: PDFLib.degrees(0), xSkew: PDFLib.degrees(0), ySkew: PDFLib.degrees(0) });
+      } else if (s.kind === "ellipse") {
+        ops = PDFLib.drawEllipse({ x: (s.x1 + s.x2) / 2, y: (s.y1 + s.y2) / 2,
+          xScale: Math.abs(s.x2 - s.x1) / 2, yScale: Math.abs(s.y2 - s.y1) / 2, borderColor: color, borderWidth: w });
+      } else {
+        ops = PDFLib.drawLine({ start: { x: s.x1, y: s.y1 }, end: { x: s.x2, y: s.y2 }, thickness: w, color });
+        if (s.kind === "arrow") {
+          for (const p of arrowHead(s, w)) {
+            ops = ops.concat(PDFLib.drawLine({ start: { x: s.x2, y: s.y2 }, end: p, thickness: w, color }));
+          }
+        }
+      }
+      let bb = [x0, y0, x1, y1];
+      if (box) {
+        bb = [Math.min(x0, box.box[0]) - pad, Math.min(y0, box.box[1]) - pad,
+              Math.max(x1, box.box[2]) + pad, Math.max(y1, box.box[3]) + pad];
+      }
+      if (s.kind === "note") bb = [x0 + pad, y0 + pad, x0 + pad + 20, y0 + pad + 20];
+      const res = box ? { Font: { Helv: helv(doc) } } : {};
+      const ap = ctx.register(ctx.formXObject(ops, { BBox: bb, Resources: res }));
+      const rgb = [color.red, color.green, color.blue];
+      const now = new Date(), z = (n) => String(n).padStart(2, "0");
+      const fields = {
+        Type: "Annot", Subtype: MARKUP_KIND[s.kind], Rect: bb, C: s.kind === "note" ? [1, 0.96, 0.6] : rgb, F: 4,
+        BS: { Type: "Border", W: w, S: "S" }, T: PDFLib.PDFString.of("QuantiSheet"),
+        M: PDFLib.PDFString.of("D:" + now.getFullYear() + z(now.getMonth() + 1) + z(now.getDate()) +
+          z(now.getHours()) + z(now.getMinutes()) + z(now.getSeconds())),
+        NM: PDFLib.PDFString.of("qs-" + now.getTime().toString(36) + "-" + Math.random().toString(36).slice(2, 7)),
+        AP: { N: ap },
+      };
+      if (s.kind === "line" || s.kind === "arrow") {
+        fields.L = [s.x1, s.y1, s.x2, s.y2];
+        fields.LE = [N.of("None"), N.of(s.kind === "arrow" ? "OpenArrow" : "None")];
+      }
+      if (s.kind === "cloud") fields.BE = { S: "C", I: 1 };
+      if (s.kind === "note") { fields.Name = "Comment"; fields.Open = false; }
+      if (box) {
+        fields.IT = "FreeTextCallout";
+        fields.CL = [s.x1, s.y1, box.knee[0], box.knee[1], box.knee[0], box.knee[1]];
+        fields.LE = "OpenArrow";
+        fields.RD = [box.box[0] - bb[0], box.box[1] - bb[1], bb[2] - box.box[2], bb[3] - box.box[3]];
+        fields.DA = PDFLib.PDFString.of("0 g /Helv 10 Tf");
+      }
+      if (s.note) fields.Contents = PDFLib.PDFHexString.fromText(String(s.note));
+      const ref = ctx.register(ctx.obj(fields));
+      page.node.addAnnot(ref);
+      return true;
+    } catch (e) {
+      console.warn("edit: drawn into the page instead of a markup", e);
+      return false;
+    }
+  }
+
+  // a revision cloud: bumps (half circles as two curves each) along a box,
+  // as [[x,y] start, then [c1x,c1y,c2x,c2y,x,y] curves...] in PDF points
+  const CLOUD_BUMP = 8;     // how far a cloud's bumps reach past its box
+  function cloudPath(x0, y0, x1, y1) {
+    const pts = [], d = 12, k = 0.5523;
+    const sides = [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]];
+    const out = [[x0, y0]];
+    for (const [ax, ay, bx, by] of sides) {
+      const len = Math.hypot(bx - ax, by - ay);
+      const n = Math.max(1, Math.round(len / d));
+      const ux = (bx - ax) / n, uy = (by - ay) / n;
+      // the outward side of a box drawn counter-clockwise (PDF y is up)
+      const ox = uy / 2, oy = -ux / 2;
+      for (let i = 0; i < n; i++) {
+        const sx = ax + ux * i, sy = ay + uy * i, ex = sx + ux, ey = sy + uy;
+        const mx = sx + ux / 2 + ox, my = sy + uy / 2 + oy;
+        out.push([sx + ox * k, sy + oy * k, mx - ux / 2 * k, my - uy / 2 * k, mx, my]);
+        out.push([mx + ux / 2 * k, my + uy / 2 * k, ex + ox * k, ey + oy * k, ex, ey]);
+      }
+    }
+    pts.push(...out);
+    return pts;
+  }
+  function svgPath(path, page) {
+    let d = "";
+    for (const q of path) {
+      if (q.length === 2) { const a = toView(page, q[0], q[1]); d += "M" + a[0] + " " + a[1]; continue; }
+      const a = toView(page, q[0], q[1]), b = toView(page, q[2], q[3]), c = toView(page, q[4], q[5]);
+      d += "C" + a.join(" ") + " " + b.join(" ") + " " + c.join(" ");
+    }
+    return d + "Z";
+  }
+  function cloudOps(path, color, w) {
+    const ops = [PDFLib.pushGraphicsState(), PDFLib.setStrokingRgbColor(color.red, color.green, color.blue),
+                 PDFLib.setLineWidth(w), PDFLib.setLineJoin(PDFLib.LineJoinStyle.Round)];
+    for (const q of path) {
+      ops.push(q.length === 2 ? PDFLib.moveTo(q[0], q[1]) : PDFLib.appendBezierCurve(...q));
+    }
+    ops.push(PDFLib.closePath(), PDFLib.stroke(), PDFLib.popGraphicsState());
+    return ops;
+  }
+  // a sticky note's icon: a yellow square with three lines
+  function noteOps(x, y, size) {
+    const ops = [PDFLib.pushGraphicsState(), PDFLib.setFillingRgbColor(1, 0.96, 0.62),
+                 PDFLib.setStrokingRgbColor(0.55, 0.43, 0), PDFLib.setLineWidth(1),
+                 PDFLib.rectangle(x + 0.5, y + 0.5, size - 1, size - 1), PDFLib.fillAndStroke()];
+    for (let k = 1; k <= 3; k++) {
+      const yy = y + size - size * k / 4.2;
+      ops.push(PDFLib.moveTo(x + size * 0.2, yy), PDFLib.lineTo(x + size * 0.8, yy), PDFLib.stroke());
+    }
+    ops.push(PDFLib.popGraphicsState());
+    return ops;
+  }
+  // a callout: the arrow's tip at (x1,y1), the words in a box at (x2,y2)
+  function callout(s) {
+    const wBox = Math.min(260, Math.max(40, wordsWide(String(s.note || " ")) + 10)), hBox = 18;
+    const right = s.x2 >= s.x1;
+    const bx0 = right ? s.x2 : s.x2 - wBox, by0 = s.y2 - hBox / 2;
+    return { box: [bx0, by0, bx0 + wBox, by0 + hBox], knee: [right ? bx0 : bx0 + wBox, s.y2] };
+  }
+  // about how wide words are in 10 pt Helvetica
+  function wordsWide(t) {
+    let w = 0;
+    for (const c of t) {
+      w += c === " " ? 2.78 : /[A-Z]/.test(c) ? (/[MW]/.test(c) ? 8.6 : c === "I" ? 2.8 : 6.9)
+        : /[0-9]/.test(c) ? 5.56 : /[ijlft.,:;'|!]/.test(c) ? 2.9 : /[mw]/.test(c) ? 8.0 : 5.4;
+    }
+    return w;
+  }
+  let helvRef = null, helvDoc = null;
+  function helv(doc) {
+    if (helvDoc !== doc) {
+      helvDoc = doc;
+      helvRef = doc.context.register(doc.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica",
+                                                         Encoding: "WinAnsiEncoding" }));
+    }
+    return helvRef;
+  }
+  function calloutOps(s, c, color, w) {
+    const [bx0, by0, bx1, by1] = c.box;
+    const txt = String(s.note || "").replace(/[^\x20-\x7e]/g, "?");
+    let shown = txt;
+    while (shown.length > 1 && wordsWide(shown) + 8 > bx1 - bx0) shown = shown.slice(0, -1);
+    const ops = [PDFLib.pushGraphicsState(), PDFLib.setStrokingRgbColor(color.red, color.green, color.blue),
+                 PDFLib.setLineWidth(w),
+                 PDFLib.moveTo(s.x1, s.y1), PDFLib.lineTo(c.knee[0], c.knee[1]), PDFLib.stroke()];
+    for (const p of arrowHead({ x1: c.knee[0], y1: c.knee[1], x2: s.x1, y2: s.y1 }, w)) {
+      ops.push(PDFLib.moveTo(s.x1, s.y1), PDFLib.lineTo(p.x, p.y), PDFLib.stroke());
+    }
+    ops.push(PDFLib.setFillingRgbColor(1, 1, 1), PDFLib.rectangle(bx0, by0, bx1 - bx0, by1 - by0),
+             PDFLib.fillAndStroke(), PDFLib.setFillingRgbColor(0, 0, 0),
+             PDFLib.beginText(), PDFLib.setFontAndSize("Helv", 10),
+             PDFLib.moveText(bx0 + 4, by0 + 5), PDFLib.showText(PDFLib.PDFString.of(shown)),
+             PDFLib.endText(), PDFLib.popGraphicsState());
+    return ops;
   }
 
   function arrowHead(s, w) {
@@ -627,7 +842,12 @@
                  ["whiteout", "White-out", "Drag a white box over what should not show"],
                  ["redact", "Redact", "Drag a box (in the colour picked here); on Save PDF what's under it is removed for good, the rest stays text"],
                  ["rect", "▭", "Rectangle"], ["ellipse", "◯", "Ellipse"],
-                 ["line", "╱", "Line"], ["arrow", "↗", "Arrow"]];
+                 ["line", "╱", "Line"], ["arrow", "↗", "Arrow"],
+                 ["cloud", "Cloud", "Revision cloud: drag a box around what changed"],
+                 ["callout", "Callout", "Drag from what it points at to where the words go, then type them"],
+                 ["note", "Note", "Tap where the note goes, then type it (a sticky note other PDF readers show too)"]];
+  // markups that ask for words when they are drawn
+  const WORDED = { callout: 1, note: 1 };
 
   function makeBar() {
     const css = document.createElement("style");
@@ -640,13 +860,16 @@
       // tablet the bar covered its Estimate and Service buttons)
       "@media (min-width: 700px){body.qsEditing #qsTakeoffPanel{top:var(--qsBarH,32px)!important}}" +
       "body.qsEditing #viewerContainer,body.qsEditing #sidebarContainer{top:var(--qsBarH,72px)!important}" +
-      "#qsEditBar button{height:28px;padding:0 9px;border:1px solid #9fb3b0;border-radius:4px;" +
+      // 7 px each side: at 1440 px every tool fits on one row, Review too
+      // (chief's retest, Dec 17)
+      "#qsEditBar button{height:28px;padding:0 7px;border:1px solid #9fb3b0;border-radius:4px;" +
       "background:#fff;color:#1d2b29;font:600 13px system-ui,sans-serif;cursor:pointer}" +
       "#qsEditBar button.on{background:#0e6a60;color:#fff;border-color:#0e6a60}" +
       "#qsEditBar button:disabled{opacity:.45;cursor:default}" +
       "#qsEditBar select,#qsEditBar input{height:28px;font:13px system-ui,sans-serif}" +
       "#qsEditBar input[type=number]{width:52px}" +
       "#qsEditBar .qsSep{width:1px;height:22px;background:#c9d3d1;margin:0 2px}" +
+      "#qsEditNote:empty{display:none}" +
       // a phone: smaller buttons, so the bar takes less of the screen
       "@media (max-width:699px){#qsEditBar{gap:3px;padding:3px 4px}#qsEditBar button{height:26px;" +
       "padding:0 6px;font-size:12px}#qsEditBar select,#qsEditBar input{height:26px;font-size:12px}" +
@@ -966,6 +1189,31 @@
       } else if (s.kind === "ellipse") {
         n = el("ellipse", { cx: r.x + r.w / 2, cy: r.y + r.h / 2, rx: r.w / 2, ry: r.h / 2,
                             fill: "none", stroke: color, "stroke-width": w });
+      } else if (s.kind === "cloud") {
+        n = el("path", { d: svgPath(cloudPath(Math.min(s.x1, s.x2), Math.min(s.y1, s.y2),
+                                             Math.max(s.x1, s.x2), Math.max(s.y1, s.y2)), page),
+                         fill: "none", stroke: color, "stroke-width": w, "stroke-linejoin": "round" });
+      } else if (s.kind === "note") {
+        n = el("g", {});
+        n.appendChild(el("rect", { x: r.x, y: r.y, width: r.w, height: r.h, rx: 2, fill: "#fff59d",
+                                   stroke: "#8d6e00", "stroke-width": 1 }));
+        for (let k = 1; k <= 3; k++) {
+          n.appendChild(el("line", { x1: r.x + r.w * 0.2, x2: r.x + r.w * 0.8, y1: r.y + r.h * k / 4.2,
+                                     y2: r.y + r.h * k / 4.2, stroke: "#8d6e00", "stroke-width": 1 }));
+        }
+        n.appendChild(Object.assign(el("title", {}), { textContent: s.note || "" }));
+      } else if (s.kind === "callout") {
+        const c = callout(s);
+        const a = toView(page, s.x1, s.y1), b = toView(page, c.knee[0], c.knee[1]);
+        const bx = rectView(page, c.box);
+        n = el("g", {});
+        n.appendChild(el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: color, "stroke-width": w }));
+        n.appendChild(el("rect", { x: bx.x, y: bx.y, width: bx.w, height: bx.h, fill: "#fff", stroke: color,
+                                   "stroke-width": w }));
+        const t = el("text", { x: bx.x + 4 * scale, y: bx.y + bx.h / 2, "dominant-baseline": "middle",
+                               "font-size": 10 * scale, "font-family": "Helvetica, Arial, sans-serif", fill: "#111" });
+        t.textContent = s.note || "";
+        n.appendChild(t);
       } else {
         const a = toView(page, s.x1, s.y1), b = toView(page, s.x2, s.y2);
         n = el("g", {});
@@ -1273,7 +1521,7 @@
     e.stopPropagation();
     const p = toPdf(page, svg, e);
     svg.setPointerCapture && svg.setPointerCapture(e.pointerId);
-    if (["whiteout", "redact", "rect", "ellipse", "line", "arrow"].includes(tool)) {
+    if (["whiteout", "redact", "rect", "ellipse", "line", "arrow", "cloud", "callout", "note"].includes(tool)) {
       const s = { id: nextId++, page, kind: tool, x1: p[0], y1: p[1], x2: p[0], y2: p[1],
                   // Redact takes the edit bar colour (Dec 2: not only black)
                   color: tool === "whiteout" ? "" : tool === "redact" ? currentColor() :
@@ -1339,9 +1587,21 @@
     }
     if (d.mode === "new") {
       const s = d.s;
-      if (Math.abs(s.x2 - s.x1) < 2 && Math.abs(s.y2 - s.y1) < 2) {
+      if (s.kind === "note") { s.x2 = s.x1 + 20; s.y1 -= 20; s.y2 = s.y1 + 20; }
+      else if (Math.abs(s.x2 - s.x1) < 2 && Math.abs(s.y2 - s.y1) < 2) {
         if (s.kind === "line" || s.kind === "arrow") { s.x2 += 40; s.y2 += 0; }
+        else if (s.kind === "callout") { s.x2 += 60; s.y2 += 40; }
         else { s.x2 += 60; s.y1 -= 20; }
+      }
+      if (WORDED[s.kind]) {
+        const said = window.prompt(s.kind === "note" ? "The note:" : "The callout's words:", s.note || "");
+        if (said === null || !said.trim()) {
+          edits.shapes.splice(edits.shapes.indexOf(s), 1);
+          sel = null;
+          draw(page);
+          return;
+        }
+        s.note = said.trim();
       }
       // a white-out (or redaction) is seamless as soon as it's drawn;
       // Select picks it again to move or delete it
@@ -2031,7 +2291,17 @@
       if (doc.isEncrypted) throw lockedError("edits");
       copy = true;
     }
-    const got = await writeEdits(doc, realEdits());
+    // Dec 16 (a buyer's test: Edit text left the old words in the file
+    // under a white box): the old words this editor can't take out of the
+    // page itself (an unusual font or text command) go through the PDF
+    // engine first - text only, line art and pictures stay
+    const edits = realEdits();
+    const stripped = await stripUncleared(doc, edits);
+    if (stripped) {
+      doc = await PDFLib.PDFDocument.load(stripped.bytes, { updateMetadata: false });
+    }
+    const got = await writeEdits(doc, edits, stripped ? stripped.done : null);
+    if (stripped) got.report.engineRemoved = stripped.done.size;
     if (copy) got.report.unlocked = true;
     // no object streams: pdf-lib writes some big spec books' object streams
     // so that the desktop and the Python tools see no pages (web-jobs.js)
@@ -2483,7 +2753,7 @@
   QSEdit.openPages = openPages;
 
   // ---- one page moved: a thumbnail dragged in the side panel ------------
-  // (Roger, Dec 7, on his iPad: drag a thumbnail to reorder, as in Adobe.)
+  // (Roger, Dec 7, on his iPad: drag a thumbnail to reorder.)
   // The same as Pages' Apply with that one move: the edits are baked in,
   // the takeoff follows its pages, and Save PDF writes the new order.
   let moving = false;

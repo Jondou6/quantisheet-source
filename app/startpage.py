@@ -49,6 +49,9 @@ START_CARDS = (
      "A brief in, ten sheets out", "layers"),
     ("Scheduler (Gantt)", "Build a schedule",
      "Gantt chart and critical path - no PDF needed", "gantt"),
+    # the homeowner side of a residential job (Dec 12)
+    ("Leads & Homeowners", "Leads & homeowners",
+     "Follow-ups, selections, change orders to sign", "crew"),
     ("Bid Tabs", "Bid tabs and pricing",
      "Unit prices from public bids", "bidtabs"),
     ("Command Search", "Find a command",
@@ -182,6 +185,91 @@ class RecentDelegate(QStyledItemDelegate):
         p.restore()
 
 
+def christmas(day=None):
+    """Christmas on the start page: Dec 1 to Jan 6 on this computer's
+    calendar. Off by itself on Jan 7, back on Dec 1; the web app's first
+    screen uses the same days (web_app/web-qs.js christmas())."""
+    import datetime
+    day = day or datetime.date.today()
+    return day.month == 12 or (day.month == 1 and day.day <= 6)
+
+
+def paint_hat(p):
+    """The Santa hat (the web app's), on a 48 x 40 grid, with the painter
+    already placed and scaled."""
+    from PySide6.QtCore import QPointF, QRectF
+    from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen
+    cone = QPainterPath(QPointF(5, 31))
+    cone.cubicTo(7, 18, 15, 6, 28, 5)
+    cone.cubicTo(36, 4.5, 42, 9, 42, 17)
+    cone.cubicTo(42, 21, 40, 24, 39, 25)
+    cone.cubicTo(38, 19, 35, 15, 31, 15)
+    cone.cubicTo(33, 21, 36, 26, 39, 31)
+    cone.closeSubpath()
+    p.setPen(QPen(QColor("#8f0b20"), 1))
+    p.setBrush(QBrush(QColor("#c8102e")))
+    p.drawPath(cone)
+    p.setPen(QPen(QColor("#c9d3d1"), 1))
+    p.setBrush(QBrush(QColor("#ffffff")))
+    p.drawRoundedRect(QRectF(2, 28, 40, 9), 4.5, 4.5)
+    p.drawEllipse(QPointF(40, 27), 5, 5)
+
+
+class MerryLabel(QLabel):
+    """"Merry Christmas" with the Santa hat worn by the "M": the brim sits
+    on top of the letter, tilted a little, touching it with no gap (chief,
+    Dec 15; the web app's first screen does the same). The hat is never on
+    the QuantiSheet name or icon."""
+    BRIM_X, BRIM_Y = 22, 37        # middle and bottom of the brim (48 x 40)
+
+    def __init__(self, text, parent=None):
+        super().__init__(text, parent)
+        self.setAlignment(Qt.AlignLeft | Qt.AlignBottom)
+
+    def _geometry(self):
+        from PySide6.QtGui import QFontMetricsF
+        fm = QFontMetricsF(self.font())
+        hat_w = fm.height() * 1.15
+        k = hat_w / 48
+        sink = max(1.0, fm.height() * 0.05)          # fur over the letter's top
+        lift = self.BRIM_Y * k - sink - (fm.ascent() - fm.capHeight())
+        # the brim's left end reaches past the M's left edge: room for it
+        left = self.BRIM_X * k + 2 - fm.horizontalAdvance("M") / 2
+        return fm, k, sink, max(0, int(lift + 0.999) + 2), max(0, int(left + 0.999))
+
+    def changeEvent(self, ev):
+        super().changeEvent(ev)
+        from PySide6.QtCore import QEvent
+        if ev.type() in (QEvent.FontChange, QEvent.StyleChange, QEvent.PolishRequest):
+            self._margins()
+
+    def _margins(self):
+        g = self._geometry()
+        self.setContentsMargins(g[4], g[3], 0, 0)
+
+    def showEvent(self, ev):
+        self._margins()
+        super().showEvent(ev)
+
+    def paintEvent(self, ev):
+        super().paintEvent(ev)
+        from PySide6.QtGui import QPainter
+        fm, k, sink, _, _ = self._geometry()
+        r = self.contentsRect()
+        x0 = r.left()
+        baseline = r.bottom() + 1 - fm.descent()
+        cap_top = baseline - fm.capHeight()
+        m_mid = x0 + fm.horizontalAdvance("M") / 2
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.translate(m_mid, cap_top + sink)           # the brim's middle, on the M
+        p.rotate(8)                                  # tipped toward the hat's tip
+        p.scale(k, k)
+        p.translate(-self.BRIM_X, -self.BRIM_Y)
+        paint_hat(p)
+        p.end()
+
+
 class StartPage(QWidget):
     open_path = Signal(str)
 
@@ -215,9 +303,23 @@ class StartPage(QWidget):
         sub = QLabel("Drawings, takeoff, estimating and project control "
                      "in one place.")
         sub.setObjectName("StartSub")
+        self.xmas = None
         col.addWidget(title)
         col.addWidget(sub)
-        self._heads = (title, sub)
+        heads = [title, sub]
+        if christmas():
+            merry = MerryLabel("Merry Christmas")
+            merry.setObjectName("StartXmasMerry")
+            merry.setStyleSheet("color:#c8102e;font-size:16pt;font-weight:700;")
+            reason = QLabel("Jesus is the reason for the season")
+            reason.setObjectName("StartXmasReason")
+            reason.setStyleSheet("color:#1f8a5b;font-size:12pt;font-weight:600;")
+            col.addSpacing(4)
+            col.addWidget(merry)
+            col.addWidget(reason)
+            heads += [merry, reason]
+            self.xmas = (merry, reason)
+        self._heads = tuple(heads)
         # a newer team build waiting (Nov 2, updatecheck_ui): one line
         self.update_line = QPushButton()
         self.update_line.setObjectName("StartUpdate")

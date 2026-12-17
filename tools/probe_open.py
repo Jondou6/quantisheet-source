@@ -1,4 +1,4 @@
-"""Nov 3: a 67 MB drawing set that Acrobat opens but QuantiSheet freezes
+"""Nov 3: a 67 MB drawing set that other PDF readers open but QuantiSheet froze
 on. Work on a temp copy and time each step of opening it, page by page,
 so the step (and page) that hangs shows up. Read only: the original is
 never opened for writing.

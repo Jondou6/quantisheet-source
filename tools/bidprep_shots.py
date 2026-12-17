@@ -1,6 +1,6 @@
-"""Pictures of Bid Prep on a made-up spec book (tests/bidfacts_books.py
-aia_book): the card window in the dark and the light theme, wide and
-narrow, and the packet PDF's summary and answer pages.
+"""Pictures of Bid Prep on the made-up library spec book (tests/
+test_bidprep.py library_book): the window in the dark and the light
+theme, and the packet PDF's cover.
 
     python tools/bidprep_shots.py OUT_DIR [NAME_PREFIX]
 """
@@ -35,10 +35,10 @@ def main(argv):
     out = argv[0] if argv else os.path.join(ROOT, ".run", "bidprep")
     pre = argv[1] if len(argv) > 1 else ""
     os.makedirs(out, exist_ok=True)
-    import bidfacts_books
+    import test_bidprep
     pdf = os.path.join(TMP, "Riverbend Branch Library Specifications "
                             "Volume 1.pdf")
-    bidfacts_books.aia_book()[0].save(pdf)
+    test_bidprep.library_book().save(pdf)
     app = QApplication.instance() or QApplication([])
     from app.main_window import MainWindow
     for mode in ("dark", "light"):
@@ -56,16 +56,12 @@ def main(argv):
         p = os.path.join(out, f"{pre}window-{mode}.png")
         dlg.grab().save(p)
         print("saved", p, flush=True)
-        dlg.resize(640, 800)
-        for _ in range(5):
-            app.processEvents()
-        p = os.path.join(out, f"{pre}window-narrow-{mode}.png")
-        dlg.grab().save(p)
-        print("saved", p, flush=True)
         if mode == "dark":
             pk = dlg.packet(os.path.join(TMP, "packet.pdf"))
             d = fitz.open(pk)
-            for i in range(min(4, d.page_count)):
+            for i in range(min(3, d.page_count)):
+                if i and "Summary page" not in d[i].get_text():
+                    break
                 p = os.path.join(out, f"{pre}packet-page-{i + 1}.png")
                 d[i].get_pixmap(dpi=110).save(p)
                 print("saved", p, flush=True)

@@ -54,7 +54,8 @@ const say = (ok, what) => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ')
 // the iPad's layout brought down to a phone (1.1.60-w6j): the website's
 // first five tools and More tools along the bottom, the rest in its sheet
 const WEBSITE = ['Open', 'Edit', 'Save PDF', 'Fill & Sign', 'Takeoff', 'More tools'];
-const MORE_TOOLS = ['Estimate', 'Service', 'Bid Tools', 'Bid Prep', 'Ask the Project', 'PDF Tools', 'Calculators'];
+const MORE_TOOLS = ['Estimate', 'Service', 'Bid Tools', 'Bid Prep', 'RFI Pin', 'Field', 'Count', '3D Model',
+  'Site Takeoff', 'Team Chat', 'Bid Board', 'Leads & Homeowners', 'Sync', 'Ask the Project', 'PDF Tools', 'Markups List', 'Calculators'];
 const EDIT = ['Done', 'Select', 'Text', 'White-out', 'Redact', 'Find', 'Shapes', 'Draw', 'Highlight',
   'Image', 'Delete', 'Undo', 'Redo', 'Save Job', 'Save PDF', 'Pages', 'Password', 'More'];
 
@@ -75,6 +76,9 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext(Object.assign({}, devices['iPhone 13'], { deviceScaleFactor: 1 }));
+  // the first-time error reports and statistics bar is answered (no):
+  // telemetry_run.js tries the bar itself and that it covers no tool
+  await ctx.addInitScript(() => { try { localStorage.setItem('qsTelemetry', JSON.stringify({ crash: false, usage: false })); } catch (e) { /* none */ } });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
   await page.goto(`http://127.0.0.1:${srv.address().port}/`);
@@ -85,13 +89,14 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   say(!(await page.evaluate(() => document.body.classList.contains('qsEditing'))) &&
       !(await page.isVisible('#qsEditBar')) && await page.isVisible('#qsMoreTools'),
       'first screen, no PDF: the main tools along the bottom, not the editing tools');
-  // Calculators on the first screen, beside Service tools (chief, Dec 9)
+  // Calculators and Service tools on the first screen (chief, Dec 9; with
+  // the Bid Board, Leads and Sync buttons they may wrap to two rows)
   const firstBtns = await page.evaluate(() => ['qsWebCalcBig', 'qsWebServiceBig'].map((id) => {
     const r = document.getElementById(id).getBoundingClientRect();
     return { t: document.getElementById(id).textContent, top: Math.round(r.top), h: r.height, left: r.left, right: r.right }; }));
-  say(firstBtns[0].t === 'Calculators' && firstBtns[1].t === 'Service tools' && firstBtns[0].top === firstBtns[1].top && firstBtns[0].right <= firstBtns[1].left &&
+  say(firstBtns[0].t === 'Calculators' && firstBtns[1].t === 'Service tools' &&
       firstBtns.every((x) => x.h >= 44 && x.left >= 0 && x.right <= 390),
-      'first screen: Calculators beside Service tools, each 44 px tall ' + JSON.stringify(firstBtns));
+      'first screen: Calculators and Service tools, each 44 px tall, on screen ' + JSON.stringify(firstBtns));
   await page.tap('#qsWebCalcBig');
   await page.waitForTimeout(600);
   say(await page.evaluate(() => !!document.querySelector('#qsCalc')), 'first screen: Calculators opens the calculators with no PDF');
@@ -230,7 +235,7 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   say(dr.mode === 15 && dr.inStrip && dr.vis && dr.within && dr.qsHidden && dr.on,
       'Draw: PDF.js drawing on, its options in the strip, not a pop-up ' + JSON.stringify(dr));
   await page.screenshot({ path: WORK + '/3-draw.png' });
-  // Shapes: the four shapes in the strip, as on the iPad
+  // Shapes: the shapes (box, oval, line, arrow, cloud, callout, note) in the strip, as on the iPad
   await page.tap('#qsPj15');
   await page.waitForTimeout(300);
   await page.tap('#qsPhShapes');
@@ -238,8 +243,8 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   let sh = await page.evaluate(() => ({ tool: window.QSEdit.tool(), on: document.getElementById('qsPhShapes').classList.contains('on'),
     shapes: [...document.querySelectorAll('#qsOptStrip [data-edit]')].filter((x) => x.offsetParent).map((x) => { const r = x.getBoundingClientRect();
       return { e: x.dataset.edit, on: x.classList.contains('on'), w: r.width, h: r.height }; }) }));
-  say(sh.tool === 'rect' && sh.on && sh.shapes.map((x) => x.e).join(',') === 'rect,ellipse,line,arrow' && sh.shapes[0].on &&
-      sh.shapes.every((x) => x.w >= 44 && x.h >= 44), 'Shapes: rectangle picked, the four shapes in the strip ' + JSON.stringify(sh));
+  say(sh.tool === 'rect' && sh.on && sh.shapes.map((x) => x.e).join(',') === 'rect,ellipse,line,arrow,cloud,callout,note' && sh.shapes[0].on &&
+      sh.shapes.every((x) => x.w >= 44 && x.h >= 44), 'Shapes: rectangle picked, the shapes (box, oval, line, arrow, cloud, callout, note) in the strip ' + JSON.stringify(sh));
   await page.tap('#qsOptStrip [data-edit=arrow]');
   await page.waitForTimeout(300);
   say(await page.evaluate(() => window.QSEdit.tool() === 'arrow' && document.querySelector('#qsOptStrip [data-edit=arrow]').classList.contains('on')),

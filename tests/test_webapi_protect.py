@@ -136,11 +136,11 @@ def test_the_open_password_alone_does_not_remove_a_permissions_password(tmp_path
 def test_a_protected_copy_that_does_not_check_out_is_not_kept(tmp_path, monkeypatch):
     """The check is real: a save that quietly skipped the encryption is
     caught and the file removed."""
-    from app import acrobat
+    from app import pdfcore
 
     def plain(doc, path, **kw):
         doc.save(path)
-    monkeypatch.setattr(acrobat, "save_protected", plain)
+    monkeypatch.setattr(pdfcore, "save_protected", plain)
     src = _pdf(tmp_path / "plans.pdf", pages=1)
     out = str(tmp_path / "p.pdf")
     got = _call("protect", path=src, out=out, open_password="x")

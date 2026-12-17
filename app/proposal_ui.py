@@ -154,6 +154,7 @@ class ProposalDialog(QDialog):
         row.addStretch(1)
         f.addRow(row)
         tabs.addTab(w, "Scope && Terms")
+        self._why_us_tab(tabs, data)
 
         bb = QDialogButtonBox(QDialogButtonBox.Cancel)
         make = bb.addButton("Create Proposal", QDialogButtonBox.AcceptRole)
@@ -186,6 +187,8 @@ class ProposalDialog(QDialog):
         data["takeoff_notes"] = self.notes.isChecked()
         data["show_schedule"] = self.sched.isChecked()
         data["crew_size"] = self.crew.value()
+        data["show_whyus"] = self.why_on.isChecked()
+        data["why_us"] = self.why_job.toPlainText()
         if getattr(self, "job_info", None) is not None:
             data.update(self.job_info.values())
         return data
@@ -196,6 +199,168 @@ class ProposalDialog(QDialog):
         from .jobinfo_ui import JobInfoWidget
         self.job_info = JobInfoWidget(self.doc, data)
         tabs.addTab(self.job_info, "Job Info")
+
+    # ---- Why Us (Dec 11): whyus.py --------------------------------------
+    def _why_us_tab(self, tabs, data):
+        """What isn't the price: this job's own lines, then the company's
+        past projects, customer quotes, certifications and awards (saved
+        once, used on every proposal)."""
+        from PySide6.QtWidgets import QScrollArea, QTableWidget
+        from . import whyus
+        prof = whyus.profile()
+        inner = QWidget()
+        f = QFormLayout(inner)
+        self.why_on = QCheckBox("Add the Why Us section to this proposal")
+        self.why_on.setChecked(bool(data.get("show_whyus", True)))
+        f.addRow(self.why_on)
+        self.why_job = _text(data.get("why_us", ""), 60)
+        self.why_job.setPlaceholderText(
+            "For this client: what they said matters most, and how you "
+            "will deliver it")
+        meet = QPushButton("From Client Meeting…")
+        meet.setToolTip("Show the notes of a client meeting kept on the "
+                        "Bid Board, to write these lines from")
+        meet.clicked.connect(lambda: self.meeting_notes())
+        f.addRow("For this job:", self.why_job)
+        f.addRow("", meet)
+        self.why_notes = QPlainTextEdit()
+        self.why_notes.setReadOnly(True)
+        self.why_notes.setFixedHeight(96)
+        self.why_notes.setVisible(False)
+        self.why_notes.setToolTip("Your meeting notes, to write from. "
+                                  "They are not printed on the proposal")
+        f.addRow("", self.why_notes)
+        f.addRow(QLabel("<b>Your company</b> <small>(saved for all your "
+                        "proposals)</small>"))
+        self.why = {}
+        for key, label, h, hint in (
+                ("intro", "About us", 60, "Who you are and what you do "
+                 "best, in a few lines"),
+                ("certifications", "Certifications and licenses (one per "
+                 "line)", 54, ""),
+                ("awards", "Awards (one per line)", 54, "")):
+            self.why[key] = _text(prof[key], h)
+            self.why[key].setPlaceholderText(hint)
+            f.addRow(label + ":", self.why[key])
+        self.why_quotes = _text("\n".join(
+            q["text"] + (" | " + q["who"] if q["who"] else "")
+            for q in prof["quotes"]), 60)
+        self.why_quotes.setPlaceholderText(
+            "They finished two weeks early. | Pat Lee, Owner, Lee Dental")
+        f.addRow("Customer quotes (one per line: the words | who said "
+                 "it):", self.why_quotes)
+        self.why_projects = QTableWidget(0, 3)
+        self.why_projects.setHorizontalHeaderLabels(
+            ["Project", "What you did", "Photo"])
+        self.why_projects.horizontalHeader().setStretchLastSection(False)
+        self.why_projects.setColumnWidth(0, 170)
+        self.why_projects.setColumnWidth(1, 300)
+        self.why_projects.setMinimumHeight(130)
+        self._why_photo = []                 # one stored file name per row
+        for x in prof["projects"]:
+            self._why_add(x)
+        f.addRow("Past projects like this:", self.why_projects)
+        row = QHBoxLayout()
+        for text, fn in (("Add Project", lambda: self._why_add()),
+                         ("Photo…", lambda: self.why_photo()),
+                         ("Remove", lambda: self._why_remove())):
+            b = QPushButton(text)
+            b.clicked.connect(lambda _c=False, f_=fn: f_())
+            row.addWidget(b)
+        row.addStretch(1)
+        f.addRow("", row)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setWidget(inner)
+        tabs.addTab(area, "Why Us")
+
+    def _why_add(self, x=None):
+        from PySide6.QtWidgets import QTableWidgetItem
+        x = x or {}
+        t = self.why_projects
+        r = t.rowCount()
+        t.insertRow(r)
+        t.setItem(r, 0, QTableWidgetItem(x.get("name", "")))
+        t.setItem(r, 1, QTableWidgetItem(x.get("description", "")))
+        it = QTableWidgetItem("Yes" if x.get("photo") else "")
+        it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+        t.setItem(r, 2, it)
+        self._why_photo.append(x.get("photo", ""))
+        t.setCurrentCell(r, 0)
+        return r
+
+    def _why_remove(self):
+        r = self.why_projects.currentRow()
+        if r < 0:
+            return False
+        self.why_projects.removeRow(r)
+        del self._why_photo[r]
+        return True
+
+    def why_photo(self, path=None):
+        """Pick the selected project's photo; a copy is kept with your
+        settings, sized to print well."""
+        from . import whyus
+        r = self.why_projects.currentRow()
+        if r < 0:
+            QMessageBox.information(self, "Why Us", "Add or select a "
+                                    "project first.")
+            return None
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Project Photo", "", "Images (*.png *.jpg *.jpeg)")
+            if not path:
+                return None
+        try:
+            name = whyus.store_photo(path)
+        except ValueError as e:
+            QMessageBox.warning(self, "Why Us", str(e))
+            return None
+        self._why_photo[r] = name
+        self.why_projects.item(r, 2).setText("Yes")
+        return name
+
+    def why_us_values(self):
+        quotes = []
+        for ln in self.why_quotes.toPlainText().split("\n"):
+            text, _bar, who = ln.partition("|")
+            if text.strip():
+                quotes.append({"text": text.strip(), "who": who.strip()})
+        t = self.why_projects
+        projects = [{"name": t.item(r, 0).text() if t.item(r, 0) else "",
+                     "description": t.item(r, 1).text()
+                     if t.item(r, 1) else "",
+                     "photo": self._why_photo[r]}
+                    for r in range(t.rowCount())]
+        out = {k: w.toPlainText() for k, w in self.why.items()}
+        out.update(quotes=quotes, projects=projects)
+        return out
+
+    def meeting_notes(self, opp=None):
+        """The notes of a client meeting on the Bid Board, shown under the
+        job's own lines to write from (not printed)."""
+        from PySide6.QtWidgets import QInputDialog
+        from . import bidboard
+        if opp is None:
+            met = [o for o in bidboard.load() if o.get("meeting")]
+            if not met:
+                QMessageBox.information(
+                    self, "Why Us", "No client meeting is on the Bid Board "
+                    "yet (Estimate > Bid Board > Client Meeting).")
+                return None
+            names = [o["project"] + (f" ({o['gc']})" if o["gc"] else "")
+                     for o in met]
+            pick, ok = QInputDialog.getItem(self, "Client Meeting",
+                                            "Whose notes?", names, 0, False)
+            if not ok:
+                return None
+            opp = met[names.index(pick)]
+        text = bidboard.meeting_text(opp)
+        # shown beside the box, never put in the proposal: the notes say
+        # who else is bidding, which the client shouldn't read back
+        self.why_notes.setPlainText(text)
+        self.why_notes.setVisible(bool(text))
+        return text
 
     def company_values(self):
         return {k: (w.toPlainText() if isinstance(w, QPlainTextEdit)
@@ -243,5 +408,12 @@ class ProposalDialog(QDialog):
             if not self.job_info.commit():      # image refused: say so
                 return
             data = self.values()                # with the image's name
+        try:                               # Why Us is saved once, for all
+            from . import whyus
+            whyus.save_profile(self.why_us_values())
+        except Exception:                                 # noqa: BLE001
+            import logging
+            logging.getLogger(__name__).warning("Why Us not saved",
+                                                exc_info=True)
         self.result_data = data
         super().accept()

@@ -1,4 +1,4 @@
-"""Ask the local AI (Ollama on this PC) for Project Analysis's scope
+"""Ask the local AI (the local AI runtime on this PC) for Project Analysis's scope
 summary of a spec book and print it (read-only):
 python tools/diag_ai_summary.py <glob>"""
 import glob

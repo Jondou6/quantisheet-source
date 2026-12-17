@@ -9,7 +9,7 @@ def _keys(ks):
     return {k.upper(): k for k in ks}
 
 
-def _acc_page(strip=True, strip_keys=None, y_strip=900):
+def _mcloud_page(strip=True, strip_keys=None, y_strip=900):
     d = fitz.open()
     pg = d.new_page(width=1728, height=1152)
     # enlarged plan: tags scattered at their fixtures
@@ -37,14 +37,14 @@ def _count(pg, keys):
 
 
 def test_a_row_of_most_schedule_keys_on_one_baseline_is_a_key_strip():
-    d, pg = _acc_page()
+    d, pg = _mcloud_page()
     n, c = _count(pg, ACC)
     assert n == {"TT": 2, "GB18": 2, "SD": 1, "MG1": 1}, n
     assert c.get("strips") == 1, c.get("strips")
 
 
 def test_without_the_strip_the_plan_count_is_unchanged():
-    d, pg = _acc_page(strip=False)
+    d, pg = _mcloud_page(strip=False)
     n, _ = _count(pg, ACC)
     assert n == {"TT": 2, "GB18": 2, "SD": 1, "MG1": 1}, n
 
@@ -52,7 +52,7 @@ def test_without_the_strip_the_plan_count_is_unchanged():
 def test_a_few_different_tags_lined_up_along_a_wall_still_count():
     # three distinct tags on one baseline (a toilet wall) out of 8 keys:
     # not a strip
-    d, pg = _acc_page(strip=True, strip_keys=["TT", "GB36", "GB42"])
+    d, pg = _mcloud_page(strip=True, strip_keys=["TT", "GB36", "GB42"])
     n, c = _count(pg, ACC)
     assert n == {"TT": 3, "GB18": 2, "SD": 1, "MG1": 1, "GB36": 1,
                  "GB42": 1}, n
@@ -63,7 +63,7 @@ def test_a_row_with_a_key_twice_is_tags_not_a_legend():
     # the same key twice in the row: real tags in a line (e.g. a row of
     # identical fixtures with others), not a one-of-each key legend
     ks = ["TT", "SDU", "TT", "MG1", "SD", "GB36", "GB42"]
-    d, pg = _acc_page(strip=True, strip_keys=ks)
+    d, pg = _mcloud_page(strip=True, strip_keys=ks)
     n, c = _count(pg, ACC)
     assert n["TT"] == 4 and n["SDU"] == 1, n
     assert not c.get("strips")

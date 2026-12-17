@@ -3,7 +3,7 @@
 1. Pick what to take off: Rooms (floor areas), Walls (LF by type),
    Doors (by width), Wall paint (LF x height x sides). The page must have
    a scale (NeedScale otherwise).
-2. collect() runs Claude's engines through their public functions only:
+2. collect() runs the engines through their public functions only:
    autotakeoff.all_rooms, autowalls.walls / raster_segments / doors.
    Each result becomes a candidate with a confidence. Room tags with no
    room found are listed too (conf 0) so a missed room is never silent.

@@ -1,4 +1,4 @@
-"""Local AI Models window (Review menu, Nov 5): what Ollama has installed
+"""Local AI Models window (Review menu, Nov 5): what the local AI runtime has installed
 on this PC, the disk they use, free disk, and the model size that fits
 this PC's memory - from app/ai/models. It never downloads anything; to
 add a model it shows the command to type."""
@@ -6,11 +6,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
                                QLabel, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout)
 
+from .. import extnames
 from . import models
 
 
 def _it_host():
-    """The policy AI server, or "" - never an exception (Venice, Nov 9 -
+    """The policy AI server, or "" - never an exception (review, Nov 9 -
     F4: a mistyped policy value escaped the window's error handling)."""
     try:
         return models.it_host()
@@ -23,7 +24,7 @@ def _host():
     try:
         return models.it_host() or review.HOST
     except models.NotLocalError:
-        raise models.OllamaError(
+        raise models.LocalRuntimeError(
             "The AI server your IT department named isn't a plain http(s) "
             "address - ask them to check the AIHost setting.")
 
@@ -66,12 +67,12 @@ class ModelsDialog(QDialog):
                                 "of the AI on this PC.")
             self.advice.setText("")
             return None
-        except (models.OllamaError, OSError) as e:
+        except (models.LocalRuntimeError, OSError) as e:
             where = ("on the AI server your IT department set up"
                      if _it_host() else "on this PC")
             self.status.setText(
-                f"The AI (Ollama) isn't answering {where}, so the "
-                f"installed models can't be listed. ({e}) Start Ollama and "
+                f"The AI (the local AI runtime) isn't answering {where}, so the "
+                f"installed models can't be listed. ({e}) Start the local AI runtime and "
                 "press Refresh. Help > Help Center explains setting it up.")
             self.advice.setText("")
             return None
@@ -89,7 +90,7 @@ class ModelsDialog(QDialog):
             f"{inv.disk.free_label} free on the drive.")
         self.advice.setText(
             f"{inv.advice.reason} To add one, open a Command Prompt and "
-            "type: ollama pull <model name> (QuantiSheet never downloads "
+            f"type: {extnames.LOCAL_AI_CLI} pull <model name> (QuantiSheet never downloads "
             "models itself).")
         return inv
 

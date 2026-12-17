@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox,
                                QFileDialog, QHeaderView, QLabel, QTableWidget,
                                QTableWidgetItem, QVBoxLayout)
 
-from . import specrisk
+from . import cite, specrisk
 
 
 class SpecRiskDialog(QDialog):
@@ -34,6 +34,9 @@ class SpecRiskDialog(QDialog):
             QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.cellDoubleClicked.connect(lambda r, _c: self.go(r))
+        self.table.setToolTip("Double-click a row to open its page with the "
+                              "sentence highlighted")
         lay.addWidget(self.table, 1)
         bb = QDialogButtonBox(QDialogButtonBox.Close)
         o = bb.addButton("Scan Another Spec Book…", QDialogButtonBox.ActionRole)
@@ -66,7 +69,28 @@ class SpecRiskDialog(QDialog):
         self.src_path = path
         return self.load(fitz.open(path))
 
+    def go(self, row):
+        """Dec 15: the row's page in the main window, its sentence
+        highlighted (a book picked from disk is opened there first)."""
+        if not (0 <= row < len(self.found)):
+            return None
+        r = self.found[row]
+        win = self.parent()
+        view = getattr(win, "_view", None)
+        doc = getattr(self, "doc", None)
+        if view is None or view.doc is not doc:
+            opener = getattr(win, "open_path", None)
+            if not (self.src_path and opener):
+                return None
+            opener(self.src_path)
+            view = getattr(win, "_view", None)
+            if view is None:
+                return None
+        return cite.show(win, view.doc, r["page"],
+                         r.get("sentence") or r["quote"])
+
     def load(self, doc):
+        self.doc = doc
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             self.found = specrisk.scan(doc)
@@ -75,7 +99,8 @@ class SpecRiskDialog(QDialog):
         self.table.setRowCount(len(self.found))
         for i, r in enumerate(self.found):
             for c, v in enumerate((r["label"], r["value"], r["section"],
-                                   str(r["page"] + 1), r["quote"])):
+                                   str(r["page"] + 1),
+                                   r.get("sentence") or r["quote"])):
                 self.table.setItem(i, c, QTableWidgetItem(v))
         note = (
             f"{len(self.found)} costly term(s) found in {doc.page_count} "

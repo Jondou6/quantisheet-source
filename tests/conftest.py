@@ -119,3 +119,16 @@ def pytest_sessionfinish(session, exitstatus):
             pass
     QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
     app.processEvents()
+
+
+@pytest.fixture(autouse=True)
+def _scale_change_keeps(monkeypatch):
+    """A new scale where measurements were already taken asks Rescale or
+    Keep (Dec 16); tests answer Keep - what a scale change did before -
+    unless they set PdfView.rescale_answer themselves."""
+    try:
+        from app import viewer
+    except Exception:                                   # noqa: BLE001
+        return
+    monkeypatch.setattr(viewer.PdfView, "rescale_answer", "keep",
+                        raising=False)

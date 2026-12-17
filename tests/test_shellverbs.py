@@ -5,6 +5,7 @@ import fitz
 import pytest
 
 from app import shellverbs as SV
+from rival_names import NAMES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -74,4 +75,4 @@ def test_installer_adds_the_verbs():
                 "Directory\\Background\\shell\\QuantiSheet.Combine"):
         assert key in iss, key
     assert "--qs-combine-folder" in iss and "--qs-reduce" in iss
-    assert "Adobe" not in iss and "Bluebeam" not in iss
+    assert not any(n in iss for n in NAMES)

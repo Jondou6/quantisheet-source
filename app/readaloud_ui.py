@@ -485,7 +485,10 @@ class Reader(QObject):
     def _say_status(self, text):
         flash = getattr(self.win, "_flash", None)
         if flash:
-            flash(text)
+            try:
+                flash(text)
+            except RuntimeError:       # the window closed while it spoke
+                pass
         else:
             sb = getattr(self.win, "statusBar", None)
             if sb:

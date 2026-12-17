@@ -1,4 +1,4 @@
-"""Dec 5 (Roger's Revu 21 timing on a 1,000-sheet set): Ctrl+wheel zooms
+"""Dec 5 (Roger's timing on a 1,000-sheet set): Ctrl+wheel zooms
 and never turns the sheet, the zoom box takes typing (600 no longer picks
 the Count tool), thumbnails are drawn only when on screen, sheets drawn in
 bands by several drawing processes, and Find spread over them with every
@@ -27,6 +27,14 @@ def _wheel(dy, mods):
                        False)
 
 
+def _single(win):
+    """One page at a time (View > Screen Space > Continuous Scrolling
+    off): the wheel turns the sheet at its top and bottom, as before
+    Dec 16."""
+    win.screen_space.cont_action.setChecked(False)
+    return win
+
+
 def _wait(qapp, cond, secs=30):
     end = time.time() + secs
     while not cond() and time.time() < end:
@@ -40,7 +48,7 @@ def _wait(qapp, cond, secs=30):
 def test_ctrl_wheel_at_the_top_of_a_sheet_zooms(win):
     v = win._view
     win._go_page(1)
-    win._scroll.verticalScrollBar().setValue(0)        # top of the sheet
+    win._tab.to_page_top()                             # top of the sheet
     before = v.zoom
     QApplication.sendEvent(win._scroll.viewport(), _wheel(120,
                                                           Qt.ControlModifier))
@@ -51,6 +59,7 @@ def test_ctrl_wheel_at_the_top_of_a_sheet_zooms(win):
 def test_wheel_right_after_a_zoom_never_turns_the_sheet(win):
     """The tail of a Ctrl+wheel burst that comes without Ctrl (free-spin
     mice, Ctrl let go a moment early) used to go to the previous sheet."""
+    _single(win)
     v = win._view
     win._go_page(1)
     QApplication.sendEvent(v, _wheel(120, Qt.ControlModifier))
@@ -297,6 +306,7 @@ def test_search_pages_case_and_kept_text(tmp_path):
 # ---- plain wheel unchanged (Roger's re-check, Dec 5) ------------------------------
 
 def test_plain_wheel_still_scrolls_and_turns_sheets_as_before(win):
+    _single(win)
     v = win._view
     win._wheel_zoom_t = 0.0
     v.set_zoom(3.0)

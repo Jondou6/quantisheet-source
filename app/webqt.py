@@ -1418,9 +1418,41 @@ class _Inert:
         return self
 
 
+class QUrl:
+    """A link, kept as text (a mailto:, sms: or map link a window opens)."""
+
+    def __init__(self, url="", *a, **k):
+        self._url = url._url if isinstance(url, QUrl) else str(url or "")
+
+    def toString(self, *a):
+        return self._url
+
+    def isEmpty(self):
+        return not self._url
+
+    @staticmethod
+    def fromLocalFile(path):
+        return QUrl("file:" + str(path))
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+
+# links a window opened (QDesktopServices.openUrl): the page opens them -
+# a mailto: or sms: link in the phone's own Mail or Messages, a map link
+# in Maps (Dec 12). A file on this device is not a link.
+LINKS = []
+
+
 class QDesktopServices:
     @staticmethod
     def openUrl(*a):
+        url = a[0] if a else ""
+        url = url.toString() if isinstance(url, QUrl) else str(url or "")
+        if url.split(":", 1)[0].lower() in ("https", "http", "mailto", "sms",
+                                            "tel"):
+            LINKS.append(url)
+            return True
         return False
 
 
@@ -1860,7 +1892,7 @@ def install(force=False):
     core = types.ModuleType("PySide6.QtCore")
     core.Qt = _Qt()
     core.QDate, core.QTime = QDate, QTime
-    core.QTimer, core.QUrl, core.QSize = QTimer, _Inert, _Inert
+    core.QTimer, core.QUrl, core.QSize = QTimer, QUrl, _Inert
     core.QDateTime, core.QObject = QDateTime, _Obj
     core.QCoreApplication = QApplication
     for n in ("QPoint", "QPointF", "QRect", "QRectF", "QSizeF", "QThread",
@@ -1890,6 +1922,7 @@ def install(force=False):
     core.__getattr__ = gui.__getattr__ = lambda n: _Inert if n.startswith(
         "Q") else (_ for _ in ()).throw(AttributeError(n))
     root.QtWidgets, root.QtCore, root.QtGui = w, core, gui
+    root.WEB = True                       # the browser: dialogs can check
     svg = types.ModuleType("PySide6.QtSvg")
     svg.__getattr__ = core.__getattr__
     root.QtSvg = svg
@@ -2079,10 +2112,16 @@ def set_value(w, value):
         w.setCurrentIndex(int(value))
     elif isinstance(w, QDoubleSpinBox):
         w.setValue(float(value or 0))
+        # the page sends a value when the person is done with the box,
+        # which is when Qt says editingFinished (the Civil window's markup,
+        # bond and bid-day boxes save on it)
+        w.editingFinished.emit()
     elif isinstance(w, QCheckBox):
         w.setChecked(bool(value))
     elif isinstance(w, QLineEdit):
         w.setText(str(value or ""))
+        if not isinstance(w, QPlainTextEdit):
+            w.editingFinished.emit()
     elif isinstance(w, QPushButton):
         w.click()
     elif isinstance(w, (QDateEdit, QCalendarWidget)):

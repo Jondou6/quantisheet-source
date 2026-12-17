@@ -80,8 +80,10 @@ class ContactDialog(QDialog):
         if isinstance(pq, dict) and pq:
             from . import prequal
             pts, notes, _st, _lim = prequal.score(pq)
+            appr = prequal.approval_summary(self.contact)
             lab = QLabel(f"Prequal answers received {pq.get('received', '')}"
-                         f": score {pts}/100. " + " ".join(notes))
+                         f": score {pts}/100. " + " ".join(notes) +
+                         (f"\nApprovals: {appr}." if appr else ""))
             lab.setWordWrap(True)
             v.addWidget(lab)
         bb = QDialogButtonBox(QDialogButtonBox.Save |
@@ -224,6 +226,12 @@ class DirectoryWidget(QWidget):
                  "Email a fillable prequalification PDF"),
                 ("Read Returned Prequal…", "import", self.read_prequal,
                  "Read a filled-in prequalification PDF and score it"),
+                ("Prequal Approvals…", "checklist", self.prequal_approvals,
+                 "Each department approves or rejects the selected "
+                 "company's prequalification"),
+                ("Approval Steps…", "settings", self.approval_steps,
+                 "Who has to approve a prequalification (Estimating, "
+                 "Safety, Risk...). None: one person decides"),
                 ("Import from Excel…", "import", self.import_file, ""),
                 ("Add From This Job…", "people", self.from_job,
                  "Add the companies already on this job (bidders, the "
@@ -297,6 +305,10 @@ class DirectoryWidget(QWidget):
                     val = "★" if c.get("favorite") else ""
                 elif k == "_prequal":
                     val = subdir.prequal_status(c)
+                    if val == "Pending" and c.get("prequal_approvals") \
+                            is not None:
+                        from . import prequal
+                        val = prequal.approval_summary(c) or val
                     if val == "Not prequalified":
                         val = ""
                 else:
@@ -540,7 +552,94 @@ class DirectoryWidget(QWidget):
         if got is None:
             return None
         st, lim = got
+        names = prequal.steps()
+        if names and st == "Approved":
+            # with approval steps, "Approve" starts them; the company is
+            # approved when the last step says yes
+            st = "Pending"
         prequal.apply(c, ans, st, lim)
+        if names:
+            prequal.restart(c)
+        out = subdir.upsert(c)
+        self._reload()
+        if names and st == "Pending" and decide is None:
+            QMessageBox.information(
+                self, "Prequalification",
+                f"{c.get('company')} is waiting on "
+                f"{', '.join(names)}. Each one approves or rejects under "
+                "Prequal Approvals.")
+        return out
+
+    def approval_steps(self, names=None):
+        """Company Directory > Approval Steps: the departments that must
+        approve a prequalification, one per line (none: one person
+        decides)."""
+        from . import prequal
+        if names is None:
+            cur = prequal.steps()
+            text, ok = QInputDialog.getMultiLineText(
+                self, "Prequal Approval Steps",
+                "Who has to approve a prequalification, in order, one per "
+                "line.\nLeave it empty and one person approves, as "
+                "before.", "\n".join(cur or prequal.DEFAULT_STEPS))
+            if not ok:
+                return None
+            names = text.splitlines()
+        return prequal.set_steps(names)
+
+    def prequal_approvals(self, step=None, decision=None, note=None,
+                          by=None):
+        """Approve or reject one step of the selected company's
+        prequalification (asked when not given)."""
+        from . import prequal, settings
+        c = self.selected()
+        if c is None:
+            QMessageBox.information(self, "Prequal Approvals",
+                                    "Select a company first.")
+            return None
+        names = prequal.steps()
+        if not names:
+            QMessageBox.information(
+                self, "Prequal Approvals",
+                "No approval steps are set up, so one person approves: "
+                "use Edit, or Read Returned Prequal. Set up steps with "
+                "Approval Steps.")
+            return None
+        if step is None:
+            rows = prequal.approvals(c)
+            labels = [f"{r['step']}: " + (
+                f"{r['decision']} by {r['by'] or '?'} {r['on']}"
+                + (f" - {r['note']}" if r['note'] else "")
+                if r["decision"] else "waiting") for r in rows]
+            pick, ok = QInputDialog.getItem(
+                self, "Prequal Approvals",
+                f"{c.get('company')}: {prequal.approval_summary(c)}\n\n"
+                "Pick the step to decide:", labels, 0, False)
+            if not ok:
+                return None
+            step = rows[labels.index(pick)]["step"]
+        if decision is None:
+            pick, ok = QInputDialog.getItem(
+                self, "Prequal Approvals", f"{step}:",
+                ["Approve", "Reject", "Clear this step"], 0, False)
+            if not ok:
+                return None
+            decision = {"Approve": "Approved", "Reject": "Rejected"}.get(
+                pick, "")
+        if note is None:
+            note = ""
+            if decision == "Rejected":
+                note, ok = QInputDialog.getText(
+                    self, "Prequal Approvals", "Why is it rejected?")
+                if not ok or not note.strip():
+                    return None
+        if by is None:
+            by = settings.get("author") or ""
+        try:
+            prequal.decide(c, step, decision, by, note)
+        except ValueError as e:
+            QMessageBox.warning(self, "Prequal Approvals", str(e))
+            return None
         out = subdir.upsert(c)
         self._reload()
         return out

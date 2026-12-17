@@ -109,8 +109,8 @@ def report():
         from .genset import brief
         return {"allowed": policy.allowed("ai"), "answering": brief.ai_up()}
     r["ai"] = _try(ai)
-    r["ocr"] = _try(lambda: bool(__import__(
-        "app.ocr", fromlist=["x"]).find_tesseract()))
+    r["ocr"] = _try(lambda: __import__(
+        "app.ocr_engine", fromlist=["x"]).label())
     r["internet_features"] = {c: policy.allowed(c) for c in policy.NETWORK
                               if c != "ai"}
 
@@ -147,7 +147,7 @@ def _logs(crashes=True):
 
 
 def _secrets():
-    """Values that must never leave in a support zip (Venice review S5):
+    """Values that must never leave in a support zip (review S5):
     the license key and relay token in effect, and every setting whose
     name looks secret. Literal values, longest first."""
     from . import policy, settings
@@ -187,7 +187,7 @@ def scrub(text, secrets=None):
 
 def bundle(out_path, crashes=True):
     """Write the zip; returns its path. crashes=False leaves the crash
-    reports out (the Report an Issue checkbox, Venice #8)."""
+    reports out (the Report an Issue checkbox, review #8)."""
     rep = report()
     secrets = _secrets()
     rep = json.loads(scrub(json.dumps(rep, default=str), secrets))

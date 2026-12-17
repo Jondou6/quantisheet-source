@@ -1,4 +1,4 @@
-"""Model inventory: Ollama on this PC only, made-up models, no downloads.
+"""Model inventory: the local AI runtime on this PC only, made-up models, no downloads.
 
 The fake server listens on 127.0.0.1. Sizes, names, and digests are made up.
 """
@@ -14,7 +14,7 @@ import pytest
 from app.ai import models
 
 
-# Made-up model list. Sizes are not real Ollama blobs.
+# Made-up model list. Sizes are not real the local AI runtime blobs.
 BIG = 2_019_393_189          # over 1 GB
 SMALL = 400_000_000          # under 1 GB
 DIGEST_A = "sha256:" + "ab" * 32
@@ -31,8 +31,8 @@ FAKE_MODELS = [
 ]
 
 
-class FakeOllama:
-    """A local-only stand-in for Ollama's model list."""
+class FakeLocalRuntime:
+    """A local-only stand-in for the local AI runtime's model list."""
 
     def __init__(self, payload=None, status=200, redirect=None, delay=0,
                  raw=None, host="127.0.0.1"):
@@ -94,8 +94,8 @@ class FakeOllama:
 
 
 @pytest.fixture
-def ollama():
-    fake = FakeOllama()
+def localrt():
+    fake = FakeLocalRuntime()
     yield fake
     fake.close()
 
@@ -110,7 +110,7 @@ def test_default_host_is_this_pc():
     "http://192.168.0.5:11434",
     "http://10.1.2.3",
     "http://8.8.8.8",
-    "http://ollama.com",
+    "http://ai-runtime.example.com",
     "http://localhost.evil.test",
     "http://127.0.0.1.nip.io",
     "localhost:11434",
@@ -175,8 +175,8 @@ def test_outside_host_never_opens_a_connection(monkeypatch):
         models.list_installed("http://203.0.113.50:11434")
 
 
-def test_list_installed_reads_the_fake_server(ollama):
-    found = models.list_installed(ollama.url)
+def test_list_installed_reads_the_fake_server(localrt):
+    found = models.list_installed(localrt.url)
     assert [m.name for m in found] == ["llama3.2:latest", "tiny-test:latest"]
     assert found[0].size_bytes == BIG
     assert found[0].size_label == models.format_bytes(BIG)
@@ -186,20 +186,20 @@ def test_list_installed_reads_the_fake_server(ollama):
     assert found[0].digest == DIGEST_A
     assert found[0].modified_at == "2026-01-15T12:00:00Z"
     assert found[1].size_bytes == SMALL
-    assert ollama.requests == [("GET", "/api/tags",
-                                ollama.requests[0][2])]
-    assert ollama.requests[0][2].startswith("127.0.0.1:")
-    assert all(method == "GET" for method, path, host in ollama.requests)
-    assert all(path == "/api/tags" for method, path, host in ollama.requests)
+    assert localrt.requests == [("GET", "/api/tags",
+                                localrt.requests[0][2])]
+    assert localrt.requests[0][2].startswith("127.0.0.1:")
+    assert all(method == "GET" for method, path, host in localrt.requests)
+    assert all(path == "/api/tags" for method, path, host in localrt.requests)
 
 
-def test_localhost_name_reaches_the_ipv4_server(ollama):
-    found = models.list_installed("http://localhost:" + ollama.url.rsplit(":", 1)[1])
+def test_localhost_name_reaches_the_ipv4_server(localrt):
+    found = models.list_installed("http://localhost:" + localrt.url.rsplit(":", 1)[1])
     assert [m.name for m in found] == ["llama3.2:latest", "tiny-test:latest"]
 
 
-def test_disk_use_is_the_sum_of_reported_sizes(ollama):
-    found = models.list_installed(ollama.url)
+def test_disk_use_is_the_sum_of_reported_sizes(localrt):
+    found = models.list_installed(localrt.url)
     assert models.disk_use(found) == BIG + SMALL
     assert models.disk_use([]) == 0
 
@@ -210,9 +210,9 @@ def test_disk_use_rejects_raw_dicts():
 
 
 def test_redirect_is_not_followed(monkeypatch):
-    fake = FakeOllama(redirect="http://203.0.113.9/api/tags")
+    fake = FakeLocalRuntime(redirect="http://203.0.113.9/api/tags")
     try:
-        with pytest.raises(models.OllamaError, match="another address"):
+        with pytest.raises(models.LocalRuntimeError, match="another address"):
             models.list_installed(fake.url)
         assert fake.requests == [("GET", "/api/tags", fake.requests[0][2])]
     finally:
@@ -220,18 +220,18 @@ def test_redirect_is_not_followed(monkeypatch):
 
 
 def test_http_error_is_reported():
-    fake = FakeOllama(status=500, payload={"models": []})
+    fake = FakeLocalRuntime(status=500, payload={"models": []})
     try:
-        with pytest.raises(models.OllamaError, match="500"):
+        with pytest.raises(models.LocalRuntimeError, match="500"):
             models.list_installed(fake.url)
     finally:
         fake.close()
 
 
 def test_bad_json_is_refused():
-    fake = FakeOllama(raw=b"not-json")
+    fake = FakeLocalRuntime(raw=b"not-json")
     try:
-        with pytest.raises(models.OllamaError, match="not a model list"):
+        with pytest.raises(models.LocalRuntimeError, match="not a model list"):
             models.list_installed(fake.url)
     finally:
         fake.close()
@@ -239,18 +239,18 @@ def test_bad_json_is_refused():
 
 def test_missing_size_is_refused():
     payload = {"models": [{"name": "no-size:latest", "digest": DIGEST_A}]}
-    fake = FakeOllama(payload=payload)
+    fake = FakeLocalRuntime(payload=payload)
     try:
-        with pytest.raises(models.OllamaError, match="how big"):
+        with pytest.raises(models.LocalRuntimeError, match="how big"):
             models.list_installed(fake.url)
     finally:
         fake.close()
 
 
 def test_huge_reply_is_refused():
-    fake = FakeOllama(raw=b" " * (models.MAX_BODY + 1))
+    fake = FakeLocalRuntime(raw=b" " * (models.MAX_BODY + 1))
     try:
-        with pytest.raises(models.OllamaError, match="too large"):
+        with pytest.raises(models.LocalRuntimeError, match="too large"):
             models.list_installed(fake.url)
     finally:
         fake.close()
@@ -261,32 +261,33 @@ def test_unreachable_port_is_an_error():
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
     sock.close()
-    with pytest.raises(models.OllamaError, match="Can't reach Ollama"):
+    with pytest.raises(models.LocalRuntimeError, match="Can't reach the local AI runtime"):
         models.list_installed(f"http://127.0.0.1:{port}", timeout=2)
 
 
 def test_slow_server_times_out():
-    fake = FakeOllama(delay=2)
+    fake = FakeLocalRuntime(delay=2)
     try:
-        with pytest.raises(models.OllamaError, match="Can't reach Ollama"):
+        with pytest.raises(models.LocalRuntimeError, match="Can't reach the local AI runtime"):
             models.list_installed(fake.url, timeout=0.2)
     finally:
         fake.close()
 
 
-def test_proxy_environment_is_ignored(ollama, monkeypatch):
+def test_proxy_environment_is_ignored(localrt, monkeypatch):
     monkeypatch.setenv("http_proxy", "http://203.0.113.9:8080")
     monkeypatch.setenv("HTTP_PROXY", "http://203.0.113.9:8080")
     monkeypatch.setenv("https_proxy", "http://203.0.113.9:8080")
-    found = models.list_installed(ollama.url)
+    found = models.list_installed(localrt.url)
     assert len(found) == 2
-    assert [path for method, path, host in ollama.requests] == ["/api/tags"]
+    assert [path for method, path, host in localrt.requests] == ["/api/tags"]
 
 
 def test_module_does_not_download():
     text = open(models.__file__, encoding="utf-8").read().lower()
     assert "/api/pull" not in text
-    assert "ollama pull" not in text
+    from app import extnames
+    assert extnames.LOCAL_AI_CLI + " pull" not in text
     assert "proxyhandler({})" in text
     assert "api/tags" in text
 
@@ -307,7 +308,7 @@ def test_free_disk_matches_the_drive(tmp_path):
 
 def test_free_disk_missing_path(tmp_path):
     missing = tmp_path / "no-such-folder"
-    with pytest.raises(models.OllamaError, match="not there"):
+    with pytest.raises(models.LocalRuntimeError, match="not there"):
         models.free_disk(missing)
 
 
@@ -383,8 +384,8 @@ def test_download_warning_rejects_bad_numbers():
     assert models.download_warning(100, free_bytes=0) == ""
 
 
-def test_inventory_bundles_the_snapshot(ollama, tmp_path):
-    inv = models.inventory(ollama.url, disk_path=tmp_path,
+def test_inventory_bundles_the_snapshot(localrt, tmp_path):
+    inv = models.inventory(localrt.url, disk_path=tmp_path,
                            ram_bytes=16 * models.GB)
     assert [m.name for m in inv.models] == ["llama3.2:latest",
                                             "tiny-test:latest"]
@@ -396,7 +397,7 @@ def test_inventory_bundles_the_snapshot(ollama, tmp_path):
     # disk's free space" means within a gigabyte of a fresh reading
     assert abs(inv.disk.free_bytes - shutil.disk_usage(tmp_path).free) \
         < models.GB
-    assert [path for method, path, host in ollama.requests] == ["/api/tags"]
+    assert [path for method, path, host in localrt.requests] == ["/api/tags"]
 
 
 def test_format_bytes_labels():

@@ -225,7 +225,7 @@ def revision_changes(doc, no, now=None, revs=None):
 
 
 def export_xlsx(doc, path):
-    from . import acrobat
+    from . import pdfcore
     now = snapshot(doc)                  # priced once for every sheet
     revs = read(doc)["revisions"]
     rows = log_rows(doc, now)
@@ -248,7 +248,7 @@ def export_xlsx(doc, path):
                         _c2(it["before"]), _c2(it["after"]),
                         _c2(it["change"])])
         sheets.append((f"Rev {r['no']} detail", det))
-    acrobat.write_xlsx(path, sheets)
+    pdfcore.write_xlsx(path, sheets)
     return path
 
 

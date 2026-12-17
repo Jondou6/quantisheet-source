@@ -107,7 +107,7 @@ def seed_default_chart(office) -> None:
     with db.tx():
         for num, name, typ, sub, system in DEFAULT_CHART:
             db.insert("accounts", number=num, name=name, type=typ,
-                      subtype=sub, active=1, qb_name=name, sage_gl=num,
+                      subtype=sub, active=1, qb_name=name, jobcost_gl=num,
                       description="", system=system)
         for key, num in DEFAULT_POSTING.items():
             db.insert("posting_defaults", key=key,
@@ -194,7 +194,7 @@ def cost_account(office, category="", cost_code="", vendor_id=None,
 
 
 def add_account(office, number, name, type_, subtype="", parent_id=None,
-                qb_name="", sage_gl="", description="") -> int:
+                qb_name="", jobcost_gl="", description="") -> int:
     office.require("gl.manage", "account", number)
     if type_ not in TYPES:
         raise LedgerError(f"type {type_!r} is not one of {', '.join(TYPES)}")
@@ -206,7 +206,7 @@ def add_account(office, number, name, type_, subtype="", parent_id=None,
         aid = office.db.insert("accounts", number=str(number), name=name,
                                type=type_, subtype=subtype,
                                parent_id=parent_id, active=1,
-                               qb_name=qb_name, sage_gl=sage_gl,
+                               qb_name=qb_name, jobcost_gl=jobcost_gl,
                                description=description, system=0)
         office.audit("create", "account", aid, None,
                      {"number": number, "name": name, "type": type_})
@@ -252,7 +252,7 @@ def delete_account(office, aid) -> None:
 
 
 def import_chart_csv(office, path_or_text, apply=True) -> dict:
-    """CSV with number,name,type[,subtype,qb_name,sage_gl,description].
+    """CSV with number,name,type[,subtype,qb_name,jobcost_gl,description].
     Returns {'imported': [...], 'rejected': [(row, reason)]}; a bad row is
     listed and skipped, the rest go in."""
     from . import fileguard
@@ -288,7 +288,7 @@ def import_chart_csv(office, path_or_text, apply=True) -> dict:
                 office.db.insert("accounts", number=num, name=name, type=typ,
                                  subtype=r.get("subtype", ""), active=1,
                                  qb_name=r.get("qb_name", ""),
-                                 sage_gl=r.get("sage_gl", ""),
+                                 jobcost_gl=r.get("jobcost_gl", ""),
                                  description=r.get("description", ""),
                                  system=0)
             office.audit("import", "account", "chart", None,

@@ -118,26 +118,26 @@ def _locked(tmp_path, attach=0):                  # owner password only
 
 
 def test_encrypted_reduce_leaves_the_document_alone(tmp_path):
-    from app import acrobat
+    from app import pdfcore
     p = _locked(tmp_path)
     d = fitz.open(p)
     assert d.metadata.get("encryption")
     before = _image_size(d)
-    with pytest.raises(acrobat.NotSmaller):           # (forced: original=10)
-        acrobat.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
+    with pytest.raises(pdfcore.NotSmaller):           # (forced: original=10)
+        pdfcore.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
     assert not d.is_dirty and _image_size(d) == before
     d.close()
 
 
 def test_encrypted_batch_keeps_the_original_images(tmp_path, monkeypatch):
-    from app import acrobat, acrobat2
+    from app import pdfcore, pdfcore2
     p = _locked(tmp_path)
     with fitz.open(p) as d:
         before = _image_size(d)
-    real = acrobat.reduce_size                         # never smaller enough
-    monkeypatch.setattr(acrobat, "reduce_size",
+    real = pdfcore.reduce_size                         # never smaller enough
+    monkeypatch.setattr(pdfcore, "reduce_size",
                         lambda doc, path, **k: real(doc, path, original=10))
-    res = acrobat2.run_batch([p], ["watermark", "reduce"],
+    res = pdfcore2.run_batch([p], ["watermark", "reduce"],
                              str(tmp_path / "o"), {"watermark": "DRAFT"})
     assert not str(res[0][1]).startswith("ERROR"), res
     with fitz.open(res[0][1]) as d:
@@ -147,12 +147,12 @@ def test_encrypted_batch_keeps_the_original_images(tmp_path, monkeypatch):
 
 
 def test_encrypted_reduce_still_shrinks_when_it_can(tmp_path):
-    from app import acrobat
+    from app import pdfcore
     p = _locked(tmp_path)
     d = fitz.open(p)
     before = _image_size(d)
     out = str(tmp_path / "small.pdf")
-    acrobat.reduce_size(d, out, original=os.path.getsize(p))
+    pdfcore.reduce_size(d, out, original=os.path.getsize(p))
     assert _image_size(d) == before and not d.is_dirty
     with fitz.open(out) as r:
         assert r.metadata.get("encryption")          # still protected
@@ -169,7 +169,7 @@ def _temps():
 
 
 def test_reduce_temp_removed_when_the_save_fails(tmp_path, monkeypatch):
-    from app import acrobat
+    from app import pdfcore
     d = fitz.open(_image_pdf(str(tmp_path / "photo.pdf")))
     before = _temps()
 
@@ -177,14 +177,14 @@ def test_reduce_temp_removed_when_the_save_fails(tmp_path, monkeypatch):
         raise RuntimeError("example disk full")
     monkeypatch.setattr(type(d), "save", boom)
     with pytest.raises(RuntimeError):
-        acrobat.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
+        pdfcore.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
     monkeypatch.undo()
     assert _temps() <= before
     d.close()
 
 
 def test_reduce_temp_removed_when_the_reopen_fails(tmp_path, monkeypatch):
-    from app import acrobat
+    from app import pdfcore
     d = fitz.open(_image_pdf(str(tmp_path / "photo.pdf")))
     before = _temps()
     real = fitz.open
@@ -195,7 +195,7 @@ def test_reduce_temp_removed_when_the_reopen_fails(tmp_path, monkeypatch):
         return real(*a, **k)
     monkeypatch.setattr(fitz, "open", picky)
     with pytest.raises(RuntimeError):
-        acrobat.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
+        pdfcore.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
     monkeypatch.undo()
     assert _temps() <= before
     d.close()

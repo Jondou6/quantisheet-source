@@ -1,13 +1,13 @@
 // QuantiSheet on the web - the phone layout (a screen under 700 px wide).
 //
-// The iPad's layout (web-tablet.js, Adobe Acrobat's arrangement) brought
+// The iPad's layout (web-tablet.js) brought
 // down to a phone, with the same tools, names, order and icons (Roger,
 // Dec 7: "Do the phone that way. We need consistency"):
 //   * a 44 px bar on top: thumbnails, find, page up / page / page down,
 //     Fit and More
 //   * one slim row of icon tabs along the bottom: Open, Edit, Save PDF,
 //     Fill & Sign, Takeoff and More tools (Estimate, Service, Bid Tools
-//     and Calculators, in a sheet - as Acrobat's own "More tools")
+//     and Calculators, in a sheet)
 //   * zoom out / in in a small pill on the page's lower right, styled as
 //     the iPad's (and pinch, and a double tap)
 //   * Edit on: the iPad's tool rail, laid along the bottom in the tabs'
@@ -31,9 +31,9 @@
   // the website's toolbar order: the first five on the bottom row, the
   // rest in More tools
   const VIEW = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
-                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebBidPrep", "qsWebAsk", "qsWebPdf", "qsWebTranslate", "qsWebCalc"];
+                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebBidPrep", "qsWebRfi", "qsWebField", "qsWebCount", "qsWeb3D", "qsWebSite", "qsWebChat", "qsWebBidBoard", "qsWebHome", "qsWebSync", "qsWebAsk", "qsWebPdf", "qsWebMarkups", "qsWebTranslate", "qsWebCalc"];
   const MAIN = 5;
-  const SHAPES = ["rect", "ellipse", "line", "arrow"];
+  const SHAPES = ["rect", "ellipse", "line", "arrow", "cloud", "callout", "note"];
   // the icons, shared with the iPad's layout (web-tablet.js)
   const SVG = (d) => "<svg viewBox='0 0 24 24' width='24' height='24' aria-hidden='true' fill='none' " +
     "stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + d + "</svg>";
@@ -66,6 +66,20 @@
     qsWebService: SVG("<path d='M14 6a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 0-2-2z'/>"),
     qsWebBid: SVG("<rect x='5' y='4' width='14' height='17' rx='2'/><path d='M9 4V3h6v1M8 10h8M8 14h8M8 18h5'/>"),
     qsWebBidPrep: SVG("<path d='M6 3h9l3 3v15H6z'/><path d='M9 9l1.5 1.5L13 8M9 14l1.5 1.5L13 13M15 9h0M15 14h0'/>"),
+    qsWebField: SVG("<path d='M4 7h3l2-3h6l2 3h3v12H4z'/><circle cx='12' cy='13' r='4'/>"),
+    qsWebRfi: SVG("<path d='M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z'/><path d='M12 7v4M12 13.5h0'/>"),
+    qsWebCount: SVG("<circle cx='12' cy='12' r='7'/><path d='M12 5v14M5 12h14'/>"),
+    qsWeb3D: SVG("<path d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/><path d='M4 7.5l8 4.5 8-4.5M12 12v9'/>"),
+    qsWebChat: SVG("<path d='M4 5h16v11h-9l-5 4v-4H4z'/><path d='M8 9h8M8 12.5h5'/>"),
+    qsWebSite: SVG("<path d='M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z'/><path d='M9 3v15M15 6v15'/>"),
+    // a bar chart rising: the bids we win
+    qsWebBidBoard: SVG("<path d='M4 20h16'/><rect x='6' y='12' width='3' height='6'/><rect x='11' y='8' width='3' height='10'/>" +
+                       "<rect x='16' y='4' width='3' height='14'/>"),
+    // a house with a person: leads and homeowners
+    qsWebHome: SVG("<path d='M3 11l9-7 9 7'/><path d='M5 10v10h14V10'/><circle cx='12' cy='13' r='2'/><path d='M8.5 20c.5-2 2-3 3.5-3s3 1 3.5 3'/>"),
+    // two arrows chasing each other: the same job on every device
+    qsWebSync: SVG("<path d='M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5'/><path d='M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5'/>"),
+    qsWebMarkups: SVG("<path d='M5 4h14v16H5z'/><path d='M8 8h2M12 8h4M8 12h2M12 12h4M8 16h2M12 16h4'/>"),
     qsWebPdf: SVG("<path d='M7 3h7l4 4v14H7z'/><path d='M14 3v4h4M10 12h5M10 16h5'/>"),
     // a speech bubble with a question mark
     qsWebAsk: SVG("<path d='M4 5h16v11H10l-4 3.5V16H4z'/><path d='M10 9.2a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.4M12 14.2h0'/>"),
@@ -214,11 +228,12 @@
       B + "#qsOptStrip #qsEditNote{flex-basis:100%;margin:0!important;font-size:13px!important}" +
       B + "#qsOptStrip #qsEditNote:empty{display:none}" +
       B + "#qsOptStrip .qsQsOpts{display:contents}" +
-      B + "#qsOptStrip .qsShapes{display:none;gap:6px}" +
+      B + "#qsOptStrip .qsShapes{display:none;gap:6px;flex-wrap:wrap}" +
       B + "#qsOptStrip.shapes .qsShapes{display:flex}" +
       B + "#qsOptStrip .qsShapes button{width:52px;height:44px!important;padding:0!important;" +
       "border:1px solid #9fb3b0!important;border-radius:8px!important;background:#fff!important;" +
       "color:#1d2b29!important;font:20px system-ui,sans-serif!important}" +
+      B + "#qsOptStrip .qsShapes button[data-edit=cloud]," + B + "#qsOptStrip .qsShapes button[data-edit=callout]," + B + "#qsOptStrip .qsShapes button[data-edit=note]{width:auto;min-width:52px;padding:0 9px!important;font-size:15px!important}" +
       B + "#qsOptStrip .qsShapes button.on{background:#0e6a60!important;color:#fff!important;border-color:#0e6a60!important}" +
       B + "#qsOptStrip.pj .qsQsOpts{display:none}" +
       // PDF.js's own options (colour, thickness...), laid flat in the strip
@@ -251,7 +266,13 @@
       B + "#qsTakeoffPanel.qsLow #qsCal{order:-3}" +
       // the first screen: calm, no empty \"0 of 0\" bar over it
       "html body.qsPhone.qsNoDoc #toolbarContainer{visibility:hidden}" +
-      B + "#qsWelcome{inset:0 0 var(--qsBotH,56px) 0!important}" +
+      B + "#qsWelcome{inset:0 0 var(--qsBotH,56px) 0!important;" +
+      "padding-bottom:calc(32px + env(safe-area-inset-bottom))!important}" +
+      // the website's top toolbar is hidden on the first screen, but it
+      // still lay over it (z-index 100003) and took the taps meant for the
+      // brand strip's logo and Get the app (Dec 15: Get the app did
+      // nothing on an iPhone): it lets taps through while hidden
+      "html body.qsPhone.qsNoDoc .toolbar{pointer-events:none}" +
       // messages sit above the bottom bar
       B + "#qsWebTell{bottom:calc(var(--qsBotH,56px) + var(--qsStripH,0px) + 10px)!important;" +
       "font-size:14px!important}" +
@@ -406,7 +427,7 @@
       bar.insertBefore(b, at);
     }
     // Shapes (its four shapes in the options strip), as on the iPad
-    const shapes = el("button", "qsPhShapes", "Shapes", "Rectangle, ellipse, line, arrow", () => {
+    const shapes = el("button", "qsPhShapes", "Shapes", "Rectangle, ellipse, line, arrow, cloud, callout, note", () => {
       const now = SHAPES.includes(tool) ? tool : lastShape;
       const s = document.querySelector("[data-edit=" + now + "]");
       if (s) s.click();
@@ -421,7 +442,7 @@
     if (job) job.after(save);
     // More tools while editing too: Bid Prep, Bid Tools, PDF Tools and
     // the rest were out of reach in Edit (Dec 8 testing)
-    const more = el("button", "qsEditMore", "More tools", "Bid Prep, Ask the Project, Estimate, Service, Bid Tools, PDF Tools, Calculators", openTools);
+    const more = el("button", "qsEditMore", "More tools", "Bid Prep, RFI Pin, Bid Board, Leads & Homeowners, Ask the Project, Estimate, Service, Bid Tools, PDF Tools, Calculators", openTools);
     more.className = "qsPhoneOnly";
     more.dataset.qsShort = "More";      // seven to a row: "More tools" was cut
     bar.appendChild(more);
@@ -730,7 +751,7 @@
                 el("button", "qsZoomIn", "+", "Zoom in", () => app.pdfDocument && app.zoomIn()));
     document.body.appendChild(zoom);
     // More tools: the website's tools after the first five, in a sheet
-    toolsBtn = el("button", "qsMoreTools", "More tools", "Estimate, Service, Bid Tools, Bid Prep, Ask the Project, PDF Tools, Translate, Calculators", openTools);
+    toolsBtn = el("button", "qsMoreTools", "More tools", "Estimate, Service, Bid Tools, Bid Prep, Bid Board, Leads & Homeowners, Ask the Project, PDF Tools, Translate, Calculators", openTools);
     label(toolsBtn, ICON.qsMoreTools);
     const ts = el("div", "qsToolSheet");
     ts.hidden = true;

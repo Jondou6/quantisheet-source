@@ -91,10 +91,10 @@ def main(argv):
     app.processEvents()
     w.toggle_field_mode()
     mark("field mode on/off")
-    from app import acrobat2
+    from app import pdfcore2
     for i in range(3):
         try:
-            acrobat2.external_issue(v.doc, os.path.join(TMP, f"e{i}.pdf"))
+            pdfcore2.external_issue(v.doc, os.path.join(TMP, f"e{i}.pdf"))
             mark(f"external issue #{i + 1}")
         except Exception as e:
             mark(f"external issue #{i + 1} FAILED {e}")

@@ -221,7 +221,7 @@ def edition():
     always needs a key; the Store copy doesn't - the Store handles who gets
     it (Jon, Oct 30: "do whatever you think is best").
 
-    Fails closed in an installed copy (Fable review M2): it is a tester
+    Fails closed in an installed copy (review M2): it is a tester
     build only if it carries the sealed company contact list (which the
     public build never has) and isn't marked public in build.json -
     deleting or editing build.json can't turn a public build into a
@@ -241,7 +241,7 @@ def edition():
         return "linux"
     if getattr(sys, "frozen", False):
         # an installed copy is a tester build only with the build PC's
-        # signature on "tester" and this version (Venice review S4: an
+        # signature on "tester" and this version (review S4: an
         # empty contacts.sealed and a deleted build.json used to be
         # enough), plus the sealed contact list
         sealed = os.path.isfile(os.path.join(data, "contacts.sealed"))

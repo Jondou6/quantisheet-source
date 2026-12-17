@@ -120,7 +120,7 @@ def test_ask_redact_remembers(qapp, monkeypatch):
 
 
 def test_search_redact_uses_colour(qapp):
-    from app.acrobat_dialogs import RedactDialog
+    from app.pdfcore_dialogs import RedactDialog
     d = _doc()
     dlg = RedactDialog(d, None, picker=(1.0, 0.85, 0.0))
     assert dlg.color.currentText() == "Yellow"

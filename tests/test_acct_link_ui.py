@@ -8,10 +8,12 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import test_acct_acumatica as t_acu                             # noqa: E402
-import test_acct_qbo as t_qbo                                   # noqa: E402
-import test_acct_sage300 as t_sage                              # noqa: E402
+import test_acct_books as t_qbo                                   # noqa: E402
+import test_acct_jobcost as t_sage                              # noqa: E402
 import test_supplier_abc as t_abc                               # noqa: E402
-from app import acct_acumatica as acu, settings                 # noqa: E402
+from app import acct_acumatica as acu, extnames, settings       # noqa: E402
+
+DSN = t_sage.DSN
 
 qbo_fake = t_qbo.fake
 acu_fake = t_acu.fake
@@ -46,18 +48,18 @@ def center(qtbot, number="26-001"):
     return c
 
 
-def test_quickbooks_in_the_window(qtbot, qbo_fake, said, tmp_path):
+def test_books_online_in_the_window(qtbot, qbo_fake, said, tmp_path):
     from app import acct_link_ui as ui
     c = center(qtbot)
     opened = []
     dlg = ui.AccountingLinkDialog(
-        c, qbo_client=t_qbo.client(qbo_fake, client_id="", secret=""),
+        c, books_client=t_qbo.client(qbo_fake, client_id="", secret=""),
         acu_client=acu.Client(url="", user="", password="", tenant="",
                               branch="", save=False),
-        sage_sources=[], open_url=opened.append)
+        jobcost_sources=[], open_url=opened.append)
     qtbot.addWidget(dlg)
     assert [dlg.system.itemText(i) for i in range(3)] == [
-        "QuickBooks Online", "Sage 300 CRE (read on this PC)", "Acumatica"]
+        "Books Online", "Job Cost (read on this PC)", "Acumatica"]
     p = dlg.pages["qbo"]
     assert not p.job.isEnabled() and not p.b_items.isEnabled()
     assert p.open_sign_in() is None and "Client ID" in said[-1]
@@ -82,7 +84,7 @@ def test_quickbooks_in_the_window(qtbot, qbo_fake, said, tmp_path):
     dlg.since.setText("2026-12-01")
     res = dlg.bring_in()
     assert res["added"] == 4
-    assert "4 cost(s) added from QuickBooks" in dlg.result.text()
+    assert "4 cost(s) added from Books Online" in dlg.result.text()
     assert c.store.settings["acctlink"] == {
         "system": "qbo", "job": "11",
         "name": "Test Owner LLC:Fire Station 9  (project)"}
@@ -93,8 +95,8 @@ def test_quickbooks_in_the_window(qtbot, qbo_fake, said, tmp_path):
     out = p.save_items(str(tmp_path / "qb.json"))
     assert os.path.exists(out) and "1 item(s) with their purchase cost" \
         in dlg.result.text()
-    # the next time, this project remembers its QuickBooks customer
-    dlg2 = ui.AccountingLinkDialog(c, qbo_client=p.client, sage_sources=[])
+    # the next time, this project remembers its Books Online customer
+    dlg2 = ui.AccountingLinkDialog(c, books_client=p.client, jobcost_sources=[])
     qtbot.addWidget(dlg2)
     assert dlg2.pages["qbo"].job.currentData() == "11"
     p.sign_out()
@@ -104,8 +106,8 @@ def test_quickbooks_in_the_window(qtbot, qbo_fake, said, tmp_path):
 def test_refresh_token_in_the_window(qtbot, qbo_fake, said):
     from app import acct_link_ui as ui
     c = center(qtbot)
-    dlg = ui.AccountingLinkDialog(c, qbo_client=t_qbo.client(qbo_fake),
-                                  sage_sources=[])
+    dlg = ui.AccountingLinkDialog(c, books_client=t_qbo.client(qbo_fake),
+                                  jobcost_sources=[])
     qtbot.addWidget(dlg)
     p = dlg.pages["qbo"]
     assert p.use_token() is False and "Company ID" in said[-1]
@@ -123,45 +125,44 @@ def test_sage_in_the_window(qtbot, said, tmp_path, monkeypatch):
     c = center(qtbot)
     run = t_sage.Runner()
     dlg = ui.AccountingLinkDialog(
-        c, qbo_client=t_qbo.qbo.Client(client_id="", secret="", tokens={},
+        c, books_client=t_qbo.qbo.Client(client_id="", secret="", tokens={},
                                        sandbox=False, redirect="",
                                        save=False),
-        sage_run=run, sage_sources=[
+        jobcost_run=run, jobcost_sources=[
             {"name": "Other DB", "driver": "SQL Server", "bits": 64},
-            {"name": "Timberline Data Source", "driver": "Timberline Data",
-             "bits": 32}])
+            {"name": DSN, "driver": extnames.JOBCOST_DRIVER, "bits": 32}])
     qtbot.addWidget(dlg)
-    dlg.system.setCurrentIndex(dlg.system.findData("sage300"))
-    p = dlg.pages["sage300"]
+    dlg.system.setCurrentIndex(dlg.system.findData("jobcost"))
+    p = dlg.pages["jobcost"]
     assert dlg.stack.currentWidget() is p
     assert p.job.text() == "26-001"               # the project's number
-    assert p.source.currentData() == "Timberline Data Source"
+    assert p.source.currentData() == DSN
     p.user.setText("jon")
     p.password.setText("pw")
     res = dlg.bring_in()
     assert res["added"] == 5
     conn, sql, bits = run.calls[0]
-    assert conn == "DSN=Timberline Data Source;UID=jon;PWD=pw;"
+    assert conn == f"DSN={DSN};UID=jon;PWD=pw;"
     assert sql.endswith("WHERE Job = '26-001'") and bits == 32
-    assert "5 cost(s) added from Sage 300 CRE" in dlg.result.text()
+    assert "5 cost(s) added from Job Cost (on this PC)" in dlg.result.text()
     assert "Left out, not costs" in dlg.result.text()
-    assert c.store.settings["acctlink"]["system"] == "sage300"
-    assert settings.get("sage300_user") == "jon"
+    assert c.store.settings["acctlink"]["system"] == "jobcost"
+    assert settings.get("jobcost_user") == "jon"
     assert "pw" not in open(settings.PATH, encoding="utf-8").read()
-    # a job Sage has nothing for
-    dlg.pages["sage300"]._run = t_sage.Runner(rows=[])
+    # a job the program has nothing for
+    dlg.pages["jobcost"]._run = t_sage.Runner(rows=[])
     assert dlg.bring_in() is None and "no job cost transactions" in said[-1]
 
 
 def test_sage_page_off_windows_says_so(qtbot, monkeypatch):
-    from app import acct_link_ui as ui, acct_sage300 as sage
+    from app import acct_link_ui as ui, acct_jobcost as sage
     monkeypatch.setattr(sage, "available", lambda: False)
     c = center(qtbot)
-    dlg = ui.AccountingLinkDialog(c, qbo_client=t_qbo.qbo.Client(
+    dlg = ui.AccountingLinkDialog(c, books_client=t_qbo.qbo.Client(
         client_id="", secret="", tokens={}, sandbox=False, redirect="",
-        save=False), sage_sources=[])
+        save=False), jobcost_sources=[])
     qtbot.addWidget(dlg)
-    p = dlg.pages["sage300"]
+    p = dlg.pages["jobcost"]
     from PySide6.QtWidgets import QLabel
     text = " ".join(lab.text() for lab in p.findChildren(QLabel))
     assert "works on Windows" in text
@@ -173,11 +174,11 @@ def test_acumatica_in_the_window(qtbot, acu_fake, said):
     from app import acct_link_ui as ui
     c = center(qtbot)
     dlg = ui.AccountingLinkDialog(
-        c, qbo_client=t_qbo.qbo.Client(client_id="", secret="", tokens={},
+        c, books_client=t_qbo.qbo.Client(client_id="", secret="", tokens={},
                                        sandbox=False, redirect="",
                                        save=False),
         acu_client=acu.Client(url="", user="", password="", tenant="",
-                              branch="", save=False), sage_sources=[])
+                              branch="", save=False), jobcost_sources=[])
     qtbot.addWidget(dlg)
     dlg.system.setCurrentIndex(dlg.system.findData("acumatica"))
     p = dlg.pages["acumatica"]
@@ -262,7 +263,7 @@ def _tool():
     return acct_sandbox_check
 
 
-def test_terminal_check_quickbooks_prints_no_secret(qbo_fake, tmp_path,
+def test_terminal_check_books_prints_no_secret(qbo_fake, tmp_path,
                                                     monkeypatch):
     chk = _tool()
     qbo = t_qbo.qbo
@@ -273,7 +274,7 @@ def test_terminal_check_quickbooks_prints_no_secret(qbo_fake, tmp_path,
     (tmp_path / "refresh_token.txt").write_text("ref-1\n")
     (tmp_path / "realm_id.txt").write_text(t_qbo.REALM + "\n")
     out = []
-    assert chk.main(["quickbooks", str(tmp_path)], out=out.append) == 0
+    assert chk.main(["books", str(tmp_path)], out=out.append) == 0
     text = "\n".join(out)
     assert "Signed in: OK" in text and "Pretend Builders Sandbox" in text
     assert "Customers and projects: 4" in text
@@ -281,9 +282,9 @@ def test_terminal_check_quickbooks_prints_no_secret(qbo_fake, tmp_path,
         in text
     for secret in ("s3cret", "ref-1", "ref-2", "tok-"):
         assert secret not in text
-    # Intuit handed out a new refresh token: the folder keeps working
+    # the service handed out a new refresh token: the folder keeps working
     assert (tmp_path / "refresh_token.txt").read_text() == "ref-2"
-    assert chk.main(["quickbooks", str(tmp_path / "none")],
+    assert chk.main(["books", str(tmp_path / "none")],
                     out=out.append) == 2
     assert chk.main([], out=out.append) == 2
 

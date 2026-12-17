@@ -1,4 +1,4 @@
-"""The lot, the setbacks and where the building sits (Venice, Oct 19: a
+"""The lot, the setbacks and where the building sits (review, Oct 19: a
 buildable envelope that says which limit binds).
 
 Read from the brief: "lot 80 x 120", "75' x 150' lot", "10,000 sf lot",
@@ -41,7 +41,7 @@ _KIND = r"(front|sides?|rear|back)"
 # "front setback 25", "25 ft side yard" anywhere; inside a "setbacks ..."
 # phrase also "25 front, 10 side" / "front 25', side 10'" - but only with a
 # unit or a comma / end after the number, so "back 2 bedrooms" or "side 1
-# car garage" next to "setbacks per zoning" is never a setback (Fable
+# car garage" next to "setbacks per zoning" is never a setback (
 # review M4).
 _UNIT = r"\s*(?:'|ft\.?|feet|foot)"
 _END = r"(?=\s*(?:[,;.)/]|and\b|$|(?:front|sides?|rear|back)\b))"

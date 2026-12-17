@@ -1975,7 +1975,8 @@ def _pdf_page(out, fitz, sh, p, pages, company):
                      fill=fill, width=width)
 
     h = sh["header"]
-    logo = company.get("logo")
+    from ..safeio import local_file
+    logo = local_file(company.get("logo"))
     lx = W - m
     if logo:
         try:

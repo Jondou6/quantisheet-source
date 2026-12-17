@@ -47,7 +47,7 @@
    "ios"
   ],
   "menus": false,
-  "subtitle": "Takeoff and PDF editing on iPad and iPhone",
+  "subtitle": "Takeoff and PDF editing on iPad and iPhone, and in a web browser",
   "file": "QuantiSheet Features and How-To Guide - iPad and iPhone.pdf"
  },
  "android": {
@@ -58,7 +58,7 @@
    "android"
   ],
   "menus": false,
-  "subtitle": "Takeoff and PDF editing on Android phones and tablets",
+  "subtitle": "Takeoff and PDF editing on Android phones and tablets, and in a web browser",
   "file": "QuantiSheet Features and How-To Guide - Android.pdf"
  }
 }

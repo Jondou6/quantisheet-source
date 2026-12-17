@@ -1,4 +1,4 @@
-"""Read-only: who may change HKCU\\Software\\Policies (Venice review M1).
+"""Read-only: who may change HKCU\\Software\\Policies (review M1).
 
     python tools/acl_probe.py
 """

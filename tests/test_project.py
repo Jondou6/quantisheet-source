@@ -1,4 +1,4 @@
-"""Step 3 of the Venice modules: drawing register, transmittals, addenda,
+"""Step 3 of the outside-draft modules: drawing register, transmittals, addenda,
 punch list and three-phase inspections."""
 import os
 

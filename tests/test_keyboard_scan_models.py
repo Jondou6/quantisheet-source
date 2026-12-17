@@ -120,10 +120,11 @@ def test_local_ai_models_window(win):
     assert dlg.table.rowCount() == 1
     assert dlg.table.item(0, 0).text() == "llama3.2:3b"
     assert "1 model(s) installed" in dlg.status.text()
-    assert "ollama pull" in dlg.advice.text()
+    from app import extnames
+    assert extnames.LOCAL_AI_CLI + " pull" in dlg.advice.text()
 
     def down():
-        raise models.OllamaError("connection refused")
+        raise models.LocalRuntimeError("connection refused")
     dlg.fetch = down
     assert dlg.refresh() is None
     assert "isn't answering" in dlg.status.text()

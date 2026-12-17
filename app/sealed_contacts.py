@@ -49,7 +49,11 @@ def unseal(blob, password):
         raw = Fernet(key).decrypt(d["token"].encode("ascii"))
     except InvalidToken:
         raise WrongPassword("That password is not right.") from None
-    return json.loads(raw.decode("utf-8")).get("contacts", [])
+    got = json.loads(raw.decode("utf-8"))
+    rows = got.get("contacts", []) if isinstance(got, dict) else []
+    # only contact records go on to the directory (Dec 12 audit)
+    return [c for c in rows if isinstance(c, dict)] \
+        if isinstance(rows, list) else []
 
 
 def available():

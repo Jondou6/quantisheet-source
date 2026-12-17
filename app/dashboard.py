@@ -66,17 +66,21 @@ def project_file(folder):
 # project settings the dashboard reads (Project Center > Project settings)
 PROJECT_SETTINGS = ("building_type", "building_sf", "bid_date", "estimator",
                     "bid_amount", RESULT_SETTING, "owner", "location",
-                    "number", "low_bid")
+                    "number", "low_bid", "sector", "lost_reason")
 LOW_SETTING = "low_bid"                # Nov 3: the low bidder's number
 MIN_OUTLIER_N = 4
 FENCE = Decimal("1.5")
-HIT_BY = ("type", "owner", "gc", "month", "estimator", "size", "markup")
+HIT_BY = ("type", "owner", "gc", "sector", "state", "trade", "month",
+          "estimator", "size", "markup")
 BY_LABEL = {"type": "Building type", "owner": "Owner", "month": "Bid month",
-            "gc": "GC (bid to)",
+            "gc": "GC (bid to)", "sector": "Public / private",
+            "state": "State", "trade": "Trade (Bid Board)",
             "estimator": "Estimator", "division": "CSI division",
             "size": "Job size (our bid)", "markup": "Markup on cost"}
 NO_GROUP = {"type": "(no building type)", "owner": "(no owner)",
             "gc": "(not bid to a GC)",
+            "sector": "(public / private not set)", "state": "(no state)",
+            "trade": "(no trade)",
             "month": "(no bid date)", "estimator": "(no estimator)",
             "size": "(no bid amount)", "markup": "(no cost to compare)"}
 # Nov 3 hit rate by size and markup: (upper limit, label), last open-ended
@@ -552,7 +556,9 @@ def _new_job(key, **kw):
          "cost_basis": "", "result": "Pending", "result_source": "",
          "closed": False, "divisions": {}, "div_basis": "",
          "can_set_result": False,
-         "gc": ""}                 # who we bid to (Bid Board jobs)
+         "gc": "",                 # who we bid to (Bid Board jobs)
+         # Dec 11: public / private, the trade bid, why a bid was lost
+         "sector": "", "trade": "", "lost_reason": ""}
     j.update(kw)
     return j
 
@@ -614,6 +620,11 @@ def _apply_project(job, folder, data, warnings):
     s = state_of(st.get("state"), st.get("location"))
     if s:
         job["state"] = s
+    sec = _norm(st.get("sector"))
+    if sec.startswith(("pub", "priv")):
+        job["sector"] = "Public" if sec.startswith("pub") else "Private"
+    if _s(st.get("lost_reason")):
+        job["lost_reason"] = _s(st.get("lost_reason"))
     d = parse_date(st.get("bid_date"))
     if d:
         job["bid_date"] = d
@@ -995,6 +1006,29 @@ def hit_rate(jobs, by="type", total=True):
     return rows
 
 
+def lost_reasons(jobs):
+    """Why we lost (Dec 11): [{"reason", "n", "pct", "amount", "jobs"}]
+    over the jobs marked Lost, most often first, the ones with no reason
+    recorded last."""
+    by = {}
+    for j in jobs:
+        if j.get("result") != "Lost":
+            continue
+        k = _s(j.get("lost_reason")) or "(no reason given)"
+        r = by.setdefault(_norm(k), {"reason": k, "n": 0, "amount": Z,
+                                     "jobs": []})
+        r["n"] += 1
+        r["jobs"].append(j["key"])
+        if j.get("bid") is not None:
+            r["amount"] += j["bid"]
+    n = sum(r["n"] for r in by.values())
+    rows = sorted(by.values(), key=lambda r: (r["reason"].startswith("("),
+                                              -r["n"], r["reason"].lower()))
+    for r in rows:
+        r["pct"] = pct(r["n"], n)
+    return rows
+
+
 # ============================================================ bid results
 def bid_results(jobs):
     """Nov 3 bid results: per job our number, the low number and the gap
@@ -1144,6 +1178,7 @@ def build(data, filters=None):
             "by_type": cost_per_sf(jobs, "type"),
             "by_division": cost_per_sf_division(jobs),
             "hit": {by: hit_rate(jobs, by) for by in HIT_BY},
+            "lost_reasons": lost_reasons(jobs),
             "margin": margin(jobs, "type"),
             "job_margins": [job_margin(j) for j in jobs],
             "bids": bids, "subs": sub_summary(bids),
@@ -1476,6 +1511,20 @@ def export_xlsx(report, path, title="Estimating Dashboard"):
             fmt(hs, r, "GH", MONEY)
             fmt(hs, r, "FI", PCT1)
         put(hs, [])
+    # Dec 11: why we lost, under the hit rates
+    if report.get("lost_reasons"):
+        put(hs, ["Why we lost", "Lost", "", "", "", "Share", "",
+                 "Our bids $"])
+        for c in hs[hs.max_row]:
+            c.font = bold
+            c.fill = head_fill
+        for g in report["lost_reasons"]:
+            r = hs.max_row + 1
+            put(hs, [g["reason"], g["n"], "", "", "", g["pct"], "",
+                     g["amount"]])
+            fmt(hs, r, "H", MONEY)
+            fmt(hs, r, "F", PCT1)
+        put(hs, [])
 
     # ---- margin (formulas over Jobs!M/N/Q)
     ms = sheet("Margin", ["Building type", "Jobs (bid + estimate)",
@@ -1597,6 +1646,11 @@ def pdf_tables(report):
                     _m(g["decided_amount"]), _p(g["dollar_rate"])]
                    for g in report["hit"][by]],
                   [170, 40, 40, 50, 45, 60, 100, 100, 70]))
+    if report.get("lost_reasons"):
+        t.append(("Why we lost", ["Reason", "Lost", "Share", "Our bids $"],
+                  [[g["reason"], g["n"], _p(g["pct"]), _m(g["amount"])]
+                   for g in report["lost_reasons"]],
+                  [220, 50, 60, 110]))
     t.append(("Margin by building type",
               ["Building type", "Jobs", "Our bids", "Estimate", "Markup",
                "Margin %", "w/ actuals", "Actual", "Actual - est."],

@@ -37,8 +37,8 @@ def test_only_localai_reaches_a_network():
     for m in M4_MODULES:
         src = open(os.path.join(PKG, m + ".py"), encoding="utf-8").read()
         assert not net.search(src), m
-        assert ("google" + "apis") not in src and "openai" not in src.lower()
+        assert ("google" + "apis") not in src and ("open" + "ai") not in src.lower()
     src = open(os.path.join(PKG, "localai.py"), encoding="utf-8").read()
     assert "ProxyHandler({})" in src and "check_local" in src
     assert "_NoRedirect()" in src                   # 30x never followed
-    assert "openai.com" not in src and ("google" + "apis") not in src
+    assert ("open" + "ai.com") not in src and ("google" + "apis") not in src

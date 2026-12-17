@@ -10,7 +10,7 @@ updated as soon as it can be.
 import logging
 import os
 
-from . import acrobat, annotate, settings
+from . import pdfcore, annotate, settings
 from .dmoney import c2 as _c2
 
 log = logging.getLogger(__name__)
@@ -80,7 +80,7 @@ def update(doc, xlsx_path):
     it couldn't be written (usually: it's open in Excel)."""
     tmp = xlsx_path + ".tmp"
     try:
-        acrobat.write_xlsx(tmp, sheets(doc))
+        pdfcore.write_xlsx(tmp, sheets(doc))
         os.replace(tmp, xlsx_path)
     except PermissionError:
         try:

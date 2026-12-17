@@ -1,4 +1,4 @@
-"""Features that close the gap with Bluebeam: line styles, hatches,
+"""Markup and takeoff features: line styles, hatches,
 volume/angle/radius/diameter, viewports, legends, importing and
 translating markups, custom columns and statuses, Quantity Link, layers."""
 import os

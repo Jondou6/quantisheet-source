@@ -7,7 +7,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from app import acrobat2, annotate, rfilog, xfdf          # noqa: E402
+from app import pdfcore2, annotate, rfilog, xfdf          # noqa: E402
 from test_gui import win, qapp                              # noqa: E402,F401
 
 _KEEP = []
@@ -86,7 +86,7 @@ def test_rfi_numbers_status_and_dates():
     c = rfilog.add(d, "RFI", title="Next")
     assert c["number"] == "RFI-003"              # numbers aren't reused
     # the log is job data: Remove Hidden Information keeps it
-    acrobat2.sanitize(d)
+    pdfcore2.sanitize(d)
     assert len(rfilog.items(d)) == 3
 
 
@@ -191,7 +191,7 @@ def test_xfdf_round_trip(tmp_path):
 
 
 def test_xfdf_from_another_program(tmp_path):
-    path = tmp_path / "acrobat.xfdf"
+    path = tmp_path / "pdfcore.xfdf"
     path.write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">'

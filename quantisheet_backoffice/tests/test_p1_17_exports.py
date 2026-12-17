@@ -1,5 +1,5 @@
 """P1-17 accounting exports (17.1-17.4) and the addendum's changed tests
-17.5 (account with no QuickBooks name) and 17.6 (company files refused,
+17.5 (account with no Accounting name) and 17.6 (company files refused,
 trademark notice)."""
 import csv
 import os
@@ -87,36 +87,36 @@ def test_17_3_again_finds_nothing_void_frees(office, job, tmp_path):
     assert again["count"] == 0
     with pytest.raises(exports.ExportError):
         exports.void_batch(office, r["batch_id"], "  ")
-    exports.void_batch(office, r["batch_id"], "QuickBooks import failed")
+    exports.void_batch(office, r["batch_id"], "Accounting import failed")
     assert all(ap.invoice(office, i)["status"] == "Approved" for i in ids)
     third = exports.export(office, "ap", "2026-10-01", "2026-10-31", "iif",
                            folder=str(tmp_path))
     assert third["count"] == 3 and third["number"] == "EXP-0002"
 
 
-def test_17_4_sage_file_uses_saved_column_map(office, job, tmp_path):
+def test_17_4_jobcost_file_uses_saved_column_map(office, job, tmp_path):
     _three(office, job)
     office.act_as("admin@bo.test")
     cols = ["Vendor", "Invoice", "Invoice Date", "Job", "Cost Code",
             "Category", "Amount", "Retainage", "Description"]
-    exports.set_column_map(office, "sage", "ap", cols)
+    exports.set_column_map(office, "jobcost", "ap", cols)
     office.act_as("ctl@bo.test")
-    r = exports.export(office, "ap", "2026-10-01", "2026-10-31", "sage",
+    r = exports.export(office, "ap", "2026-10-01", "2026-10-31", "jobcost",
                        folder=str(tmp_path))
     with open(r["path"], encoding="utf-8") as fh:
         rows = list(csv.reader(fh))
     assert rows[0] == cols
     assert rows[1][cols.index("Cost Code")] == "03-3000"
-    sample = os.environ.get("QS_SAGE_AP_SAMPLE")
+    sample = os.environ.get("QS_JOBCOST_AP_SAMPLE")
     if not sample:
-        pytest.skip("decision 6: Jon's own Sage 300 CRE AP sample file is not "
-                    "here yet; set QS_SAGE_AP_SAMPLE to compare column order")
+        pytest.skip("decision 6: Jon's own Job Cost (CRE) AP sample file is not "
+                    "here yet; set QS_JOBCOST_AP_SAMPLE to compare column order")
     with open(sample, encoding="utf-8-sig") as fh:
         want = next(csv.reader(fh))
     assert rows[0] == want
 
 
-def test_17_5_account_without_quickbooks_name(office, job, tmp_path):
+def test_17_5_account_without_books_name(office, job, tmp_path):
     ids = _three(office, job)
     office.act_as("admin@bo.test")
     acct = ledger.add_account(office, "5100", "Job cost - Materials", "cogs")
@@ -127,7 +127,7 @@ def test_17_5_account_without_quickbooks_name(office, job, tmp_path):
     office.act_as("ctl@bo.test")
     r = exports.export(office, "ap", "2026-10-01", "2026-10-31", "iif",
                        folder=str(tmp_path))
-    assert "account 5100 Job cost - Materials: no QuickBooks name" in \
+    assert "account 5100 Job cost - Materials: no Accounting name" in \
         r["problems"]
     assert r["count"] == 3
     assert ap.invoice(office, bad)["status"] == "Approved"
@@ -141,8 +141,8 @@ def test_17_6_company_files_refused_and_notice(office, qapp, tmp_path):
         with pytest.raises(fileguard.CompanyFileError) as e:
             fileguard.refuse_company_file(str(p))
         assert str(e.value) == fileguard.MESSAGE == (
-            "QuantiSheet does not open QuickBooks company files; export IIF "
-            "or Export data files from QuickBooks first")
+            "QuantiSheet does not open Accounting company files; export IIF "
+            "or Export data files from Accounting first")
     # every import entry point goes through the guard first
     from quantisheet_backoffice import migrate
     with pytest.raises(fileguard.CompanyFileError):
@@ -162,9 +162,8 @@ def test_17_6_company_files_refused_and_notice(office, qapp, tmp_path):
     assert hits == []
     from quantisheet_backoffice.ui.exports_page import ExportsPage
     page = ExportsPage(office)
-    assert page.notice.text() == fileguard.TRADEMARK_NOTICE == (
-        "QuickBooks is a trademark of Intuit Inc. QuantiSheet is not "
-        "affiliated with or endorsed by Intuit.")
+    assert page.notice.text() == fileguard.TRADEMARK_NOTICE
+    assert "not affiliated" in fileguard.TRADEMARK_NOTICE
     assert page.drop_file(str(tmp_path / "Company.QBW")) == fileguard.MESSAGE
 
 

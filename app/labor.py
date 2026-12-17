@@ -4,7 +4,7 @@ Estimators price labor as crews ("one journeyman and one apprentice"),
 not bare hours. A crew's blended rate is the average of its members'
 rates; assembly parts can name a crew, and hours are scaled by adjustment
 factors for height, working conditions, shift and season.
-(Built on the Venice AI draft.)
+(Built on an outside draft.)
 """
 from . import settings
 

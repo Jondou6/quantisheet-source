@@ -546,7 +546,7 @@ def test_cost_management(env):
     from app.pm.costui import cost_summary_pdf
     p = cost_summary_pdf(s, str(tmp / "cs.pdf"))
     assert "Projected margin" in fitz.open(p)[0].get_text()
-    csv = cost.sage_csv(s, str(tmp / "sage.csv"))
+    csv = cost.jobcost_csv(s, str(tmp / "jobcost.csv"))
     body = open(csv).read()
     assert "Budget" in body and "Commitment" in body and "03 30 00" in body
 

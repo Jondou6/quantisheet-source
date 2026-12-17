@@ -3,7 +3,7 @@ ourselves). A question in plain words is answered from the job's own
 papers: the open PDF (specs or drawings) and the Project Center records -
 RFIs, submittals, daily logs, meetings and issues. The best-matching
 passages are found here by word matching (no AI needed); when the AI on
-this PC (Ollama) is running it writes a short answer from those passages
+this PC (the local AI runtime) is running it writes a short answer from those passages
 only, citing them by number. Nothing leaves the PC.
 
     chunks = sources(doc, store)          -> [{"ref", "where", "text"}]

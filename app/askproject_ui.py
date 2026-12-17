@@ -89,11 +89,11 @@ def ai_trouble(error):
     tail = (" The answer above is read straight from the documents and "
             "doesn't need the AI.")
     low = (error or "").lower()
-    if "reach ollama" in low or "connection" in low or "refused" in low:
+    if "reach the local ai" in low or "connection" in low or "refused" in low:
         if review.where() == "pc":
             return (f"{name} isn't running, so there is no AI-written "
                     "summary." + tail + " To get summaries too, start "
-                    "Ollama (Help > Help Center & Tutorials > Set up the "
+                    "the local AI runtime (Help > Help Center & Tutorials > Set up the "
                     "local AI), or pick another AI in Review > AI "
                     "Connection.")
         return (f"{name} can't be reached, so there is no AI-written "

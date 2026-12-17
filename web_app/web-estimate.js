@@ -3,12 +3,40 @@
 // browser: every priced item with the same numbers the desktop shows,
 // a unit cost and cost code per takeoff group (kept inside the job, as
 // the desktop keeps them), and the desktop's exports - the estimate and
-// assembly workbooks and the proposal PDF. (HeavyBid export is desktop only:
+// assembly workbooks and the proposal PDF. (Civil Estimating export is desktop only:
 // the browser's PDF library read some civil quantities differently.)
 (function () {
   "use strict";
   const JOB = "/job/job.pdf", NEXT = "/job/job-next.pdf";
   let box = null, busy = false, cur = JOB;  // cur: the engine's latest copy of the job
+
+  const MORE_HTML =
+"<select data-x='more' title='More of the desktop&#39;s estimating tools'><option value=''>More tools…</option>" +
+      // every calculator the Windows app has (Estimate > Calculators and
+      // Civil > Haul), one tap each, on the iPhone and iPad too (chief, Dec 12)
+      // each tool once (chief's buyer test, Dec 16: four were listed
+      // twice); the calculators that live in Civil or Estimate on a PC
+      // (Haul, Traced Grades, Sheathing, Date and Time) are here
+      "<optgroup label='Calculators'><option value='calc:0'>Concrete Calculator…</option><option value='calc:1'>Brick and Block Calculator…</option><option value='calc:2'>Roofing Calculator…</option><option value='calc:3'>Rebar Calculator…</option><option value='calc:4'>Beam and Header Calculator…</option><option value='calc:5'>Column and Post Calculator…</option><option value='calc:6'>Footing Size Calculator…</option><option value='calc:7'>Metal Stud Framing Calculator…</option><option value='calc:8'>Structural Steel Calculator…</option><option value='calc:9'>Earthwork Calculator…</option><option value='calc:10'>Aggregate and Asphalt Calculator…</option><option value='calc:11'>Drywall Calculator…</option><option value='calc:12'>Paint Calculator…</option><option value='calc:13'>Electrical (Voltage Drop, Wire, Conduit Fill) Calculator…</option><option value='calc:14'>Ductwork Calculator…</option><option value='calc:15'>Haul Calculator…</option><option value='grades'>Earthwork From Traced Grades (Cut/Fill)…</option><option value='datecalc'>Date and Time Calculators…</option><option value='sheathing'>Wood Sheathing Helper…</option></optgroup>" +
+      "<optgroup label='Estimate'><option value='assemblies'>Assemblies…</option><option value='model'>Model Estimate…</option><option value='quicksf'>Quick $/SF Estimate…</option>" +
+      "<option value='labor'>Labor Rates &amp; Crews…</option><option value='costbooks'>Cost Books…</option><option value='priceimport'>Import Your Own Price List…</option>" +
+      "<option value='location'>Location Factors…</option><option value='regional'>Regional Cost Database…</option>" +
+      "<option value='xlsync'>Excel Live Sync…</option><option value='bidtabs'>Bid Tabs…</option>" +
+      "</optgroup>" +
+      "<optgroup label='Takeoff'><option value='count'>Count Symbol…</option></optgroup><optgroup label='3D Model'><option value='ifc'>3D Model Quantities (IFC)…</option><option value='clash'>Check Model Clashes (IFC)…</option></optgroup>" +
+      "<optgroup label='Bid'><option value='bidbuild'>Bid Build-up…</option><option value='proposal'>Create Proposal…</option>" +
+      "<option value='placeholders'>Placeholders &amp; Allowances…</option><option value='escalation'>Escalation to Buy Date…</option>" +
+      "<option value='submittal'>Bid Submittal Checklist…</option></optgroup>" +
+      "<optgroup label='Civil'><option value='heavy:0'>Crew Estimate (Activities)…</option><option value='heavy:1'>Crews…</option>" +
+      "<option value='heavy:2'>Equipment Rates…</option><option value='heavy:3'>Labor Burden &amp; Wages…</option>" +
+      "<option value='heavy:5'>Indirects…</option><option value='heavy:4'>Owner Bid Schedule…</option>" +
+      "<option value='heavy:9'>Material &amp; Sub Quotes…</option><option value='heavy:14'>Quote Compare (by Vendor)…</option>" +
+      "<option value='heavy:13'>Bid Day (Unbalancing &amp; What-If)…</option></optgroup>" +
+      "<optgroup label='Billing'><option value='billing:1'>Schedule of Values…</option><option value='billing:2'>Change Orders…</option>" +
+      "<option value='billing:3'>Pay Applications…</option><option value='billing:4'>Lien Waivers…</option></optgroup>" +
+      "<optgroup label='Review'><option value='audit'>Measurement Audit…</option><option value='bidterms'>Find Bid Terms…</option>" +
+      "<option value='specmfrs'>Manufacturers in Specs…</option></optgroup>" +
+      "<optgroup label='Field'><option value='fieldforms'>Custom Forms (Make, Fill In, PDF)…</option><option value='selections'>Client Selections (Allowances, Approvals)…</option></optgroup></select>";
 
   function W() { return window.QSWeb || {}; }
   function money(v) {
@@ -87,11 +115,25 @@
     return got.bytes;
   }
 
-  async function run(fn) {
-    if (busy) return null;
+  // One change at a time, in the order asked (Dec 16, a buyer's test: a
+  // unit cost typed in, then a labor line added, came back $0). A change
+  // asked while another is saving waits for it instead of being dropped,
+  // and a unit cost or code typed but not yet saved (Safari and the iPad
+  // leave the box focused when a button is pressed, so it never saw a
+  // "change") is saved first, before anything redraws the table.
+  let queue = Promise.resolve();
+  function run(fn) {
+    const go = queue.then(() => runNow(fn));
+    queue = go.catch(() => null);
+    return go;
+  }
+
+  async function runNow(fn) {
+    if (!box) return null;
     busy = true;
     for (const b of box.querySelectorAll(".bar button")) b.disabled = true;
     try {
+      await savePending();
       return await fn();
     } catch (e) {
       console.error("estimate:", e, e && e.trace);
@@ -99,8 +141,43 @@
       return null;
     } finally {
       busy = false;
-      for (const b of box.querySelectorAll(".bar button")) b.disabled = false;
+      if (box) for (const b of box.querySelectorAll(".bar button")) b.disabled = false;
     }
+  }
+
+  // the takeoff rows' boxes whose typed value isn't in the job yet
+  function pending() {
+    const out = [];
+    if (!box) return out;
+    for (const inp of box.querySelectorAll("tbody input[data-k]")) {
+      if (inp.value === inp.dataset.saved) continue;
+      out.push({ inp, group: JSON.parse(inp.dataset.k),
+                 values: { [inp.dataset.f]: inp.dataset.f === "unit_cost" ? (inp.value || "0") : inp.value } });
+    }
+    return out;
+  }
+
+  async function savePending() {
+    const todo = pending();
+    if (!todo.length) return false;
+    for (const p of todo) {
+      say("Saving the price into the job…");
+      await priceInto(p.group, p.values);
+      p.inp.dataset.saved = p.inp.value;
+    }
+    return true;
+  }
+
+  // a takeoff group's price into the job (the desktop's own set_price),
+  // the page reloaded with it so Save Job keeps it
+  async function priceInto(group, values) {
+    const bytes = await putJob();
+    const [name, mtype, unit] = group;
+    await window.QSPy.call("set_price", Object.assign({ path: JOB, out: NEXT, name, mtype, unit }, values),
+                           { [JOB]: bytes });
+    const next = await window.QSPy.readFile(NEXT);
+    if (window.QSEdit && window.QSEdit.reloadBytes) await window.QSEdit.reloadBytes(next);
+    cur = NEXT;
   }
 
   async function refresh() {
@@ -167,15 +244,24 @@
         inp.placeholder = "0.00";
         inp.title = "Unit cost of " + it.desc + " per " + it.unit;
         inp.dataset.k = JSON.stringify(it.group);
-        inp.addEventListener("change", () => setPrice(it.group, { unit_cost: inp.value || "0" }));
+        inp.dataset.f = "unit_cost";
+        inp.dataset.saved = inp.value;
+        inp.addEventListener("change", saveTyped);
         ucCell.appendChild(inp);
         const code = document.createElement("input");
         code.className = "code"; code.value = it.code || ""; code.placeholder = "CSI code";
-        code.addEventListener("change", () => setPrice(it.group, { code: code.value }));
+        code.dataset.k = inp.dataset.k;
+        code.dataset.f = "code";
+        code.dataset.saved = code.value;
+        code.addEventListener("change", saveTyped);
         codeCell.appendChild(code);
       } else {
         ucCell.textContent = money(it.unit_cost);
         codeCell.textContent = it.code || "";
+      }
+      // where the price came from and when (gap release phase 2)
+      if (it.price_source && Number(it.unit_cost || 0)) {
+        ucCell.title = "Price: " + it.price_source + (it.price_date ? ", " + it.price_date : "");
       }
       if (it.kind === "line" && it.id) {
         const x = document.createElement("button");
@@ -190,19 +276,24 @@
     }
   }
 
-  // a takeoff group's price into the job (the desktop's own set_price),
-  // the page reloaded with it so Save Job keeps it
+  // a price typed in a takeoff row (the box's own change, or a call):
+  // saved by the run's savePending when it is the box's, else here
   async function setPrice(group, values) {
     return run(async () => {
       say("Saving the price into the job…");
-      const bytes = await putJob();
-      const [name, mtype, unit] = group;
-      await window.QSPy.call("set_price", Object.assign({ path: JOB, out: NEXT, name, mtype, unit }, values),
-                             { [JOB]: bytes });
-      const next = await window.QSPy.readFile(NEXT);
-      if (window.QSEdit && window.QSEdit.reloadBytes) await window.QSEdit.reloadBytes(next);
+      await priceInto(group, values);
       const est = await window.QSPy.call("estimate", { path: NEXT });
-      cur = NEXT;
+      fill(est);
+      bidTotal();
+      say("Price saved in the job. Save Job keeps it.");
+      return est;
+    });
+  }
+
+  // a typed box's own change: saved (by savePending) and the table redrawn
+  function saveTyped() {
+    return run(async () => {
+      const est = await window.QSPy.call("estimate", { path: cur });
       fill(est);
       bidTotal();
       say("Price saved in the job. Save Job keeps it.");
@@ -213,7 +304,11 @@
   // a change the engine writes into the job (an added line, a deleted
   // one, the markups), the page reloaded with it so Save Job keeps it
   async function change(call, args, done) {
-    return run(async () => {
+    return run(() => changeNow(call, args, done)).then((r) => { if (r) bidTotal(); return r; });
+  }
+
+  async function changeNow(call, args, done) {
+    {
       say("Saving into the job…");
       const bytes = await putJob();
       await window.QSPy.call(call, Object.assign({ path: JOB, out: NEXT }, args), { [JOB]: bytes });
@@ -224,20 +319,22 @@
       fill(est);
       say(done + " Save Job keeps it.");
       return est;
-    }).then((r) => { if (r) bidTotal(); return r; });
+    }
   }
 
   function addLine() {
-    const f = box.querySelector(".add");
-    const v = (n) => f.querySelector("[name=" + n + "]").value.trim();
-    const desc = v("desc");
-    if (!desc) return say("Type what the line is for first.");
-    const args = { desc, qty: v("qty") || "1", unit: v("unit") || "ls", code: v("code") };
-    args[v("part")] = v("cost") || "0";
-    return change("line_add", args, "Line added.").then((r) => {
-      if (r) for (const n of ["desc", "cost", "code"]) f.querySelector("[name=" + n + "]").value = "";
-      return r;
-    });
+    // the form is read when the line's turn comes (a second press while
+    // the first is saving finds the boxes emptied, not a copy)
+    return run(async () => {
+      const f = box.querySelector(".add");
+      const v = (n) => f.querySelector("[name=" + n + "]").value.trim();
+      const desc = v("desc");
+      if (!desc) { say("Type what the line is for first."); return null; }
+      const args = { desc, qty: v("qty") || "1", unit: v("unit") || "ls", code: v("code") };
+      args[v("part")] = v("cost") || "0";
+      for (const n of ["desc", "cost", "code"]) f.querySelector("[name=" + n + "]").value = "";
+      return changeNow("line_add", args, "Line added.");
+    }).then((r) => { if (r) bidTotal(); return r; });
   }
 
   // Markups & Proposal: the desktop's Create Proposal fields
@@ -246,7 +343,10 @@
     ["client", "Client"], ["attention", "Attention"], ["client_address", "Client address"],
     ["project", "Project"], ["project_address", "Project address"],
     ["scope", "Scope of work", "t"], ["inclusions", "Inclusions", "t"], ["exclusions", "Exclusions", "t"],
-    ["qualifications", "Qualifications", "t"], ["terms", "Terms", "t"]];
+    ["qualifications", "Qualifications", "t"], ["terms", "Terms", "t"],
+    // Dec 11: the Why Us section (written once in Bid Board > Why Us)
+    ["show_whyus", "Add the Why Us section", "c"],
+    ["why_us", "Why Us - for this job (what they said matters most, how you will deliver it)", "t"]];
 
   async function settings() {
     const got = await run(async () => {
@@ -267,7 +367,8 @@
       if (kind === "n") { inp.type = "number"; inp.step = "0.1"; inp.min = "0"; }
       inp.name = k;
       const val = got.fields[k];
-      inp.value = val === null || val === undefined ? "" : String(val);
+      if (kind === "c") { inp.type = "checkbox"; inp.checked = val !== false; }
+      else inp.value = val === null || val === undefined ? "" : String(val);
       l.appendChild(inp);
       form.appendChild(l);
     }
@@ -283,10 +384,120 @@
     back.addEventListener("click", showTable);
     save.addEventListener("click", async () => {
       const fields = {};
-      for (const el of form.querySelectorAll("[name]")) fields[el.name] = el.value;
+      for (const el of form.querySelectorAll("[name]")) fields[el.name] = el.type === "checkbox" ? el.checked : el.value;
       const r = await change("proposal_set", { fields }, "Markups and proposal details saved.");
       if (r) showTable(true);
     });
+  }
+
+  // Estimating Link link (Dec 12): each takeoff item's Job Cost
+  // phase and item, kept in the job; the rows for Job Cost as Excel, CSV or
+  // copied; and Find Estimate Line - a QS ref back to the sheet
+  async function jobcost(keepMsg) {
+    const got = await run(async () => {
+      await window.QSPy.ready(say);
+      const bytes = await putJob();
+      return window.QSPy.call("estlink", { path: JOB, by_sheet: true }, { [JOB]: bytes });
+    });
+    if (!got) return null;
+    const wrap = box.querySelector(".wrap");
+    wrap.dataset.view = "settings";
+    box.querySelector(".add").hidden = true;
+    const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    let html = "<table><thead><tr><th>Takeoff item</th><th class='n'>Qty</th><th>Unit</th><th>Job Cost phase</th>" +
+      "<th>Job Cost item</th><th>Description in Job Cost</th></tr></thead><tbody>";
+    got.items.forEach((it, i) => {
+      html += "<tr data-i='" + i + "'><td class='d'>" + esc(it.group) + "</td><td class='n'>" + qty(it.quantity) +
+        "</td><td>" + esc(it.unit) + "</td><td><input class='code' name='phase' value='" + esc(it.phase) +
+        "'></td><td><input class='code' name='item' value='" + esc(it.item) + "'></td><td><input name='desc' " +
+        "style='width:180px;text-align:left' value='" + esc(it.desc) + "'></td></tr>";
+    });
+    html += "</tbody></table>";
+    wrap.innerHTML = html;
+    const bar = document.createElement("div");
+    bar.className = "sbar";
+    bar.style.flexWrap = "wrap";
+    bar.style.paddingTop = "10px";
+    const mk = (t) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; return b; };
+    const save = mk("Save mapping in the job"), xl = mk("Download for Job Cost (Excel)"), csvb = mk("CSV"),
+      copy = mk("Copy rows"), back = mk("Back to the estimate");
+    const ref = document.createElement("input");
+    ref.placeholder = "QS-xxxxxx from a Job Cost line"; ref.className = "code"; ref.style.width = "170px";
+    const find = mk("Find estimate line");
+    bar.append(save, xl, csvb, copy, ref, find, back);
+    wrap.append(bar);
+    if (!got.items.length) say("There's no takeoff in this job yet.");
+    else if (keepMsg !== true) say(got.rows.length + " row(s) ready for Estimating Link" +
+      (got.missing.length ? "; give " + got.missing.length + " item(s) a phase and item to include them." : "."));
+    back.addEventListener("click", showTable);
+    save.addEventListener("click", async () => {
+      const maps = [...wrap.querySelectorAll("tr[data-i]")].map((tr) => ({
+        group: got.items[Number(tr.dataset.i)].group,
+        phase: tr.querySelector("[name=phase]").value, item: tr.querySelector("[name=item]").value,
+        desc: tr.querySelector("[name=desc]").value }));
+      const r = await change("estlink_map", { maps }, "Job Cost phases and items saved in the job.");
+      if (r) jobcost(true);
+    });
+    const file = (ext) => run(async () => {
+      const bytes = await putJob();
+      const out = "/job/out-jobcost." + ext;
+      const r = await window.QSPy.call("estlink_file", { path: JOB, out, by_sheet: true }, { [JOB]: bytes });
+      download(await window.QSPy.readFile(out), base() + " - Estimating Link." + ext,
+               ext === "csv" ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      say("Saved " + r.rows + " row(s)" + (r.missing.length ? "; not mapped yet: " + r.missing.slice(0, 5).join(", ") : "") + ".");
+      return r;
+    });
+    xl.addEventListener("click", () => file("xlsx"));
+    csvb.addEventListener("click", () => file("csv"));
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(got.paste);
+        say("Copied " + got.rows.length + " row(s). Paste them into the estimating program's Item Takeoff or Excel.");
+      } catch (e) { say("This browser wouldn't copy. Use Download for Job Cost instead."); }
+    });
+    find.addEventListener("click", () => findLine(ref.value));
+    return got;
+  }
+
+  async function findLine(text) {
+    const r = await run(async () => {
+      await window.QSPy.ready(say);
+      const bytes = await putJob();
+      return window.QSPy.call("estlink_find", { path: JOB, ref: String(text || "") }, { [JOB]: bytes });
+    });
+    if (!r) return null;
+    if (!r.found) {
+      say(r.ref ? r.ref + " isn't in this job (measured on another set, or deleted?)." : "No QS ref found in that.");
+      return r;
+    }
+    box.remove(); box = null;
+    const app = window.PDFViewerApplication;
+    app.page = r.page + 1;
+    if (W().tell) W().tell(r.group + ": " + r.rects.length + " markup(s) on " + r.label +
+      (r.pages.length > 1 ? " (also on pages " + r.pages.filter((p) => p !== r.page).map((p) => p + 1).join(", ") + ")" : ""));
+    setTimeout(() => flashRects(r.page, r.rects), 300);
+    return r;
+  }
+
+  // outline the line's markups on the page for a few seconds
+  function flashRects(page, rects) {
+    const app = window.PDFViewerApplication;
+    const pv = app.pdfViewer && app.pdfViewer.getPageView(page);
+    if (!pv || !pv.div || !pv.viewport || !pv.pdfPage) return;
+    const v = pv.pdfPage.view;
+    for (const [x0, y0, x1, y1] of rects) {
+      // the job's page coordinates are top-left; pdf.js wants PDF space
+      const q = pv.viewport.convertToViewportRectangle([v[0] + x0, v[3] - y1, v[0] + x1, v[3] - y0]);
+      const d = document.createElement("div");
+      d.className = "qsJobCostFlash";
+      d.style.cssText = "position:absolute;z-index:30;pointer-events:none;border:3px solid #e67800;" +
+        "background:rgba(230,120,0,.15);border-radius:3px;left:" + (Math.min(q[0], q[2]) - 4) + "px;top:" +
+        (Math.min(q[1], q[3]) - 4) + "px;width:" + (Math.abs(q[2] - q[0]) + 8) + "px;height:" + (Math.abs(q[3] - q[1]) + 8) + "px";
+      pv.div.appendChild(d);
+      setTimeout(() => d.remove(), 8000);
+    }
+    const first = pv.div.querySelector(".qsJobCostFlash");
+    if (first && first.scrollIntoView) first.scrollIntoView({ block: "center", inline: "center" });
   }
 
   function showTable(keepMsg) {
@@ -310,7 +521,13 @@
       const [call, suffix] = map[kind];
       const out = "/job/out-" + kind + (kind === "proposal" ? ".pdf" : ".xlsx");
       say("Writing " + b + suffix + "…");
-      await window.QSPy.call(call, { path: JOB, out }, { [JOB]: bytes });
+      const got = await window.QSPy.call(call, { path: JOB, out }, { [JOB]: bytes });
+      if (got && got.need_company) {
+        // no company on this device yet: Create Proposal asks for it once
+        say("Add your company once (name, logo, address, phone, license, who signs); every proposal after uses it.");
+        if (window.QSCalc) window.QSCalc.openDialog("proposal");
+        return null;
+      }
       download(await window.QSPy.readFile(out), b + suffix,
                kind === "proposal" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       say("Saved " + b + suffix + ".");
@@ -340,31 +557,26 @@
       "<button data-x='proposal'>Proposal (PDF)</button>" +
       "<button data-x='settings'>Markups &amp; Proposal…</button>" +
       "<button data-x='calc'>Calculators…</button>" +
-      "<select data-x='more' title='More of the desktop&#39;s estimating tools'><option value=''>More tools…</option>" +
-      "<optgroup label='Estimate'><option value='assemblies'>Assemblies…</option><option value='model'>Model Estimate…</option><option value='quicksf'>Quick $/SF Estimate…</option>" +
-      "<option value='labor'>Labor Rates &amp; Crews…</option><option value='costbooks'>Cost Books…</option>" +
-      "<option value='location'>Location Factors…</option><option value='bidtabs'>Bid Tabs…</option>" +
-      "<option value='sheathing'>Wood Sheathing Helper…</option></optgroup>" +
-      "<optgroup label='Bid'><option value='bidbuild'>Bid Build-up…</option><option value='proposal'>Create Proposal…</option>" +
-      "<option value='placeholders'>Placeholders &amp; Allowances…</option><option value='escalation'>Escalation to Buy Date…</option>" +
-      "<option value='submittal'>Bid Submittal Checklist…</option></optgroup>" +
-      "<optgroup label='Civil'><option value='heavy:0'>Crew Estimate (Activities)…</option><option value='heavy:1'>Crews…</option>" +
-      "<option value='heavy:2'>Equipment Rates…</option><option value='heavy:3'>Labor Burden &amp; Wages…</option>" +
-      "<option value='heavy:5'>Indirects…</option></optgroup>" +
-      "<optgroup label='Billing'><option value='billing:1'>Schedule of Values…</option><option value='billing:2'>Change Orders…</option>" +
-      "<option value='billing:3'>Pay Applications…</option><option value='billing:4'>Lien Waivers…</option></optgroup>" +
-      "<optgroup label='Review'><option value='audit'>Measurement Audit…</option><option value='bidterms'>Find Bid Terms…</option>" +
-      "<option value='specmfrs'>Manufacturers in Specs…</option></optgroup>" +
-      "<optgroup label='Other'><option value='datecalc'>Date and Time Calculators…</option></optgroup></select>" +
+      "<button data-x='jobcost'>Estimating Link…</button>" +
+      MORE_HTML +
+
       "<span style='flex:1'></span><button data-x='refresh'>Refresh</button>" +
       "<button data-x='close' class='go'>Close</button></div></div>";
     document.body.appendChild(box);
-    box.querySelector("[data-x=close]").addEventListener("click", () => { box.remove(); box = null; });
+    // a price typed and not saved yet goes into the job before the window goes
+    box.querySelector("[data-x=close]").addEventListener("click", () => {
+      const was = box;
+      (pending().length ? run(async () => true) : Promise.resolve()).then(() => {
+        was.remove();
+        if (box === was) box = null;
+      });
+    });
     box.querySelector("[data-x=refresh]").addEventListener("click", () =>
       (box.querySelector(".wrap").dataset.view === "settings" ? showTable() : refresh()));
     box.querySelector("[data-x=addline]").addEventListener("click", addLine);
     box.querySelector("[data-x=settings]").addEventListener("click", settings);
     box.querySelector("[data-x=calc]").addEventListener("click", () => window.QSCalc && window.QSCalc.open(0));
+    box.querySelector("[data-x=jobcost]").addEventListener("click", () => jobcost());
     const more = box.querySelector("[data-x=more]");
     // the service tools at the bottom of the list too
     if (window.QSCalc && window.QSCalc.serviceTools) {
@@ -379,8 +591,7 @@
     more.addEventListener("change", () => {
       const v = more.value;
       more.value = "";
-      const [name, tab] = v.split(":");
-      if (name && window.QSCalc) window.QSCalc.openDialog(name, tab === undefined ? undefined : Number(tab));
+      runMore(v);
     });
     for (const k of ["estimate", "assemblies", "proposal"]) {
       box.querySelector("[data-x=" + k + "]").addEventListener("click", () => exportFile(k));
@@ -425,7 +636,37 @@
     }
   }
 
-  window.QSEstimate = { open, refresh, setPrice, exportFile, change, settings, addLine };
+  // one of Estimate's More tools (its value in MORE_HTML)
+  function runMore(v) {
+    // the Calculators group's own copies of tools listed elsewhere too
+    v = String(v || "").replace(/^c:/, "");
+    if (v === "count" && window.QSCount) { if (box) box.remove(); box = null; return window.QSCount.open(); }
+    if ((v === "ifc" || v === "clash") && window.QSIfc) return window.QSIfc.open(v === "ifc" ? "qty" : "clash");
+    if (v === "grades" && window.QSPy && window.QSCalc) {
+      // the surfaces need numpy (loaded the first time)
+      return window.QSPy.ensure(["numpy"]).then(() => window.QSCalc.openDialog("grades"))
+        .catch((e) => console.error("grades:", e));
+    }
+    const [name, tab] = v.split(":");
+    if (name === "calc" && window.QSCalc) return window.QSCalc.open(Number(tab));
+    if (name === "xlsync") { if (window.QSSync) window.QSSync.open("excel"); return; }
+    if (name && window.QSCalc) window.QSCalc.openDialog(name, tab === undefined ? undefined : Number(tab));
+  }
+
+  // Estimate > More tools, also listed by Command Search (web-keys.js)
+  function moreTools() {
+    const t = document.createElement("template");
+    t.innerHTML = MORE_HTML;
+    const out = [];
+    for (const g of t.content.querySelectorAll("optgroup")) {
+      for (const o of g.querySelectorAll("option")) {
+        if (o.value) out.push({ value: o.value, label: o.textContent.replace(/…$/, ""), group: g.label });
+      }
+    }
+    return out;
+  }
+
+  window.QSEstimate = { open, refresh, moreTools, runMore, setPrice, pending: () => pending().length, exportFile, change, settings, addLine, jobcost, findLine };
   document.addEventListener("webviewerloaded", () => {
     window.PDFViewerApplication.initializedPromise.then(() => null).then(() => null)
       .then(() => setTimeout(start, 0)).catch((e) => console.error("estimate:", e));

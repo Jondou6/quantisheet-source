@@ -123,7 +123,7 @@ def summary(rows):
 
 
 def export_xlsx(rows, path):
-    from . import acrobat
+    from . import pdfcore
     data = [["Sheet", "Page", "Group", "Type", "Quantity", "Unit", "Taken by",
              "Taken", "How", "Confidence", "Scale", "Revision", "Status"]]
     for r in rows:
@@ -133,7 +133,7 @@ def export_xlsx(rows, path):
                      METHODS.get(r["method"], r["method"]),
                      "" if r["confidence"] is None else r["confidence"],
                      r["scale"], r["revision"], r["status"]])
-    acrobat.write_xlsx(path, [("Measurement audit", data)])
+    pdfcore.write_xlsx(path, [("Measurement audit", data)])
     return path
 
 

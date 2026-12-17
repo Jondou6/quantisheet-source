@@ -56,10 +56,10 @@ def test_keys_go_to_the_keychain_not_the_settings_file(env):
 
 def test_an_old_plain_value_moves_into_the_keychain(env):
     store, vault, _kr = env
-    store["ai_claude_key"] = "sk-ant-old"
-    assert secretstore.get_secret("ai_claude_key") == "sk-ant-old"
-    assert store["ai_claude_key"].startswith("keyring:")
-    assert vault[("QuantiSheet", "ai_claude_key")] == "sk-ant-old"
+    store["ai_cloud_key"] = "sk-ant-old"
+    assert secretstore.get_secret("ai_cloud_key") == "sk-ant-old"
+    assert store["ai_cloud_key"].startswith("keyring:")
+    assert vault[("QuantiSheet", "ai_cloud_key")] == "sk-ant-old"
 
 
 def test_no_keychain_is_reported_so_the_window_can_warn(env):

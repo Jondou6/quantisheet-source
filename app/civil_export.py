@@ -1,12 +1,12 @@
-"""Trench volumes by depth band, structure counts, cut/fill and a HeavyBid
+"""Trench volumes by depth band, structure counts, cut/fill and a Civil Estimating
 import file (v22).
 
 What's already there: civiltakeoff reads pipe LF by size and material,
 structures (MH, CB, CO...) with rim, invert and depth, and depth bands.
 Its catalog trench assemblies price excavation, bedding, backfill and spoil
 with vertical walls (trench box). tradetakeoff.cut_fill gives cut and fill
-CY. heavy.py is a HeavyBid-*style* estimator, but nothing exported to
-HeavyBid.
+CY. heavy.py is a estimator, but nothing exported to
+Civil Estimating.
 
 This adds:
 * section(D, H, soil): per-foot trench quantities (SF of section) for a
@@ -17,13 +17,13 @@ This adds:
   backfill and haul-off, per pipe and depth band (existing pipe left out;
   runs with no depth use DEFAULT_DEPTH and are marked "assumed").
 * structure_counts(result): new structures by kind and depth band.
-* heavybid_csv(path, result, cut_fill=...): biditems (pipe by band,
+* civilest_csv(path, result, cut_fill=...): biditems (pipe by band,
   structures by band, earthwork cut/fill) with activities and quantities,
   one row per activity.
 
-HeavyBid's import layout is UNVERIFIED (no HCSS spec available here). The
-columns are the generic biditem/activity fields HeavyBid's Excel import
-maps by name. Check them against a HeavyBid import template before use.
+the civil estimating program's import layout is UNVERIFIED (no the civil estimating vendor spec available here). The
+columns are the generic biditem/activity fields the civil estimating program's Excel import
+maps by name. Check them against a Civil Estimating import template before use.
 """
 import os
 
@@ -118,7 +118,7 @@ _ACTS = [("excavation_cy", "Trench excavation"), ("bedding_cy", "Bedding"),
          ("spoil_cy", "Haul off spoil")]
 
 
-def heavybid_csv(path, result, soil="box", cut_fill=None, job="", step=10):
+def civilest_csv(path, result, soil="box", cut_fill=None, job="", step=10):
     rows, n = [], 0
 
     def item(desc, qty, unit, acts, note=""):
@@ -175,7 +175,7 @@ def _yn(v):
 
 
 def biditem_record(r):
-    """One HeavyBid biditem row (list, BID_HEAD order). r keys: code, desc,
+    """One Civil Estimating biditem row (list, BID_HEAD order). r keys: code, desc,
     unit, qty, bid_qty (= qty), type (D), client, sort (= code), summary1,
     parent, taxable, wbs, notes. Codes stay text (leading zeros kept)."""
     code = _clean(r.get("code"))
@@ -230,7 +230,7 @@ def takeoff_biditems(result, soil="box", cut_fill=None, step=10, taxable=None):
     biditem kinds ("pipe", "structure", "earthwork") marked Y."""
     tax = set(taxable or ())
     out = []
-    for b, _ in heavybid_rows(result, soil, cut_fill, step):
+    for b, _ in civilest_rows(result, soil, cut_fill, step):
         kind = ("earthwork" if b["desc"].startswith("Earthwork") else
                 "structure" if b["unit"] == "EA" else "pipe")
         out.append({"code": b["no"].zfill(5), "desc": b["desc"],
@@ -239,10 +239,10 @@ def takeoff_biditems(result, soil="box", cut_fill=None, step=10, taxable=None):
     return out
 
 
-def heavybid_csv2(path, result, soil="box", cut_fill=None, **kw):
+def civilest_csv2(path, result, soil="box", cut_fill=None, **kw):
     return write_biditems_csv(path, takeoff_biditems(result, soil, cut_fill, **kw))
-# Field names follow the HeavyBid API DTOs (developer.hcssapps.com,
-# ActivityIntegrationDto / ResourceIntegrationDto: biditemCode, activityCode,
+# Field names follow the civil estimating program's API DTOs
+# (ActivityIntegrationDto / ResourceIntegrationDto: biditemCode, activityCode,
 # resourceCode, description, quantity, units, crew, productionRate, unitPrice,
 # typeCost, notes). The Excel-import dialog labels are UNVERIFIED.
 ACT_HEAD = ["Biditem Code", "Activity Code", "Description", "Quantity",
@@ -251,7 +251,7 @@ RES_HEAD = ["Biditem Code", "Activity Code", "Resource Code", "Description",
             "Quantity", "Units", "Unit Price", "Type Cost"]
 
 
-def heavybid_rows(result, soil="box", cut_fill=None, step=10):
+def civilest_rows(result, soil="box", cut_fill=None, step=10):
     """[(biditem dict, [activity dicts])] shared by the CSV/XLSX exports."""
     out, n = [], 0
 
@@ -309,7 +309,7 @@ def takeoff_activities(result, soil="box", cut_fill=None, step=10):
     """(activities, resources) dicts sharing codes with takeoff_biditems:
     activity code = "<biditem code>.<nn>", e.g. 00010.01."""
     acts, res = [], []
-    for b, al in heavybid_rows(result, soil, cut_fill, step):
+    for b, al in civilest_rows(result, soil, cut_fill, step):
         bc = b["no"].zfill(5)
         for k, a in enumerate(al, 1):
             ac = f"{bc}.{k:02d}"
@@ -345,7 +345,7 @@ def check_codes(biditems, activities, resources):
     return out
 
 
-def heavybid_export(folder, result, soil="box", cut_fill=None, fmt="xlsx",
+def civilest_export(folder, result, soil="box", cut_fill=None, fmt="xlsx",
                     include=("biditems", "activities", "resources"),
                     extra_activities=(), extra_resources=(), force=False,
                     taxable=None, step=10):
@@ -360,7 +360,7 @@ def heavybid_export(folder, result, soil="box", cut_fill=None, fmt="xlsx",
                       [{"biditem": b["code"], "code": ""} for b in bids],
                       res if "resources" in include else [])
     if not chk["ok"] and not force:
-        raise ValueError(f"HeavyBid export: orphan codes {chk}")
+        raise ValueError(f"Civil Estimating export: orphan codes {chk}")
     os.makedirs(folder, exist_ok=True)
     ext = "csv" if fmt == "csv" else "xlsx"
     out = {"check": chk}
@@ -383,9 +383,9 @@ def heavybid_export(folder, result, soil="box", cut_fill=None, fmt="xlsx",
     return out
 
 
-def heavybid_xlsx(path, result, soil="box", cut_fill=None, level="biditems",
+def civilest_xlsx(path, result, soil="box", cut_fill=None, level="biditems",
                   step=10, taxable=None):
-    """Single-sheet .xlsx for HeavyBid Exchange > Excel import, first row =
+    """Single-sheet .xlsx for Civil Estimating Exchange > Excel import, first row =
     column titles. level="biditems" (Jon's header) or "activities"."""
     if level == "biditems":
         return write_biditems_xlsx(path, takeoff_biditems(

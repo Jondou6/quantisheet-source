@@ -1,9 +1,9 @@
-"""AI review helpers backed by a local Ollama model.
+"""AI review helpers backed by a local the local AI runtime model.
 
-Nothing leaves the computer: requests go to Ollama on localhost - unless
-the user has turned on Claude (app/ai/cloud.py) or another AI service
+Nothing leaves the computer: requests go to the local AI runtime on localhost - unless
+the user has turned on Cloud AI (app/ai/cloud.py) or another AI service
 (app/ai/compat.py) with their own key in Review > AI Connection (off by
-default), when _ollama() and stream() send the prompt there instead.
+default), when _localrt() and stream() send the prompt there instead.
 """
 import http.client
 import json
@@ -15,15 +15,17 @@ import threading
 import urllib.error
 import urllib.request
 
-MODEL = os.environ.get("QUANTISHEET_OLLAMA_MODEL", "llama3.2")
-HOST = os.environ.get("QUANTISHEET_OLLAMA_HOST", "http://localhost:11434")
+from .. import extnames
+
+MODEL = extnames.env("QUANTISHEET_AI_MODEL", extnames.LOCAL_AI_DEFAULT_MODEL)
+HOST = extnames.env("QUANTISHEET_AI_HOST", "http://localhost:11434")
 TEXT_LIMIT = 24000          # characters of document text sent to the model
 # seconds to wait for a reply. A big prompt on a computer without a strong
 # graphics card (a conference-room PC, a laptop) can take many minutes, and
 # these reviews run in the background, so wait up to 15 minutes.
-TIMEOUT = float(os.environ.get("QUANTISHEET_OLLAMA_TIMEOUT") or 900)
+TIMEOUT = float(extnames.env("QUANTISHEET_AI_TIMEOUT") or 900)
 KEEP_ALIVE = "30m"          # keep the model loaded between chunks
-CONTEXT = 8192              # tokens; Ollama's default is too small for this
+CONTEXT = 8192              # tokens; the local AI runtime's default is too small for this
 
 
 def to_page(page, rect):
@@ -53,7 +55,7 @@ def _allowed_host(host):
     if not it_host:
         # this PC only - document text never leaves it - unless the IT
         # department has named an AI server (outside review via Chief,
-        # Nov 7 - H7: any address in QUANTISHEET_OLLAMA_HOST was used)
+        # Nov 7 - H7: any address in QUANTISHEET_AI_HOST was used)
         from . import models
         try:
             return models.check_local(str(host))
@@ -72,13 +74,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 class Cancel:
     """Lets another thread end a model request that is still waiting:
-    its connection is shut, so Ollama stops working on it and the next
-    request isn't queued behind it (Venice, Nov 9 - F15: a skipped part
+    its connection is shut, so the local AI runtime stops working on it and the next
+    request isn't queued behind it (review, Nov 9 - F15: a skipped part
     kept the model busy and every later part waited longer).
 
     A socket is registered as soon as the TCP connection exists - for
     https before the TLS handshake - so a cancel also ends a request stuck
-    in its handshake (Venice N1). The TCP connect itself isn't covered;
+    in its handshake (review N1). The TCP connect itself isn't covered;
     to the local AI it is immediate. Closing races the reader's own close
     safely: in CPython both read the handle and mark it gone in one step
     under the interpreter lock, so only one of them ever closes it (N2);
@@ -117,7 +119,7 @@ class Cancel:
             # shutdown doesn't wake a thread waiting in recv. detach()
             # first so nothing closes that number again later. A TLS
             # socket the reader already closed raises ValueError, not
-            # OSError (Venice, Nov 9 - P4-2)
+            # OSError (review, Nov 9 - P4-2)
             try:
                 fd = sk.detach()
                 if fd is not None and fd >= 0:
@@ -127,7 +129,7 @@ class Cancel:
 
     def cancel_soon(self):
         """cancel() on a throwaway thread: never holds up the window
-        (Venice N3)."""
+        (review N3)."""
         threading.Thread(target=self.cancel, name="ai-cancel",
                          daemon=True).start()
 
@@ -156,7 +158,7 @@ class _Closing:
     def close(self):
         """A TLS socket that cancel() already closed raises ValueError on
         close(); urllib closes the connection while handling the real
-        error, and that ValueError would replace it (Venice, Nov 9 -
+        error, and that ValueError would replace it (review, Nov 9 -
         P4-3)."""
         try:
             super().close()
@@ -183,12 +185,12 @@ class _ConnS(_Closing, http.client.HTTPSConnection):
         connection and, if a tunnel was set, the CONNECT through it. The
         AI opener has no proxy (ProxyHandler({})), but the name checked is
         the tunnel host when there is one, as the standard library does
-        (Venice, Nov 9 - P4-1)."""
+        (review, Nov 9 - P4-1)."""
         token = _token()
         http.client.HTTPConnection.connect(self)
         # a cancel during the TCP connect or a tunnel's CONNECT can't
         # interrupt it (nothing is registered yet); it is honoured here,
-        # before any handshake is spent (Venice, Nov 9 - F5-1)
+        # before any handshake is spent (review, Nov 9 - F5-1)
         if token is not None and token.cancelled:
             raise ConnectionAbortedError("request cancelled")
         # wrap, take ownership, then register - so a cancel at any point
@@ -244,7 +246,7 @@ def _slow(model):
 
 def _cloud():
     """The connection the user picked in Review > AI Connection:
-    app.ai.cloud (Claude), app.ai.compat (another AI service), or None
+    app.ai.cloud (Cloud AI), app.ai.compat (another AI service), or None
     for the local AI (the default). Both raise cloud.CloudError."""
     from . import cloud, compat
     if cloud.enabled():
@@ -257,9 +259,9 @@ def _cloud():
 def where():
     """Where the AI features' text goes right now (Dec 7, chief's test of
     PR 29: "nothing leaves this PC" labels must stay true when an online
-    AI is picked): "pc" (Ollama on this PC, the default, or an AI program
-    on this PC picked in AI Connection), "server" (the Ollama server the
-    IT department named in AIHost), or "online" (Claude or another online
+    AI is picked): "pc" (the local AI runtime on this PC, the default, or an AI program
+    on this PC picked in AI Connection), "server" (the local AI runtime server the
+    IT department named in AIHost), or "online" (Cloud AI or another online
     AI service the user turned on)."""
     from . import cloud, compat
     if cloud.enabled():
@@ -281,7 +283,7 @@ def where():
 
 def ai_name(cap=False):
     """Who does the AI work, for labels: "the AI on this PC", "your
-    company's AI server", "Claude" or the service picked. cap=True starts
+    company's AI server", "Cloud AI" or the service picked. cap=True starts
     it with a capital letter."""
     n = _ai_name()
     return n[:1].upper() + n[1:] if cap else n
@@ -295,10 +297,10 @@ def _ai_name():
     if w == "server":
         return "your company's AI server"
     if cloud.enabled():
-        return "Claude"
+        return "Cloud AI"
     labels = {p: label.split(" - ")[0] for p, label, _u in compat.PRESETS}
     pid = compat.preset()
-    if pid in ("grok", "openai", "gemini", "openrouter") and \
+    if pid in {p for p, _l, _u in extnames.AI_PRESETS} and \
             compat.address() == compat.preset_url(pid):
         return labels[pid]
     from urllib.parse import urlparse
@@ -306,7 +308,7 @@ def _ai_name():
 
 
 def short_name():
-    """For a button or a row label: "Local AI", "Company AI", "Claude"..."""
+    """For a button or a row label: "Local AI", "Company AI", "Cloud AI"..."""
     w = where()
     return {"pc": "Local AI", "server": "Company AI"}.get(w) or ai_name()
 
@@ -324,7 +326,7 @@ def privacy_note():
             "PC).")
 
 
-def _ollama(prompt, model=MODEL, host=HOST, json_mode=False):
+def _localrt(prompt, model=MODEL, host=HOST, json_mode=False):
     c = _cloud()
     if c is not None:
         try:
@@ -350,8 +352,8 @@ def _ollama(prompt, model=MODEL, host=HOST, json_mode=False):
     try:
         data = json.loads(raw)
     except ValueError as e:
-        raise AIError("Ollama sent a reply that isn't JSON. Is "
-                      f"{host} really Ollama?") from e
+        raise AIError("the local AI runtime sent a reply that isn't JSON. Is "
+                      f"{host} really the local AI runtime?") from e
     return _response(data)
 
 
@@ -364,8 +366,8 @@ def _send(req, model):
         if e.code == 404:
             raise AIError(f"The AI model '{model}' isn't installed. See "
                           "Help > Help Center & Tutorials > Set up the local "
-                          f"AI (ollama pull {model}).") from e
-        raise AIError(f"Ollama error {e.code}: {detail}") from e
+                          f"AI ({extnames.LOCAL_AI_CLI} pull {model}).") from e
+        raise AIError(f"the local AI runtime error {e.code}: {detail}") from e
     except TimeoutError as e:
         raise AIError(_slow(model)) from e
     except (urllib.error.URLError, ConnectionError) as e:
@@ -373,23 +375,23 @@ def _send(req, model):
             raise AIError(_slow(model)) from e
         raise AIError("The local AI isn't running on this PC. See Help > "
                       "Help Center & Tutorials > Set up the local AI "
-                      f"(Ollama, model {model}).") from e
+                      f"(the local AI runtime, model {model}).") from e
     except (http.client.HTTPException, OSError) as e:
         if getattr(e, "errno", None) == 28:              # ENOSPC
             raise AIError("The disk is full, so the local AI can't run. "
                           "Free some space and try again.") from e
-        raise AIError(f"Lost the connection to Ollama ({e.__class__.__name__})."
+        raise AIError(f"Lost the connection to the local AI runtime ({e.__class__.__name__})."
                       " Try again.") from e
 
 
 def _response(data):
     if not isinstance(data, dict):
-        raise AIError("Ollama sent an unexpected reply.")
+        raise AIError("the local AI runtime sent an unexpected reply.")
     if "response" not in data:
         err = str(data.get("error") or "no response in the reply")[:200]
-        raise AIError(f"Ollama error: {err}")
+        raise AIError(f"the local AI runtime error: {err}")
     if not isinstance(data["response"], str):
-        raise AIError("Ollama sent an unexpected reply.")
+        raise AIError("the local AI runtime sent an unexpected reply.")
     return data["response"]
 
 
@@ -422,7 +424,7 @@ def stream(prompt, on_text=None, model=None, host=HOST, num_ctx=2048,
                 except ValueError:
                     continue
                 if d.get("error"):
-                    raise AIError(f"Ollama error: {str(d['error'])[:200]}")
+                    raise AIError(f"the local AI runtime error: {str(d['error'])[:200]}")
                 piece = d.get("response") or ""
                 if piece:
                     out.append(piece)
@@ -434,13 +436,13 @@ def stream(prompt, on_text=None, model=None, host=HOST, num_ctx=2048,
         if e.code == 404:
             raise AIError(f"The AI model '{model}' isn't installed. See "
                           "Help > Help Center & Tutorials > Set up the local "
-                          f"AI (ollama pull {model}).") from e
-        raise AIError(f"Ollama error {e.code}") from e
+                          f"AI ({extnames.LOCAL_AI_CLI} pull {model}).") from e
+        raise AIError(f"the local AI runtime error {e.code}") from e
     except (TimeoutError, urllib.error.URLError, ConnectionError,
             http.client.HTTPException, OSError) as e:
         if isinstance(e, AIError):
             raise
-        raise AIError("Can't reach Ollama (the draft above is complete "
+        raise AIError("Can't reach the local AI runtime (the draft above is complete "
                       "without it).") from e
     return "".join(out)
 
@@ -553,7 +555,7 @@ def _items(raw, key):
     """Pull a list out of the model's JSON reply, tolerating sloppy output.
     A reply that can't be read at all (cut off mid-string - often at an
     inch mark like 8") is reported, never taken as "no suggestions"
-    (Grok r5 #13)."""
+    (review r5 #13)."""
     try:
         data = json.loads(raw)
     except ValueError:
@@ -614,7 +616,7 @@ def set_sheets(doc):
 
 
 # a letter may follow the number (A-101A, M-501A, A-100.5A): taken whole,
-# so a made-up one is checked too (Venice, Nov 9 - F5-7)
+# so a made-up one is checked too (review, Nov 9 - F5-7)
 # - but not on a bare letter-digit-letter (H2O, B2B are not sheets)
 _SHEET_REF = re.compile(
     r"\b([A-Z]{1,2}(?:-\d{1,3}|\d{2,3})(?:\.\d{1,2})?[A-Z]?|"
@@ -835,7 +837,7 @@ def _scales(text):
 
 # Already marked (a second run), or a shorter match of a longer number:
 # left alone. Checked on what follows the match, so it works on Python
-# 3.10 (no atomic groups; Venice, Nov 9 - N9). _SHEET_REF takes the
+# 3.10 (no atomic groups; review, Nov 9 - N9). _SHEET_REF takes the
 # decimal itself (A-100.5 is one match and is checked); this only skips a
 # short match inside a longer one. For scales, a shorter match of
 # 1/8" = 1'-0" can stop at 1' - the -0" after it is allowed for (P4-7).
@@ -850,7 +852,7 @@ def check_facts(reply, source, in_set=(), cut=False):
     and a floor-plan scale that weren't in a set of A-101 and A-102 at
     1/4"). `cut`: only part of the document was read, so what isn't in
     `source` may still be further on - the mark then says "not in the
-    part reviewed", never that it doesn't exist (Venice, Nov 9 - F13).
+    part reviewed", never that it doesn't exist (review, Nov 9 - F13).
     Returns (reply, flagged)."""
     from .. import sheets
     flagged = []
@@ -938,7 +940,7 @@ def summarize_text(text, cut=False, note=None, in_set=None):
     if refs_now:
         facts += ("Referenced only, NOT in this set: " +
                   ", ".join(refs_now) + ". ")
-    reply = _ollama(SUMMARY_PROMPT + facts + "\n\n" + text)
+    reply = _localrt(SUMMARY_PROMPT + facts + "\n\n" + text)
     reply, removed = check_expansions(reply.strip(), text)
     reply = _mark_referenced(reply, refs)
     reply, made_up = check_facts(reply, text, in_set, cut=cut)
@@ -984,20 +986,20 @@ def risky(edit):
 
 
 def redline_from_text(text):
-    raw = _ollama(
+    raw = _localrt(
         'Propose edits to this document. Reply with JSON: {"edits": '
         '[{"old": exact text to replace, copied verbatim from the document, '
         '"new": replacement, "reason": why}]}. Only clear improvements.'
         "\n\nDocument:\n\n" + text, json_mode=True)
     edits = _items(raw, "edits")
     # a 1-3 character "old" (e.g. "8") matches all over a drawing set and
-    # struck 286 places on 38 pages (Grok r5 #10)
+    # struck 286 places on 38 pages (review r5 #10)
     return [e for e in edits
             if len(str(e.get("old", "")).strip()) >= MIN_OLD]
 
 
 def spec_from_text(text):
-    raw = _ollama(
+    raw = _localrt(
         "Find contradictions, missing fire ratings, and spec inconsistencies "
         'in this document. Reply with JSON: {"findings": [{"finding": '
         'description, "page": page number, "quote": a short exact phrase '
@@ -1092,7 +1094,7 @@ def translate_texts(texts, language, batch=25):
     for start in range(0, len(texts), batch):
         chunk = texts[start:start + batch]
         items = [{"id": i, "text": t} for i, t in enumerate(chunk)]
-        raw = _ollama(
+        raw = _localrt(
             f"Translate the 'text' of each item into {language}. Keep "
             "numbers, units, dimensions, sheet and spec references exactly "
             'as they are. Reply with JSON: {"items": [{"id": same id, '

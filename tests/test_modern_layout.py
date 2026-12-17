@@ -20,14 +20,21 @@ def win(_win):
 
 
 def test_ribbon_with_rail_is_the_default(_win):
-    """Jon, Oct 18 evening: the full ribbon back on top, the tool rail kept
-    on the left (with All Tools and the tool strip)."""
+    """Jon, Oct 18 evening: the full ribbon back on top. Dec 16 (Jon via
+    chief, more room for the drawing): the tool rail repeats the ribbon,
+    so it's off until turned on, and All Tools starts closed (its tab is
+    on the left edge)."""
     w = _win
     lay = w.layouts
     assert lay.name == "ribbon"
     assert w._ribbon_bar.isVisibleTo(w) and not lay.top.isVisibleTo(w)
+    assert not lay.rail.isVisibleTo(w)
+    assert lay.dock.isHidden()                       # All Tools closed
+    w.screen_space.rail_action.setChecked(True)      # one click back
     assert lay.rail.isVisibleTo(w)
-    assert not lay.dock.isHidden()                   # All Tools open
+    assert settings.get("tool_rail_on") is True
+    w.screen_space.rail_action.setChecked(False)
+    assert not lay.rail.isVisibleTo(w)
     w.set_tool("add_cloud")
     assert lay.strip.isVisibleTo(w)                  # tool strip too
     w.set_tool(None)
@@ -132,19 +139,23 @@ def test_switch_layouts_and_remember(win):
     lay.set_layout("ribbon")
     assert settings.get("layout") == "ribbon"
     assert win._ribbon_bar.isVisibleTo(win) and not lay.top.isVisibleTo(win)
-    assert lay.rail.isVisibleTo(win)           # the ribbon keeps the rail
+    assert not lay.rail.isVisibleTo(win)       # off in the ribbon (Dec 16)
     assert "simple" not in lay.layout_actions    # Simple Menus removed
     lay.layout_actions["modern"].trigger()
     assert lay.top.isVisibleTo(win)
     assert settings.get("layout") == "modern"
 
 
-def test_all_tools_starts_open_and_remembers_closing(win):
+def test_all_tools_starts_closed_and_remembers(win):
+    """Dec 16: All Tools starts closed (more room for the drawing); opened
+    once, it's remembered."""
     lay = win.layouts
     win.resize(1400, 900)
     win.show()
-    assert not lay.dock.isHidden() and lay.all_tools_button.isChecked()
+    assert lay.dock.isHidden() and not lay.all_tools_button.isChecked()
+    assert lay.toggle_all_tools() is True and not lay.dock.isHidden()
     assert lay.panel.actions_listed()               # filled, ready to use
+    assert settings.get("all_tools_open") is True
     assert lay.toggle_all_tools() is False and lay.dock.isHidden()
     assert settings.get("all_tools_open") is False
     # closed stays closed after switching layouts and back
@@ -193,13 +204,16 @@ def test_closed_panel_stacks_leave_no_tab_strip(win):
                 if b.parent() is win and b.isVisible()
                 and name in [b.tabText(i) for i in range(b.count())]]
     assert strips("Markups List") == []
-    assert strips("Takeoff")                    # the left stack keeps its tabs
+    win.takeoff_dock.show()                     # the left stack keeps its tabs
+    win.thumb_dock.show()
+    qapp_.processEvents()
+    assert strips("Takeoff")
     win.toggle_bottom_panels(True)               # F9 brings them back
     qapp_.processEvents()
     assert strips("Markups List")
 
 
-# ---- from the Oct 18 code review (Venice) --------------------------------
+# ---- from the Oct 18 code review --------------------------------
 
 def test_tools_grey_in_step_with_the_drawing(win):
     """All Tools is filled at start-up, before a drawing is open; rows must
@@ -265,7 +279,7 @@ def test_rail_button_keeps_its_tooltip(win):
     assert b.toolTip() == tip
 
 
-# ---- from the Oct 18 code review (Grok) ----------------------------------
+# ---- from the Oct 18 code review ----------------------------------
 
 def test_tool_strip_does_not_grow(win):
     """F2: 100 tool changes leave one strip, not 100 strips' worth."""
@@ -310,6 +324,7 @@ def test_ctrl_shift_t_brings_the_panel_forward(win):
     win.resize(1400, 900)
     win.show()
     lay.show_all_tools()
+    win.takeoff_dock.show()
     win.takeoff_dock.raise_()                 # All Tools now behind a tab
     __import__("PySide6.QtWidgets", fromlist=["QApplication"]
                ).QApplication.instance().processEvents()
@@ -356,10 +371,10 @@ def test_rail_icons_do_not_change_the_menu_icon(win):
 
 
 
-# ---- round 2 (Venice + Grok) ---------------------------------------------
+# ---- round 2 (outside reviews) ---------------------------------------------
 
 def test_pins_never_make_the_window_taller(win):
-    """Grok N1: the rail scrolls; 20 pins still fit a laptop at 150 %."""
+    """review N1: the rail scrolls; 20 pins still fit a laptop at 150 %."""
     lay = win.layouts
     names = [clean(a.text()) for a in lay.panel.actions_listed()
              if clean(a.text())][:20]
@@ -369,7 +384,7 @@ def test_pins_never_make_the_window_taller(win):
 
 
 def test_rebuilds_leave_nothing_behind(win):
-    """Grok N4 / Venice M5: 300 tool changes and 100 pin changes leave the
+    """review N4 / review M5: 300 tool changes and 100 pin changes leave the
     strip and rail with their one container action."""
     from PySide6.QtCore import QCoreApplication, QEvent
     from PySide6.QtGui import QAction
@@ -390,7 +405,7 @@ def test_rebuilds_leave_nothing_behind(win):
 
 
 def test_theme_commands_survive_pinning(win):
-    """Grok N5: View > Theme > Dark kept working after pins/unpins."""
+    """review N5: View > Theme > Dark kept working after pins/unpins."""
     lay = win.layouts
     a = lay._find("Watermark")
     for _ in range(40):
@@ -403,7 +418,7 @@ def test_theme_commands_survive_pinning(win):
 
 
 def test_failed_layout_switch_changes_nothing(win, monkeypatch):
-    """Grok N6 / Venice M5: on an error the name, the saved setting and
+    """review N6 / review M5: on an error the name, the saved setting and
     the guard are all as before."""
     import pytest
     lay = win.layouts
@@ -420,7 +435,7 @@ def test_failed_layout_switch_changes_nothing(win, monkeypatch):
 
 
 def test_pinning_keeps_your_place_in_all_tools(win):
-    """Venice M1: a pin updates in place - open categories stay open."""
+    """review M1: a pin updates in place - open categories stay open."""
     lay = win.layouts
     pane = lay.panel
     pane.fill()
@@ -437,7 +452,7 @@ def test_pinning_keeps_your_place_in_all_tools(win):
 
 
 def test_esc_in_the_filter_gives_the_keyboard_back(win):
-    """Venice M4: opening All Tools on purpose lets you type to filter;
+    """review M4: opening All Tools on purpose lets you type to filter;
     Esc clears the filter, a second Esc returns keys to the drawing."""
     from PySide6.QtCore import QEvent, Qt
     from PySide6.QtGui import QKeyEvent
@@ -468,7 +483,7 @@ def test_window_hide_does_not_mark_the_dock_hidden(win):
 
 
 def test_all_tools_covers_the_ribbon_too(win):
-    """Venice M13: everything on the full ribbon is in All Tools."""
+    """review M13: everything on the full ribbon is in All Tools."""
     from app.ribbon import RibbonButton
     listed = {id(a) for a in win.layouts.panel.actions_listed()}
     on_ribbon = [b.defaultAction() for p in win.ribbon.pages.values()

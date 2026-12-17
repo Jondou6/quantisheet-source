@@ -118,8 +118,8 @@ def _holidays(ntp):
 
 
 def _default_ask(prompt, model):
-    from ...ai.review import _ollama
-    return _ollama(prompt, model=model, json_mode=True)
+    from ...ai.review import _localrt
+    return _localrt(prompt, model=model, json_mode=True)
 
 
 def _release_dates(doc):

@@ -189,7 +189,13 @@ def _top_lines(page, frac=TOP_FRAC, max_lines=TOP_LINES):
 
 def _clean_title(title):
     title = " ".join(title.split())
-    return title.title() if title.isupper() else title
+    return title_case(title) if title.isupper() else title
+
+
+def title_case(t):
+    """"CONTRACTOR'S AFFIDAVIT" -> "Contractor's Affidavit" (str.title()
+    made it "Contractor'S", Textile Court, Dec 15)."""
+    return re.sub(r"(['’])S\b", r"\1s", t.title())
 
 
 def sections_in(pages, page_count=None):
@@ -213,6 +219,7 @@ def sections_in(pages, page_count=None):
             if _END.match(t):
                 if cur is not None and cur["end"] is None:
                     cur["end"] = i
+                    cur["ended"] = True   # "END OF SECTION" printed
                 elif gap_from is not None:
                     lost = _headless(pages, gap_from, i, t, listed)
                     if lost:

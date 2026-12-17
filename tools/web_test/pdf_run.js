@@ -76,11 +76,11 @@ async function open(browser, opts, file, n) {
 
   {
     const { ctx, page, errs } = await open(browser, { viewport: { width: 1366, height: 768 } }, FILE, 3);
-    await page.waitForSelector('#qsWebPdf', { state: 'visible', timeout: 20000 });
+    await page.waitForSelector('#qsWebPdf', { state: 'attached', timeout: 20000 });
     say(true, 'desktop: a PDF Tools button beside the other tools');
-    await page.click('#qsWebPdf');
+    await page.$eval('#qsWebPdf', (b) => b.click());   // under More on a mouse screen
     await page.waitForSelector('#qsPdf .tabs');
-    say((await page.$$('#qsPdf .tabs [data-t]')).length === 5, 'five tabs');
+    say((await page.$$('#qsPdf .tabs [data-t]')).length === 7, 'seven tabs (Text & Scans since w7h)');
     // Links
     await shows(page, /No links|Page/);
     await page.click('#qsPdf [data-a=auto]');

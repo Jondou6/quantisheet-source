@@ -530,7 +530,7 @@ class QualityDialog(_Base):
         v.addLayout(top)
         self.pl = _table(["No.", "Description", "Location", "Trade",
                           "Assigned to", "Priority", "Due", "Status",
-                          "Page"], 1)
+                          "Page", "Photos / voice", "Sub"], 1)
         self.pl.itemDoubleClicked.connect(self._pl_go)
         v.addWidget(self.pl)
         v.addLayout(_buttons([
@@ -545,6 +545,12 @@ class QualityDialog(_Base):
                                             self._rname("Punch List",
                                                         ".xlsx"),
                                             "Excel (*.xlsx)"))]))
+        # the subs (Dec 12): their items as a no-login
+        # link or a packet file; read receipts and answers come back
+        v.addLayout(_buttons([
+            ("Send to Subs…", self.send_to_subs),
+            ("Check Replies", self.check_replies),
+            ("Import Reply…", self.import_reply)]))
         self.tabs.addTab(w, "Punch List")
 
         w = QWidget()
@@ -601,11 +607,24 @@ class QualityDialog(_Base):
                                     ("open", "ready")) or p["status"] == f)
                  and (not t or p.get("trade") == t)]
         self.pl.setRowCount(len(items))
+        from . import punchpacket
         for r, p in enumerate(items):
+            media = []
+            if p.get("photos"):
+                media.append(f"{len(p['photos'])} photo(s)")
+            if p.get("voice"):
+                media.append(f"{len(p['voice'])} voice")
+            sub = punchpacket.seen_text(self.doc, p["id"])
+            if p.get("replies"):
+                last = p["replies"][-1]
+                sub = ("Says done" if last.get("done") else "Replied") + \
+                    (f" {last.get('at', '')[5:10]}" if last.get("at")
+                     else "")
             vals = [p["id"], p["description"], p.get("location", ""),
                     p.get("trade", ""), p.get("assignee", ""), p["priority"],
                     p.get("due", ""), qa.STATUS_LABEL[p["status"]],
-                    "" if p.get("page") is None else p["page"] + 1]
+                    "" if p.get("page") is None else p["page"] + 1,
+                    ", ".join(media), sub]
             for c, val in enumerate(vals):
                 it = _item(val, p["id"])
                 if qa.is_overdue(p):
@@ -640,10 +659,91 @@ class QualityDialog(_Base):
         pid = self._current(self.pl)
         if not pid:
             return None
-        dlg = PunchDialog(self, qa.get_punch(self.doc, pid))
+        return self.edit_item(pid)
+
+    def edit_item(self, pid, show=True):
+        """The item with its photos, voice notes and the sub's replies
+        (right-click a punch pin > Open Punch Item)."""
+        from .fieldpins_ui import PunchItemDialog
+        try:
+            dlg = PunchItemDialog(self, self.doc, pid)
+        except KeyError:
+            return None
+        self.tabs.setCurrentIndex(0)
+        if not show:
+            return dlg
         if dlg.exec() != QDialog.Accepted:
             return None
-        return self._try(qa.update_punch, self.doc, pid, **dlg.values())
+        self.edited.emit()
+        self.refresh()
+        return qa.get_punch(self.doc, pid)
+
+    def send_to_subs(self, show=True):
+        from .fieldpins_ui import SendToSubsDialog
+        from . import punchpacket
+        if not punchpacket.subs(self.doc):
+            QMessageBox.information(
+                self, "Send to Subs", "No open punch items have a sub in "
+                "Assigned to yet. Edit an item and fill in Assigned to.")
+            return None
+        dlg = SendToSubsDialog(self, self.doc, self.project(),
+                               os.path.dirname(self.doc.name or ""))
+        if show:
+            dlg.exec()
+            self.edited.emit()
+            self.refresh()
+        return dlg
+
+    def check_replies(self, client=None):
+        """The relay's read receipts and answers into the punch list."""
+        from . import punchpacket
+        if not any(pk.get("via") == "relay"
+                   for pk in punchpacket.packets(self.doc)):
+            QMessageBox.information(
+                self, "Check Replies", "No punch items were sent as relay "
+                "links from this PDF. For a packet file, use Import Reply "
+                "with the .qspunch file the sub sent back.")
+            return None
+        try:
+            if client is None:
+                from .collab.hubclient import HubClient
+                client = HubClient()
+            got = punchpacket.check_hub(self.doc, client)
+        except Exception as e:                            # noqa: BLE001
+            QMessageBox.warning(self, "Check Replies",
+                                f"The relay couldn't be reached: {e}")
+            return None
+        self.edited.emit()
+        self.refresh()
+        QMessageBox.information(
+            self, "Check Replies",
+            f"{got['opened']} of {got['packets']} sub link(s) opened. "
+            f"{got['items']} new answer(s), {got['done']} item(s) marked "
+            f"done (now Ready for review), {got['photos']} photo(s).")
+        return got
+
+    def import_reply(self, path=None):
+        from . import punchpacket
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Import Reply", os.path.dirname(self.doc.name or ""),
+                "Punch list reply (*.qspunch);;All files (*)")
+        if not path:
+            return None
+        try:
+            with open(path, "rb") as f:
+                got = punchpacket.take_reply(self.doc, f.read())
+        except (OSError, punchpacket.PacketError) as e:
+            QMessageBox.warning(self, "Import Reply", str(e))
+            return None
+        self.edited.emit()
+        self.refresh()
+        QMessageBox.information(
+            self, "Import Reply",
+            f"{got['sub']}: {got['items']} answer(s), {got['done']} "
+            f"item(s) marked done (now Ready for review), {got['photos']} "
+            "photo(s).")
+        return got
 
     def _pl_status(self, status):
         pid = self._current(self.pl)

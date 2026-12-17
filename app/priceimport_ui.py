@@ -3,7 +3,7 @@ shown before a licensed (local-only) book is exported or shared."""
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox,
+from PySide6.QtWidgets import (QInputDialog, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout,
                                QGridLayout, QGroupBox, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QMessageBox,
@@ -58,6 +58,9 @@ def confirm_share(parent, book_or_data, action="export"):
     return box.clickedButton() is box._go
 
 
+KIND = "priceimport"          # colmaps kind
+
+
 class ImportPriceListDialog(QDialog):
     """Pick a file, map its columns, check 20 rows, name the book and its
     source / edition, fix or skip the rows that need a code, import."""
@@ -101,6 +104,45 @@ class ImportPriceListDialog(QDialog):
             grid.addWidget(QLabel(label + ":"), i // 3, (i % 3) * 2)
             grid.addWidget(c, i // 3, (i % 3) * 2 + 1)
         lay.addWidget(box)
+        # saved mappings (Dec 16): a file with the same columns comes in
+        # mapped; labor unit manuals: working condition and CSI section
+        row = QHBoxLayout()
+        self.saved_maps = QComboBox()
+        self.saved_maps.setToolTip("Column mappings you saved. A file whose "
+                                   "columns match one is mapped with it "
+                                   "when it opens.")
+        self.saved_maps.activated.connect(lambda *_: self.use_saved(
+            self.saved_maps.currentData()))
+        b = QPushButton("Save Mapping…")
+        b.clicked.connect(lambda: self.save_mapping())
+        self.saved_note = QLabel("")
+        row.addWidget(QLabel("Saved mappings:"))
+        row.addWidget(self.saved_maps, 1)
+        row.addWidget(b)
+        row.addWidget(self.saved_note, 1)
+        lay.addLayout(row)
+        row = QHBoxLayout()
+        self.condition = QComboBox()
+        for c in priceimport.CONDITIONS:
+            self.condition.addItem(c.capitalize(), c)
+        self.condition.setToolTip(
+            "Labor unit files give hours for normal, difficult and very "
+            "difficult work: pick which the book uses (map those columns "
+            "above). Hours per 100 (C) or 1,000 (M) units are divided "
+            "when the Per column is mapped.")
+        self.condition.currentIndexChanged.connect(lambda *_: self.refresh())
+        self.section = QLineEdit()
+        self.section.setPlaceholderText("e.g. 26 05 33")
+        self.section.setToolTip(
+            "For files with no codes (labor unit lists): rows with no code "
+            "get line numbers under this CSI section, the same each time.")
+        self.section.editingFinished.connect(lambda: self.refresh())
+        row.addWidget(QLabel("Working condition:"))
+        row.addWidget(self.condition)
+        row.addWidget(QLabel("Rows with no code go under CSI section:"))
+        row.addWidget(self.section)
+        row.addStretch()
+        lay.addLayout(row)
         row = QHBoxLayout()
         self.crew = QDoubleSpinBox()
         self.crew.setRange(0.5, 100)
@@ -173,6 +215,7 @@ class ImportPriceListDialog(QDialog):
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
         self._show_where()
+        self._fill_saved()
         if path:
             self.load(path)
 
@@ -207,9 +250,72 @@ class ImportPriceListDialog(QDialog):
         self.fixes, self.skip = {}, set()
         if not self.name.text().strip():
             self.name.setText(os.path.splitext(os.path.basename(path))[0])
-        self._fill_combos(priceimport.guess_mapping(self.head))
+        from . import colmaps
+        entry, idx = colmaps.find(KIND, self.head)
+        self._fill_combos(idx if idx else
+                          priceimport.guess_mapping(self.head))
+        self._fill_saved(entry)
+        self.saved_note.setText(
+            f"<small>Mapped with your saved mapping "
+            f"\u201c{entry['name']}\u201d.</small>" if entry else "")
         self.refresh()
         return True
+
+    # ---- saved mappings ---------------------------------------------------------
+    def _fill_saved(self, current=None):
+        from . import colmaps
+        c = self.saved_maps
+        c.blockSignals(True)
+        c.clear()
+        c.addItem("(pick one)", None)
+        for m in colmaps.saved(KIND):
+            c.addItem(m["name"], m["name"])
+        if current:
+            c.setCurrentIndex(max(0, c.findData(current["name"])))
+        c.blockSignals(False)
+
+    def use_saved(self, name):
+        """Map the columns with the saved mapping `name`; False when its
+        columns aren't all in this file."""
+        from . import colmaps
+        m = next((x for x in colmaps.saved(KIND) if x["name"] == name), None)
+        idx = colmaps.to_indexes(self.head, m["columns"]) if m else None
+        if idx is None:
+            self.saved_note.setText(
+                "<small style='color:#b00'>This file doesn't have all the "
+                "columns of that mapping.</small>" if m else "")
+            return False
+        self._fill_combos(idx)
+        self.saved_note.setText(f"<small>Mapped with your saved mapping "
+                                f"\u201c{name}\u201d.</small>")
+        self.refresh()
+        return True
+
+    def save_mapping(self, name=None):
+        """Keep this column mapping (by header words) for the next file
+        with these columns. Returns the saved entry or None."""
+        from . import colmaps
+        if not self.head:
+            QMessageBox.information(self, "Save Mapping", "Pick a file "
+                                    "first.")
+            return None
+        if name is None:
+            name, ok = QInputDialog.getText(
+                self, "Save Mapping", "Name this column mapping (for "
+                "example the supplier or the export it fits):",
+                text=self.saved_maps.currentData() or os.path.splitext(
+                    os.path.basename(getattr(self, "path", "") or ""))[0])
+            if not ok:
+                return None
+        try:
+            entry = colmaps.save(KIND, name, self.head, self.mapping())
+        except ValueError as e:
+            QMessageBox.information(self, "Save Mapping", str(e))
+            return None
+        self._fill_saved(entry)
+        self.saved_note.setText(f"<small>Saved \u201c{entry['name']}"
+                                f"\u201d.</small>")
+        return entry
 
     def _fill_combos(self, guess):
         for field, c in self.combos.items():
@@ -237,7 +343,9 @@ class ImportPriceListDialog(QDialog):
     def opts(self):
         return {"crew_size": self.crew.value(),
                 "hours_per_day": self.hpd.value(),
-                "labor_rate": self.rate.value() or None}
+                "labor_rate": self.rate.value() or None,
+                "condition": self.condition.currentData() or "normal",
+                "section": self.section.text().strip()}
 
     # ---- preview ----------------------------------------------------------------
     def refresh(self):

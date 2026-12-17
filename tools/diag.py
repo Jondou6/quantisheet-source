@@ -6,7 +6,7 @@ try:
     import fitz
     from app import proposal, assemblies
     assemblies.LIBRARY_PATH = os.path.join(root, "trial", "_lib.json")
-    import test_planswift as t
+    import test_assembly_jobs as t
     d = t._job()
     trial = os.path.join(root, "trial")
     for f in glob.glob(os.path.join(trial, "proposal_*")) + glob.glob(os.path.join(trial, "_w*.png")):

@@ -1,11 +1,15 @@
 # QuantiSheet
 
-This directory is the corresponding source for QuantiSheet release dbac39a782c1742b8c01f2f6372bc0b47240b2de
-(commit dbac39a782c1742b8c01f2f6372bc0b47240b2de).
+This directory is the corresponding source for QuantiSheet release 4e692d5081debc8946275de0a7caf38361b94f2f
+(commit 4e692d5081debc8946275de0a7caf38361b94f2f).
 
 QuantiSheet is a program for reviewing and marking up PDFs, measuring
 quantities from drawings, estimating, signing documents, and collaborating
-on a drawing live. It has a desktop application, a small web page for a
+on a drawing live. It has a desktop application (Windows, Mac and Linux;
+also in the Microsoft Store, where it needs no licence key and the Store
+updates it), QuantiSheet on the web (https://quantisheet.com/app/: it
+runs in the browser, on the device, and nothing is uploaded; the same
+build is in the iPhone, iPad and Android apps), a small web page for a
 phone on the same network, and a command line.
 
 ## Licence

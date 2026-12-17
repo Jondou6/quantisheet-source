@@ -23,7 +23,7 @@ import zipfile
 from xml.etree import ElementTree as ET
 
 from . import bidtab_core as core
-from . import pricedb
+from . import extnames, pricedb
 from .dmoney import c2 as _c2
 
 RATES_KEY = "bidtab_rates"
@@ -450,7 +450,8 @@ def compare(doc, to=None, cutoff=0.55, items=None):
         if not cands or not r["quantity"]:
             continue
         names = [c["desc"].lower() for c in cands]
-        clean = re.sub(r"\s*\((rsmeans|bid tabs)[^)]*\)", "",
+        clean = re.sub(r"\s*\((cost guide|costguide|bid tabs|" +
+                       re.escape(extnames.COST_GUIDE_LEGACY) + r")[^)]*\)", "",
                        r["name"]).lower()
         hit = difflib.get_close_matches(clean, names, 1, cutoff)
         if not hit:

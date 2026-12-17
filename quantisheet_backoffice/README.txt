@@ -25,7 +25,7 @@ Build:  pyinstaller --clean --noconfirm quantisheet_backoffice\build\QuantiSheet
 
 Accounting modes (Settings > Accounting): 'Export to my accounting system'
 (default: Back Office keeps its own balanced ledger and exports CSV/Excel,
-QuickBooks Desktop IIF files and Sage 300 CRE import files) or 'Keep the
+Accounting Desktop IIF files and Job Cost (CRE) import files) or 'Keep the
 full books here' (banking, reconciliation, statements, migration import,
 manual journal entries, dashboard).
 
@@ -59,7 +59,7 @@ Phase 3 (0.3.0, review fixes in 0.3.1):
   renamed automatically. File-based only; no live connectors are included.
 AI is optional and LOCAL ONLY: Settings > AI takes a local address
 (localhost only; other addresses and redirects are refused), the runtime
-(Ollama, or another OpenAI-compatible runtime on this PC), the model you
+(the local AI runtime, or another chat-completions runtime on this PC), the model you
 choose, a Test connection button and the confidence threshold for "Accept
 AI at or above threshold". AI suggestions can be wrong; check before
 accepting. With no model installed or running the Ask box says "AI is
@@ -86,6 +86,6 @@ taken from it until an office user clicks Publish or Pull.
 
 Back Office records payments; it never moves money, sends email on its
 own, files taxes or 1099s, or connects to a bank. It does not open
-QuickBooks company files and uses no Intuit API.
+accounting company files and uses no accounting program's API.
 
-QuickBooks is a trademark of Intuit Inc. QuantiSheet is not affiliated with or endorsed by Intuit.
+QuantiSheet is not affiliated with or endorsed by the makers of the accounting programs it exchanges files with.

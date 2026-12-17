@@ -55,7 +55,7 @@ def recent_saves():
 
 def _wrap(fn, dir_pos, saving=False):
     """Calls with any mix of positional and keyword parent / caption / dir
-    (Grok F14: caption= with no dir used to pass caption twice)."""
+    (review F14: caption= with no dir used to pass caption twice)."""
     @functools.wraps(fn)
     def call(*args, **kw):
         args = list(args)

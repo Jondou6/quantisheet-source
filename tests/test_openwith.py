@@ -1,4 +1,4 @@
-""""Open with" for PDF files (Venice M11): the standalone setup, the server
+""""Open with" for PDF files (review M11): the standalone setup, the server
 setup and the MSI each register their own ProgID, so uninstalling one
 edition leaves the other's Open-with entry working."""
 import os

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 
 import pytest
+from rival_names import NAMES
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXT = os.path.join(ROOT, "browser_extension")
@@ -39,7 +40,7 @@ def test_manifest_is_v3_with_the_fewest_permissions():
         assert os.path.isfile(os.path.join(EXT, rel)), rel
     # store rules: no other company's product names in the listing text
     text = json.dumps(m)
-    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Google"):
+    for bad in (*NAMES, "Chrome", "Google"):
         assert bad not in text
 
 
@@ -240,8 +241,7 @@ def test_the_pdf_goes_straight_to_the_program_first():
 
 
 def test_a_web_page_becomes_a_pdf_in_quantisheet():
-    """Jon, Nov 25/26: "It also needs to work like adobe" - Web page to
-    PDF. The browser makes the PDF (the one its own Print > Save as PDF
+    """Jon, Nov 25/26: Web page to PDF. The browser makes the PDF (the one its own Print > Save as PDF
     makes) and it goes down the direct line. Tried in a test browser: a
     made-up 400-line page arrived as a 14-page PDF."""
     page = _read("page.js")

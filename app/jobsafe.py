@@ -523,7 +523,7 @@ def changed_since(path, seen):
     return now != tuple(seen)
 
 
-# ---- local copy workflow (Venice #14, Nov 4) ------------------------------
+# ---- local copy workflow (review #14, Nov 4) ------------------------------
 # For a file on a share or in a synced folder: work on a copy on this PC,
 # then copy it back - refused if someone changed the original meanwhile.
 

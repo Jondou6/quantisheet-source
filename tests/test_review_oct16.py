@@ -1,4 +1,4 @@
-"""Fixes from Claude's Oct 16 review of the v2 code bundle."""
+"""Fixes from the Oct 16 review of the v2 code bundle."""
 import os
 from decimal import Decimal
 

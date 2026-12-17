@@ -5,7 +5,7 @@ pyhanko>=0.25
 pyhanko-certvalidator>=0.26
 cryptography>=42
 websockets>=13
-anthropic>=2.17,<3  # optional Claude connection with the user's own key (app/ai/cloud.py)
+anthropic>=2.17,<3  # optional Cloud AI connection with the user's own key (app/ai/cloud.py)
 PySide6==6.12.0
 pillow>=10
 segno>=1.6  # QR code for Live Collaboration invites (pure Python)
@@ -27,6 +27,8 @@ espeakng-loader>=0.2.4  # carries espeak-ng (GPL-3) and its data; same
 # PyPI; install the reviewed source zip kept in vendor/ (SHA-256
 # c234db9221c6037eda35699e3aa52ad1fbaaf862a7a159d630ad68c27effb0c5) with:
 #     python tools/install_modulor.py
-# AI  → install ollama (https://ollama.com) then: ollama pull llama3.2
+# AI  → install the local AI runtime (app/extnames.py LOCAL_AI_DOWNLOAD),
+#        then pull llama3.2 with it
 # OCR → install tesseract (system package)
-# Tests/builds also need: pytest, pyinstaller>=6.3,<7
+# Tests/builds also need: pytest, pypdf, pyinstaller>=6.3,<7 (pypdf reads
+# encrypted PDFs with the cryptography package above: install all of this file)

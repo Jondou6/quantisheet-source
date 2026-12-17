@@ -45,7 +45,7 @@ def check_url(url):
     if settings.get("collab_allow_plain_lan"):
         return
     # the relay the IT department set up (Group Policy RelayURL) is
-    # trusted as it is (Fable review M3)
+    # trusted as it is (review M3)
     it_url = (policy.get("RelayURL") or "").strip().rstrip("/")
     if it_url and (url or "").strip().rstrip("/") == it_url:
         return

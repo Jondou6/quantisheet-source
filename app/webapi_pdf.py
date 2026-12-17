@@ -17,8 +17,34 @@ from . import webapi
 log = logging.getLogger(__name__)
 
 
+_OPEN = []           # the documents a call opened, closed when it returns
+
+
 def _doc(path):
-    return webapi._raw(path)
+    doc = webapi._raw(path)
+    _OPEN.append(doc)
+    return doc
+
+
+def _closing(fn):
+    """The call, with every document it opened closed after it: on
+    Windows an open file can't be replaced or removed (chief's test run,
+    Dec 15: "Access is denied")."""
+    import functools
+
+    @functools.wraps(fn)
+    def call(*a, **k):
+        mark = len(_OPEN)
+        try:
+            return fn(*a, **k)
+        finally:
+            while len(_OPEN) > mark:
+                d = _OPEN.pop()
+                try:
+                    d.close()
+                except Exception:                         # noqa: BLE001
+                    pass
+    return call
 
 
 def _save(doc, out, **extra):
@@ -362,6 +388,17 @@ def compare_overlay(path, other, out, open_is_newer=True, max_pages=60):
                 log.exception("comparing %s", sheet)
                 r["failed"] = True
         results.append(r)
+    # the takeoff a change runs through (Dec 16, a buyer's test): the open
+    # PDF's own measurements and the browser's, read on a copy
+    affected = []
+    try:
+        mine = fitz.open(stream=here.tobytes(), filetype="pdf")
+        webapi.take_web(mine)
+        affected = overlay.affected_takeoff(
+            mine, results, "new" if open_is_newer else "old")
+        mine.close()
+    except Exception:                                     # noqa: BLE001
+        log.info("affected takeoff", exc_info=True)
     doc = overlay.overlay_document(old, new, results)
     rows = []
     for k, r in enumerate(results):
@@ -380,12 +417,13 @@ def compare_overlay(path, other, out, open_is_newer=True, max_pages=60):
     doc.close()
     there.close()
     return {"rows": rows, "pages": pages, "left_out": left_out,
+            "affected": affected,
             "changed": sum(1 for r in rows if r["changes"] or
                            "sheet" in r["what"])}
 
 
 def toolset_read(file):
-    """A Bluebeam .btx (or a .qstools) tool set file for the web Tool
+    """A .btx (or a .qstools) tool set file for the web Tool
     Chest (web-tools.js): {"sets": {name: [tool]}, "skipped": n}."""
     from . import toolchest
     try:
@@ -408,15 +446,15 @@ def pages_reverse(path, out):
 
 
 def export_excel(path, out):
-    """File > Export To > Excel, as the desktop does it (acrobat.py):
+    """File > Export To > Excel, as the desktop does it (pdfcore.py):
     ruled tables on their own sheets, every other page's text in its rows
     and columns. {"sheets", "scanned" (pages from 1 with no text), "note"
     (what to tell the person about them, or "")}."""
-    from . import acrobat
+    from . import pdfcore
     doc = _doc(path)
-    n = acrobat.export_excel(doc, out)
+    n = pdfcore.export_excel(doc, out)
     scanned = list(n.scanned)
-    note = acrobat.scan_note(scanned, doc.page_count) if scanned else ""
+    note = pdfcore.scan_note(scanned, doc.page_count) if scanned else ""
     return {"sheets": int(n), "scanned": scanned,
             "empty": bool(scanned) and len(scanned) >= doc.page_count,
             "note": note.replace("Document > Make Searchable (OCR)",
@@ -482,6 +520,77 @@ def tags_set(path, out, xref=None, alt=None, role=None, move=None,
     return _save(doc, out)
 
 
+# ---- form calculations (Dec 11, formcalc.py) -----------------------------------
+
+def fields_calc_list(path):
+    """The form's text fields with their calculation and number format."""
+    from . import formcalc
+    doc = _doc(path)
+    return {"fields": [dict(name=n, **(formcalc.describe(doc, n) or {}))
+                       for n in formcalc.text_fields(doc)],
+            "ops": formcalc.OPS, "formats": formcalc.FORMATS}
+
+
+def field_calc_check(path, expr, name=""):
+    """A simplified field notation checked: {"valid", "uses", "problem"}."""
+    from . import formcalc
+    names = formcalc.text_fields(_doc(path))
+    try:
+        toks = formcalc.sfn_tokens(expr, names)
+    except ValueError as e:
+        return {"valid": False, "problem": str(e), "uses": []}
+    used = sorted({v for k, v in toks if k == "field"})
+    if name in used:
+        return {"valid": False, "uses": used,
+                "problem": "A field can't use its own value."}
+    return {"valid": True, "uses": used, "problem": ""}
+
+
+def field_calc_set(path, out, name, calc=None, fmt=None):
+    """Give field `name` a calculation and / or a format (the desktop's
+    formcalc.setup; a ValueError's words go back to the page)."""
+    from . import formcalc
+    doc = _doc(path)
+    formcalc.setup(doc, name, calc, fmt)
+    return _save(doc, out, name=name)
+
+
+def word_export(path, out):
+    """The PDF as a Word file that keeps its layout (docx_export: columns,
+    pictures, fonts, tables), written to `out` for the page to download."""
+    from . import pdfcore
+    doc = _doc(path)
+    pdfcore.export_word(doc, out)
+    return {"pages": doc.page_count}
+
+
+def print_check(path, profile="PDF/X-4"):
+    """Preflight for print against a profile (the desktop's Preflight /
+    PDF/X and Action Wizard step): what it finds, with the pages."""
+    from . import preflight
+    issues = preflight.preflight(_doc(path), profile)
+    return {"profiles": list(preflight.PROFILES), "profile": profile,
+            "summary": preflight.summary(issues), "issues": issues}
+
+
+def print_fix(path, out, profile="PDF/X-4"):
+    """Fix what preflight can and make the PDF a PDF/X file (no
+    Ghostscript here, so PDF/X-1a's colour conversion is left listed)."""
+    from . import preflight
+    got = preflight.export_pdfx(_doc(path), out, profile,
+                                use_ghostscript=False)
+    return {"done": got["done"],
+            "remaining": got["remaining"]}
+
+
+webapi.CALLS.update({
+    "print_check": print_check, "print_fix": print_fix,
+    "word_export": word_export,
+    "fields_calc_list": fields_calc_list,
+    "field_calc_check": field_calc_check, "field_calc_set": field_calc_set,
+})
+
+
 webapi.CALLS.update({
     "links_list": links_list, "link_words": link_words,
     "links_auto": links_auto, "links_remove_web": links_remove_web,
@@ -500,3 +609,51 @@ webapi.CALLS.update({
     "export_excel": export_excel,
     "tags_get": tags_get, "tag_picture": tag_picture, "tags_set": tags_set,
 })
+
+
+# ---- find and replace text, enhance scans (Dec 12):
+# findreplace.py and scanfix.py, the desktop's own -------------------------
+
+def text_find(path, text, case=False, whole=False):
+    from . import findreplace
+    doc = _doc(path)
+    hits = findreplace.find(doc, text, bool(case), bool(whole))
+    return {"hits": [{"id": h["id"], "page": h["page"], "rect": h["rect"],
+                      "before": h["text"][:h["start"]][-40:],
+                      "match": h["text"][h["start"]:h["end"]],
+                      "after": h["text"][h["end"]:][:40]} for h in hits],
+            "pages": doc.page_count}
+
+
+def text_replace(path, out, text, new="", case=False, whole=False,
+                 only=None):
+    from . import findreplace
+    doc = _doc(path)
+    n = findreplace.replace(doc, text, new, bool(case), bool(whole),
+                            only=only)
+    return _save(doc, out, count=n)
+
+
+def scans_enhance(path, out, pages=None, deskew=True, despeckle=True,
+                  whiten=True, black_white=False):
+    from . import scanfix
+    doc = _doc(path)
+    todo = None if pages is None else [int(p) for p in pages]
+    got = scanfix.enhance(doc, todo, bool(deskew), bool(despeckle),
+                          bool(whiten), bool(black_white))
+    done = [r for r in got if "skipped" not in r]
+    if not done:
+        return {"count": 0, "report": got}
+    return _save(doc, out, count=len(done), report=got)
+
+
+webapi.CALLS.update({
+    "text_find": text_find, "text_replace": text_replace,
+    "scans_enhance": scans_enhance,
+})
+
+
+for _name, _fn in list(webapi.CALLS.items()):
+    if getattr(_fn, "__module__", "") == __name__ and \
+            not hasattr(_fn, "__wrapped__"):
+        webapi.CALLS[_name] = _closing(_fn)

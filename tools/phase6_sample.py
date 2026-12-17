@@ -13,7 +13,7 @@ sys.path.insert(0, ROOT)
 
 def main(out):
     os.makedirs(out, exist_ok=True)
-    home = tempfile.mkdtemp(prefix="qs_p6_")      # never the real data
+    home = tempfile.mkdtemp(prefix="qs_xer_")      # never the real data
     for k in ("USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA"):
         os.environ[k] = os.path.join(home, k.lower())
         os.makedirs(os.environ[k], exist_ok=True)

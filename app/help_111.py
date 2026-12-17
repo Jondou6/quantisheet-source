@@ -126,8 +126,8 @@ def _add_pages():
          "<b>Area</b> and <b>Count</b>. When you clicked on PDF text, "
          "<b>Edit Text Here</b> edits that text in place.",
          "It also has <b>Redact Area</b>, <b>White-out Area</b>, "
-         "<b>Snapshot</b> and <b>New RFI "
-         "Here</b>, plus <b>Again:</b> rows for the last tools you used.",
+         "<b>Snapshot</b>, <b>New RFI Here</b>, <b>New Punch Item "
+         "Here</b> and <b>Add 360 Photo Here</b>, plus <b>Again:</b> rows for the last tools you used.",
          "Then <b>Rotate This Page</b> and <b>Insert Pages From PDF "
          "Here</b>.",
          "After you copy markups, the menu has <b>Paste Here</b> (at the "
@@ -137,8 +137,19 @@ def _add_pages():
          "can't run right now is left off the menu.",
          "Snapshot: drag a box. That area is copied as a picture, ready to "
          "paste.",
-         "New RFI Here starts an RFI on this sheet and opens the RFI "
-         "panel.",
+         "New RFI Here starts an RFI on this sheet. When you click OK, a "
+         "red RFI pin goes on the spot you clicked, linked to the RFI: it "
+         "shows the RFI's number and status, Go To in the RFI log comes "
+         "back to it, and right-click the pin > Open RFI-004 opens the RFI. "
+         "One Undo takes back the pin and the RFI.",
+         "New Punch Item Here puts a red punch pin on the spot with the "
+         "item's photos and voice notes (kept inside the PDF). Right-click "
+         "the pin > Open Punch Item P-004 opens it. Project > Send Punch "
+         "Items to Subs gives each sub a page with no login, and shows "
+         "when they opened it and marked items done.",
+         "Add 360 Photo Here puts a blue 360 pin where a 360 photo was "
+         "taken. Project > Site Walk (360 Photos) shows each spot's walks, "
+         "side by side.",
          "Redact Area starts the Redact tool. See Keeping files safe.",
          "White-out Area starts the White-out tool: drag a box to cover "
          "what's there in white. It is a markup - move it or delete it. "
@@ -612,7 +623,7 @@ def _add_pages():
 
     tut("safefiles", "Working together", "Keeping files safe", 5,
         "Signatures, redaction, job data, newer files, shared files, "
-        "backups, updates, the Sage export and macros.",
+        "backups, updates, the Job Cost export and macros.",
         ["Before a save would change a signed PDF, QuantiSheet asks first. "
          "It says whether the signatures stay valid or will not be valid "
          "in the saved file.",
@@ -637,7 +648,7 @@ def _add_pages():
          "runs once a day on its own, in Documents\\QuantiSheet Backups. "
          "If QuantiSheet's settings are ever emptied, it offers the last "
          "backup back when it starts.",
-         "Takeoff > <b>Export to Sage 300 Job Cost (CSV)</b> shows a "
+         "Takeoff > <b>Export to Job Cost (CSV)</b> shows a "
          "preview first. It writes the import file and a reversal file "
          "next to it.",
          "Tools > <b>Macros</b> > <b>Load &amp; Replay</b> checks the macro "
@@ -647,7 +658,7 @@ def _add_pages():
          "The daily backup goes to Documents\\QuantiSheet Backups, and the "
          "last four are kept. A backup holds your signing key and Back "
          "Office data, so keep it private.",
-         "The Sage export preview shows the number of lines, the job and "
+         "The Job Cost export preview shows the number of lines, the job and "
          "the total, and how many lines are left out. Importing the "
          "reversal file backs the import out.",
          "A macro only replays markups. Steps it can't play here are "

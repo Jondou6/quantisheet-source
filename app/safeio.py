@@ -10,6 +10,15 @@ backup_once(path)       - copy a file once per session, before it is changed
 replace_file(tmp, path) - swap a finished temp file in, waiting out a brief
                           lock and writing over the file when Windows won't
                           swap it; FileInUseError when it truly can't.
+private_write(path, data) - atomic_write() for a file only this user may
+                          read (keys, settings): owner-only (0600) on Mac and
+                          Linux; on Windows the user's own profile folder's
+                          permissions already keep other users out.
+network_path(p) / local_file(p) - a picture path read from a document, a
+                          quote or a report is opened only when it is on this
+                          computer: UNC (two backslashes) and //server paths would
+                          make Windows send the user's sign-in to that server
+                          (Dec 12 audit S-2; same rule as file_link_target).
 """
 import logging
 import os
@@ -33,6 +42,74 @@ def _fsync(path):
             os.close(fd)
     except OSError:
         pass
+
+
+def network_path(p):
+    r"""True for a path Windows would open over the network (\\server\share,
+    //server/share, \\?\UNC\..., file://host/...) or a URL."""
+    t = str(p or "").strip()
+    norm = t.replace("/", "\\")
+    low = norm.lower()
+    return norm.startswith("\\\\") or low.startswith("\\??\\") or \
+        "://" in t or low.startswith("file:") or \
+        (len(t) > 1 and t[1] == ":" and t[0] in "\\/")
+
+
+def local_file(p):
+    """`p` when it names a file on this computer, else "" - a network path
+    is never touched (no os.path.isfile on it either)."""
+    t = str(p or "").strip()
+    if not t or network_path(t):
+        return ""
+    try:
+        return t if os.path.isfile(t) else ""
+    except (OSError, ValueError):
+        return ""
+
+
+def private_write(path, data, encoding="utf-8"):
+    """atomic_write() whose file only this user can read (0600 off Windows).
+    The temp file is made owner-only before anything is written to it."""
+    path = os.fspath(path)
+    tmp = _tmp(path)
+    raw = data if isinstance(data, (bytes, bytearray)) else \
+        str(data).encode(encoding)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+    try:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        fd = os.open(tmp, flags, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            if os.name != "nt":
+                os.chmod(tmp, 0o600)       # whatever the umask said
+            f.write(raw)
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except OSError:
+                pass
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    return path
+
+
+def make_private(path):
+    """An existing key file from an older version: owner-only from now on
+    (Mac and Linux). Never raises."""
+    if os.name == "nt":
+        return
+    try:
+        if os.path.isfile(path) and os.stat(path).st_mode & 0o077:
+            os.chmod(path, 0o600)
+    except OSError:
+        log.debug("could not tighten %s", path, exc_info=True)
 
 
 class FileInUseError(OSError):
@@ -227,7 +304,7 @@ def in_use_message(path, detail=""):
             "in another program or by another person, or this folder "
             "doesn't let the file be changed. Your changes are still "
             "here and the file on disk is as it was.\n\nClose it in the "
-            "other program (another PDF reader, a preview pane, an email it is "
+            "other program (a PDF reader, a preview pane, an email it is "
             "attached to) and save again, or use Save As to save under "
             "another name." + (f"\n\n({detail})" if detail else ""))
 

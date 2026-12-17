@@ -53,12 +53,12 @@ def rooms():
 
 def scales(name):
     import fitz
-    from app import acrobat, aitakeoff as ait, autoscale
+    from app import pdfcore, aitakeoff as ait, autoscale
     path = os.path.join(PLANS, SCALE_SETS[name])
     doc = fitz.open(path)                 # read-only: nothing is saved
     need = ait.ocr_needed(doc)
     if need:
-        acrobat.make_searchable(doc, sorted(need), vertical=True)
+        pdfcore.make_searchable(doc, sorted(need), vertical=True)
     rows = autoscale.detect(doc, use_ocr=True)
     doc.close()
     WHY[name] = {str(r["page"] + 1): r.get("why") or "" for r in rows

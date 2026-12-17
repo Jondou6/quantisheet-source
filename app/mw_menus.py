@@ -8,10 +8,11 @@ from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import QApplication, QToolBar
 from . import icons, settings, takeoff
 from .main_window import TOOL_MENU, log
+from .mw_officepdf import OfficePdfMixin
 from .mw_pdftools import PdfToolsMixin
 
 
-class MenusMixin(PdfToolsMixin):
+class MenusMixin(PdfToolsMixin, OfficePdfMixin):
     """MainWindow's menus methods (see main_window.py)."""
 
     def _build_menus(self):
@@ -55,6 +56,11 @@ class MenusMixin(PdfToolsMixin):
         from . import clouddrive_ui
         clouddrive_ui.add_actions(self, cs)
         self._act(cs, "Version History…", None, self.show_versions)
+        a = self._act(cs, "Sync Folder (OneDrive, Dropbox, Google Drive)…",
+                      None, lambda: self.sync_folder(), False)
+        a.setStatusTip("Share the Bid Board, cost edits and jobs between "
+                       "your PCs, phones and tablets through a folder you "
+                       "already sync")
         f.addSeparator()
         new = f.addMenu("Create")
         self._act(new, "New From Form Library…", "Ctrl+Shift+N",
@@ -227,7 +233,7 @@ class MenusMixin(PdfToolsMixin):
         tm = v.addMenu("Theme")
         tg = QActionGroup(self)
         from . import theme as _theme
-        self._theme_actions = []          # Python-owned (Grok N5): an action
+        self._theme_actions = []          # Python-owned (review N5): an action
         for key, label in (("system", "Follow Windows"), ("dark", "Dark"),
                            ("light", "Light")):     # made by addAction(text)
             ta = QAction(label, self)              # could lose its wrapper
@@ -305,6 +311,7 @@ class MenusMixin(PdfToolsMixin):
         dbl.triggered.connect(lambda c=False: settings.set(
             "dblclick_edits_text", bool(c)))
         v.addAction(dbl)
+        self._officepdf_view_menu(v)           # Read Aloud (Dec 12)
 
         menus = {"Markup": mb.addMenu("&Markup"), "Edit": e, "View": v}
         menus["Fill & Sign"] = mb.addMenu("F&ill && Sign")
@@ -452,6 +459,9 @@ class MenusMixin(PdfToolsMixin):
         # tab after AI, and here in the Takeoff menu
         self._act(t, "3D Model Quantities (IFC)…", None,
                   lambda: self.model_quantities(), False)
+        # Dec 12 (Jon): clashes between models, as a model coordination program finds them
+        self._act(t, "Check Model Clashes (IFC)…", None,
+                  lambda: self.model_clashes(), False)
         t.addSeparator()
         self._act(t, "Assembly Library…", "Ctrl+Shift+L",
                   self.assemblies.open_library)
@@ -459,6 +469,10 @@ class MenusMixin(PdfToolsMixin):
                       lambda: self.take_into_assembly())
         a.setStatusTip("Pick a CSI division and an assembly; the matching "
                        "tool starts and what you trace is priced by it")
+        a = self._act(t, "Multi-Item Takeoff (Trace Once, Several Items)…",
+                      None, lambda: self.multi_item_takeoff())
+        a.setStatusTip("Trace a shape once and take it off as several items "
+                       "at once: a room as Carpet, Ceiling and Base")
         t.addAction(self.asm_dock.toggleViewAction())
         self._act(t, "Labor Rates && Crews…", None, self.labor_settings)
         self._act(t, "Cost Books…", None, self.cost_books)
@@ -488,12 +502,18 @@ class MenusMixin(PdfToolsMixin):
                   lambda: self.calculators(8), False)
         self._act(t, "Earthwork Calculator…", None,
                   lambda: self.calculators(9), False)
+        self._act(t, "Earthwork From Traced Grades (Cut/Fill, Strip)…", None,
+                  lambda: self.earthwork_grades())
         self._act(t, "Aggregate and Asphalt Calculator…", None,
                   lambda: self.calculators(10), False)
         self._act(t, "Drywall Calculator…", None,
                   lambda: self.calculators(11), False)
         self._act(t, "Paint Calculator…", None,
                   lambda: self.calculators(12), False)
+        self._act(t, "Electrical Calculator (Voltage Drop, Wire, Conduit "
+                  "Fill)…", None, lambda: self.calculators(13), False)
+        self._act(t, "Ductwork Calculator…", None,
+                  lambda: self.calculators(14), False)
         self._act(t, "Date and Time Calculators…", None,
                   lambda: self.date_calculators(), False)
         self._act(t, "Bid Tabs…", None, self.bid_tabs, False)
@@ -506,6 +526,11 @@ class MenusMixin(PdfToolsMixin):
         a.setWhatsThis(a.statusTip())
         self._act(t, "Price Database…", None, self.price_database, False)
         self._act(t, "Location Factors…", None, self.location_factors, False)
+        a = self._act(t, "Regional Cost Database…", None,
+                      lambda: self.regional_cost_database(), False)
+        a.setStatusTip("Material, labor and equipment factors for every "
+                       "state and 365 metro areas, from public government "
+                       "data; Check for Update")
         self._act(t, "Import Your Own Price List…", None,
                   self.import_price_list, False)
         self._act(t, "Export Assembly Estimate (Excel)…", None,
@@ -523,6 +548,13 @@ class MenusMixin(PdfToolsMixin):
                   lambda: self.linked_bid_forms(), False)
         # linked bid forms are kept up to date while the window is open
         QTimer.singleShot(0, self._start_bidform_links)
+        QTimer.singleShot(0, self._start_team_chat)
+        a = self._act(t, "Excel Live Sync…", None,
+                      lambda: self.excel_live_sync())
+        a.setStatusTip("Keep this job's estimate and your own bid workbook "
+                       "in step, both ways")
+        # Excel Live Sync and the Sync Folder watch while the window is open
+        QTimer.singleShot(0, self._start_live_sync)
         self._act(t, "Builder's Risk Quote Request…", None,
                   lambda: self.builders_risk())
         self._act(t, "Placeholders && Allowances…", None,
@@ -554,6 +586,9 @@ class MenusMixin(PdfToolsMixin):
         self._act(t, "Estimating Dashboard…", None,
                   lambda: self.estimating_dashboard(), False)
         self._act(t, "Bid Board…", None, lambda: self.bid_board(), False)
+        self._act(t, "Leads && Homeowners…", None,
+                  lambda: __import__("app.homeowner_ui", fromlist=["x"])
+                  .show(self), False)
         a = self._act(t, "Show Unpriced Markups", None,
                       lambda: self.toggle_unpriced())
         a.setCheckable(True)
@@ -575,14 +610,19 @@ class MenusMixin(PdfToolsMixin):
         self._act(t, "Export My Estimate…", None,
                   lambda: self.export_my_estimate())
         self._act(t, "Export Quantities (CSV)…", None, self.export_quantities)
-        self._act(t, "Export to Sage 300 Job Cost (CSV)…", None,
-                  self.export_sage)
+        self._act(t, "Export to Job Cost (CSV)…", None,
+                  self.export_jobcost)
 
-        def _procore():
-            from . import procore_ui
-            return procore_ui.export_budget(self)
-        self._act(t, "Export Budget to Procore (Excel)…", None, _procore)
+        def _gcportal_budget():
+            from . import gcportal_files_ui
+            return gcportal_files_ui.export_budget(self)
+        self._act(t, "Export Budget to GC Portal (Excel)…", None, _gcportal_budget)
         self._act(t, "Link Quantities to Excel…", None, self.link_excel)
+        se = t.addMenu("Estimating Link")             # Dec 12
+        self._act(se, "Estimating Link…", None,
+                  lambda: self.estlink_link())
+        self._act(se, "Find Estimate Line (QS Ref)…", None,
+                  lambda: self.jobcost_find_line())
         from .estimating import ui as estimating_tools      # r36 features
         estimating_tools.add_menu(self, t)
 
@@ -638,8 +678,11 @@ class MenusMixin(PdfToolsMixin):
         self._act(dm, "Make Spec Contents Clickable (Bid Prep)…", None,
                   lambda: self.bid_prep())
         self._act(dm, "Search && Redact…", None, self.search_redact)
+        self._officepdf_document_menu(dm)      # Find and Replace, Enhance
         dm.addSeparator()
         self._act(dm, "Prepare Form (detect fields)", None, self.prepare_form)
+        self._act(dm, "Field Calculations…", None,
+                  lambda: self.field_calculations())
         self._act(dm, "Clear Form", None, self.clear_form)
         self._act(dm, "Fill Form From Job", None, lambda: self.fill_form())
         dm.addSeparator()
@@ -730,7 +773,7 @@ class MenusMixin(PdfToolsMixin):
         aichange_ui.install(self)
         self._act(r, "Local AI Models…", None, lambda: self.ai_models(),
                   False)
-        self._act(r, "AI Connection (Local, Claude or Another AI)…", None,
+        self._act(r, "AI Connection (Local, Cloud AI or Another AI)…", None,
                   lambda: self.ai_connection(), False)
         r.addSeparator()
         r.addAction(self.rfi_dock.toggleViewAction())
@@ -747,6 +790,21 @@ class MenusMixin(PdfToolsMixin):
                   lambda: self.company_directory(), False)
         self._act(pj, "Bid Invites Send As…", None,
                   lambda: self.bid_invite_sender(), False)
+        a = self._act(pj, "Track When Bid Invitations Are Opened", None,
+                      lambda: self.track_bid_opens(
+                          self.track_opens_act.isChecked()), False)
+        a.setCheckable(True)
+        a.setChecked(bool(settings.get("bid_track_opens", True)))
+        self.track_opens_act = a
+        self._act(pj, "GC Portal Link…", None, lambda: self.gcportal_link(),
+                  False)
+        # Dec 12 (Jon): job updates to team chat
+        self._act(pj, "Team Chat (team chat)…", None,
+                  lambda: self.team_chat(), False)
+        self._act(pj, "Post an Update to Team Chat…", None,
+                  lambda: self.post_team_update(), False)
+        self._act(pj, "Model Cloud Link…", None,
+                  lambda: self.mcloud_link(), False)
         self._act(pj, "Scheduler (Gantt)…", "Ctrl+Shift+J",
                   lambda: self.scheduler(), False)
         self._act(pj, "New Schedule…", None,
@@ -779,8 +837,18 @@ class MenusMixin(PdfToolsMixin):
         self._act(pj, "Punch List…", "Ctrl+Shift+U", lambda: self.quality(0))
         self._act(pj, "New Punch Item…", None,
                   lambda: self.quality(0).new_punch())
+        self._act(pj, "Send Punch Items to Subs…", None,
+                  lambda: self.quality(0).send_to_subs())
+        self._act(pj, "Site Walk (360 Photos)…", None,
+                  lambda: self.site_walk())
+        self._act(pj, "Add 360 Photo…", None,
+                  lambda: self.add_360_at(None))
         self._act(pj, "Three-Phase Inspections…", None,
                   lambda: self.quality(1))
+        self._act(pj, "Custom Forms (Make, Fill In, PDF)…", None,
+                  lambda: self.custom_forms())
+        self._act(pj, "Client Selections (Allowances, Approvals)…", None,
+                  lambda: self.client_selections())
         pj.addSeparator()
         self._act(pj, "Code Check…", None, self.code_check)
         self._act(pj, "Project Risk Flags…", None,
@@ -839,11 +907,13 @@ class MenusMixin(PdfToolsMixin):
         self._act(cv, "Haul Calculator…", None, lambda: self.civil(6),
                   False)
         self._act(cv, "Export to CivilBid (Excel)…", None,
-                  lambda: self.export_heavybid())
+                  lambda: self.export_civilest())
         from . import costlayer_ui
         costlayer_ui.add_menu(self, cv)
         from . import aerial_ui
         aerial_ui.add_menu(self, cv)
+        from . import sitetakeoff_ui
+        sitetakeoff_ui.add_menu(self, cv)
         from . import production_ui
         production_ui.add_menu(self, cv)
         cv.addSeparator()
@@ -875,6 +945,16 @@ class MenusMixin(PdfToolsMixin):
         self._act(cv, "Export Priced Bid Schedule…", None,
                   lambda: self.civil(4).export_pay())
         self._act(cv, "Indirects…", None, lambda: self.civil(5))
+        self._act(cv, "Bid Day (Unbalancing && What-If)…", None,
+                  lambda: self.civil(13))
+        self._act(cv, "Quote Compare (by Vendor)…", None,
+                  lambda: self.civil(14))
+        self._act(cv, "Export E-Bid Prices (the e-bid portal)…", None,
+                  lambda: self.civil(13).export_ebid())
+        self._act(cv, "Export Estimate to CivilBid (Excel)…", None,
+                  lambda: self.civil(13).export_civilbid())
+        self._act(cv, "Import CivilBid Estimate…", None,
+                  lambda: self.civil(13).import_civilbid())
         self._act(cv, "Bid Versions…", None, lambda: self.civil(7))
         self._act(cv, "Save Bid Version…", None,
                   lambda: self.civil(7).save_version())
@@ -892,6 +972,8 @@ class MenusMixin(PdfToolsMixin):
         self._help_menu = h
         self._act(h, "Help Center && Tutorials…", "F1", self.help_center,
                   False)
+        self._act(h, "Online Help Center", None,
+                  lambda: self.online_help_center(), False)
         self._act(h, "Features && How-To Guide (PDF)", None,
                   lambda: self.open_guide(), False)
         self._act(h, "Video Tutorials", None,
@@ -912,9 +994,10 @@ class MenusMixin(PdfToolsMixin):
                   False)
         self._act(h, "Recent Problems (Log)…", None,
                   lambda: self.recent_problems(), False)
-        try:           # team copy only, off until the tester ticks it
-            from . import errorreports
+        try:           # every installed copy; off until the person says
+            from . import errorreports, usagestats
             errorreports.install(self, h)
+            usagestats.install(self, h)
         except Exception:                                 # noqa: BLE001
             logging.getLogger(__name__).debug("error reports not wired",
                                               exc_info=True)
@@ -1134,8 +1217,10 @@ class MenusMixin(PdfToolsMixin):
             ("Material Order List", "Materials", "list"),
             ("Estimating Dashboard", "Dashboard", "panels"),
             ("Bid Board", "Bid Board", "list"),
-            ("Export to Sage 300 Job Cost (CSV)", "Sage 300", "export"),
-            ("Export Budget to Procore (Excel)", "Procore", "export"),
+            ("Leads & Homeowners", "Homeowners", "crew"),
+            ("Export to Job Cost (CSV)", "Job Cost", "export"),
+            ("Estimating Link", "Job Cost Est.", "link"),
+            ("Export Budget to GC Portal (Excel)", "GC Portal", "export"),
         ))
         missing += self._ribbon_put("Estimate", "Civil Estimate", (
             ("Assembly Library (CivilBid codes)", "CivilBid Library",
@@ -1175,6 +1260,10 @@ class MenusMixin(PdfToolsMixin):
         missing += self._ribbon_put("Help", "About", tuple(about))
         missing += self._ribbon_put("Project", "Manage", (
             ("Bid Invites Send As", "Bid Invites", "mail"),
+            ("GC Portal Link", "GC Portal", "sync"),
+            ("Team Chat (team chat)", "Team Chat", "chat"),
+            ("Post an Update to Team Chat", "Post Update", "chat"),
+            ("Model Cloud Link", "Model Cloud", "sync"),
         ))
         missing += self._ribbon_put("Project", "Schedule", (
             ("New Schedule", "New Schedule", "gantt"),
@@ -1226,6 +1315,35 @@ class MenusMixin(PdfToolsMixin):
                 bidform_link_ui.start(self)
         except Exception:                                 # noqa: BLE001
             log.debug("linked bid forms not watched", exc_info=True)
+
+    def _start_team_chat(self):
+        """Team Chat's timer (the outbox and the morning summary), only
+        when a channel is set up; the dialog starts it otherwise."""
+        try:
+            from . import chatpost, chatpost_ui
+            if chatpost.config()["channels"]:
+                chatpost_ui.start(self)
+        except Exception:                                 # noqa: BLE001
+            log.debug("team chat not started", exc_info=True)
+
+    def team_chat(self, modal=False):
+        """Project > Team Chat (chatpost_ui.py, Dec 12)."""
+        from . import chatpost_ui
+        dlg = chatpost_ui.show(self, modal)
+        if getattr(self, "_team_chat_timer", None) is None:
+            dlg.finished.connect(lambda *_: self._start_team_chat())
+        return dlg
+
+    def post_team_update(self, show=True):
+        """Project > Post an Update to Team Chat, about the open sheet."""
+        from . import chatpost_ui
+        return chatpost_ui.post_update(self, show)
+
+    def open_chat_link(self, item):
+        """A Team Chat button (quantisheet://item?...) handed to this
+        window: the item in Project Center, or the PDF at its page."""
+        from . import chatpost_ui
+        return chatpost_ui.open_link(self, item)
 
     def bid_prep(self, show=True):
         """Project Analysis > Bid Prep (Dec 8, Roger): the open spec

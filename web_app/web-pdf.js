@@ -42,6 +42,7 @@
       "#qsPdf .foot{padding:6px 12px 10px;font-size:12px;color:#5d6d69;border-top:1px solid #e3e9e7}" +
       "#qsPdf.busy .box{cursor:progress}#qsPdf.busy .msg::after{content:' Working…';color:#0e6a60;font-weight:600}" +
       "#qsPdf .body{flex:1;overflow:auto;padding:0 12px 12px}" +
+      "#qsPdf fieldset{border:1px solid #d5dedc;border-radius:6px;margin:10px 0;padding:8px 10px}#qsPdf legend{font-weight:600;padding:0 4px}" +
       "#qsPdf table{border-collapse:collapse;width:100%;font-size:14px}" +
       "#qsPdf th,#qsPdf td{border-bottom:1px solid #e1e8e6;padding:7px 6px;text-align:left;vertical-align:top}" +
       "#qsPdf tr.sel{background:#dff1ee}#qsPdf tr[data-i]{cursor:pointer}" +
@@ -221,7 +222,7 @@
       await draw(); say("QR code added to page " + (page() + 1) + ". It's part of the page, with a link over it.");
     }));
     // Export to Excel (Dec 11): the desktop's File > Export To > Excel
-    // (acrobat.export_excel), the workbook saved to this device.
+    // (pdfcore.export_excel), the workbook saved to this device.
     on(top, "excel", () => run(async () => {
       say("Reading the pages…");
       const r = await call("export_excel", { out: "/job/export.xlsx" });
@@ -244,7 +245,7 @@
 
   // drag a box on the page showing (mouse or finger); resolves with
   // {page, rect} in the PDF's own units, or null if cancelled
-  function dragBox() {
+  function dragBox(ask) {
     const app = window.PDFViewerApplication;
     const pno = page();
     const pv = app.pdfViewer.getPageView(pno);
@@ -261,7 +262,8 @@
       const bar = document.createElement("div");
       bar.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:100001;background:#0e6a60;color:#fff;" +
         "padding:10px 14px;border-radius:8px;font:15px system-ui,sans-serif;display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.25)";
-      bar.innerHTML = "<span>Drag a box over what should be clickable</span><button style='min-height:40px;padding:0 14px;border-radius:6px;border:0;font:inherit'>Cancel</button>";
+      bar.innerHTML = "<span></span><button style='min-height:40px;padding:0 14px;border-radius:6px;border:0;font:inherit'>Cancel</button>";
+      bar.querySelector("span").textContent = ask || "Drag a box over what should be clickable";
       div.appendChild(cover);
       document.body.appendChild(bar);
       let start = null;
@@ -419,7 +421,8 @@
       btn("Find Duplicate Pages", { a: "dup" }) + btn("Reverse Page Order", { a: "rev" }) + btn("Straighten Scanned Pages", { a: "straight" }) +
       btn("Compare Revisions…", { a: "compare", title: "This PDF against another issue of the same set: what was added, removed and changed" }) + btn("Word Count", { a: "words" }) +
       btn("Export to Excel", { a: "excel", title: "A report or a table in this PDF as an Excel workbook, in its rows and columns" }) +
-      btn("Read Aloud", { a: "read", title: "The page read out by this device's own voice" });
+      btn("Read Aloud", { a: "read", title: "The page read out by this device's own voice" }) +
+      btn("Save as Word", { a: "word" }) + btn("Print Check", { a: "print" });
     body.innerHTML = "<p>Tidy a scanned or combined set: take out blank sheets and repeated pages, crop away empty white borders, put a set scanned backwards in order, or turn scanned pages that went through the scanner crooked level. Undo in the editing tools takes a change back.</p><p><b>Export to Excel</b> saves a report or a table in this PDF as a workbook, in its rows and columns.</p>";
     const list = (ps) => ps.map((p) => p + 1).join(", ");
     on(top, "blank", () => run(async () => {
@@ -440,6 +443,41 @@
       await write("pages_delete", { pages: drop }); say("Deleted " + drop.length + " duplicate page(s).");
     }));
     on(top, "rev", () => run(async () => { await write("pages_reverse", {}); say("Page order reversed."); }));
+    // Dec 11: preflight for print against a profile, and the PDF/X fixes
+    on(top, "print", () => run(async () => {
+      let profile = "PDF/X-4";
+      const show = async () => {
+        const r = await call("print_check", { profile });
+        const word = { error: "Error", warning: "Warning", info: "Note" };
+        const colour = { error: "#b3261e", warning: "#8a5a00", info: "#4a5a58" };
+        body.innerHTML =
+          "<p>Check the PDF before it goes to a printer or plan room: fonts embedded, pictures sharp enough, colour, page boxes, markups and scripts.</p>" +
+          "<label>Profile <select data-k='prof'>" + r.profiles.map((x) => "<option" + (x === profile ? " selected" : "") + ">" + esc(x) + "</option>").join("") +
+          "</select></label> " + btn("Fix and Make PDF/X", { a: "fix", cls: "go" }) +
+          "<p><b>" + esc(r.summary) + "</b> against " + esc(r.profile) + ".</p>" +
+          (r.issues.length ? "<table><tr><th>Severity</th><th>Found</th><th>Pages</th></tr>" + r.issues.map((i) =>
+            "<tr><td style='color:" + colour[i.severity] + "'>" + word[i.severity] + "</td><td>" + esc(i.text) + "</td><td>" +
+            esc((i.pages || []).join(", ")) + "</td></tr>").join("") + "</table>" : "");
+        body.querySelector("[data-k=prof]").onchange = (e) => { profile = e.target.value; run(show); };
+        on(body, "fix", () => run(async () => {
+          const f = await write("print_fix", { profile });
+          await show();
+          say("Fixed: " + (f.done.length ? f.done.join("; ") : "nothing needed") +
+              (f.remaining.length ? ". Still to fix: " + f.remaining.map((i) => i.text).join("; ") : ". It is now a " + profile + " file."));
+        }));
+      };
+      await show();
+    }));
+    on(top, "word", () => run(async () => {
+      say("Making the Word file…");
+      const out = "/job/out-word.docx";
+      const r = await call("word_export", { out });
+      const bytes = await window.QSPy.readFile(out);
+      // the cleaned file name the other tabs use, not the raw one (Dec 12 audit)
+      const base = ((W().name && W().name()) || "document.pdf").replace(/\.pdf$/i, "");
+      download(bytes, base + ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+      say("Saved " + base + ".docx (" + r.pages + " page" + (r.pages === 1 ? "" : "s") + "). Columns, pictures, fonts and tables keep their places.");
+    }));
     // Straighten Scanned Pages (Dec 10): the desktop's scan_straighten.py.
     // It measures the tilt with OpenCV, loaded the first time it is used.
     on(top, "straight", () => run(async () => {
@@ -481,6 +519,11 @@
           "<p>" + btn("Save the Comparison PDF", { a: "cmpsave", cls: "go" }) + "</p>" +
           "<table><tr><th>Sheet</th><th>What changed</th><th>Page in the comparison</th></tr>" +
           r.rows.map((x) => "<tr><td>" + esc(x.sheet) + "</td><td>" + esc(x.what) + (x.changes ? " (" + x.pct + "% of the sheet)" : "") + "</td><td>" + x.page + "</td></tr>").join("") + "</table>" +
+          // the takeoff a change runs through (Dec 16, a buyer's test)
+          ((r.affected || []).length ? "<p><b>Takeoff on changed areas (" + r.affected.length + "):</b></p><table><tr><th>Item</th><th>Kind</th><th>Quantity</th><th>Sheet</th></tr>" +
+            r.affected.map((a) => "<tr><td>" + esc(a.name) + "</td><td>" + esc(a.type) + "</td><td>" +
+              (a.value === null ? "" : esc(Number(a.value).toFixed(2) + " " + a.unit)) + "</td><td>" + esc(a.sheet || "Page " + (a.page + 1)) + "</td></tr>").join("") + "</table>"
+            : r.changed ? "<p>No takeoff quantity sits on a changed area.</p>" : "") +
           (r.left_out ? "<p>The first " + r.rows.length + " sheets were compared; " + r.left_out + " more were left out. Compare a set that long on a computer.</p>" : "") +
           "<p>The open PDF was only read. Slip-sheeting the new issue under your takeoff is on a computer (Review &gt; Compare Revisions).</p>";
         on(body, "cmpsave", save);
@@ -493,6 +536,112 @@
         " (" + r.characters_no_spaces.toLocaleString() + " without spaces)</td></tr><tr><th>Pages with no words</th><td>" +
         (r.no_text.length ? list(r.no_text) + " (scans? OCR reads them)" : "none") + "</td></tr></table>";
     }));
+  }
+
+  // ---- Text & Scans (Dec 12) -------
+  // Find and replace in the PDF's own text, enhance scanned pages
+  // (findreplace.py, scanfix.py - the desktop's), and read a page aloud
+  // with this device's own voice (the browser's speech; nothing is sent)
+  function speechText(n) {
+    const app = window.PDFViewerApplication;
+    // top to bottom, left to right: a replaced line is written at the end
+    // of the page's text, but it is read where it sits
+    return app.pdfDocument.getPage(n + 1).then((p) => p.getTextContent()).then((tc) => {
+      const at = (i) => [-Math.round((i.transform ? i.transform[5] : 0) / 4), i.transform ? i.transform[4] : 0];
+      const items = tc.items.filter((i) => i.str != null).map((i, k) => ({ i, k, a: at(i) }));
+      items.sort((x, y) => x.a[0] - y.a[0] || x.a[1] - y.a[1] || x.k - y.k);
+      return items.map(({ i }) => i.str + (i.hasEOL ? "\n" : " ")).join("").replace(/\s+/g, " ").trim();
+    });
+  }
+  const reader = { to_end: false, page: 0, on: false };
+  async function readFrom(n, toEnd) {
+    const sp = window.speechSynthesis;
+    if (!sp || typeof SpeechSynthesisUtterance === "undefined") return say("This browser has no voice to read with.", true);
+    sp.cancel();
+    const total = window.PDFViewerApplication.pagesCount;
+    let text = "";
+    while (n < total) {
+      text = await speechText(n);
+      if (text || !toEnd) break;
+      n++;
+    }
+    if (!text) { reader.on = false; return say(toEnd ? "No more words to read." : "This page has no words to read. A scanned page needs Make Searchable (OCR) first.", !toEnd); }
+    Object.assign(reader, { to_end: toEnd, page: n, on: true });
+    if (window.PDFViewerApplication.page !== n + 1) window.PDFViewerApplication.page = n + 1;
+    // long pages in pieces: some phones stop a very long utterance
+    const parts = text.match(/[^.!?]{1,220}[.!?]?|\S+/g) || [text];
+    parts.forEach((t, i) => {
+      const u = new SpeechSynthesisUtterance(t);
+      if (i === parts.length - 1) u.onend = () => { if (reader.on && reader.to_end && !sp.speaking) readFrom(reader.page + 1, true); };
+      sp.speak(u);
+    });
+    say("Reading page " + (n + 1) + " aloud…");
+  }
+
+  async function textTab(body, top) {
+    top.innerHTML = btn("Find and Replace", { a: "fr", cls: "go" }) + btn("Enhance Scans", { a: "scan" }) + btn("Read Aloud", { a: "read" });
+    const fr = () => {
+      body.innerHTML = "<p>Change words everywhere they are in the PDF's own text: a date, a project name, a misspelt company. Each line with a match is written again in its own font, size and colour.</p>" +
+        "<div class='row'><input type='text' data-k='find' placeholder='Find (December 18, 2026)'>" +
+        "<input type='text' data-k='rep' placeholder='Replace with'></div>" +
+        "<div class='row'><label><input type='checkbox' data-k='case'> Match case</label> <label><input type='checkbox' data-k='whole'> Whole words</label></div>" +
+        "<div class='row'>" + btn("Find", { a: "find" }) + btn("Replace Ticked", { a: "some" }) + btn("Replace All", { a: "all", cls: "go" }) + "</div>" +
+        "<div data-k='hits'></div>";
+      const k = (n) => body.querySelector("[data-k=" + n + "]");
+      let hits = [];
+      const opts = () => ({ text: k("find").value, case: k("case").checked, whole: k("whole").checked });
+      const find = async () => {
+        const r = await call("text_find", opts());
+        hits = r.hits;
+        k("hits").innerHTML = hits.length ? "<table><tr><th></th><th>Page</th><th>Where</th></tr>" + hits.map((h, i) =>
+          "<tr data-i='" + i + "'><td><input type='checkbox' checked data-h='" + esc(h.id) + "'></td><td>" + (h.page + 1) + "</td><td>" +
+          esc(h.before) + "<b>" + esc(h.match) + "</b>" + esc(h.after) + "</td></tr>").join("") + "</table>" : "";
+        for (const tr of k("hits").querySelectorAll("tr[data-i]")) {
+          tr.querySelector("td:nth-child(3)").onclick = () => { window.PDFViewerApplication.page = hits[+tr.dataset.i].page + 1; };
+        }
+        say(hits.length ? hits.length + " match(es). Untick any to leave alone." : "No matches in the PDF's text. A scanned page has no text: Make Searchable (OCR) first.");
+      };
+      on(body, "find", () => run(find));
+      const replace = (only) => run(async () => {
+        if (!hits.length) await find();
+        if (!hits.length) return;
+        const ids = only ? [...k("hits").querySelectorAll("[data-h]")].filter((c) => c.checked).map((c) => c.dataset.h) : null;
+        if (only && !ids.length) return say("Nothing ticked.");
+        const r = await write("text_replace", Object.assign(opts(), { new: k("rep").value, only: ids }));
+        await find();
+        say("Replaced " + r.count + " match(es). Save PDF keeps the change." + (hits.length ? " " + hits.length + " left." : ""));
+      });
+      on(body, "some", () => replace(true));
+      on(body, "all", () => replace(false));
+      k("find").addEventListener("keydown", (e) => { if (e.key === "Enter") run(find); });
+    };
+    on(top, "fr", fr);
+    on(top, "scan", () => {
+      body.innerHTML = "<p>Fix scanned pages here, on this device: straighten a crooked scan, take off specks and make a grey or yellowed background white. Pages that aren't scans are left alone; markups stay.</p>" +
+        "<div class='row'><label><input type='checkbox' data-k='deskew' checked> Straighten</label> <label><input type='checkbox' data-k='despeckle' checked> Remove specks</label> " +
+        "<label><input type='checkbox' data-k='whiten' checked> White background</label> <label><input type='checkbox' data-k='bw'> Black and white</label></div>" +
+        "<div class='row'>" + btn("This Page", { a: "one", cls: "go" }) + btn("Every Page", { a: "every" }) + "</div>" +
+        "<div class='note'>A straightened page loses its searchable text (it belonged to the old picture): run Make Searchable (OCR) again after.</div>";
+      const c = (n) => body.querySelector("[data-k=" + n + "]").checked;
+      const go = (pages) => run(async () => {
+        await window.QSPy.ensure(["numpy", "opencv-python"], say);
+        const r = await write("scans_enhance", { pages, deskew: c("deskew"), despeckle: c("despeckle"), whiten: c("whiten"), black_white: c("bw") });
+        if (!r.count) return say("No scanned pages there: this works on pages that are a picture of paper.");
+        const turned = (r.report || []).filter((x) => x.angle).length;
+        say("Enhanced " + r.count + " page(s)" + (turned ? ", straightened " + turned : "") + ". Save PDF keeps the change.");
+      });
+      on(body, "one", () => go([page()]));
+      on(body, "every", () => go(null));
+    });
+    on(top, "read", () => {
+      body.innerHTML = "<p>Read the page aloud with this device's own voice. Nothing is sent anywhere.</p><div class='row'>" +
+        btn("Read This Page", { a: "page", cls: "go" }) + btn("Read to the End", { a: "end" }) + btn("Pause / Resume", { a: "pause" }) + btn("Stop", { a: "stop" }) + "</div>";
+      on(body, "page", () => readFrom(page(), false));
+      on(body, "end", () => readFrom(page(), true));
+      on(body, "pause", () => { const sp = window.speechSynthesis; if (!sp) return; if (sp.paused) sp.resume(); else sp.pause(); });
+      on(body, "stop", () => { reader.on = false; if (window.speechSynthesis) window.speechSynthesis.cancel(); say("Stopped."); });
+    });
+    fr();
   }
 
   // ---- Accessibility -------------------------------------------------------
@@ -556,8 +705,75 @@
     return run(draw);
   }
 
+  // ---- Form calculations (Dec 11): the desktop's Field Calculations ---------
+  async function formsTab(body, top) {
+    top.innerHTML = "";
+    body.innerHTML = "<p>Loading the form's fields…</p>";
+    const r = await call("fields_calc_list", {});
+    if (!r.fields.length) {
+      body.innerHTML = "<p>This PDF has no text fields. Add one with Edit > Text Field, then come back to make it add up other fields.</p>";
+      return;
+    }
+    let cur = r.fields[0].name;
+    const draw = () => {
+      const f = r.fields.find((x) => x.name === cur) || r.fields[0];
+      const c = f.calc || null, fm = f.format || { kind: "none", decimals: 2, symbol: "$" };
+      const mode = !c ? "none" : c.op === "SFN" ? "sfn" : c.op === "CUSTOM" ? "custom" : "simple";
+      const opts = (o, sel) => Object.entries(o).map(([k, v]) => "<option value='" + esc(k) + "'" + (k === sel ? " selected" : "") + ">" + esc(v) + "</option>").join("");
+      body.innerHTML =
+        "<p>Make a field add up, multiply or average others, or work out a formula, and show amounts as $1,234.00. The form then works itself out as it is filled in, here and in other PDF readers.</p>" +
+        "<label>Field <select data-k='field'>" + r.fields.map((x) => "<option" + (x.name === f.name ? " selected" : "") + ">" + esc(x.name) + "</option>").join("") + "</select></label>" +
+        "<fieldset><legend>Shown as</legend><select data-k='kind'>" + opts(r.formats, fm.kind in r.formats ? fm.kind : "none") +
+        "</select> <label>Decimals <input data-k='dec' type='number' min='0' max='6' value='" + (fm.decimals == null ? 2 : fm.decimals) + "' style='width:4em'></label>" +
+        " <label>Sign <input type='text' data-k='sym' value='" + esc(fm.symbol || "$") + "' maxlength='4' style='width:3em'></label></fieldset>" +
+        "<fieldset><legend>Calculate</legend>" +
+        "<label><input type='radio' name='qsCm' value='none'" + (mode === "none" ? " checked" : "") + "> Not calculated (typed in)</label><br>" +
+        "<label><input type='radio' name='qsCm' value='simple'" + (mode === "simple" ? " checked" : "") + "> Value is the <select data-k='op'>" +
+        opts(Object.fromEntries(Object.entries(r.ops).map(([k, v]) => [k, v.split(" ")[0].toLowerCase()])), c && c.fields ? c.op : "SUM") + "</select> of:</label>" +
+        "<div class='picks'>" + r.fields.filter((x) => x.name !== f.name).map((x) => "<label style='display:inline-block;margin-right:10px'><input type='checkbox' data-pick='" + esc(x.name) + "'" +
+          (c && c.fields && c.fields.includes(x.name) ? " checked" : "") + "> " + esc(x.name) + "</label>").join("") + "</div>" +
+        "<label><input type='radio' name='qsCm' value='sfn'" + (mode === "sfn" ? " checked" : "") + "> Formula (field names, numbers, + - * / and brackets):</label>" +
+        "<input type='text' data-k='expr' style='width:100%' placeholder='Labor + Material * 1.1' value='" + esc(c && c.expr || "") + "'><div class='hint'></div>" +
+        (mode === "custom" ? "<label><input type='radio' name='qsCm' value='custom' checked> Its own script (kept as it is)</label>" : "") +
+        "</fieldset>" + btn("Apply", { a: "apply", cls: "go" });
+      const q = (k) => body.querySelector("[data-k=" + k + "]");
+      q("field").onchange = () => { cur = q("field").value; draw(); };
+      const pickMode = (m) => { const x = body.querySelector("input[name=qsCm][value=" + m + "]"); if (x) x.checked = true; };
+      for (const b of body.querySelectorAll("[data-pick]")) b.onchange = () => pickMode("simple");
+      q("op").onchange = () => pickMode("simple");
+      let t = 0;
+      q("expr").oninput = () => {
+        pickMode("sfn");
+        clearTimeout(t);
+        t = setTimeout(() => run(async () => {
+          const v = q("expr").value.trim();
+          const h = body.querySelector(".hint");
+          if (!v) { h.textContent = ""; return; }
+          const k = await call("field_calc_check", { expr: v, name: f.name });
+          h.textContent = k.valid ? "Uses: " + k.uses.join(", ") : k.problem;
+          h.style.color = k.valid ? "" : "#c0392b";
+        }), 300);
+      };
+      on(body, "apply", () => run(async () => {
+        const m = (body.querySelector("input[name=qsCm]:checked") || {}).value || "none";
+        let calc = null;
+        if (m === "none") calc = { op: "NONE" };
+        else if (m === "simple") calc = { op: q("op").value, fields: [...body.querySelectorAll("[data-pick]:checked")].map((x) => x.dataset.pick) };
+        else if (m === "sfn") calc = { op: "SFN", expr: q("expr").value.trim() };
+        const fmt = { kind: q("kind").value, decimals: +q("dec").value || 0, symbol: q("sym").value || "$" };
+        await write("field_calc_set", { name: f.name, calc, fmt });
+        const again = await call("fields_calc_list", {});
+        r.fields = again.fields;
+        draw();
+        say(f.name + ": saved. The form works it out as it is filled in.");
+      }));
+    };
+    draw();
+  }
+
   const TABS = [["links", "Links", linksTab], ["stamps", "Stamps", stampsTab], ["bm", "Bookmarks", bmTab],
-                ["pages", "Pages", pagesTab], ["tags", "Accessibility", tagsTab]];
+                ["pages", "Pages", pagesTab], ["text", "Text & Scans", textTab], ["forms", "Form Math", formsTab],
+                ["tags", "Accessibility", tagsTab]];
 
   function showTab(t) {
     tab = t;
@@ -599,7 +815,7 @@
     if (anchor) {
       const b = anchor.cloneNode(false);
       b.id = "qsWebPdf"; b.textContent = "PDF Tools";
-      b.title = "Links, stamps, bookmarks, page clean-up and accessibility for this PDF";
+      b.title = "Links, stamps, bookmarks, page clean-up, find and replace, scans, read aloud, form math and accessibility for this PDF";
       b.addEventListener("click", () => open());
       anchor.after(b);
     }
@@ -629,7 +845,7 @@
     }
   }
 
-  window.QSPdfTools = { open, showTab, close };
+  window.QSPdfTools = { open, showTab, close, dragBox };
   document.addEventListener("webviewerloaded", () => {
     window.PDFViewerApplication.initializedPromise.then(() => null).then(() => null)
       .then(() => setTimeout(() => setTimeout(start, 80), 0)).catch((e) => console.error("pdf tools:", e));

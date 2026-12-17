@@ -226,12 +226,10 @@ def test_out_of_range_values_are_left_alone_and_named(roofing, tmp_path):
 def test_trademark_line_after_an_import(roofing, tmp_path):
     rf = roofing
     rf.import_report(_txt(tmp_path, "ev.txt",
-                          "Example EagleView-style report (made up)\n" + FULL))
-    assert ("EagleView is a trademark of EagleView Technologies, Inc.; "
-            "QuantiSheet is not affiliated.") in rf.report_note.text()
+                          "Example roof-measurement-style report (made up)\n" + FULL))
+    assert "not affiliated" in rf.report_note.text()
     rf.import_report(_txt(tmp_path, "other.txt", FULL))
     assert "not affiliated" in rf.report_note.text()
-    assert "EagleView" not in rf.report_note.text()
 
 
 def test_tab_notes_for_big_and_locked_files(roofing, tmp_path):

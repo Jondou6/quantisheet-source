@@ -29,6 +29,7 @@ import math
 import os
 import re
 from datetime import date, datetime, timedelta
+from ..safeio import local_file
 from ..dmoney import c2 as _c2
 
 log = logging.getLogger(__name__)
@@ -398,8 +399,8 @@ def save_template(t):
     from .. import settings
     t = _merge(DEFAULT_TEMPLATE, t)
     os.makedirs(settings.DIR, exist_ok=True)
-    logo = t.get("logo")
-    if logo and os.path.isfile(logo):
+    logo = local_file(t.get("logo"))
+    if logo:
         with open(logo, "rb") as f:
             data = f.read()
         name = "owner_report_logo_" + hashlib.sha256(data).hexdigest()[:12] \
@@ -419,8 +420,8 @@ def save_template(t):
 
 def template_hash(t):
     blob = json.dumps(t, sort_keys=True, default=str).encode("utf-8")
-    logo = t.get("logo")
-    if logo and os.path.isfile(logo):
+    logo = local_file(t.get("logo"))
+    if logo:
         with open(logo, "rb") as f:
             blob += f.read()
     return hashlib.sha256(blob).hexdigest()[:16]
@@ -433,8 +434,11 @@ def trade_list(t):
 
 
 def _logo_path(store, t):
-    logo = t.get("logo")
-    if logo and os.path.isfile(logo):
+    # a path typed into a template that came with a report is never opened
+    # when it is a network path; the project's own attachment (made by the
+    # program from the project folder) is fine wherever that folder is
+    logo = local_file(t.get("logo"))
+    if logo:
         return logo
     ref = t.get("logo_ref")
     if ref and store is not None:
@@ -1043,7 +1047,7 @@ def _parse_ai(raw):
 
 
 def ai_draft_progress(store, rep, ask=None, template=None):
-    """Progress bullets rewritten for the owner by the local model (Ollama,
+    """Progress bullets rewritten for the owner by the local model (the local AI runtime,
     JSON mode) from the week's logged facts. Each bullet keeps its Daily
     Log source(s); a bullet citing no fact, or carrying a number that isn't
     in its facts, is replaced by its facts as logged; facts the model left
@@ -1057,7 +1061,7 @@ def ai_draft_progress(store, rep, ask=None, template=None):
         return draft_from_daily_logs(store, rep, t)
     if ask is None:
         from ..ai import review
-        ask = lambda p: review._ollama(p, json_mode=True)  # noqa: E731
+        ask = lambda p: review._localrt(p, json_mode=True)  # noqa: E731
     lines = "\n".join(f"[{i}] ({f['src']}, {mdy(f['date'])}) "
                       f"{f['text']}" for i, f in enumerate(facts, 1))
     try:

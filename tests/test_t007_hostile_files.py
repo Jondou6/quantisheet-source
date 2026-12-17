@@ -24,14 +24,14 @@ def test_plain_xml_reads_and_size_cap():
         safexml.fromstring(b"<r>" + b"x" * 100 + b"</r>", max_bytes=50)
 
 
-def test_xfdf_and_msproject_refuse_a_bomb(tmp_path):
+def test_xfdf_and_xmlsched_refuse_a_bomb(tmp_path):
     p = tmp_path / "evil.xfdf"
     p.write_bytes(BOMB)
     with pytest.raises(safexml.HostileFile):
         xfdf.parse(str(p))
     from app.pm import schedule
     with pytest.raises(safexml.HostileFile):
-        schedule.import_msproject(None, str(p))
+        schedule.import_xmlsched(None, str(p))
 
 
 def test_xlsx_member_bomb_refused(tmp_path, monkeypatch):

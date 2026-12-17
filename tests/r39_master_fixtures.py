@@ -82,13 +82,13 @@ def fill(path, edits=None, new=None, out=None):
     return out
 
 
-# ------------------------------------------------ MS Project XML / P6 XER
+# ------------------------------------------------ XML schedule / XER
 TEXT30 = 188744016            # MSPDI FieldID of Text30 (INFERRED constant)
 
 
-def msp_xml(path, tasks, status_date=CYCLE, minutes_per_day=480,
+def xmlsched_xml(path, tasks, status_date=CYCLE, minutes_per_day=480,
             holidays=(), doctype=False, define_text30=True, tasks_el=True):
-    """A made-up MS Project XML (MSPDI) file. tasks: dicts with uid, name,
+    """A made-up XML schedule (MSPDI) file. tasks: dicts with uid, name,
     hours, pct, astart, afinish, text30, summary, milestone, preds."""
     from xml.sax.saxutils import escape as x
     out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>']
@@ -154,7 +154,7 @@ def msp_xml(path, tasks, status_date=CYCLE, minutes_per_day=480,
 
 def xer_text(path, tasks, data_date=CYCLE, code_type="QuantiSheet ID",
              header=True):
-    """A made-up P6 XER. tasks: dicts with id, code, name, hours, pct,
+    """A made-up XER. tasks: dicts with id, code, name, hours, pct,
     astart, afinish, actv (activity code value), wbs."""
     L = []
     if header:

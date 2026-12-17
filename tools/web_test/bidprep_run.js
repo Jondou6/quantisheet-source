@@ -58,51 +58,90 @@ const read = (page) => page.waitForFunction(() => /Read \d+ page/.test((document
   const browser = await chromium.launch();
   {
     const { ctx, page, errs } = await open(browser, { viewport: { width: 1366, height: 860 } });
-    await page.waitForSelector('#qsWebBidPrep', { state: 'visible', timeout: 20000 });
+    await page.waitForSelector('#qsWebBidPrep', { state: 'attached', timeout: 20000 });
     say(true, 'desktop: a Bid Prep button beside Bid Tools');
-    await page.click('#qsWebBidPrep');
+    await page.$eval('#qsWebBidPrep', (b) => b.click());   // under More on a mouse screen
     await read(page);
-    // Dec 11: the twelve bid facts as cards, each with its badge, the
-    // answer in a line and its page; what isn't in the book folded
-    const cards = await page.$$eval('#qsBidPrep .card', (els) => els.map((e) => [e.dataset.k, e.querySelector('.badge').textContent,
-      e.querySelector('.ans').textContent]));
-    say(cards.length === 10 && cards[0][0] === 'contract_time' && cards.every((c) => c[1] && c[2]),
-        'desktop: a card for each fact the book answers ' + JSON.stringify(cards.map((c) => c[0])));
-    const ld = cards.find((c) => c[0] === 'ld') || [];
+    const items = await page.$$eval('#qsBidPrep .item', (els) => els.map((e) => [e.className, e.querySelector('.t').firstChild.textContent]));
+    say(items.length >= 8 && items.slice(0, 7).every((x) => /found/.test(x[0]) && !/notfound/.test(x[0])) && /Table of contents/.test(items[7][1]),
+        'desktop: the 7 items are found, then the contents ' + JSON.stringify(items.slice(0, 8)));
+    // Dec 15: then the watch list (the starter list the first time)
+    const watch = await page.evaluate(() => [...document.querySelectorAll('#qsBidPrep .grp ~ .item .t')].map((t) => t.firstChild.textContent));
+    say(/Your watch list/.test(await page.textContent('#qsBidPrep .body')) && watch.indexOf('Bid bond %') >= 0 && watch.indexOf('Door hardware') >= 0,
+        'desktop: the watch list follows, starter entries read on every page ' + JSON.stringify(watch));
+    const cited = await page.evaluate(() => { const r = document.querySelectorAll('#qsBidPrep .item')[2].querySelector('.row');
+      return { cite: (r.querySelector('.cite') || {}).textContent || '', q: r.querySelector('.q').textContent }; });
+    say(/^Section 00 52 13 Agreement Form/.test(cited.cite) && /liquidated damages shall be assessed/.test(cited.q),
+        'desktop: each line is cited - its section and its sentence ' + JSON.stringify(cited));
     const body = await page.textContent('#qsBidPrep .body');
-    say(ld[1] === 'Answered' && ld[2] === '$2,000 per day.' && /Changed by Addendum 1/.test(body) && /\$1,500 per day/.test(body),
-        'desktop: liquidated damages is Answered, $2,000 per day, changed by Addendum 1 (was $1,500) ' + JSON.stringify(ld));
-    say(/no text QuantiSheet can read/.test(body), 'desktop: the scanned page is said once, in the note');
-    say(/Bid Form/.test(body) && /Allowance 1: Include the sum of \$25,000/.test(body) && /Unit Price 1: Rock excavation/.test(body),
-        'desktop: bid form, allowances, unit prices listed on their cards');
+    say(/\$1,500\.00 per calendar day/.test(body) && /Addendum 1/.test(body) && /\$2,000\.00 per calendar day/.test(body), 'desktop: the LD amounts, the addendum named');
+    say(/no text QuantiSheet can read/.test(body), 'desktop: the scanned page is said in red');
+    say(/00 41 13 Bid Form/.test(body) && /01 21 00 Allowances/.test(body) && /Unit Price 1: Rock excavation/.test(body), 'desktop: bid form, allowances, unit prices with sections');
+    // Dec 11, the new look: a tag and the answer in a line on each item,
+    // the scanned pages' banner with its button, one filled button
     const look = await page.evaluate(() => {
       const q = (s) => document.querySelector('#qsBidPrep ' + s);
-      const cs = [...document.querySelectorAll('#qsBidPrep .card')];
-      const xs = new Set(cs.map((c) => Math.round(c.getBoundingClientRect().left)));
-      const gone = q('details.gone');
-      return { ocr: !!q('.warnbox [data-a=ocr]'), main: [...document.querySelectorAll('#qsBidPrep button.main')].map((b) => b.dataset.a),
-        stats: q('.stats').textContent, wide: q('.body').scrollWidth <= q('.body').clientWidth + 1, cols: xs.size,
-        gone: gone ? gone.querySelector('summary').textContent : '', goneOpen: gone ? gone.open : null,
-        sum: (q('.sum') || {}).textContent || '', also: [...document.querySelectorAll('#qsBidPrep .card details')].every((d) => !d.open),
-        note: getComputedStyle(q('.warnbox b')).color, red: /NOT FOUND|Not found/.test(q('.body').textContent) };
+      const ld = document.querySelectorAll('#qsBidPrep .item')[2];
+      return { tag: ld.querySelector('.tag').textContent, ans: (ld.querySelector('.ans') || {}).textContent || '',
+        ocr: !!q('.warnbox [data-a=ocr]'), main: [...document.querySelectorAll('#qsBidPrep button.main')].map((b) => b.dataset.a),
+        stats: q('.stats').textContent, wide: q('.body').scrollWidth <= q('.body').clientWidth + 1 };
     });
-    say(look.cols === 2, 'desktop: the cards are in two columns (' + look.cols + ')');
-    say(/Not in this book \(2\)/.test(look.gone) && /Bids due/.test(look.gone) && /Retainage/.test(look.gone) && look.goneOpen === false,
-        'desktop: what is not in the book is folded into one line ' + JSON.stringify(look.gone));
-    say(/^Contract time: 300 calendar days\./.test(look.sum), 'desktop: a summary in plain words leads ' + JSON.stringify(look.sum.slice(0, 80)));
-    say(look.also && !look.red, 'desktop: "where else it is mentioned" is folded, and no red NOT FOUND');
-    say(look.ocr, 'desktop: the scan note offers Read the Scanned Pages (OCR)');
+    say(look.tag === 'Found' && /^\$1,500\.00 per calendar day; \$2,000\.00 per calendar day \(Addendum 1\)$/.test(look.ans),
+        'desktop: liquidated damages is tagged Found with its answer in a line ' + JSON.stringify(look));
+    say(look.ocr, 'desktop: the scanned pages banner offers Read the Scanned Pages (OCR)');
     say(look.main.length === 1 && look.main[0] === 'pdf', 'desktop: one filled button, the packet PDF');
-    say(/9 answered/.test(look.stats) && /2 not in this book/.test(look.stats) && /20 page\(s\) read/.test(look.stats) && look.wide,
-        'desktop: the counts by badge are shown and nothing runs off the side ' + JSON.stringify(look.stats));
+    say(/7 found/.test(look.stats) && /20 page\(s\) read/.test(look.stats) && look.wide, 'desktop: the counts are shown and nothing runs off the side');
     await shot(page, 'web-desktop-1-bid-prep.png');
-    // a page button goes to the page
-    await page.click('#qsBidPrep .card[data-k=contract_time] button.pg');
+    // a page button goes to the page, the sentence highlighted (Dec 15)
+    await page.click('#qsBidPrep .item:nth-child(5) button.pg');
     await page.waitForFunction(() => !document.getElementById('qsBidPrep'));
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(900);
     say(await page.evaluate(() => window.PDFViewerApplication.page) === 9, 'desktop: tapping p. 9 goes to page 9');
+    const hl = await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('.page[data-page-number="9"] .qsCiteHl')];
+      const spans = [...document.querySelectorAll('.page[data-page-number="9"] .textLayer span')].filter((x) => /liquidated damages shall be/.test(x.textContent));
+      const over = spans.length && boxes.length ? (() => { const a = spans[0].getBoundingClientRect(), b = boxes[0].getBoundingClientRect();
+        return a.left >= b.left - 4 && a.top >= b.top - 6 && a.bottom <= b.bottom + 6; })() : false;
+      return { n: boxes.length, over, strip: !!document.getElementById('qsCiteStrip'), text: (document.querySelector('#qsCiteStrip .c') || {}).textContent };
+    });
+    say(hl.n === 3 && hl.over && hl.strip, 'desktop: the sentence is highlighted (its 3 lines) over its words, with Back / Mark It ' + JSON.stringify(hl));
+    await shot(page, 'web-desktop-3-highlight.png');
+    // zoom in: the highlight follows the page
+    await page.evaluate(() => { window.PDFViewerApplication.pdfViewer.currentScaleValue = '1.6'; });
+    await page.waitForTimeout(1500);
+    say(await page.evaluate(() => document.querySelectorAll('.page[data-page-number="9"] .qsCiteHl').length) === 3, 'desktop: zoomed in, the highlight is still on the sentence');
+    // Mark It in the Book: a real highlight in the PDF
+    await page.click('#qsCiteStrip [data-a=mark]');
+    await page.waitForFunction(() => /Marked in the book/.test((document.querySelector('#qsCiteStrip .c') || {}).textContent || ''), null, { timeout: 120000 });
+    const marks = await page.evaluate(async () => (await (await window.PDFViewerApplication.pdfDocument.getPage(9)).getAnnotations())
+      .filter((a) => a.subtype === 'Highlight').map((a) => (a.titleObj || {}).str || a.title || ''));
+    say(marks.length === 1 && /Bid Prep/.test(marks[0]), 'desktop: Mark It in the Book puts a Bid Prep highlight in the PDF ' + JSON.stringify(marks));
+    await page.evaluate(() => { window.PDFViewerApplication.pdfViewer.currentScaleValue = 'auto'; });
+    await page.click('#qsCiteStrip [data-a=back]');
+    await read(page);
+    say(true, 'desktop: Back to Bid Prep shows the list again');
+    // the watch list: add one, save, it's read on every page
+    await page.click('#qsBidPrep [data-a=watch]');
+    await page.waitForSelector('#qsBidPrep .wl');
+    const cards = await page.$$eval('#qsBidPrep .wl', (c) => c.length);
+    say(cards === 6, 'desktop: Watch List shows the starter entries to edit (' + cards + ')');
+    await shot(page, 'web-desktop-4-watch-list.png');
+    await page.click('#qsBidPrep [data-a=add]');
+    await page.fill('#qsBidPrep .wl:last-of-type [data-f=name]', 'Concrete');
+    await page.fill('#qsBidPrep .wl:last-of-type [data-f=words]', 'concrete');
+    await page.click('#qsBidPrep [data-a=save]');
+    await read(page);
+    const conc = await page.evaluate(() => { const it = [...document.querySelectorAll('#qsBidPrep .grp ~ .item')].find((e) => e.querySelector('.t').firstChild.textContent === 'Concrete');
+      return it ? { cls: it.className, rows: it.querySelectorAll('.row').length, cite: (it.querySelector('.cite') || {}).textContent } : null; });
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('qs.bidprep.watch') || '{}'));
+    say(conc && /found/.test(conc.cls) && !/notfound/.test(conc.cls) && conc.rows >= 1 && (kept.company || []).some((e) => e.name === 'Concrete'),
+        'desktop: an added entry is kept in this browser and read on every page, cited ' + JSON.stringify(conc));
+    await page.evaluate(() => [...document.querySelectorAll('#qsBidPrep .grp')].pop().scrollIntoView());
+    await shot(page, 'web-desktop-5-watch-results.png');
+    await page.click('#qsBidPrep .x');
     // open again: the list is kept (no second read)
-    await page.click('#qsWebBidPrep');
+    if (await page.$('#qsCiteStrip')) await page.click('#qsCiteStrip [data-a=x]');
+    await page.$eval('#qsWebBidPrep', (b) => b.click());   // under More on a mouse screen
     await read(page);
     say(true, 'desktop: open again shows the list straight away');
     // 7: the contents made clickable
@@ -133,7 +172,7 @@ const read = (page) => page.waitForFunction(() => /Read \d+ page/.test((document
       say(await page.evaluate(() => window.PDFViewerApplication.page) === 15, 'desktop: clicking 03 30 00 in the contents opens page 15 (the section)');
     } else say(false, 'desktop: 03 30 00 not found on the contents page ' + JSON.stringify(box));
     // the packet PDF downloads
-    await page.click('#qsWebBidPrep');
+    await page.$eval('#qsWebBidPrep', (b) => b.click());   // under More on a mouse screen
     await read(page);
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#qsBidPrep [data-a=pdf]')]);
     say(/Bid Prep\.pdf$/.test(dl.suggestedFilename()), 'desktop: the Bid Prep packet PDF downloads (' + dl.suggestedFilename() + ')');
@@ -170,20 +209,26 @@ const read = (page) => page.waitForFunction(() => /Read \d+ page/.test((document
     const small = await page.$$eval('#qsBidPrep button', (bs) => bs.filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).length);
     say(small === 0, 'iPhone: every button is at least 40px tall');
     await shot(page, 'iphone-2-bid-prep.png');
-    const phone = await page.evaluate(() => {
-      const cs = [...document.querySelectorAll('#qsBidPrep .card')];
-      const chips = [...document.querySelectorAll('#qsBidPrep button.pg')].filter((b) => b.offsetParent);
-      return { cols: new Set(cs.map((c) => Math.round(c.getBoundingClientRect().left))).size,
-        chip: Math.min(...chips.map((b) => b.getBoundingClientRect().height)),
-        wide: document.querySelector('#qsBidPrep .body').scrollWidth <= document.querySelector('#qsBidPrep .body').clientWidth + 1 };
-    });
-    say(phone.cols === 1 && phone.wide, 'iPhone: the cards are in one column and nothing runs off the side');
-    say(phone.chip >= 44, 'iPhone: every page chip is at least 44px tall (' + Math.round(phone.chip) + 'px)');
-    await page.evaluate(() => document.querySelector('#qsBidPrep .card[data-k=ld]').scrollIntoView());
+    await page.evaluate(() => document.querySelector('#qsBidPrep .item:nth-child(5)').scrollIntoView());
     await shot(page, 'iphone-3-bid-prep-ld.png');
-    await page.tap('#qsBidPrep .card[data-k=contract_time] button.pg');
-    await page.waitForTimeout(800);
+    await page.tap('#qsBidPrep .item:nth-child(5) button.pg');
+    await page.waitForTimeout(1200);
     say(await page.evaluate(() => window.PDFViewerApplication.page) === 9, 'iPhone: tapping p. 9 goes to page 9');
+    const ph = await page.evaluate(() => ({ n: document.querySelectorAll('.page[data-page-number="9"] .qsCiteHl').length,
+      small: [...document.querySelectorAll('#qsCiteStrip button')].filter((b) => b.getBoundingClientRect().height < 40).length,
+      fits: (() => { const r = document.getElementById('qsCiteStrip').getBoundingClientRect();
+        const bars = [...document.querySelectorAll('body > *')].filter((e) => e.id !== 'qsCiteStrip' && getComputedStyle(e).position === 'fixed' &&
+          e.offsetHeight > 30 && e.offsetHeight < 140 && e.getBoundingClientRect().bottom >= window.innerHeight - 2);
+        return r.left >= 0 && r.right <= window.innerWidth && bars.every((b) => r.bottom <= b.getBoundingClientRect().top + 1); })() }));
+    say(ph.n === 3 && ph.small === 0 && ph.fits, 'iPhone: the sentence is highlighted; Back / Mark It are finger-sized and on screen ' + JSON.stringify(ph));
+    await shot(page, 'iphone-4-highlight.png');
+    await page.tap('#qsCiteStrip [data-a=back]');
+    await read(page);
+    await page.tap('#qsBidPrep [data-a=watch]');
+    await page.waitForSelector('#qsBidPrep .wl');
+    const pw = await page.evaluate(() => { const c = document.querySelector('#qsBidPrep .wl'); return c.getBoundingClientRect().width <= window.innerWidth; });
+    say(pw, 'iPhone: the watch list fits the screen');
+    await shot(page, 'iphone-5-watch-list.png');
     say(errs.length === 0, 'iPhone: no errors ' + errs.slice(0, 3).join(' | '));
     await ctx.close();
   }
@@ -197,14 +242,11 @@ const read = (page) => page.waitForFunction(() => /Read \d+ page/.test((document
     await page.tap('#qsBidPrepMenu');
     await read(page);
     say(true, 'iPad: Bid Prep from the >> menu reads the book');
-    const pad = await page.evaluate(() => {
-      const cs = [...document.querySelectorAll('#qsBidPrep .card')];
-      const chips = [...document.querySelectorAll('#qsBidPrep button.pg')].filter((b) => b.offsetParent);
-      return { cols: new Set(cs.map((c) => Math.round(c.getBoundingClientRect().left))).size,
-        chip: Math.min(...chips.map((b) => b.getBoundingClientRect().height)) };
-    });
-    say(pad.cols === 2 && pad.chip >= 44, 'iPad: two columns of cards, chips at least 44px tall ' + JSON.stringify(pad));
     await shot(page, 'ipad-2-bid-prep.png');
+    await page.tap('#qsBidPrep .item:nth-child(5) button.pg');
+    await page.waitForTimeout(1200);
+    say(await page.evaluate(() => document.querySelectorAll('.page[data-page-number="9"] .qsCiteHl').length) === 3, 'iPad: tapping p. 9 opens it with the sentence highlighted');
+    await shot(page, 'ipad-3-highlight.png');
     say(errs.length === 0, 'iPad: no errors ' + errs.slice(0, 3).join(' | '));
     await ctx.close();
   }

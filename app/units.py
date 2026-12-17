@@ -5,7 +5,7 @@ refuses to add unlike things, so "square metres where square feet were
 expected" is an error when the estimate is built, not a wrong bid.
 
 Base units: ft, lb, hr, ea, $. "day" and "wk" are 8 and 40 crew-hours.
-(Adapted from the Venice AI draft; multiply/divide rewritten.)
+(Adapted from an outside draft; multiply/divide rewritten.)
 """
 import re
 

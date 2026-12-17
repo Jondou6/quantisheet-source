@@ -15,11 +15,15 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QWidget)
 
-from . import settings
+from . import extnames, settings
 
 T = []
 # QuantiSheet's video tutorials (Help > Video Tutorials, Nov 17)
 VIDEO_URL = "https://www.youtube.com/@QuantiSheet"
+# Help > Online Help Center (Dec 16): the searchable Help Center on the
+# website, a short page with a picture for each main workflow
+# (help_center/, built by tools/build_help_center.py)
+HELP_URL = "https://quantisheet.com/help/"
 
 
 def tut(id, group, title, minutes, goal, steps, tips=(), try_=(),
@@ -123,15 +127,21 @@ tut("sign", "Editing PDFs", "Forms, signatures and signing requests", 5,
      "and Date - click where each goes.",
      "Document > <b>Prepare Form</b> finds the blanks in a flat form and "
      "turns them into fields.",
+     "Document > <b>Field Calculations</b> makes a field the sum, product, "
+     "average, smallest or largest of other fields, or a formula such as "
+     "Labor + Material * 1.1, and shows amounts as $1,234.00. The form "
+     "then adds itself up as it is filled in, here and in other PDF "
+     "programs.",
      "To send for signature: Document > <b>Request Signatures</b>. Add "
      "signers in order, drag signature, initials, date and text boxes "
      "onto the pages for each, and Send. Signers get an email link and sign "
      "in any browser - no account.",
      "Document > <b>Signature Requests</b> shows who has signed, sends "
      "reminders and gets the signed PDF with its certificate of "
-     "completion.",
-     "Owners who require DocuSign: choose it under Send with."],
-    try_=["Request Signatures"], practice=False)
+     "completion. The audit trail is sealed inside the signed PDF too; "
+     "File > Sign > <b>Verify Signatures</b> checks it.",
+     "Owners who require the signature service: choose it under Send with."],
+    try_=["Request Signatures", "Field Calculations"], practice=False)
 
 # ------------------------------------------------------------- markup
 tut("markup", "Markup and review", "Markups, Tool Chest and the Markups "
@@ -332,7 +342,7 @@ tut("countlabel", "Takeoff", "Count by Label: tags and tag families", 3,
      "Choose <b>One item per tag</b> (P-1, P-2 … as separate items) or "
      "<b>All as one item</b> with a name you type, then <b>Count</b>.",
      "Without a wildcard a tag matches whole words only - D1 is not D10."],
-    ["Scanned sheets are searched with OCR when it is installed."],
+    ["Scanned sheets are searched with OCR, which is built in."],
     try_=["Count by Label"])
 
 tut("walls", "Takeoff", "Wall areas, rise/drop, convert and copies", 4,
@@ -392,25 +402,26 @@ tut("toolsets", "Takeoff", "Tool sets, legends and the takeoff standard", 4,
 tut("aisetup", "AI tools", "Set up the local AI (optional)", 3,
     "The AI helpers run on this PC only. Nothing is sent to the internet. "
     "Everything else in QuantiSheet works without them.",
-    ["Install Ollama, the free program that runs AI models on your own PC "
+    ["Install the local AI runtime, the free program that runs AI models on your own PC "
      "(your IT person can do this; it needs about 4 GB of disk).",
-     "Start it, then open a Command Prompt and type <b>ollama pull "
+     "Start it, then open a Command Prompt and type "
+     f"<b>{extnames.LOCAL_AI_CLI} pull "
      "llama3.2</b> to download the model QuantiSheet uses.",
      "Back in QuantiSheet, try an AI command again. If the PC is slow (no "
      "graphics card), the first answer can take a minute while the model "
      "loads; it stays loaded for 30 minutes."],
-    ["When Ollama isn't installed or running, or the model is missing, "
+    ["When the local AI runtime isn't installed or running, or the model is missing, "
      "QuantiSheet says so in one line and carries on - nothing waits for it.",
      "Your administrator can turn the AI off for everyone (DisableAI)."],
     practice=False)
 
-tut("aiconnect", "AI tools", "Use Claude, Grok, ChatGPT or another AI "
+tut("aiconnect", "AI tools", "Use Cloud AI, Preset A, Preset B or another AI "
     "(optional)", 3,
     "The AI helpers can run on an online AI service you already pay for "
     "instead of the AI on this PC. It is off until you turn it on.",
     ["Click <b>Review</b> > <b>AI Connection</b>.",
-     "Pick <b>Claude</b>, or <b>Another AI service</b> and then the "
-     "service: Grok, ChatGPT, Gemini, OpenRouter, an AI program on this "
+     "Pick <b>Cloud AI</b>, or <b>Another AI service</b> and then the "
+     "service: a preset service, an AI program on this "
      "PC, or <b>type its address</b> for any other service your company "
      "uses.",
      "Paste your key from the service's website, click <b>List "
@@ -448,7 +459,7 @@ tut("aitakeoff", "AI tools", "AI Takeoff: a whole plan set in one go", 4,
      "Run it again after changes: what's already on the drawing (accepted, "
      "in review or measured by hand) is never added twice, and your "
      "earlier decisions are kept.",
-     "With the local AI model installed (Ollama), <b>Write Scope "
+     "With the local AI model installed (the local AI runtime), <b>Write Scope "
      "Summary</b> drafts a scope narrative from the sheets and "
      "quantities."],
     ["Everything is an ordinary measurement marked \"AI takeoff\" - "
@@ -456,7 +467,7 @@ tut("aitakeoff", "AI tools", "AI Takeoff: a whole plan set in one go", 4,
      "The bid check warns while AI items are still waiting for review, so "
      "a bid can't go out short without you knowing.",
      "Nothing leaves your computer: the takeoff runs locally. (If "
-     "QUANTISHEET_OLLAMA_HOST is set to another computer, the AI text "
+     "QUANTISHEET_AI_HOST is set to another computer, the AI text "
      "features send the prompt and sheet text there - keep it on your "
      "own network.)"],
     ["AI Takeoff (Whole Set)"])
@@ -553,6 +564,11 @@ tut("estimate", "Estimating", "From quantities to an estimate", 6,
      "footing, metal stud wall, TPO roof ...) for each takeoff group.",
      "Assemblies turn quantities into materials, labor and equipment with "
      "formulas you can edit.",
+     "Build your own in the Assembly Editor: add parts from the <b>Parts "
+     "Library</b> (double-click or drag), use <b>Insert in formula</b> for "
+     "the names, and watch <b>Try it</b>. <b>Trade Packs</b> adds "
+     "drywall, framing, concrete and flooring assemblies; <b>Import "
+     "the template program</b> brings your takeoff templates and parts.",
      "<b>Cost Books</b> holds your prices; <b>Labor Rates &amp; Crews</b> "
      "your crews and burden.",
      "The starter book has labor rates for eight states. Anywhere else, "
@@ -572,32 +588,36 @@ tut("estimate", "Estimating", "From quantities to an estimate", 6,
      "schedule from the estimate's labor hours and your crew size."],
     try_=["Assembly Library"], practice=False)
 
-tut("procoresage", "Estimating", "Procore and accounting files", 4,
-    "Send the budget to Procore, and bring Procore lists and accounting "
+tut("gcportalfiles", "Estimating", "GC Portal and accounting files", 4,
+    "Send the budget to the GC Portal, and bring GC Portal lists and "
+    "accounting "
     "costs into the job, with files (no account or sign-in needed) or "
     "with a live link.",
-    ["Takeoff > <b>Export Budget to Procore (Excel)</b>: in Procore open "
+    ["Takeoff > <b>Export Budget to GC Portal (Excel)</b>: in the GC "
+     "Portal open "
      "Budget > Import and download the template, then pick it here and it "
-     "is filled in. The cost codes must match the project's in Procore. "
-     "Procore takes 500 lines an import; more are split into files.",
-     "Takeoff > <b>Export to Sage 300 Job Cost (CSV)</b> writes the same "
-     "budget for Sage, with a reversal file beside it.",
-     "Project Center, the project's menu > <b>Import RFIs from Procore</b> "
-     "or <b>Import Submittals from Procore</b>: export the list from "
-     "Procore as CSV and pick the file. Importing a newer export updates "
+     "is filled in. The cost codes must match the project's in the GC "
+     "Portal. It takes 500 lines an import; more are split into files.",
+     "Takeoff > <b>Export to Job Cost (CSV)</b> writes the same "
+     "budget for your job cost program, with a reversal file beside it.",
+     "Project Center, the project's menu > <b>Import RFIs from GC "
+     "Portal</b> or <b>Import Submittals from GC Portal</b>: export the "
+     "list from the GC Portal as CSV and pick the file. Importing a newer export updates "
      "the items already here; nothing is added twice.",
-     "Project Center, the project's menu > <b>Procore Sign-In and "
+     "Project Center, the project's menu > <b>GC Portal Sign-In and "
      "Sync</b> is the live way to do the same: register an app once at "
-     "developers.procore.com (free), type its Client ID and Client Secret, "
-     "sign in, pick the project, and its RFIs and Submittals come in. It "
-     "only reads from Procore. Your IT department can turn it off.",
+     f"{extnames.GC_PORTAL_DEV_SITE} (free), type its Client ID and "
+     "Client Secret, sign in (the same sign-in as GC Portal Link), pick "
+     "the project, and its RFIs and Submittals come in. It only reads "
+     "from the GC Portal. Your IT department can turn it off.",
      "Project Center > <b>Import Actual Costs from Accounting</b> reads a "
-     "job cost transaction list (Sage, QuickBooks or any CSV or Excel "
+     "job cost transaction list (from your job cost or accounting "
+     "program, or any CSV or Excel "
      "with a cost code and an amount on each row) into Direct Costs. "
      "Rows already brought in are skipped.",
      "Project Center, the project's menu > <b>Accounting Link</b> is the "
-     "live way: pick QuickBooks Online, Sage 300 CRE (read on this PC; "
-     "Windows only) or Acumatica, sign in with your company's own keys "
+     "live way: pick Books Online, Job Cost (read on this PC; Windows "
+     "only), Acumatica or Xero, sign in with your company's own keys "
      "or sign-in, pick the job there and click Bring In Actual Costs. "
      "It adds what is new, brings a changed cost up to date, and only "
      "reads. Your IT department can turn the online ones off.",
@@ -612,10 +632,11 @@ tut("procoresage", "Estimating", "Procore and accounting files", 4,
      "Project Center > Company Directory > <b>Add From This Job</b> adds "
      "the companies already on the job (bidders, the project team, "
      "subcontracts, costs) that your directory doesn't have yet."],
-    ["The file exchanges send nothing anywhere. The live Procore link "
-     "talks only to Procore, only after you sign in, and writes nothing "
+    ["The file exchanges send nothing anywhere. The live GC Portal link "
+     "talks only to the GC Portal, only after you sign in, and writes nothing "
      "there. The accounting and supplier links are the same: each talks "
-     "only to its own service and only reads. Reading Sage 300 CRE "
+     "only to its own service and only reads. Reading the job cost "
+     "program "
      "happens on the PC and uses no internet."],
     practice=False)
 
@@ -691,7 +712,7 @@ tut("jobcost", "Estimating", "Job cost feedback: price from what jobs "
      "Job</b> (uses the estimate saved when you locked the bid).",
      "Bring in the actual costs: <b>Actuals from Project Center</b> (direct "
      "costs - enter the quantity installed for unit costs) or <b>Import "
-     "Actual Costs (CSV)</b> from QuickBooks or Sage.",
+     "Actual Costs (CSV)</b> from Accounting or Job Cost.",
      "<b>Bid vs Actual</b> shows every cost code; over 10% off is red.",
      "<b>Close Job</b> records its unit costs. <b>Suggested Prices</b> "
      "shows a weighted median of your recent jobs next to the book price - "
@@ -782,8 +803,8 @@ tut("schedule", "Project management", "Schedule, Gantt and lookaheads", 5,
      "<b>3-Week Lookahead</b> makes the PDF for the field meeting.",
      "More > Set Baseline saves today's dates; late work shows behind "
      "baseline.",
-     "More > Import from Microsoft Project (XML) or Primavera P6 (XER), "
-     "and Export back to MS Project.",
+     "More > Import XML Schedule or XER (XER), "
+     "and Export back to the scheduling program.",
      "On an activity: Started Today / Finished Today record actual dates."],
     try_=["Project Center"], practice=False)
 
@@ -815,12 +836,12 @@ tut("master", "Project management", "Master Schedule: monthly sub "
      "Each cycle, <b>Prepare update packets</b> writes every sub an Excel "
      "update sheet with only their activities (other trades' activities "
      "around them shown locked) and a reminder e-mail draft.",
-     "Subs send back the Excel sheet, an MS Project XML or P6 XER file, or "
+     "Subs send back the Excel sheet, an XML schedule or XER file, or "
      "the schedule printed to PDF. Files in the inbox are picked up "
      "every minute; Add submission takes one by hand.",
      "A file with any error is <b>Rejected</b> with every reason listed - "
      "nothing from it is applied. A .mpp file is rejected with a note: in "
-     "MS Project use File > Save As > XML (or print to PDF).",
+     "the scheduling program use File > Save As > XML (or print to PDF).",
      "Progress-only updates (%, actual dates, notes) that move nothing "
      "later are accepted on their own. Everything else waits in the "
      "<b>Review queue</b> with what changed and its impact on the finish "
@@ -855,7 +876,7 @@ tut("cost", "Project management", "Cost, pay apps and cash flow", 6,
      "<b>Owner Pay Apps</b> fill from the contract and print the application for payment.",
      "<b>Cost Summary</b> and <b>Forecast</b> show margin and forecast at "
      "completion; <b>Cash Flow</b> spreads the budget over the schedule.",
-     "Cost Summary > Export for Sage 300 writes the import file."],
+     "Cost Summary > Export for Job Cost writes the import file."],
     try_=["Project Center"], practice=False)
 
 # ------------------------------------------------------------- safety
@@ -983,10 +1004,34 @@ tut("aerial", "Takeoff", "Aerial photo takeoff (paving, grading, "
      "Photos are kept, so reopening the same site is instant."],
     ["Aerial Photo Page"], practice=False)
 
+tut("sitetakeoff", "Takeoff", "Aerial site takeoff (paving, sealcoat, "
+    "striping, lawn care, snow)", 5, "Measure a parking lot or grounds on "
+    "the aerial photo and get trade quantities on the estimate.",
+    ["Civil tab > Takeoff > <b>Aerial Site Takeoff</b> (or Ctrl+K, "
+     "\"site\"). No photo yet? <b>Aerial Photo Page</b> in the window "
+     "finds the site by address.",
+     "On the photo page, click a site item (Asphalt paving, Turf, Parking "
+     "stripe, Curb, Parking stall...) and measure: areas by clicking "
+     "around, lengths along, counts one click each.",
+     "<b>Find Turf &amp; Pavement</b> outlines lawn, asphalt and concrete "
+     "for you from the photo and its infrared. They are AI suggestions: "
+     "accept the right ones in Check Takeoff and delete roofs and shade.",
+     "<b>Quantities</b>: tick the trades (paving, sealcoat, striping, "
+     "landscape maintenance, snow) and set the numbers (sealer coverage, "
+     "mowing visits, snow events, salt per application...).",
+     "<b>Add to Estimate</b>: each quantity is a line that follows the "
+     "takeoff. Price it in the Estimate panel. <b>Export</b> writes Excel "
+     "or CSV."],
+    ["A parking stall is about 9 ft wide: measure one to check the scale.",
+     "Stripes and curbs are too thin to find on a 1-2 ft photo: trace them "
+     "with Parking stripe and Curb, and count stalls with Parking stall."],
+    ["Aerial Site Takeoff"], practice=False)
+
 tut("exports", "Working together", "Export: Excel, Word, CAD and images",
     3, "Get drawings, markups and quantities into other programs.",
     ["File > <b>Export To</b>: Word, Excel, PowerPoint, web page, text, "
-     "AutoCAD DXF (this page), PDF/A, PNG or JPEG images.",
+     "AutoCAD DXF (this page), PDF/A, PNG or JPEG images. The Word "
+     "file keeps the page's columns, pictures, fonts and tables.",
      "<b>Export To > Excel</b> keeps the page's rows and columns: a "
      "table drawn with lines gets its own sheet, and a report with no "
      "lines (a check register, a job cost report) goes on the Text sheet "
@@ -1023,7 +1068,8 @@ tut("ocr", "Editing PDFs", "Scanned sets: make them searchable", 3,
      "References work on the scanned pages too.",
      "Document > <b>Accessibility Check</b> lists what a screen reader "
      "would miss; Spec Book Sections splits a spec book by section."],
-    ["OCR uses Tesseract, which must be installed on the PC."],
+    ["OCR is built in: nothing to install. When the Tesseract program "
+     "is installed, QuantiSheet uses it instead."],
     ["Make Searchable (OCR)…"], practice=False)
 
 
@@ -1192,7 +1238,7 @@ tut("levelboard", "Estimating", "Leveling Board and trade scope sheets", 4,
      "cell to change it or type their price.",
      "<b>Use Low in Estimate</b> puts the leveled low into the estimate."],
     ["Scanned quotes and phone photos of quotes are read with OCR "
-     "(Tesseract) - check the numbers it reads.",
+     "- check the numbers it reads.",
      "Bid Leveling and Bid-Day packages still work as before."],
     try_=["Leveling Board"], practice=False)
 
@@ -1395,9 +1441,9 @@ SHORTCUTS = [
     ("Select several markups", "Ctrl+click, or drag a box"),
     ("Reshape: remove a corner", "Ctrl+click the corner"),
     ("Organize Pages", "Ctrl+Shift+G"), ("Project Center", "Ctrl+Shift+P"),
-    ("Help Center", "F1"), ("Finish a polyline or area", "Enter or "
+    ("Help Center", "F1"), ("Finish a polyline or area", "Enter, Esc or "
                             "double-click"),
-    ("Back to Select / cancel", "Esc")]
+    ("Back to Select (Esc again after finishing)", "Esc")]
 
 # 1.1.1 lessons (one window, roles, quick bar, takeoff, Service, Back
 # Office, safer files); help_111 registers itself on import

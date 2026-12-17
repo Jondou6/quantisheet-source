@@ -1,4 +1,4 @@
-"""Step 4 of the Venice modules: code check from the takeoff."""
+"""Step 4 of the outside-draft modules: code check from the takeoff."""
 import os
 
 import fitz

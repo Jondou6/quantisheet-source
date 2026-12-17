@@ -66,6 +66,7 @@ def test_alternates_below_the_total_fill_their_rows_and_totals(tmp_path):
             for w in page.widgets():
                 if w.field_name.startswith("qs_alt_price_"):
                     got[w.field_name[13:]] = (BF.num(w.field_value), w.rect)
+        doc.close()                 # Windows: o.pdf is made again next
         want = {no.replace("-", "_"): pr for no, _d, _u, _q, pr in
                 F.ALT_ITEMS}
         assert {k: v for k, (v, _r) in got.items()} == want

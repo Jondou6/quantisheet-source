@@ -1,14 +1,17 @@
 """Menu wiring list, and the boundaries for release 1.1.1."""
 import ast
 import os
+import sys
 
 from quantisheet_backoffice.r111 import menu
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__)))), "tests"))
+from rival_names import PATTERN  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(__file__)), "r111")
 BANNED_IMPORTS = {"socket", "urllib", "requests", "http", "smtplib",
                   "google", "app"}
-BANNED_TEXT = ("procore", "quickbooks", "bluebeam", "planswift",
-               "buildertrend", "autodesk", "on-screen takeoff")
 
 
 def test_menu_entries_resolve_and_copy_yesterday_is_listed():
@@ -21,9 +24,7 @@ def test_menu_entries_resolve_and_copy_yesterday_is_listed():
         assert entry["where"] and entry["call"].startswith(
             "quantisheet_backoffice.r111.")
         assert callable(menu.resolve(entry["call"]))
-        low = entry["label"].lower()
-        for word in BANNED_TEXT:
-            assert word not in low
+        assert not PATTERN.search(entry["label"]), entry["label"]
 
 
 def test_modules_do_not_import_the_host_or_the_network():
@@ -45,5 +46,4 @@ def test_modules_do_not_import_the_host_or_the_network():
         text = open(path, encoding="utf-8").read().lower()
         assert "example builders" not in text
         assert "logo.png" not in text
-        for word in ("procore", "quickbooks", "bluebeam", "planswift"):
-            assert word not in text, name
+        assert not PATTERN.search(text), name

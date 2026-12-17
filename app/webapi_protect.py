@@ -1,9 +1,9 @@
 """Password protection and splitting for QuantiSheet on the web (Dec 8,
-the Acrobat gap plan, item 2): the desktop's own Password Protect
-(acrobat.save_protected: AES-256, an open password, a permissions
+the PDF tools plan, item 2): the desktop's own Password Protect
+(pdfcore.save_protected: AES-256, an open password, a permissions
 password, allow printing / copying / editing), Remove Security, Split
 Document (every N pages, at each top-level bookmark, or by page ranges)
-and Extract (acrobat2.split, page_ops.extract_pages), run in the browser
+and Extract (pdfcore2.split, page_ops.extract_pages), run in the browser
 by web-protect.js through web-py.js. Same code as the desktop, nothing
 uploaded.
 
@@ -49,7 +49,7 @@ import zipfile
 
 import fitz
 
-from . import acrobat, acrobat2, page_ops, safeio
+from . import pdfcore, pdfcore2, page_ops, safeio
 
 # the permission bits (PDF 32000-1, table 22; PyMuPDF's names)
 _PRINT = getattr(fitz, "PDF_PERM_PRINT", 1 << 2)
@@ -164,7 +164,7 @@ def protect(path, out, open_password="", owner_password="", allow_print=True,
         if rights not in ("none", "owner"):
             raise ValueError(NEED_OWNER)
         pages = doc.page_count
-        acrobat.save_protected(doc, out, open_password=open_password,
+        pdfcore.save_protected(doc, out, open_password=open_password,
                                owner_password=owner_password,
                                allow_print=bool(allow_print),
                                allow_copy=bool(allow_copy),
@@ -186,7 +186,7 @@ def unprotect(path, out, password=""):
         if rights != "owner":
             raise ValueError(NEED_OWNER)
         pages = doc.page_count
-        acrobat.save_unprotected(doc, out)
+        pdfcore.save_unprotected(doc, out)
     finally:
         doc.close()
     d = fitz.open(out)
@@ -221,7 +221,7 @@ def unlock_marked_copy(path, out):
             raise ValueError("This PDF isn't protected.")
         pages = doc.page_count
         allowed = _allowed(doc.permissions)
-        acrobat.save_unprotected(doc, out)
+        pdfcore.save_unprotected(doc, out)
     finally:
         doc.close()
     d = fitz.open(out)
@@ -299,7 +299,7 @@ def split_parts(path, out_dir, every=None, by_bookmarks=False, ranges=None,
         given = parse_pages(ranges, n) if ranges is not None else None
         for f in os.listdir(out_dir) if os.path.isdir(out_dir) else ():
             os.remove(os.path.join(out_dir, f))    # last time's parts
-        paths = acrobat2.split(doc, out_dir, every=every,
+        paths = pdfcore2.split(doc, out_dir, every=every,
                                by_bookmarks=bool(by_bookmarks),
                                base=base or "document", ranges=given)
         # the ranges again, as split made them, for the screen and the check

@@ -125,8 +125,8 @@ def run_in_window(win, switch, path):
             rep = win.open_bid_zip(path, folder=job_folder(path))
             return (rep or {}).get("combined")
         if switch == CONVERT:
-            from . import acrobat2
-            doc = acrobat2.create_pdf(path)
+            from . import pdfcore2
+            doc = pdfcore2.create_pdf(path)
             win.open_document(doc, os.path.splitext(name)[0] + ".pdf")
             return doc
     except Exception as e:                                # noqa: BLE001

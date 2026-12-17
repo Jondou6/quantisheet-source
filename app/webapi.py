@@ -38,7 +38,31 @@ The page calls one function, with JSON in and JSON out:
                                          LDs, builder's risk, allowances,
                                          alternates, unit prices, contents
     bidprep_toc / bidprep_untoc {path, out}  contents made clickable / not
-    bidprep_packet {path, out, project?} the Bid Prep packet PDF
+    bidprep_packet {path, out, project?, watch_store?} the Bid Prep packet
+                                         PDF
+    bidprep_read takes watch_store? too: the browser's watch list (the
+                                         company's and each book's own;
+                                         watchlist.py), the starter list
+                                         when none is kept yet
+    bidprep_mark {path, out, page, rects, note?}  Mark It in the Book: the
+                                         cited sentence highlighted in the
+                                         PDF itself
+    chat_check {url}                     Team Chat: which chat a webhook is
+    chat_card {kind, card, people?, mention?}  {body}: the card's JSON for Chat A,
+                                         Chat B or Chat C (chatpost.py)
+    ifc_read, ifc_add, ifc_compare, ifc_csv, clash_load, clash_run,
+    clash_csv, clash_bcf                 3D Model Quantities and Check
+                                         Model Clashes (app/webapi_ifc.py)
+    site_photo_page, site_page, site_find, site_quantities, site_add,
+    site_export                          Aerial Site Takeoff (app/
+                                         webapi_site.py)
+    board_list, board_save, board_remove, board_status, board_hit,
+    whyus_get, whyus_set, whyus_photo
+                                         Bid Board, hit rate, why we lost,
+                                         Why Us (app/webapi_bidboard.py)
+    leads_* / lead_* / packet_* / packets_list / company_get / _set
+                                         Leads and Homeowner Packets
+                                         (app/webapi_homeowner.py)
 
 Money comes back as text ("1234.50") so no cent is lost on the way to
 JavaScript.
@@ -48,6 +72,8 @@ import logging
 import os
 import traceback
 from decimal import Decimal
+
+from .dmoney import c2 as _c2
 
 log = logging.getLogger(__name__)
 
@@ -125,7 +151,7 @@ def estimate(path):
         est = items.collect(doc)
         keep = ("id", "kind", "code", "desc", "unit", "qty", "unit_cost",
                 "total", "parts", "hours", "source", "problem", "net_qty",
-                "waste_pct", "group")
+                "waste_pct", "group", "price_source", "price_date")
         # the takeoff groups too, priced or not: the web's Estimate shows an
         # unpriced one with an empty unit cost to type in (the desktop's
         # Estimate panel lists every group the same way)
@@ -195,14 +221,16 @@ def estimate_xlsx(path, out):
     ws = wb.active
     ws.title = "Estimate"
     head = ["Code", "Item", "Kind", "Qty", "Unit", "Unit cost", "Total",
-            "Source"]
+            "Source", "Price source", "Price date"]
     ws.append(head)
     for c in ws[1]:
         c.font = Font(bold=True)
 
     def safe(v):
-        s = str(v or "")
-        return "'" + s if s[:1] in "=+-@" else s
+        # text as text: openpyxl writes it as a string, so +, - and @ are
+        # never read as formulas; only "=" needs marking (below). A "'"
+        # put in front showed in Excel as a stray ' (chief, Dec 16)
+        return str(v or "")
 
     from . import dmoney, rounding
     for i, it in enumerate(est["items"], start=2):
@@ -218,27 +246,58 @@ def estimate_xlsx(path, out):
         ws.append([safe(it["code"]), safe(it["desc"]), it["kind"],
                    float(qty), safe(it["unit"]), float(uc),
                    f"=ROUND(D{i}*F{i},2)" if same else float(total),
-                   safe(it.get("source"))])
+                   safe(it.get("source")), safe(it.get("price_source")),
+                   it.get("price_date") or ""])
     n = len(est["items"]) + 1
-    ws.append(["", "Total", "", "", "", "", f"=SUM(G2:G{n})", ""])
+    # text starting with "=" stays text (a quote prefix, which Excel
+    # doesn't show), not a formula
+    for row in ws.iter_rows(min_row=2, max_row=n):
+        for c in row:
+            if c.column != 7 and isinstance(c.value, str) and c.value[:1] == "=":
+                c.data_type = "s"
+                c.quotePrefix = True
+    ws.append(["", "Total", "", "", "", "", f"=SUM(G2:G{n})", "", "", ""])
     ws.cell(row=n + 1, column=2).font = Font(bold=True)
+    # the bid on top: overhead, profit, tax... and the bid total, as the
+    # proposal prices it (chief's buyer test, Dec 16)
+    doc = _open(path)
+    try:
+        from . import proposal
+        bid = proposal.bid_buildup(doc)
+    except Exception:                                     # noqa: BLE001
+        bid = []
+    finally:
+        doc.close()
+    if bid:
+        ws.append([])
+        for label, amt in bid:
+            ws.append(["", label, "", "", "", "", float(amt), "", "", ""])
+        ws.cell(row=ws.max_row, column=2).font = Font(bold=True)
+        ws.cell(row=ws.max_row, column=7).font = Font(bold=True)
     for row in ws.iter_rows(min_row=2):
         row[5].number_format = "$#,##0.00"
         row[6].number_format = "$#,##0.00"
-    for col, w in zip("ABCDEFGH", (12, 40, 10, 12, 8, 12, 14, 30)):
+    for col, w in zip("ABCDEFGHIJ", (12, 40, 10, 12, 8, 12, 14, 30, 30, 12)):
         ws.column_dimensions[col].width = w
     wb.save(out)
     return {"out": out, "bytes": os.path.getsize(out), "items": n - 1}
 
 
 def proposal_pdf(path, out):
+    """The proposal PDF with the company's details. With no company name
+    saved yet it says so (need_company): the page opens Create Proposal,
+    where the name, logo, address and signer are typed once, instead of
+    handing over a one-line "Your Company" proposal (chief's buyer test,
+    Dec 16)."""
     from . import proposal as P
+    blank = not P.company().get("name", "").strip()
     doc = _open(path)
     try:
         pdf = P.make_pdf(doc, P.read(doc))
         pdf.save(out)
         pdf.close()
-        return {"out": out, "bytes": os.path.getsize(out)}
+        return {"out": out, "bytes": os.path.getsize(out),
+                "need_company": blank}
     finally:
         doc.close()
 
@@ -263,6 +322,90 @@ def set_price(path, out, name, mtype, unit, **values):
     finally:
         doc.close()
     return {"out": out, "bytes": os.path.getsize(out)}
+
+
+# ---- Estimating Link link (Dec 12) --------------------------------
+
+def estlink(path, by_sheet=True):
+    """The takeoff items with their Job Cost phase / item (the job's mapping),
+    the rows Job Cost gets, what isn't mapped yet and the rows as paste text."""
+    from . import estlink as SE
+    doc = _open(path)
+    try:
+        items = []
+        for g in SE.groups(doc, by_sheet=False):
+            m = SE.suggest(g["group"], g["csi"], doc)
+            items.append({"group": g["group"], "unit": g["unit"],
+                          "quantity": round(g["quantity"], 4),
+                          "phase": m["phase"], "item": m["item"],
+                          "desc": m["desc"]})
+        rows, missing = SE.rows(doc, "", by_sheet=bool(by_sheet))
+        for r in rows:
+            r.pop("Open in QuantiSheet", None)   # no desktop link on the web
+        return {"items": items, "rows": rows, "missing": missing,
+                "paste": SE.paste_text(rows)}
+    finally:
+        doc.close()
+
+
+def estlink_map(path, out, maps):
+    """Save the phase / item of each takeoff item ([{group, phase, item,
+    desc}]) into the job."""
+    from . import estlink as SE
+    if not isinstance(maps, list):
+        raise ValueError("Nothing to save.")
+    doc = _raw(path)
+    try:
+        for m in maps[:2000]:
+            if isinstance(m, dict) and m.get("group"):
+                SE.set_mapping(m["group"], m.get("phase"), m.get("item"),
+                               m.get("desc") or "", doc=doc, company=False)
+        return _save(doc, out)
+    finally:
+        doc.close()
+
+
+def estlink_file(path, out, by_sheet=True):
+    """The Estimating Link workbook (or CSV when `out` ends .csv)."""
+    from . import estlink as SE
+    doc = _open(path)
+    try:
+        n, missing = SE.write(out, doc, "", by_sheet=bool(by_sheet))
+    finally:
+        doc.close()
+    return {"out": out, "bytes": os.path.getsize(out), "rows": n,
+            "missing": missing}
+
+
+def estlink_find(path, ref):
+    """Find Estimate Line: the sheet and markup outlines (page
+    coordinates, unrotated) of the item a QS ref names."""
+    import fitz
+    from . import annotate
+    from . import estlink as SE
+    doc = _open(path)
+    try:
+        g = SE.find(doc, ref)
+        if g is None:
+            return {"found": False, "ref": SE.parse_ref(ref)}
+        pages = sorted({p for p, _r in g["refs"] if isinstance(p, int)})
+        page = g["page"] if g["page"] in pages else (pages[0] if pages
+                                                     else 0)
+        rects = []
+        pg = doc[page]          # kept: its annotations die with it
+        for p, r in g["refs"]:
+            if p != page:
+                continue
+            for a in annotate.find_annots(pg, r):
+                rr = fitz.Rect(a.rect)
+                rects.append([_c2(rr.x0), _c2(rr.y0),
+                              _c2(rr.x1), _c2(rr.y1)])
+        return {"found": True, "ref": SE.parse_ref(ref), "group": g["group"],
+                "page": page, "pages": pages, "rects": rects,
+                "label": SE.sheet_label(doc, page),
+                "quantity": round(g["quantity"], 4), "unit": g["unit"]}
+    finally:
+        doc.close()
 
 
 # ---- bid tools (web stage W4) ---------------------------------------------------
@@ -457,7 +600,9 @@ def level_cell(path, out, package, bidder, row_id, status, amount=None):
 PROPOSAL_FIELDS = ("client", "attention", "client_address", "project",
                    "project_address", "number", "date", "valid_days",
                    "detail", "tax", "overhead", "profit", "scope",
-                   "inclusions", "exclusions", "qualifications", "terms")
+                   "inclusions", "exclusions", "qualifications", "terms",
+                   # Dec 11: the Why Us section (whyus.py)
+                   "show_whyus", "why_us")
 
 
 def proposal_get(path):
@@ -488,6 +633,8 @@ def proposal_set(path, out, fields):
                     raise ValueError(f"{k} must be between 0 and 1000 %")
             elif k == "valid_days":
                 v = int(float(v or 0))
+            elif k == "show_whyus":
+                v = v not in (False, 0, "0", "false", "no", "")
             else:
                 v = str(v or "")[:5000]
             data[k] = v
@@ -528,14 +675,48 @@ def line_delete(path, out, ids):
 
 # ---- Bid Prep (bidprep.py, Dec 8, Roger) ------------------------------------
 
-def bidprep_read(path):
+def _watch(doc, watch_store):
+    """The watch list this book is read with (Dec 15): the company's and
+    this book's own, from the browser's store; the starter list when the
+    browser keeps none yet."""
+    from . import cite, watchlist
+    fp = cite.fingerprint(doc)
+    store = watch_store if isinstance(watch_store, dict) else \
+        watchlist.default_store()
+    return fp, watchlist.for_book(store, fp)
+
+
+def bidprep_read(path, watch_store=None):
     """Bid Prep: the open spec book's bid forms, insurance, liquidated
     damages, builder's risk, allowances, alternates and unit prices,
-    each with its pages, and its contents pages."""
-    from . import bidprep
+    each with its pages, and its contents pages; each line cited (its
+    section, the sentence and its boxes on the page); the watch list's
+    entries read on every page."""
+    from . import bidprep, watchlist
     doc = _raw(path)
     try:
-        return bidprep.plain(bidprep.read(doc))
+        fp, watch = _watch(doc, watch_store)
+        out = bidprep.plain(bidprep.read(doc, watch=watch))
+        out["book"] = fp
+        out["watch_list"] = watch
+        out["watch_starter"] = watchlist.STARTER
+        out["watch_needs"] = watchlist.NEEDS
+        return out
+    finally:
+        doc.close()
+
+
+def bidprep_mark(path, out, page, rects, note=""):
+    """Mark It in the Book: the cited sentence highlighted in the PDF
+    (titled Bid Prep, the citation as its note)."""
+    from . import cite
+    doc = _raw(path)
+    try:
+        an = cite.mark(doc, int(page), [[float(x) for x in r]
+                                        for r in rects or []], note)
+        if an is None:
+            raise ValueError("That line has no place on the page to mark.")
+        return _save(doc, out)
     finally:
         doc.close()
 
@@ -561,12 +742,14 @@ def bidprep_untoc(path, out):
         doc.close()
 
 
-def bidprep_packet(path, out, project=""):
-    """The Bid Prep packet PDF: the cover, then the pages found."""
+def bidprep_packet(path, out, project="", watch_store=None):
+    """The Bid Prep packet PDF: the cover, then the pages found (the
+    cited sentences highlighted on them)."""
     from . import bidprep
     doc = _raw(path)
     try:
-        rep = bidprep.read(doc)
+        _fp, watch = _watch(doc, watch_store)
+        rep = bidprep.read(doc, watch=watch)
         bidprep.packet_pdf(doc, rep, out, project)
         return {"out": out, "bytes": os.path.getsize(out),
                 "text": bidprep.text(rep, project)}
@@ -574,6 +757,96 @@ def bidprep_packet(path, out, project=""):
         doc.close()
 
 
+def rfi_pin(path, out, page, x, y, fields=None):
+    """New RFI Here on the web: a pin at PDF.js's point (x, y) - PDF space,
+    origin at the bottom left - on page `page` (0-based), and its RFI,
+    linked, in the job's RFI log (the desktop's own, app/rfilog.py)."""
+    import fitz
+    from . import rfilog
+    doc = _raw(path)
+    try:
+        pno = int(page)
+        if not 0 <= pno < doc.page_count:
+            raise ValueError("No such page.")
+        pt = fitz.Point(float(x), float(y)) * \
+            doc[pno].transformation_matrix
+        f = {k: v for k, v in (fields or {}).items()
+             if k in ("title", "question", "assigned", "due", "spec",
+                      "ball_in_court", "cost_impact", "schedule_impact",
+                      "notes", "chat")}
+        if not str(f.get("title") or "").strip():
+            f["title"] = (str(f.get("question") or "").strip()
+                          .splitlines() or ["Question"])[0][:120]
+        it = rfilog.add_pin(doc, pno, (pt.x, pt.y), source="web", **f)
+        return dict({"number": it["number"], "page": pno,
+                     "sheet": it.get("sheet", ""), "id": it["id"]},
+                    **_save(doc, out))
+    finally:
+        doc.close()
+
+
+def rfi_list(path):
+    """The job's RFI and submittal log, for the web's RFI list: each
+    item's number, title, sheet, page, status, due, and whether it has a
+    pin to go to."""
+    from . import annotate, rfilog
+    doc = _raw(path)
+    try:
+        rows = []
+        for it in rfilog.items(doc):
+            pno = it.get("page")
+            pin = False
+            if isinstance(pno, int) and 0 <= pno < doc.page_count and \
+                    isinstance(it.get("markup"), dict):
+                pin = bool(annotate.find_annots(doc[pno], it["markup"]))
+            rows.append({k: it.get(k, "") for k in (
+                "id", "number", "kind", "title", "sheet", "status", "due",
+                "assigned")} | {"page": pno, "pin": pin,
+                               "overdue": rfilog.is_overdue(it)})
+        return {"items": rows}
+    finally:
+        doc.close()
+
+
+# ---- Team Chat (chatpost.py, Dec 12): the desktop's cards, built here and
+# sent by the page (web-chat.js) straight to the channel's webhook
+
+def chat_check(url):
+    """Which chat a webhook address is for, or why it can't be used."""
+    from . import chatpost
+    return {"kind": chatpost.kind_of(url), "why": chatpost.why_not(url)}
+
+
+def chat_card(kind, card, people=None, mention="", link_base=""):
+    """The JSON for a channel of that kind. card: {type: "rfi_new" |
+    "update" | "test", job, ...}: the same card the desktop posts."""
+    from . import chatpost
+    c = {"link_base": link_base or chatpost.LINK_BASE}
+    t = card.get("type")
+    job = card.get("job") or ""
+    if t == "rfi_new":
+        rec = {"_no": card.get("number", ""), "_id": card.get("id", ""),
+               "subject": card.get("title", ""),
+               "question": card.get("question", ""),
+               "to": card.get("assigned", ""), "due": card.get("due", ""),
+               "drawing": card.get("sheet", ""), "status": "Open",
+               "pdf_rfi": {"file": card.get("file", ""),
+                           "page": card.get("page")}}
+        m = chatpost.record_card("rfi_new", job, "rfi", rec, c)
+        # no Project Center on the web: the drawing is the place to answer
+        m["buttons"] = [b for b in m["buttons"] if b[0] == "Open on Drawing"]
+    elif t == "test":
+        m = chatpost.test_card({"events": card.get("events") or [],
+                                "jobs": card.get("jobs") or []})
+    else:
+        pg = card.get("page")
+        m = chatpost.update_card(card.get("kind") or "note", job,
+                                 card.get("text", ""), card.get("sheet", ""),
+                                 pg, card.get("file", ""),
+                                 card.get("who") or (), c)
+    # wrapped: the call's own "ok" must not go into the chat's JSON
+    # (Chat C refuses a field it doesn't know)
+    return {"body": chatpost.payload(kind, m, people or {}, mention)}
 # ---- Ask the Project (askproject.py; on the web Dec 11) ---------------------
 
 _ASK = {"key": None, "chunks": None, "pages": 0, "facts": None}
@@ -629,7 +902,10 @@ CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
          "assemblies_xlsx": assemblies_xlsx, "estimate_xlsx": estimate_xlsx,
          "proposal_pdf": proposal_pdf,
          "bidprep_read": bidprep_read, "bidprep_toc": bidprep_toc,
-         "bidprep_untoc": bidprep_untoc, "bidprep_packet": bidprep_packet}
+         "bidprep_untoc": bidprep_untoc, "bidprep_packet": bidprep_packet,
+         "bidprep_mark": bidprep_mark,
+         "rfi_pin": rfi_pin, "rfi_list": rfi_list,
+         "chat_card": chat_card, "chat_check": chat_check}
 
 
 # ---- calculators (web stage W5): the desktop's own dialog, headless --------
@@ -795,6 +1071,12 @@ DIALOGS = {
                  lambda doc: ((None, (), 0), None)),
     "sheathing": ("app.sheathing_ui", "SheathingDialog", True,
                   lambda doc: ((doc,), None)),
+    "grades": ("app.gradework_ui", "GradeworkDialog", True,
+               lambda doc: ((doc,), None)),
+    "fieldforms": ("app.fieldforms_ui", "FormsWindow", False,
+                   lambda doc: ((None,), None)),
+    "selections": ("app.selections_ui", "SelectionsWindow", False,
+                   lambda doc: ((None, None, None, doc), None)),
     "bidbuild": ("app.bidbuild_ui", "BidBuildDialog", True, _bidbuild),
     "placeholders": ("app.estimating.bidgate_ui", "PlaceholdersDialog", True,
                      lambda doc: ((doc,), None)),
@@ -810,10 +1092,16 @@ DIALOGS = {
                 lambda doc: ((doc,), None)),
     "location": ("app.location_ui", "LocationFactorsDialog", True,
                  lambda doc: ((None, doc), None)),
+    # Dec 12: every state and 365 metro areas; Use for This Job with a job
+    "regional": ("app.regionaldb_ui", "RegionalCostDialog", False,
+                 lambda doc: ((None, doc), None)),
     "labor": ("app.estimating_ui", "LaborDialog", True,
               lambda doc: ((doc,), None)),
     "costbooks": ("app.estimating_ui", "CostBookDialog", True,
                   lambda doc: ((doc,), None)),
+    # Dec 16: your own price list or labor unit file, with saved mappings
+    "priceimport": ("app.priceimport_ui", "ImportPriceListDialog", False,
+                    lambda doc: ((None,), None)),
     "billing": ("app.billing_ui", "BillingDialog", True,
                 lambda doc: ((doc,), None)),
     "proposal": ("app.proposal_ui", "ProposalDialog", True, _proposal),
@@ -995,10 +1283,12 @@ def _dlg_state():
     downloads, _DLG["downloads"] = _DLG["downloads"], []
     notes = list(webqt.NOTES)
     webqt.NOTES.clear()
+    links = list(webqt.LINKS)
+    webqt.LINKS.clear()
     take, _DLG["take_off"] = _DLG.get("take_off"), None
     return {"name": _DLG["name"], "title": dlg.windowTitle(), "rows": rows,
             "closed": done, "changed": changed, "text": text,
-            "downloads": downloads, "notes": notes,
+            "downloads": downloads, "notes": notes, "links": links,
             "depth": len(_DLG.get("stack") or []), "take_off": take}
 
 
@@ -1253,6 +1543,88 @@ CALLS.update({n: _translate_call(n) for n in (
     "translate_texts", "translate_apply")})
 
 
+# Bid Board, hit rate and Why Us (web-bidboard.js; app/webapi_bidboard.py,
+# Dec 11), loaded the first time one is used
+def _board_call(name):
+    def run(**kw):
+        from . import webapi_bidboard
+        return webapi_bidboard.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _board_call(n) for n in (
+    "board_list", "board_save", "board_remove", "board_status", "board_hit",
+    "whyus_get", "whyus_set", "whyus_photo")})
+
+
+# Leads and Homeowner Packets (web-homeowner.js; app/webapi_homeowner.py,
+# Dec 12), loaded the first time one is used
+def _homeowner_call(name):
+    def run(**kw):
+        from . import webapi_homeowner
+        return webapi_homeowner.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _homeowner_call(n) for n in (
+    "leads_list", "lead_save", "lead_remove", "lead_stage", "lead_note",
+    "lead_done", "lead_email", "leads_csv", "leads_import", "packets_list",
+    "packet_get", "packet_new", "packet_save", "packet_remove",
+    "packet_photo", "packet_make", "packet_reply", "packet_pdf",
+    "company_get", "company_set")})
+# Sync Folder and Excel Live Sync (web-sync.js; app/webapi_sync.py, Dec 12)
+def _sync_call(name):
+    def run(**kw):
+        from . import webapi_sync
+        return webapi_sync.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _sync_call(n) for n in (
+    "sync_ready", "sync_status", "sync_name", "sync_run", "sync_take", "sync_make",
+    "sync_conflicts", "sync_put_back", "sync_dismiss", "xl_link", "xl_sync",
+    "xl_resolve", "xl_new", "xl_unlink")})
+
+
+# 3D Model Quantities and Check Model Clashes (web-ifc.js; app/
+# webapi_ifc.py, Dec 12), loaded the first time one is used
+def _ifc_call(name):
+    def run(**kw):
+        from . import webapi_ifc
+        return webapi_ifc.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _ifc_call(n) for n in (
+    "ifc_read", "ifc_add", "ifc_compare", "ifc_csv", "clash_load",
+    "clash_run", "clash_csv", "clash_bcf")})
+
+
+# Count Symbol (web-count.js; app/webapi_count.py, Dec 12)
+def _count_call(name):
+    def run(**kw):
+        from . import webapi_count
+        return webapi_count.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _count_call(n) for n in ("count_find", "count_add")})
+
+
+# Aerial Site Takeoff (web-site.js; app/webapi_site.py), loaded the first
+# time it is used
+def _site_call(name):
+    def run(**kw):
+        from . import webapi_site
+        return webapi_site.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _site_call(n) for n in (
+    "site_photo_page", "site_page", "site_find", "site_quantities",
+    "site_add", "site_export")})
+
+
 # ---- Redaction that keeps the page as text (webredact.py, Dec 8) ----------
 
 def redact_find(path, kind="Words or phrases", text="", whole_word=False,
@@ -1266,15 +1638,35 @@ def redact_apply(path, out, boxes):
     return webredact.apply(path, out, boxes)
 
 
+def text_strip(path, out, boxes):
+    from . import webredact
+    return webredact.strip_text(path, out, boxes)
+
+
 def redact_kinds():
     from . import webredact
     return webredact.patterns()
 
 
 CALLS.update({"redact_find": redact_find, "redact_apply": redact_apply,
-              "redact_kinds": redact_kinds})
+              "redact_kinds": redact_kinds, "text_strip": text_strip})
 
 
+# Field pins (punch items with photos and voice notes on the plan), the
+# sub's punch packet and Site Walk 360 photos (web-field.js;
+# app/webapi_field.py, Dec 12), loaded when first used
+def _field_call(name):
+    def run(**kw):
+        from . import webapi_field
+        return webapi_field.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _field_call(n) for n in (
+    "punch_pin", "punch_list", "punch_media", "punch_add_media",
+    "punch_status", "punch_edit", "punch_remove_media", "punch_packet",
+    "punch_reply", "punch_export", "walk_add", "walk_list", "walk_update", "walk_remove",
+    "walk_report")})
 def view3d_scene(data, page=0, wall=9.0, walls=True):
     """3D Check View: the page's takeoff as faces to draw (view3d.py)."""
     from . import view3d

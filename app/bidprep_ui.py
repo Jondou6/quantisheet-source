@@ -1,41 +1,50 @@
-"""Bid Prep window (Project Analysis > Bid Prep; logic: bidprep.py and
-bidfacts.py).
+"""Bid Prep window (Project Analysis > Bid Prep; logic: bidprep.py).
 
-Reads the open spec book and shows what an estimator needs on bid day as
-cards: each has its name, a badge (Answered / You fill in / Needs your
-check / Not in this book), the answer in one line, the words it was read
-from and the page as a chip - one click opens that page. Above the
-cards: the job, a short summary in plain words and the count of each
-badge. What isn't in the book folds into one line at the bottom with
-where to look. Scanned pages that weren't read are said once, in a calm
-note with the button that reads them. The contents pages can be made
-clickable from here, and the packet PDF is made from here.
+Reads the open spec book and lists, item by item, what was found and on
+which pages - double-click a line to go to its page. Each item is a band
+with its name, a Found / Only mentioned / Not found tag and its answer
+in a line ("$1,500.00 per calendar day"); under it the places, the words
+read off the pages and, when there is no answer, the next step. Scanned
+pages that weren't read are said in a banner with the button that reads
+them. The contents pages can be made clickable from here.
 
-Dec 11 (Jon: "needs to look more modern ... more professional", "it also
-doesnt get you answers"): the tree of sections and mentions became these
-cards, and the answers come from bidfacts - the same ones Ask the
-Project gives. The colours are the theme's own, so both themes read.
+Dec 11 (Jon: "needs to look more modern ... more professional"): the
+plain three-column list with pale bands (unreadable in the dark theme)
+became this; the colours are the theme's own, so both themes read.
+
+Dec 15 (chief's request, Jon: "Do the bid prep"): every line is cited -
+its spec section, the article above it, the page and the sentence - and
+a double-click opens the page with that sentence highlighted. Mark It
+in the Book keeps the highlight as a real annotation. Watch List… says
+once what else to look for; it's read on every page of the book. A book
+read before opens at once (the result is kept per book and watch list).
 """
-import html
+import hashlib
+import json
 import os
 import tempfile
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QRect, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame,
-                               QGridLayout, QHBoxLayout, QLabel,
+                               QHBoxLayout, QHeaderView, QLabel,
                                QMessageBox, QProgressDialog, QPushButton,
-                               QScrollArea, QSizePolicy, QVBoxLayout,
-                               QWidget)
+                               QStyle, QStyledItemDelegate, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout)
 
-from . import bidfacts, bidprep, theme
+from . import bidprep, cite, theme, watchlist
 
-TWO_COLUMNS = 860                  # the cards go side by side from here
-QUOTE_CHARS = 300
-# badge -> the theme colour it is drawn in
-TONE = {bidfacts.ANSWERED: "ok", bidfacts.BLANK: "accent_text",
-        bidfacts.CHECK: "warn", bidfacts.MISSING: "muted"}
-PURPLE = ("#5b45c9", "#b9abff")    # the scan note: light theme, dark theme
+PAGE = Qt.UserRole + 1
+KIND = Qt.UserRole + 2             # "item" | "row" | "more" | "next"
+STATUS = Qt.UserRole + 3
+ANSWER = Qt.UserRole + 4           # an item's answer in a line
+REC = Qt.UserRole + 5              # a cited line's record (page, rects...)
+CACHE_VERSION = "1"                # bump when bidprep's report changes
+TONE = {bidprep.FOUND: "ok", bidprep.MENTIONED: "warn",
+        bidprep.NOT_FOUND: "danger", bidprep.NOT_READ: "danger"}
+WORD = {bidprep.FOUND: "Found", bidprep.MENTIONED: "Only mentioned",
+        bidprep.NOT_FOUND: "Not found", bidprep.NOT_READ: "Not read"}
+ITEM_H, ROW_H, LINE_H = 44, 30, 17
 
 
 def mix(a, b, t):
@@ -46,178 +55,164 @@ def mix(a, b, t):
                   round(a.blue() * t + b.blue() * (1 - t)))
 
 
-def _lum(c):
-    c = QColor(c)
+class _Rows(QStyledItemDelegate):
+    """Draws the list: an item's band (name, tag, answer), and under it
+    rows of words with the page as a chip and the quote on two lines."""
 
-    def ch(v):
-        v /= 255.0
-        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
-    return 0.2126 * ch(c.red()) + 0.7152 * ch(c.green()) + \
-        0.0722 * ch(c.blue())
+    def _lines(self, index, opt):
+        """How many lines the quote takes at this width (1 or 2)."""
+        if index.column() != 2 or index.data(KIND) != "row":
+            return 1
+        w = max(60, opt.rect.width() - 16)
+        fm = QFontMetrics(opt.font)
+        return 2 if fm.horizontalAdvance(index.data() or "") > w else 1
 
+    def sizeHint(self, opt, index):
+        kind = index.data(KIND)
+        if kind == "item":
+            return QSize(200, ITEM_H)
+        tree = self.parent()
+        h = ROW_H
+        if kind == "row" and tree is not None:
+            w = tree.columnWidth(2) - 16
+            fm = QFontMetrics(opt.font)
+            words = index.sibling(index.row(), 2).data() or ""
+            if fm.horizontalAdvance(words) > max(60, w):
+                h = ROW_H + LINE_H
+        return QSize(120, h)
 
-def contrast(a, b):
-    """The WCAG contrast of two colours (1 to 21)."""
-    la, lb = sorted((_lum(a), _lum(b)), reverse=True)
-    return (la + 0.05) / (lb + 0.05)
-
-
-def readable(fg, bg, text, want=4.6):
-    """`fg` as it is when it reads on `bg`, else moved toward the
-    theme's text colour until it does."""
-    c = QColor(fg)
-    for i in range(1, 11):
-        if contrast(c, bg) >= want:
-            break
-        c = mix(text, fg, i / 10)
-    return c
-
-
-def purple():
-    t = theme.tokens()
-    return PURPLE[1] if QColor(t["window"]).lightness() < 128 else PURPLE[0]
-
-
-def _clip(text, n=QUOTE_CHARS):
-    text = " ".join(str(text or "").split())
-    return text if len(text) <= n else text[:n - 1].rstrip() + "…"
-
-
-class _Chip(QPushButton):
-    """A page number that opens its page in one click."""
-
-    def __init__(self, dlg, page):
-        super().__init__(f"p. {page + 1}")
-        self.page = page
-        self.setObjectName("bpChip")
-        self.setCursor(Qt.PointingHandCursor)
-        self.setAutoDefault(False)
-        self.setToolTip(f"Open page {page + 1}")
-        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.clicked.connect(lambda: dlg.go(page))
-
-
-class _Card(QFrame):
-    """One bid fact."""
-
-    def __init__(self, dlg, card):
-        super().__init__()
-        self.card = card
-        self.setObjectName("bpCard")
-        self.setProperty("status", card["status"])
-        v = QVBoxLayout(self)
-        v.setContentsMargins(16, 13, 16, 13)
-        v.setSpacing(7)
-        top = QHBoxLayout()
-        top.setSpacing(8)
-        self.label = QLabel(card["label"].upper())
-        self.label.setObjectName("bpLabel")
-        top.addWidget(self.label)
-        top.addStretch(1)
-        self.badge = QLabel(card["badge"])
-        self.badge.setObjectName("bpBadge")
-        self.badge.setProperty("status", card["status"])
-        top.addWidget(self.badge)
-        v.addLayout(top)
-        self.answer = QLabel(card["answer"])
-        self.answer.setObjectName("bpAnswer")
-        self.answer.setWordWrap(True)
-        self.answer.setTextFormat(Qt.PlainText)
-        self.answer.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        v.addWidget(self.answer)
-        self.changed = None
-        ch = card.get("changed")
-        if ch:
-            self.changed = QLabel(
-                f"<b>Changed by {html.escape(ch['by'])}</b> &nbsp;was "
-                f"<s>{html.escape(ch['was'])}</s>")
-            self.changed.setObjectName("bpChanged")
-            self.changed.setTextFormat(Qt.RichText)
-            v.addWidget(self.changed)
-        self.where = None
-        if card["where"]:
-            self.where = QLabel(card["where"])
-            self.where.setObjectName("bpWhere")
-            self.where.setWordWrap(True)
-            v.addWidget(self.where)
-        self.rows = []
-        for r in card["rows"]:
-            line = QHBoxLayout()
-            line.setSpacing(8)
-            t = QLabel(_clip(r["text"], 150))
-            t.setObjectName("bpRow")
-            t.setWordWrap(True)
-            line.addWidget(t, 1)
-            line.addWidget(_Chip(dlg, r["page"]), 0, Qt.AlignTop)
-            v.addLayout(line)
-            self.rows.append(t)
-        self.quote = None
-        if card["quote"] and not card["rows"]:
-            self.quote = QLabel("“" + _clip(card["quote"]) + "”")
-            self.quote.setObjectName("bpQuote")
-            self.quote.setWordWrap(True)
-            self.quote.setTextFormat(Qt.PlainText)
-            self.quote.setToolTip(card["quote"])
-            v.addWidget(self.quote)
-        self.chips = []
-        foot = QHBoxLayout()
-        foot.setSpacing(6)
-        for p in card["pages"]:
-            c = _Chip(dlg, p)
-            self.chips.append(c)
-            foot.addWidget(c)
-        self.more = None
-        self.also = None
-        if card["also"]:
-            n = len(card["also"])
-            self.more = QPushButton()
-            self.more.setObjectName("bpLink")
-            self.more.setCursor(Qt.PointingHandCursor)
-            self.more.setAutoDefault(False)
-            self.more.setFlat(True)
-            self.more.clicked.connect(lambda: self.show_also())
-            foot.addStretch(1)
-            foot.addWidget(self.more)
-            self.also = QWidget()
-            al = QVBoxLayout(self.also)
-            al.setContentsMargins(0, 2, 0, 0)
-            al.setSpacing(5)
-            for a in card["also"]:
-                line = QHBoxLayout()
-                line.setSpacing(8)
-                line.addWidget(_Chip(dlg, a["page"]), 0, Qt.AlignTop)
-                t = QLabel(_clip(a["text"], 170) or "Mentioned")
-                t.setObjectName("bpAlso")
-                t.setWordWrap(True)
-                line.addWidget(t, 1)
-                al.addLayout(line)
-            self.also.setVisible(False)
-            self._n_also = n
-            self._also_text()
+    def paint(self, p, opt, index):
+        t = theme.tokens()
+        kind, col = index.data(KIND), index.column()
+        r = QRect(opt.rect)
+        sel = bool(opt.state & QStyle.State_Selected)
+        hot = bool(opt.state & QStyle.State_MouseOver)
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        if kind == "item":
+            self._item(p, opt, index, r, t, sel)
+            p.restore()
+            return
+        if sel or hot:
+            p.fillRect(r, QColor(t["accent_soft"] if sel else t["surface2"]))
+        text = index.data() or ""
+        fm = QFontMetrics(opt.font)
+        p.setFont(opt.font)
+        if kind == "next":
+            f = QFont(opt.font)
+            f.setItalic(True)
+            p.setFont(f)
+            p.setPen(QColor(t["muted"]))
+            p.drawText(r.adjusted(8, 0, -8, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                       QFontMetrics(f).elidedText(
+                           "Next step:  " + text, Qt.ElideRight,
+                           r.width() - 16))
+        elif col == 1:
+            if text:
+                label = "p. " + text
+                w = fm.horizontalAdvance(label) + 16
+                chip = QRectF(r.x() + 4, r.center().y() - 10, w, 21)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(t["accent_soft"]))
+                p.drawRoundedRect(chip, 10, 10)
+                f = QFont(opt.font)
+                f.setBold(True)
+                p.setFont(f)
+                p.setPen(QColor(t["accent_text"]))
+                p.drawText(chip, Qt.AlignCenter, label)
+        elif col == 2:
+            p.setPen(QColor(t["muted"]))
+            box = r.adjusted(8, 4, -8, -4)
+            if r.height() > ROW_H:
+                self._two_lines(p, fm, box, text)
+            else:
+                p.drawText(box, Qt.AlignVCenter | Qt.AlignLeft,
+                           fm.elidedText(text, Qt.ElideRight, box.width()))
         else:
-            foot.addStretch(1)
-        if card["pages"] or card["also"]:
-            v.addLayout(foot)
-        if self.also is not None:
-            v.addWidget(self.also)
+            p.setPen(QColor(t["muted"] if kind == "more" else t["text"]))
+            p.drawText(r.adjusted(6, 0, -8, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                       fm.elidedText(text, Qt.ElideRight, r.width() - 14))
+        # a hairline under every row
+        p.setPen(QPen(QColor(t["border"]), 1))
+        p.setRenderHint(QPainter.Antialiasing, False)
+        p.drawLine(r.left(), r.bottom(), r.right(), r.bottom())
+        p.restore()
 
-    def _also_text(self):
-        open_ = self.also.isVisibleTo(self) or self._open
-        self.more.setText(("Hide where else it's mentioned" if open_ else
-                           f"Show where else it's mentioned "
-                           f"({self._n_also})"))
+    @staticmethod
+    def _two_lines(p, fm, box, text):
+        """`text` on two lines, cut with "…" at the end of the second."""
+        words, first = text.split(), ""
+        while words and fm.horizontalAdvance(
+                (first + " " + words[0]).strip()) <= box.width():
+            first = (first + " " + words.pop(0)).strip()
+        if not first and words:
+            first = words.pop(0)
+        rest = fm.elidedText(" ".join(words), Qt.ElideRight, box.width())
+        top = box.center().y() - LINE_H
+        p.drawText(QRect(box.x(), top, box.width(), LINE_H),
+                   Qt.AlignVCenter | Qt.AlignLeft, first)
+        p.drawText(QRect(box.x(), top + LINE_H, box.width(), LINE_H),
+                   Qt.AlignVCenter | Qt.AlignLeft, rest)
 
-    _open = False
-
-    def show_also(self, on=None):
-        """Open or fold "where else it's mentioned" (folded at first)."""
-        self._open = (not self._open) if on is None else bool(on)
-        self.also.setVisible(self._open)
-        self._also_text()
-        return self._open
-
-    def text(self):
-        return "\n".join(w.text() for w in self.findChildren(QLabel))
+    def _item(self, p, opt, index, r, t, sel):
+        tone = QColor(t[TONE.get(index.data(STATUS), "muted")]) \
+            if index.data(STATUS) else QColor(t["muted"])
+        band = QRectF(r.x(), r.y() + 6, r.width() - 2, r.height() - 8)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(t["accent_soft"] if sel else t["surface2"]))
+        p.drawRoundedRect(band, 8, 8)
+        p.setBrush(tone)
+        p.drawRoundedRect(QRectF(band.x(), band.y() + 7, 4,
+                                 band.height() - 14), 2, 2)
+        f = QFont(opt.font)
+        f.setBold(True)
+        f.setPointSizeF(opt.font.pointSizeF() + 1.5)
+        fm = QFontMetrics(f)
+        x = int(band.x()) + 16
+        name = index.data() or ""
+        p.setFont(f)
+        p.setPen(QColor(t["text"]))
+        p.drawText(QRect(x, int(band.y()), fm.horizontalAdvance(name) + 4,
+                         int(band.height())), Qt.AlignVCenter, name)
+        x += fm.horizontalAdvance(name) + 14
+        word = WORD.get(index.data(STATUS), "")
+        small = QFont(opt.font)
+        small.setBold(True)
+        small.setPointSizeF(max(7.0, opt.font.pointSizeF() - 1.5))
+        sfm = QFontMetrics(small)
+        if word:
+            w = sfm.horizontalAdvance(word) + 18
+            pill = QRectF(x, band.center().y() - 10, w, 20)
+            p.setPen(Qt.NoPen)
+            p.setBrush(mix(tone, t["surface2"], 0.2))
+            p.drawRoundedRect(pill, 10, 10)
+            p.setFont(small)
+            p.setPen(tone)
+            p.drawText(pill, Qt.AlignCenter, word)
+            x += w + 14
+        answer = index.data(ANSWER) or ""
+        room = int(band.right()) - x - 12
+        if room > 40:
+            if answer:
+                f2 = QFont(opt.font)
+                f2.setBold(True)
+                p.setFont(f2)
+                p.setPen(QColor(t["accent_text"]))
+                fm2 = QFontMetrics(f2)
+                p.drawText(QRect(x, int(band.y()), room, int(band.height())),
+                           Qt.AlignVCenter, fm2.elidedText(
+                               answer, Qt.ElideRight, room))
+                x += min(room, fm2.horizontalAdvance(answer)) + 14
+                room = int(band.right()) - x - 12
+            note = index.sibling(index.row(), 2).data() or ""
+            if note and room > 120:
+                p.setFont(opt.font)
+                p.setPen(QColor(t["muted"]))
+                p.drawText(QRect(x, int(band.y()), room, int(band.height())),
+                           Qt.AlignVCenter | (Qt.AlignRight if answer
+                                              else Qt.AlignLeft),
+                           QFontMetrics(opt.font).elidedText(
+                               note, Qt.ElideRight, room))
 
 
 class BidPrepDialog(QDialog):
@@ -226,15 +221,12 @@ class BidPrepDialog(QDialog):
         self.win = window
         self.view = window._view
         self.report = report
-        self.cards = {}
-        self.counts = {}
-        self._made = []
         self.setWindowTitle("Bid Prep")
-        self.resize(1120, 780)
+        self.resize(1120, 760)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 16, 20, 14)
         lay.setSpacing(10)
-        # ---- the heading: the job, the summary, the count of each badge --
+        # ---- the heading: the book, and the count of each kind ----------
         top = QHBoxLayout()
         top.setSpacing(12)
         self.title = QLabel("Bid Prep")
@@ -250,16 +242,6 @@ class BidPrepDialog(QDialog):
         self.stats.setTextFormat(Qt.RichText)
         top.addWidget(self.stats, 0, Qt.AlignBottom)
         lay.addLayout(top)
-        self.people = QLabel("")
-        self.people.setTextFormat(Qt.PlainText)
-        self.people.setWordWrap(True)
-        lay.addWidget(self.people)
-        self.summary = QLabel("")
-        self.summary.setObjectName("bpSummary")
-        self.summary.setTextFormat(Qt.PlainText)
-        self.summary.setWordWrap(True)
-        self.summary.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        lay.addWidget(self.summary)
         # ---- what wasn't read, with the button that reads it ---------------
         self.banner = QFrame()
         self.banner.setObjectName("bidPrepBanner")
@@ -281,23 +263,34 @@ class BidPrepDialog(QDialog):
         self.addenda.setWordWrap(True)
         self.addenda.setTextFormat(Qt.RichText)
         lay.addWidget(self.addenda)
-        # ---- the cards ----------------------------------------------------------
-        self.scroll = QScrollArea()
-        self.scroll.setObjectName("bidPrepCards")
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.NoFrame)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.body = QWidget()
-        self.body.setObjectName("bidPrepBody")
-        self.grid = QGridLayout(self.body)
-        self.grid.setContentsMargins(0, 0, 6, 0)
-        self.grid.setHorizontalSpacing(12)
-        self.grid.setVerticalSpacing(12)
-        self.scroll.setWidget(self.body)
-        lay.addWidget(self.scroll, 1)
-        self.note = QLabel("Click a page number to open that page. Every "
-                           "answer is words found on a page: check it in "
-                           "the book.")
+        # ---- the list ---------------------------------------------------------
+        t = self.tree = QTreeWidget()
+        t.setObjectName("bidPrepList")
+        t.setColumnCount(3)
+        t.setHeaderLabels(["What", "Page", "Where / the words"])
+        t.header().setSectionResizeMode(0, QHeaderView.Interactive)
+        t.header().setSectionResizeMode(1, QHeaderView.Fixed)
+        t.header().setStretchLastSection(True)
+        t.header().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        t.header().setHighlightSections(False)
+        t.header().sectionResized.connect(
+            lambda *_: t.scheduleDelayedItemsLayout())
+        t.setColumnWidth(0, 440)
+        t.setColumnWidth(1, 84)
+        t.setIndentation(18)
+        t.setUniformRowHeights(False)
+        t.setMouseTracking(True)
+        t.setAllColumnsShowFocus(True)
+        t.setFrameShape(QFrame.NoFrame)
+        t.setItemDelegate(_Rows(t))
+        t.itemDoubleClicked.connect(lambda it, _c: self.go(it))
+        t.itemActivated.connect(lambda it, _c: self.go(it))
+        t.currentItemChanged.connect(lambda *_: self._can_mark())
+        lay.addWidget(t, 1)
+        self.note = QLabel("Double-click a line to open its page with the "
+                           "sentence highlighted. Every line is words found "
+                           "on a page, with its section: check it in the "
+                           "book.")
         self.note.setWordWrap(True)
         self.note.setTextFormat(Qt.RichText)
         lay.addWidget(self.note)
@@ -311,10 +304,18 @@ class BidPrepDialog(QDialog):
             b.setToolTip(tip)
             b.clicked.connect(lambda: slot())
             return b
-        self.b_again = button("Read Again", self.load,
+        self.b_again = button("Read Again", lambda: self.load(fresh=True),
                               "Read the spec book again")
+        self.b_watch = button("Watch List…", self.edit_watch,
+                              "Say once what else to look for (door "
+                              "hardware, warranty terms, bid bond %...): "
+                              "every page is read for it")
+        self.b_mark = button("Mark It in the Book", self.mark,
+                             "Keep the selected line's highlight in the PDF "
+                             "(a highlight note titled Bid Prep)")
+        self.b_mark.setEnabled(False)
         self.b_copy = button("Copy as Text", self.copy,
-                             "Copy the answers, to paste into an email")
+                             "Copy the list, to paste into an email")
         self.b_untoc = button("Remove Contents Links", self.remove_toc_links,
                               "Take the links Bid Prep made off the contents "
                               "pages")
@@ -326,6 +327,8 @@ class BidPrepDialog(QDialog):
         self.b_pdf.setDefault(True)
         self.b_close = button("Close", self.reject)
         row.addWidget(self.b_again)
+        row.addWidget(self.b_watch)
+        row.addWidget(self.b_mark)
         row.addWidget(self.b_copy)
         row.addStretch(1)
         row.addWidget(self.b_untoc)
@@ -340,82 +343,90 @@ class BidPrepDialog(QDialog):
         else:
             self.fill()
 
-    # ---- the look -----------------------------------------------------------
-    def colours(self):
-        """The colours in use, by name (the tests check they read)."""
-        t = theme.tokens()
-        card = QColor(t["surface"])
-        out = {"card": card, "window": QColor(t["window"]),
-               "text": QColor(t["text"]),
-               "muted": readable(t["muted"], card, t["text"]),
-               "accent": readable(t["accent_text"], card, t["text"]),
-               "purple": QColor(purple())}
-        out["note_bg"] = mix(out["purple"], t["window"], 0.12)
-        out["note_fg"] = readable(out["purple"], out["note_bg"], t["text"])
-        for status, tone in TONE.items():
-            bg = mix(t[tone], card, 0.14)
-            out["badge_bg_" + status] = bg
-            out["badge_fg_" + status] = readable(t[tone], bg, t["text"])
-            out["answer_" + status] = QColor(t["text"])
-        out["answer_" + bidfacts.MISSING] = out["muted"]
-        return out
-
     def _restyle(self, *_):
-        t, c = theme.tokens(), self.colours()
+        """The theme's colours for the parts a style sheet draws (the
+        delegate reads them as it paints)."""
+        t = theme.tokens()
         r = self.report or {}
-        err = bool(r.get("error"))
-        tone = QColor(t["danger"]) if err else c["purple"]
+        tone = t["danger"] if r.get("error") else t["warn"]
         self.banner.setStyleSheet(
             "#bidPrepBanner { background: %s; border: 1px solid %s; "
-            "border-radius: 8px; }" % (mix(tone, t["window"], 0.12).name(),
-                                       mix(tone, t["window"], 0.38).name()))
-        self.book.setStyleSheet(f"color: {c['muted'].name()};")
-        self.people.setStyleSheet(f"color: {c['muted'].name()};")
-        self.note.setStyleSheet(f"color: {c['muted'].name()};")
-        css = [
-            "#bidPrepCards, #bidPrepBody { background: transparent; }",
-            f"#bpCard, #bpFold {{ background: {c['card'].name()}; border: "
-            f"1px solid {t['border']}; border-radius: 10px; }}",
-            f"#bpLabel {{ color: {c['muted'].name()}; font-weight: 700; "
-            "font-size: 11px; letter-spacing: 1px; }",
-            "#bpBadge { border-radius: 9px; padding: 2px 10px; font-weight: "
-            "700; font-size: 11px; }",
-            "#bpAnswer { font-size: 17px; font-weight: 600; }",
-            f"#bpWhere, #bpAlso, #bpFoldText {{ color: {c['muted'].name()}; "
-            "}",
-            f"#bpChanged {{ color: {c['badge_fg_' + bidfacts.CHECK].name()}"
-            "; }",
-            f"#bpRow {{ color: {t['text']}; }}",
-            f"#bpQuote {{ color: {c['muted'].name()}; border: none; "
-            f"border-left: 3px solid {t['border2']}; padding-left: 10px; "
-            "margin-left: 1px; }",
-            f"#bpChip {{ background: {t['accent_soft']}; color: "
-            f"{readable(t['accent_text'], t['accent_soft'], t['text']).name()}"
-            f"; border: 1px solid {mix(t['accent_text'], t['surface'], 0.35).name()}"
-            "; border-radius: 11px; padding: 3px 11px; font-weight: 600; "
-            "min-height: 18px; }",
-            f"#bpChip:hover {{ background: {t['accent']}; color: "
-            f"{t['on_accent']}; }}",
-            f"#bpLink {{ color: {c['accent'].name()}; border: none; "
-            "background: transparent; text-align: right; padding: 2px 0; }",
-            "#bpLink:hover { text-decoration: underline; }",
-            f"#bpSummary {{ font-size: 14px; color: {t['text']}; }}",
-        ]
-        for status in TONE:
-            css.append(
-                f"#bpBadge[status=\"{status}\"] {{ background: "
-                f"{c['badge_bg_' + status].name()}; color: "
-                f"{c['badge_fg_' + status].name()}; }}")
-            css.append(f"#bpCard[status=\"{status}\"] #bpAnswer {{ color: "
-                       f"{c['answer_' + status].name()}; }}")
-        self.scroll.setStyleSheet("\n".join(css))
+            "border-radius: 8px; }" % (mix(tone, t["window"], 0.13).name(),
+                                       mix(tone, t["window"], 0.4).name()))
+        self.book.setStyleSheet(f"color: {t['muted']};")
+        self.note.setStyleSheet(f"color: {t['muted']};")
+        self.tree.setStyleSheet(
+            "#bidPrepList { background: transparent; border: none; }"
+            "#bidPrepList::item { border: none; }"
+            "#bidPrepList QHeaderView::section { background: transparent; "
+            f"color: {t['muted']}; border: none; border-bottom: 1px solid "
+            f"{t['border']}; padding: 4px 8px; font-weight: 600; }}")
         if self.report is not None:
             self._heading()
+        self.tree.viewport().update()
 
     # ---- reading ------------------------------------------------------------
-    def load(self, doc=None):
+    def watch(self, doc=None):
+        """The watch list Bid Prep reads this book with: the company's
+        and this book's own."""
+        doc = doc or self.view.doc
+        self.fp = cite.fingerprint(doc)
+        return watchlist.for_book(watchlist.load(), self.fp)
+
+    def _cache_file(self, fp, watch):
+        """Kept per book, watch list and the file as saved (its size and
+        time: a book made searchable or edited is read again)."""
+        from . import settings
+        p = getattr(self.win, "_path", "") or ""
+        try:
+            st = os.stat(p)
+            saved = [p, st.st_size, int(st.st_mtime)]
+        except (OSError, TypeError):
+            saved = [p]
+        key = hashlib.sha1(json.dumps([CACHE_VERSION, watch, saved],
+                                      sort_keys=True).encode()).hexdigest()
+        return os.path.join(settings.DIR, "bidprep_cache",
+                            f"{fp}-{key[:12]}.json")
+
+    def _cached(self, fp, watch, n):
+        try:
+            with open(self._cache_file(fp, watch), encoding="utf-8") as f:
+                rep = json.load(f)
+            if rep.get("pages") == n and rep.get("book") == fp:
+                return rep
+        except (OSError, ValueError):
+            pass
+        return None
+
+    def _keep(self, rep, watch):
+        """The result, kept for this book and list (the newest 40)."""
+        if rep.get("error") or not rep.get("book"):
+            return
+        try:
+            path = self._cache_file(rep["book"], watch)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(bidprep.plain(rep), f)
+            d = os.path.dirname(path)
+            old = sorted((os.path.join(d, x) for x in os.listdir(d)),
+                         key=os.path.getmtime)[:-40]
+            for x in old:
+                os.remove(x)
+        except (OSError, TypeError, ValueError):
+            pass
+
+    def load(self, doc=None, fresh=False):
         doc = doc or self.view.doc
         n = doc.page_count
+        watch = self.watch(doc)
+        # an edited book (pages changed since it was opened) is read again
+        edited = bool(getattr(self.view, "dirty", False))
+        if not fresh and not edited:
+            rep = self._cached(self.fp, watch, n)
+            if rep is not None:
+                self.report = rep
+                self.fill()
+                return self.report
         prog = None
         if n > 40:
             prog = QProgressDialog("Reading the spec book…", "Stop", 0, n,
@@ -432,7 +443,7 @@ class BidPrepDialog(QDialog):
             return not prog.wasCanceled()
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            self.report = bidprep.read(doc, step)
+            self.report = bidprep.read(doc, step, watch=watch)
         finally:
             QApplication.restoreOverrideCursor()
             if prog is not None:
@@ -441,245 +452,210 @@ class BidPrepDialog(QDialog):
             self.report["warning"] = (
                 f"Stopped after {self.report['pages']} of {n} pages: the rest "
                 "weren't read. " + (self.report.get("warning") or ""))
+        else:
+            self._keep(self.report, watch)
         self.fill()
         return self.report
 
-    def facts(self):
-        return (self.report or {}).get("facts") or {
-            "cards": [], "counts": {s: 0 for s in bidfacts.BADGE},
-            "summary": "", "people": {}}
+    def _item(self, parent, text, page=None, words="", kind="row",
+              status=None, answer="", rec=None):
+        it = QTreeWidgetItem(parent, [text, "" if page is None else
+                                      str(page + 1), words])
+        it.setData(0, PAGE, page)
+        if rec is not None:
+            it.setData(0, REC, {k: rec.get(k) for k in (
+                "page", "rects", "sentence", "section", "article", "where",
+                "text")})
+        for c in range(3):
+            it.setData(c, KIND, kind)
+        if status:
+            it.setData(0, STATUS, status)
+        if answer:
+            it.setData(0, ANSWER, answer)
+        it.setToolTip(0, text)
+        it.setToolTip(2, words)
+        if kind in ("item", "next"):
+            it.setFirstColumnSpanned(True)
+            if kind == "item":
+                it.setToolTip(0, " - ".join(x for x in (text, answer, words)
+                                            if x))
+        return it
 
     def _heading(self):
-        """The job, the summary, the counts, the scan note and the
-        addenda above the cards."""
-        r, t, c = self.report, theme.tokens(), self.colours()
-        fx = self.facts()
-        self.counts = dict(fx["counts"])
+        """The counts, the banner and the addenda above the list."""
+        r, t = self.report, theme.tokens()
+        counts = {k: 0 for k in TONE}
+        for it in r["items"]:
+            if not it.get("watch"):       # the seven; the watch list has
+                counts[it["status"]] += 1  # its own heading
+        self.counts = counts
         dot = "<span style='color:%s'>&#9679;</span>&nbsp;<b>%d</b> %s"
-        words = {bidfacts.ANSWERED: "answered", bidfacts.BLANK: "you fill in",
-                 bidfacts.CHECK: "need your check",
-                 bidfacts.MISSING: "not in this book"}
-        bits = [dot % (c["badge_fg_" + s].name(), self.counts.get(s, 0),
-                       words[s]) for s in bidfacts.BADGE
-                if self.counts.get(s, 0) or s == bidfacts.ANSWERED]
+        bits = [dot % (t["ok"], counts[bidprep.FOUND], "found"),
+                dot % (t["warn"], counts[bidprep.MENTIONED],
+                       "only mentioned"),
+                dot % (t["danger"], counts[bidprep.NOT_FOUND], "not found")]
+        if counts[bidprep.NOT_READ]:
+            bits.append(dot % (t["danger"], counts[bidprep.NOT_READ],
+                               "not read"))
         self.stats.setText(
             "&nbsp;&nbsp;&nbsp;&nbsp;".join(bits) + "&nbsp;&nbsp;&nbsp;&nbsp;"
-            f"<span style='color:{c['muted'].name()}'>{r['pages']} page(s) "
-            "read</span>")
+            f"<span style='color:{t['muted']}'>{r['pages']} page(s) read"
+            "</span>")
         self.book.setText(self._project())
-        who = fx.get("people") or {}
-        said = [f"{k.capitalize()}: {who[k]}"
-                for k in ("project", "owner", "architect", "engineer")
-                if who.get(k)]
-        self.people.setText("   ·   ".join(said))
-        self.people.setVisible(bool(said))
-        self.summary.setText(fx.get("summary") or "")
-        self.summary.setVisible(bool(fx.get("summary")))
         said = []
-        for msg, tone in ((r.get("error"), QColor(t["danger"])),
-                          (r.get("warning"), c["note_fg"])):
+        for msg, tone in ((r.get("error"), t["danger"]),
+                          (r.get("warning"), t["warn"])):
             if not msg:
                 continue
             first, _dot, rest = msg.partition(". ")
-            said.append(f"<b style='color:{tone.name()}'>"
-                        f"{html.escape(first)}{'.' if rest else ''}</b>"
-                        + (f"<br>{html.escape(rest)}" if rest else ""))
+            said.append(f"<b style='color:{tone}'>{first}"
+                        f"{'.' if rest else ''}</b>"
+                        + (f"<br>{rest}" if rest else ""))
         self.head.setText("<br>".join(said))
         self.banner.setVisible(bool(said))
         self.b_ocr.setVisible(bool(r.get("no_text")))
-        adds = [f"<b style='color:{c['badge_fg_' + bidfacts.CHECK].name()}'>"
-                f"{html.escape(a['label'])}</b> is in this file ("
-                f"{bidprep.page_range(a['start'], a['end'])}): an answer it "
-                "changes says so on its card."
+        adds = [f"<b style='color:{t['warn']}'>{a['label']}</b> is in this "
+                f"file ({bidprep.page_range(a['start'], a['end'])}): it can "
+                "change anything below; lines read inside it say so."
                 for a in r.get("addenda", [])]
         self.addenda.setText("<br>".join(adds))
         self.addenda.setVisible(bool(adds))
 
     def fill(self):
-        """The cards, in order; what isn't in the book folded into one
-        line under them; then the contents."""
-        for w in self._made:
-            self.grid.removeWidget(w)
-            w.setParent(None)
-            w.deleteLater()
-        self._made, self.cards = [], {}
+        r = self.report
+        self.tree.clear()
         self._restyle()
-        fx = self.facts()
-        shown = [c for c in fx["cards"] if c["status"] != bidfacts.MISSING]
-        gone = [c for c in fx["cards"] if c["status"] == bidfacts.MISSING]
-        for c in shown:
-            w = _Card(self, c)
-            self.cards[c["key"]] = w
-            self._made.append(w)
-        self.fold = self._fold(gone)
-        self.contents = self._contents()
-        self._place()
-        t = self.report["toc"]
+        for it in r["items"]:
+            if not it.get("watch"):
+                self._fill_item(it)
+        t = r["toc"]
+        if t["pages"]:
+            ok = len(t["entries"]) - len(t["unlinked"])
+            top = self._item(
+                self.tree, "Table of contents", t["pages"][0],
+                f"{ok} found in this file can be made clickable.", "item",
+                None, f"{len(t['entries'])} section(s) listed on " +
+                bidprep.page_range(t["pages"][0], t["pages"][-1]))
+            if t["unlinked"]:
+                un = self._item(top, f"{len(t['unlinked'])} listed but not "
+                                     "found in this file (no link)",
+                                kind="more")
+                for e in t["unlinked"]:
+                    self._item(un, f"{e['number']} {e['title']}", e["page"],
+                               "Listed in the contents; no section page "
+                               "found - another volume, or a scanned "
+                               "heading.")
+            top.setExpanded(True)
+        else:
+            self._item(self.tree, "Table of contents", None,
+                       "No contents page listing section numbers was found.",
+                       "item")
+        watched = [it for it in r["items"] if it.get("watch")]
+        if watched:
+            head = self._item(self.tree, "Your watch list", None,
+                              f"{len(watched)} thing(s) to look for, read "
+                              "on every page. Watch List… changes it.",
+                              "item")
+            head.setToolTip(0, "Bid Prep > Watch List…")
+        for it in watched:
+            self._fill_item(it)
         self.b_toc.setEnabled(bool(t["entries"]) and
                               len(t["entries"]) > len(t["unlinked"]))
         self.b_untoc.setEnabled(bool(t["entries"]))
+        self.tree.scheduleDelayedItemsLayout()
 
-    def _box(self, title, line, more=()):
-        """A wide card of one line with a link that opens the rest."""
-        box = QFrame()
-        box.setObjectName("bpFold")
-        v = QVBoxLayout(box)
-        v.setContentsMargins(16, 11, 16, 11)
-        v.setSpacing(6)
-        top = QHBoxLayout()
-        top.setSpacing(10)
-        lab = QLabel(title.upper())
-        lab.setObjectName("bpLabel")
-        top.addWidget(lab)
-        text = QLabel(line)
-        text.setObjectName("bpFoldText")
-        text.setWordWrap(True)
-        top.addWidget(text, 1)
-        v.addLayout(top)
-        box.line = text
-        box.more = None
-        box.rest = None
-        if more:
-            link = QPushButton()
-            link.setObjectName("bpLink")
-            link.setFlat(True)
-            link.setAutoDefault(False)
-            link.setCursor(Qt.PointingHandCursor)
-            top.addWidget(link, 0, Qt.AlignTop)
-            rest = QWidget()
-            rl = QVBoxLayout(rest)
-            rl.setContentsMargins(0, 2, 0, 0)
-            rl.setSpacing(5)
-            for page, words in more:
-                ln = QHBoxLayout()
-                ln.setSpacing(8)
-                if page is not None:
-                    ln.addWidget(_Chip(self, page), 0, Qt.AlignTop)
-                w = QLabel(words)
-                w.setObjectName("bpAlso")
-                w.setWordWrap(True)
-                w.setTextFormat(Qt.RichText)
-                ln.addWidget(w, 1)
-                rl.addLayout(ln)
-            rest.setVisible(False)
-            v.addWidget(rest)
-            names = more.name if hasattr(more, "name") else "Show"
-
-            def flip(on=None):
-                box.open = (not box.open) if on is None else bool(on)
-                rest.setVisible(box.open)
-                link.setText("Hide" if box.open else names)
-                return box.open
-            box.open = False
-            box.flip = flip
-            link.clicked.connect(lambda: flip())
-            link.setText(names)
-            box.more, box.rest = link, rest
-        self._made.append(box)
-        return box
-
-    def _fold(self, gone):
-        if not gone:
-            return None
-
-        class Rows(list):
-            name = "Show where to look"
-        rows = Rows((None, f"<b>{html.escape(c['label'])}</b>: "
-                     f"{html.escape(c['where'])}") for c in gone)
-        return self._box(f"Not in this book ({len(gone)})",
-                         "  ·  ".join(c["label"] for c in gone), rows)
-
-    def _contents(self):
-        t = self.report["toc"]
-        if not t["pages"]:
-            return None
-        ok = len(t["entries"]) - len(t["unlinked"])
-        scanned = [e for e in t["entries"] if e.get("how") == "scanned"]
-        line = (f"{len(t['entries'])} section(s) listed on "
-                + bidprep.page_range(t["pages"][0], t["pages"][-1]) +
-                f". {ok} can be made clickable")
-        if scanned:
-            line += (f" ({len(scanned)} of them in the scanned pages)")
-        line += "."
-
-        class Rows(list):
-            name = f"Show the {len(t['unlinked'])} not in this file"
-        rows = Rows()
-        for e in t["unlinked"]:
-            why = ("in the scanned pages "
-                   + bidprep.page_range(*e["scan"]).replace("pages ", "")
-                   if e.get("scan") else
-                   "listed in the contents, but not in this file "
-                   "(another volume)")
-            rows.append((e["page"], f"<b>{html.escape(e['number'])} "
-                         f"{html.escape(e['title'])}</b>: {why}"))
-        if t["unlinked"]:
-            line += f" {len(t['unlinked'])} listed are not in this file."
-        return self._box("Table of contents", line, rows)
-
-    def _place(self):
-        """One column, or two from TWO_COLUMNS wide: the cards in
-        reading order, each put in the shorter column so no gaps open
-        between them; the wide ones under them."""
-        if not hasattr(self, "cols"):
-            self.cols = []
-            for i in range(2):
-                w = QWidget()
-                v = QVBoxLayout(w)
-                v.setContentsMargins(0, 0, 0, 0)
-                v.setSpacing(12)
-                self.cols.append(w)
-                self.grid.addWidget(w, 0, i, Qt.AlignTop)
-        two = self._two()
-        self.columns = 2 if two else 1
-        for w in self.cols:
-            lay = w.layout()
-            while lay.count():
-                lay.takeAt(0)
-        self.cols[1].setVisible(two)
-        width = max(300, (self.width() - 70) // self.columns - 12)
-        tall = [0, 0]
-        for w in self.cards.values():
-            i = 0 if not two or tall[0] <= tall[1] else 1
-            self.cols[i].layout().addWidget(w)
-            h = w.heightForWidth(width)
-            tall[i] += (h if h > 0 else w.sizeHint().height()) + 12
-        row = 1
-        for w in (self.fold, self.contents):
-            if w is not None:
-                self.grid.addWidget(w, row, 0, 1, 2)
-                row += 1
-        self.grid.setColumnStretch(0, 1)
-        self.grid.setColumnStretch(1, 1 if two else 0)
-        for r in range(row):
-            self.grid.setRowStretch(r, 0)
-        self.grid.setRowStretch(row, 1)
+    def _fill_item(self, it):
+        note = it["summary"]
+        if it["status"] == bidprep.FOUND and note.startswith("Found: "):
+            note = note[7:8].upper() + note[8:]
+        top = self._item(self.tree, it["label"], None, note, "item",
+                         it["status"], it.get("headline") or "")
+        for s in it["sections"]:
+            name = " ".join(x for x in (s["number"], s["title"]) if x)
+            self._item(top, name, s["start"],
+                       bidprep.page_range(s["start"], s["end"]) +
+                       (f" - {s['where']}" if s.get("where") else ""))
+        for v in it["values"]:
+            self._item(top, v["text"], v["page"], self.cited(v),
+                       rec=v)
+        if it["mentions"]:
+            # all there is for the item: its mentions shown, not folded
+            lone = not it["sections"] and not it["values"]
+            more = self._item(top, ("Mentioned on " if lone else
+                                    "Also mentioned on ") +
+                              f"{it['mentions_total']} page(s)",
+                              kind="more")
+            for m in it["mentions"]:
+                self._item(more, m["section"] or m["where"] or
+                           "Mentioned", m["page"],
+                           f"\u201c{m.get('sentence') or m['quote']}"
+                           "\u201d", rec=m)
+            more.setExpanded(lone and len(it["mentions"]) <= 8)
+        for a in it.get("advice") or []:
+            self._item(top, a["text"], a["page"], kind="next")
+        top.setExpanded(True)
+        return top
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        if self.report is not None and self._made:
-            if (2 if self._two() else 1) != getattr(self, "columns", 0):
-                self._place()
+        self.tree.scheduleDelayedItemsLayout()
 
-    def _two(self):
-        return self.width() - 60 >= TWO_COLUMNS
+    @staticmethod
+    def cited(v):
+        """A found line's third column: where it is, then the sentence -
+        "Section 00 52 13 Agreement Form, 4.05 LIQUIDATED DAMAGES:
+        "Owner and Contractor agree that...""."""
+        where = cite.label(dict(v, page=None))
+        words = v.get("sentence") or v.get("quote") or ""
+        return (f"{where}: " if where else "") + f"\u201c{words}\u201d"
 
-    def text(self):
-        """Everything shown, as plain text (for tests)."""
-        out = [self.summary.text()]
-        for w in list(self.cards.values()) + [x for x in (
-                self.fold, self.contents) if x is not None]:
-            out.append("\n".join(lab.text() for lab in
-                                 w.findChildren(QLabel)))
-        return "\n".join(out)
-
-    def go(self, page):
+    def go(self, it):
+        page = it.data(0, PAGE)
         if page is None:
             return None
+        rec = it.data(0, REC) or {}
+        rects = rec.get("rects") or []
+        show = getattr(self.win, "_show_hit", None)
+        if rects and show is not None:
+            try:
+                show(int(page), rects[0], rects)
+                self.highlighted = (int(page), rects)
+                return page
+            except Exception:                             # noqa: BLE001
+                pass
         self.win._go_page(int(page))
+        self.highlighted = None
         return page
 
-    # ---- the contents ---------------------------------------------------------
+    def _can_mark(self):
+        it = self.tree.currentItem()
+        rec = (it.data(0, REC) or {}) if it is not None else {}
+        self.b_mark.setEnabled(bool(rec.get("rects")))
+
+    def mark(self, it=None):
+        """The selected line's sentence highlighted in the PDF itself
+        (undoable), its citation as the note."""
+        it = it or self.tree.currentItem()
+        rec = (it.data(0, REC) or {}) if it is not None else {}
+        if not rec.get("rects"):
+            return None
+        note = f"Bid Prep: {rec.get('text') or ''} ({cite.label(rec)})"
+        got = self.win._page_change(
+            lambda: cite.mark(self.view.doc, int(rec["page"]), rec["rects"],
+                              note), "Marked in the book (Bid Prep)")
+        return got
+
+    def edit_watch(self, dialog=None):
+        """Bid Prep > Watch List…: edit it, then read the book again with
+        it."""
+        from .watchlist_ui import WatchListDialog
+        fp = getattr(self, "fp", "") or cite.fingerprint(self.view.doc)
+        dlg = dialog or WatchListDialog(self, fp)
+        if dialog is None and not dlg.exec():
+            return None
+        return self.load()
+
+    # ---- 7. the contents ------------------------------------------------------
     def make_toc_links(self):
         res = self.win._page_change(
             lambda: bidprep.toc_links(self.view.doc, self.report),
@@ -742,5 +718,5 @@ class BidPrepDialog(QDialog):
             return None
         done = fn()
         if done:
-            self.load()
+            self.load(fresh=True)
         return done

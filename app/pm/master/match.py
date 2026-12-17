@@ -1,8 +1,8 @@
-"""Master ID matching for MS Project / P6 files (design 3.4).
+"""Master ID matching for the scheduling program / XER files (design 3.4).
 
-Order: the per-sub mapping table Jon saved ("msp:<UID>" / "p6:<task
+Order: the per-sub mapping table Jon saved ("xmlsched:<UID>" / "xer:<task
 code>" -> activity _id, or "ignore") -> the master ID carried in the file
-(MSP Text30, a P6 activity code, the P6 task code), as an activity _id or
+(MSP Text30, a XER activity code, the XER task code), as an activity _id or
 activity number -> an activity created by an earlier Scheduler import of
 the same file (its _ext). Matching uses _id, never only _no, so hub
 renumbering can't break a saved mapping (4.9)."""
@@ -54,7 +54,7 @@ def save(store, company, pairs):
     this sub's own activities. All checked before anything is saved."""
     mine = set(model.slice_ids(store, company))
     bad = [f"{r} -> {t}" for r, t in pairs.items()
-           if not (str(r).startswith(("msp:", "p6:")) and
+           if not (str(r).startswith(("xmlsched:", "xer:")) and
                    (t == IGNORE or t in mine))]
     if bad:
         raise ValueError("Each row maps to one of " + str(company) +

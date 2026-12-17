@@ -1,10 +1,10 @@
 """Optional connection to another AI service with the user's own key
-(Dec 7, Roger: "talk to you or Grok Bot. Or any AI"). Off by default:
+(Dec 7, Roger: "Or any AI"). Off by default:
 until someone picks "Another AI service" in Review > AI Connection,
 every AI feature stays on the local model and no document text leaves
 the PC.
 
-Most AI services (and AI programs that run on the PC, such as LM Studio)
+Most AI services (and AI programs that run on the PC)
 accept the same chat request: POST <address>/chat/completions with a
 bearer key. So one connection covers them all; the user picks a service
 from PRESETS or types an address, pastes their key and picks a model
@@ -26,6 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .. import extnames
 from .cloud import CloudError
 
 log = logging.getLogger(__name__)
@@ -40,14 +41,8 @@ TEST_TIMEOUT = 30
 
 # (id, what the user sees, address). The address is the part before
 # /chat/completions in each service's own documentation.
-PRESETS = (
-    ("grok", "Grok (xAI)", "https://api.x.ai/v1"),
-    ("openai", "ChatGPT (OpenAI)", "https://api.openai.com/v1"),
-    ("gemini", "Gemini (Google)",
-     "https://generativelanguage.googleapis.com/v1beta/openai"),
-    ("openrouter", "OpenRouter - many AIs with one key",
-     "https://openrouter.ai/api/v1"),
-    ("pc", "An AI program on this PC (LM Studio, ...)",
+PRESETS = extnames.AI_PRESETS + (
+    ("pc", "An AI program on this PC",
      "http://localhost:1234/v1"),
     ("custom", "Another service - type its address", ""),
 )
@@ -255,7 +250,7 @@ def _text_of(reply, host):
 
 
 def complete(prompt, json_mode=False):
-    """One whole reply (what review._ollama returns)."""
+    """One whole reply (what review._localrt returns)."""
     url = check_allowed()
     k, m = key(url), model()
     _need(url, k, m)

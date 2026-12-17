@@ -1,18 +1,18 @@
 """Review > AI Connection: keep the AI on this PC (the default), use
-Claude with your own API key (plan item 7, part 2), or another AI service
-with your own key - Grok, ChatGPT, Gemini, OpenRouter, any address that
+Cloud AI with your own key (plan item 7, part 2), or another AI service
+with your own key - a preset service, any address that
 takes the common chat request, or an AI program on this PC (Dec 7)."""
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog,
                                QDialogButtonBox, QFormLayout, QGroupBox,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QRadioButton, QVBoxLayout)
 
-from .. import policy
+from .. import extnames, policy
 from . import cloud, compat
 
-PRIVACY = ("With Claude on, the AI features send their questions - which "
-           "include text from your documents - to Anthropic over the "
-           "internet, and Anthropic bills your API key. Drawings themselves "
+PRIVACY = ("With Cloud AI on, the AI features send their questions - which "
+           "include text from your documents - to the cloud AI provider over the "
+           "internet, and the cloud AI provider bills your API key. Drawings themselves "
            "aren't sent, only their text. With the local AI, nothing leaves "
            "this PC.")
 PRIVACY_OTHER = ("With another AI service on, the AI features send their "
@@ -36,34 +36,34 @@ class CloudDialog(QDialog):
         self.other_tester = other_tester or compat.test_key
         self.lister = lister or compat.list_models
         lay = QVBoxLayout(self)
-        self.local = QRadioButton("Local AI on this PC (Ollama) - nothing "
+        self.local = QRadioButton("Local AI on this PC (the local AI runtime) - nothing "
                                   "leaves the computer")
-        self.claude = QRadioButton("Claude, with my own API key")
+        self.cloudai = QRadioButton("Cloud AI, with my own API key")
         self.other = QRadioButton("Another AI service, with my own key "
-                                  "(Grok, ChatGPT, Gemini, any other)")
+                                  "(a preset service, any other)")
         grp = QButtonGroup(self)
-        for b in (self.local, self.claude, self.other):
+        for b in (self.local, self.cloudai, self.other):
             grp.addButton(b)
         lay.addWidget(self.local)
-        lay.addWidget(self.claude)
+        lay.addWidget(self.cloudai)
 
-        # -- Claude
-        self.claude_box = QGroupBox("Claude")
-        form = QFormLayout(self.claude_box)
+        # -- Cloud AI
+        self.cloud_box = QGroupBox("Cloud AI")
+        form = QFormLayout(self.cloud_box)
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.Password)
-        self.key.setAccessibleName("Claude API key")
+        self.key.setAccessibleName("Cloud AI API key")
         have = bool(cloud.key())
         self.key.setPlaceholderText("saved (type to replace)" if have else
-                                    "sk-ant-... from console.anthropic.com")
+                                    "from " + extnames.CLOUD_AI_CONSOLE)
         form.addRow("API key:", self.key)
         self.model = QComboBox()
-        self.model.setAccessibleName("Claude model")
+        self.model.setAccessibleName("Cloud AI model")
         for mid, label in cloud.MODELS:
             self.model.addItem(label, mid)
         self.model.setCurrentIndex(max(0, self.model.findData(cloud.model())))
         form.addRow("Model:", self.model)
-        lay.addWidget(self.claude_box)
+        lay.addWidget(self.cloud_box)
 
         # -- another AI service
         lay.addWidget(self.other)
@@ -122,14 +122,14 @@ class CloudDialog(QDialog):
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
 
-        (self.claude if cloud.enabled() else
+        (self.cloudai if cloud.enabled() else
          self.other if compat.enabled() else self.local).setChecked(True)
         blocked = []
         try:
             cloud.check_allowed()
         except cloud.CloudError as e:
-            self.claude.setEnabled(False)
-            blocked.append("Claude: " + str(e))
+            self.cloudai.setEnabled(False)
+            blocked.append("Cloud AI: " + str(e))
         try:
             policy.check("ai")
             policy.check("cloudai")
@@ -139,20 +139,20 @@ class CloudDialog(QDialog):
                 self.other.setEnabled(False)
             blocked.append("Online AI services: " + str(e))
         self.blocked = " ".join(blocked)
-        if not self.claude.isEnabled() and self.claude.isChecked():
+        if not self.cloudai.isEnabled() and self.cloudai.isChecked():
             self.local.setChecked(True)
         if not self.other.isEnabled() and self.other.isChecked():
             self.local.setChecked(True)
         if blocked:
             self.status.setText(self.blocked)
-        for b in (self.claude, self.other):
+        for b in (self.cloudai, self.other):
             b.toggled.connect(self._sync)
         self._sync()
 
     # -- helpers
     def _sync(self):
-        on, oth = self.claude.isChecked(), self.other.isChecked()
-        self.claude_box.setVisible(on)
+        on, oth = self.cloudai.isChecked(), self.other.isChecked()
+        self.cloud_box.setVisible(on)
         self.other_box.setVisible(oth)
         for w in (self.key, self.model):
             w.setEnabled(on)
@@ -222,7 +222,7 @@ class CloudDialog(QDialog):
         if not k:
             self.status.setText("Type the API key first.")
             return False
-        self.status.setText("Asking Claude...")
+        self.status.setText("Asking Cloud AI...")
         try:
             got = self.tester(k, self.model.currentData())
         except cloud.CloudError as e:
@@ -248,9 +248,9 @@ class CloudDialog(QDialog):
         return True
 
     def save(self):
-        if self.claude.isChecked() and not (self._typed_key() or
+        if self.cloudai.isChecked() and not (self._typed_key() or
                                             cloud.key()):
-            self.status.setText("Type your Claude API key, or pick the "
+            self.status.setText("Type your Cloud AI API key, or pick the "
                                 "local AI.")
             return
         if self.other.isChecked():
@@ -273,7 +273,7 @@ class CloudDialog(QDialog):
             cloud.save("other")
             self.accept()
             return
-        cloud.save("claude" if self.claude.isChecked() else "local",
+        cloud.save("cloudai" if self.cloudai.isChecked() else "local",
                    api_key=self._typed_key(),
                    model_id=self.model.currentData())
         self.accept()

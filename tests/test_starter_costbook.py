@@ -1,4 +1,4 @@
-"""The starter cost book (8 states), the default book, and RSMeans import."""
+"""The starter cost book (8 states), the default book, and cost guide import."""
 import csv
 import json
 import os
@@ -9,7 +9,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from app import (annotate, assemblies, assembly_csv, costbook,  # noqa: E402
-                 labor, pricedb, proposal, rsmeans, settings)
+                 labor, pricedb, proposal, costguide, settings)
 from test_gui import ANSWERS, win, qapp                    # noqa: E402,F401
 
 STARTER = os.path.join(costbook.SHIPPED, "QuantiSheet Starter 2026.json")
@@ -18,8 +18,8 @@ STATES = ["South Carolina", "North Carolina", "Florida", "Virginia",
 SOG = "Slab on grade, 4 in, 6x6-W1.4 mesh"
 RAS = "RAS pump"
 
-# made-up lines in the RSMeans export layout (not real RSMeans data)
-SAMPLE = """RSMeans ASSEMBLIES  |  3 assemblies  |  city: National average (1.00)  |  O&P 15%
+# made-up lines in the cost guide export layout (not real cost guide data)
+SAMPLE = """cost guide ASSEMBLIES  |  3 assemblies  |  city: National average (1.00)  |  O&P 15%
 
 == A Substructure - Standard Foundations ==
 A1010 110   Strip footings, 12 x 12 in                    C-14A  LF   M 20.00     L 30.00     E 2.00     TOTAL 52.00      Incl O&P 59.80
@@ -139,47 +139,47 @@ def test_default_book_prices_new_jobs_by_state():
     assert assemblies.rollup(d)[1]["region"] == "Florida"
 
 
-def test_rsmeans_import_catalog_book_and_calibration(tmp_path):
+def test_costguide_import_catalog_book_and_calibration(tmp_path):
     costbook.install_shipped()
     src = tmp_path / "rs.txt"
     src.write_text(SAMPLE, encoding="utf-8")
-    res = rsmeans.import_file(str(src))
+    res = costguide.import_file(str(src))
     assert res["assemblies"] == 3 and res["header"]["op"] == 0.15
     lib = assemblies.library()
-    foot = lib["Strip footings, 12 x 12 in (RSMeans A1010 110)"]
+    foot = lib["Strip footings, 12 x 12 in (cost guide A1010 110)"]
     assert foot["measure"] == "length" and foot["csi"].startswith("03")
     split = lib["Split systems with air cooled condensing units "
-                "(RSMeans D3050 170)"]
+                "(cost guide D3050 170)"]
     assert split["inputs"] == {"T": "tons per item"}
     book = costbook.find(res["book"])
     assert book.get("RSM-A1010-110.1")["material"] == 20
-    nat = rsmeans.national_rate("F-4", book)
+    nat = costguide.national_rate("F-4", book)
     assert book.get("RSM-A1010-110.2")["crew"] == "F-4"
-    m, e, lab = rsmeans.per_unit(foot, book)
+    m, e, lab = costguide.per_unit(foot, book)
     assert (m, e) == (20, 2)
     assert lab == pytest.approx(30 / 1.6, rel=1e-3)
     assert nat > 0
-    # the catalog's RAS pump is calibrated to the RSMeans line
+    # the catalog's RAS pump is calibrated to the cost guide line
     assert any(c[0] == RAS for c in res["calibrated"])
-    m, e, lab = rsmeans.per_unit(lib[RAS], book)
+    m, e, lab = costguide.per_unit(lib[RAS], book)
     assert m + e == pytest.approx(42000) and \
         lab == pytest.approx(16000 / 1.6, rel=1e-3)
     # state labor follows the state's crew rates
-    _, _, lab_sc = rsmeans.per_unit(lib[RAS], book, "South Carolina")
-    _, _, lab_nj = rsmeans.per_unit(lib[RAS], book, "New Jersey")
+    _, _, lab_sc = costguide.per_unit(lib[RAS], book, "South Carolina")
+    _, _, lab_nj = costguide.per_unit(lib[RAS], book, "New Jersey")
     assert lab_sc < lab < lab_nj
     with pytest.raises(ValueError):
-        rsmeans.import_text("nothing here")
-    # importing again (with the RSMeans book as the default) rebuilds the
+        costguide.import_text("nothing here")
+    # importing again (with the cost guide book as the default) rebuilds the
     # same book from the starter prices
     costbook.set_default(book, "Georgia")
-    again = rsmeans.import_file(str(src), make_default=True)
-    assert again["book"] == res["book"] == "RSMeans + QuantiSheet Starter 2026"
+    again = costguide.import_file(str(src), make_default=True)
+    assert again["book"] == res["book"] == "cost guide + QuantiSheet Starter 2026"
     assert settings.get("default_costbook") == {
         "name": res["book"], "region": "Georgia"}
 
 
-def test_cost_book_window_regions_default_and_rsmeans(qapp, win, tmp_path):
+def test_cost_book_window_regions_default_and_costguide(qapp, win, tmp_path):
     from app.estimating_ui import CostBookDialog, LaborDialog
     costbook.install_shipped()
     dlg = CostBookDialog(win._view.doc, win)
@@ -194,7 +194,7 @@ def test_cost_book_window_regions_default_and_rsmeans(qapp, win, tmp_path):
     assert "default book" in dlg.now.text()
     src = tmp_path / "rs.txt"
     src.write_text(SAMPLE, encoding="utf-8")
-    res = dlg._import_rsmeans(str(src))
+    res = dlg._import_costguide(str(src))
     assert res and res["book"] in costbook.list_books()
     lab = LaborDialog(win._view.doc, win)
     ga = costbook.find("QuantiSheet Starter 2026").labor_rates("Georgia")

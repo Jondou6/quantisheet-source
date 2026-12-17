@@ -76,16 +76,16 @@ def summary(snap):
             "hours": {k: str(v) for k, v in sorted(by.items())}}
 
 
-# ---- hh2 (QuantiSheet 1.2, Nov 5) -------------------------------------------
-# hh2 publishes no import format for time, so this is a mapped CSV the
-# client sets up once (service_hh2_time_columns): one row per logged entry,
-# each entry once (orders["hh2_time_sent"]), and a reverse file with the
+# ---- payroll upload (QuantiSheet 1.2, Nov 5) -------------------------------------------
+# payroll upload publishes no import format for time, so this is a mapped CSV the
+# client sets up once (service_payroll_time_columns): one row per logged entry,
+# each entry once (orders["payroll_time_sent"]), and a reverse file with the
 # hours negated. Offline.
 
-HH2_TIME_COLUMNS = ["Employee", "Date", "Job", "Cost Code", "Hours",
+PAYROLL_TIME_COLUMNS = ["Employee", "Date", "Job", "Cost Code", "Hours",
                     "Pay Type", "Note", "Entry ID"]
 TIME_ROUTES = {"backoffice": "QuantiSheet Back Office",
-               "hh2": "hh2 (mapped CSV)"}
+               "payroll": "payroll upload (mapped CSV)"}
 
 
 def time_route():
@@ -93,16 +93,16 @@ def time_route():
     return r if r in TIME_ROUTES else "backoffice"
 
 
-def hh2_time_columns():
-    cols = _setting("service_hh2_time_columns", None) or HH2_TIME_COLUMNS
-    cols = [c for c in cols if c in HH2_TIME_COLUMNS]
-    return cols or list(HH2_TIME_COLUMNS)
+def payroll_time_columns():
+    cols = _setting("service_payroll_time_columns", None) or PAYROLL_TIME_COLUMNS
+    cols = [c for c in cols if c in PAYROLL_TIME_COLUMNS]
+    return cols or list(PAYROLL_TIME_COLUMNS)
 
 
-def hh2_rows(orders, since=None, until=None, again=False):
-    """(rows, held). Entries already in an hh2 file are left out unless
+def payroll_rows(orders, since=None, until=None, again=False):
+    """(rows, held). Entries already in an payroll upload file are left out unless
     again; an entry with no tech or no hours is held back."""
-    done = set(orders.get("hh2_time_sent") or [])
+    done = set(orders.get("payroll_time_sent") or [])
     job = _setting("service_job_number", "SERVICE")
     code = _setting("service_labor_code", "")
     rows, held = [], []
@@ -122,18 +122,18 @@ def hh2_rows(orders, since=None, until=None, again=False):
     return rows, held
 
 
-def hh2_csv(orders, path, since=None, until=None, again=False):
+def payroll_csv(orders, path, since=None, until=None, again=False):
     """Write the mapped CSV and its reverse; mark the entries sent. The
     caller saves the work orders."""
     import csv
     import os
-    from . import sage_ar
-    rows, held = hh2_rows(orders, since, until, again)
+    from . import acct_ar
+    rows, held = payroll_rows(orders, since, until, again)
     if not rows:
-        raise ValueError("Nothing to send to hh2: " + ("; ".join(
+        raise ValueError("Nothing to send to payroll upload: " + ("; ".join(
             f"{d} {t}: {w}" for d, t, w in held) or "every hour in that "
-            "week is already in an hh2 file."))
-    cols = hh2_time_columns()
+            "week is already in an payroll upload file."))
+    cols = payroll_time_columns()
     base, ext = os.path.splitext(path)
     rev = f"{base} (reverse){ext or '.csv'}"
     for p, sign in ((path, 1), (rev, -1)):
@@ -146,9 +146,9 @@ def hh2_csv(orders, path, since=None, until=None, again=False):
                     v = r[c]
                     if c == "Hours" and sign < 0:
                         v = str(-dmoney.D(v))
-                    vals.append(sage_ar._clean(v))
+                    vals.append(acct_ar._clean(v))
                 w.writerow(vals)
-    orders.setdefault("hh2_time_sent", []).extend(r["Entry ID"]
+    orders.setdefault("payroll_time_sent", []).extend(r["Entry ID"]
                                                    for r in rows)
     return {"file": path, "reverse": rev, "entries": len(rows),
             "held": held}

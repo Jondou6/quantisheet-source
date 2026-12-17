@@ -1,7 +1,8 @@
-"""Refuses QuickBooks company files on every import and export path.
+"""Refuses Accounting company files on every import and export path.
 
 Back Office never reads or writes .QBW/.QBB/.QBM/.QBX company files and
-uses no Intuit API: the user exports from QuickBooks with QuickBooks' own
+uses no accounting program's API: the user exports with the accounting
+program's own
 export (IIF or Export data files) and Back Office reads that file.
 """
 from __future__ import annotations
@@ -9,10 +10,11 @@ from __future__ import annotations
 import os
 
 COMPANY_EXTS = (".qbw", ".qbb", ".qbm", ".qbx", ".qbw.tlg", ".qbw.nd")
-MESSAGE = ("QuantiSheet does not open QuickBooks company files; export IIF "
-           "or Export data files from QuickBooks first")
-TRADEMARK_NOTICE = ("QuickBooks is a trademark of Intuit Inc. QuantiSheet is "
-                    "not affiliated with or endorsed by Intuit.")
+MESSAGE = ("QuantiSheet does not open Accounting company files; export IIF "
+           "or Export data files from Accounting first")
+TRADEMARK_NOTICE = ("QuantiSheet is not affiliated with or endorsed by the "
+                    "makers of the accounting programs it exchanges files "
+                    "with.")
 
 
 class CompanyFileError(ValueError):
@@ -77,7 +79,7 @@ def safe_path(folder, name, subdir="") -> str:
 
 
 def write_target(path) -> str:
-    """Every user-chosen output file goes through here: never a QuickBooks
+    """Every user-chosen output file goes through here: never a Accounting
     company file, never QuantiSheet's settings folder."""
     from . import settings
     refuse_company_file(path)
@@ -98,3 +100,20 @@ def safe_cell(v):
 
 def safe_row(row):
     return [safe_cell(v) for v in row]
+
+
+def local_picture(p) -> str:
+    """`p` when it is a picture file on this computer, else "". A network
+    path (two backslashes, //server, \\\\?\\UNC, file:// or a URL) is never
+    opened, not even checked: Windows would send the user's sign-in to that
+    server (Dec 12 audit; the same rule as the main program's safeio)."""
+    t = str(p or "").strip()
+    norm = t.replace("/", "\\")
+    if not t or norm.startswith("\\\\") or norm.lower().startswith("\\??\\") \
+            or "://" in t or t.lower().startswith("file:") or \
+            (len(t) > 1 and t[1] == ":" and t[0] in "\\/"):
+        return ""
+    try:
+        return t if os.path.isfile(t) else ""
+    except (OSError, ValueError):
+        return ""

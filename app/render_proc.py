@@ -179,13 +179,27 @@ def _serve(conn):                                   # runs in the child
         while len(docs) > 4:
             gone, (old, _) = docs.popitem(last=False)
             old.close()
+            # its display lists go with it (Dec 11 audit: they were left
+            # behind, holding a closed document's pages)
+            for k in [k for k in lists if k[0] == gone]:
+                del lists[k]
             for k in [k for k in texts if k[0] == gone]:
                 del texts[k]
         return doc, stamp
 
     inbox = deque()
-    cancelled = set()
+    # ids cancelled before they were served, oldest first. Past 5000 the
+    # oldest go (Dec 11 audit: it used to clear them all, so a render
+    # cancelled just then ran anyway)
+    cancelled = OrderedDict()
     texts = {}            # (path, stamp, page) -> {"text":, "label":}
+
+    def cancel(ids):
+        for i in ids:
+            cancelled[i] = None
+            cancelled.move_to_end(i)
+        while len(cancelled) > 5000:
+            cancelled.popitem(last=False)
 
     def drain():
         """Read what has already arrived, so a cancel that came in behind
@@ -193,9 +207,7 @@ def _serve(conn):                                   # runs in the child
         while conn.poll():
             m = conn.recv()
             if m and m[0] == "cancel":
-                cancelled.update(m[1])
-                if len(cancelled) > 5000:      # ids already answered
-                    cancelled.clear()
+                cancel(m[1])
             else:
                 inbox.append(m)
 
@@ -206,12 +218,10 @@ def _serve(conn):                                   # runs in the child
         except (EOFError, OSError):
             return
         if msg and msg[0] == "cancel":
-            cancelled.update(msg[1])
-            if len(cancelled) > 5000:          # ids already answered
-                cancelled.clear()
+            cancel(msg[1])
             continue
         if msg and len(msg) > 1 and msg[1] in cancelled:
-            cancelled.discard(msg[1])          # nobody wants it: skip it
+            cancelled.pop(msg[1], None)        # nobody wants it: skip it
             continue
         if not msg or msg[0] == "stop":
             return

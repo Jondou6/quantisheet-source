@@ -1,6 +1,6 @@
 """Chief's v18-v22 wired in: personal invites and follow-ups sent only from
 the Bids@ mailbox, the addendum "what changed" draft, sub proposal PDFs and
-plug suggestions in Bid Leveling, and the Civil > Export to HeavyBid."""
+plug suggestions in Bid Leveling, and the Civil > Export to Civil Estimating."""
 import datetime as dt
 import os
 
@@ -119,9 +119,9 @@ def test_addendum_draft_from_the_revised_pdf(monkeypatch, tmp_path):
     assert actions._addendum_draft(ctx, {}, None, "2") == ""
 
 
-def test_heavybid_export_from_civil(win, tmp_path):
+def test_civilest_export_from_civil(win, tmp_path):
     from test_civil_export import _result
-    out = win.export_heavybid(folder=str(tmp_path / "hb"), soil="B",
+    out = win.export_civilest(folder=str(tmp_path / "hb"), soil="B",
                               result=_result(), ask=False)
     for k in ("biditems", "activities", "resources"):
         assert os.path.isfile(out[k]) and out[k].endswith(".xlsx")

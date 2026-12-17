@@ -1,6 +1,6 @@
 """The only way Back Office talks to an AI model (P3-01, P3-05, P3-06;
-decision 14 = A): a model server on this PC - Ollama by default, or another
-localhost runtime with an OpenAI-compatible API - with the model the user
+decision 14 = A): a model server on this PC - the local AI runtime by default, or another
+localhost runtime with an chat-completions API - with the model the user
 picked in Settings > AI. No cloud AI, no other address.
 
 Transport rules:
@@ -31,7 +31,16 @@ import urllib.request
 from . import aiguard, settings
 
 DEFAULT_URL = "http://localhost:11434"     # same default QuantiSheet uses
-APIS = {"ollama": "Ollama", "openai": "OpenAI-compatible (localhost)"}
+APIS = {"localrt": "the local AI runtime",
+        "chatcompat": "chat-completions (localhost)"}
+
+
+def _api(v):
+    """The runtime type, with the names saved before Dec 12 carried over
+    (extnames.py keeps them)."""
+    from . import extnames
+    v = extnames.LEGACY_AI_API.get(v, v)
+    return v if v in APIS else "localrt"
 TIMEOUT = 30
 TAGS_TIMEOUT = 3
 LOCAL_NAMES = {"localhost"}
@@ -78,7 +87,7 @@ def check_local(url: str) -> str:
 def config() -> dict:
     return {"url": settings.get("ai_url") or DEFAULT_URL,
             "model": settings.get("ai_model") or "",
-            "api": settings.get("ai_api") or "ollama",
+            "api": _api(settings.get("ai_api") or "localrt"),
             "threshold": str(settings.get("ai_threshold") or "0.80")}
 
 
@@ -148,7 +157,7 @@ class Client:
         return out
 
     def _models_raw(self) -> list[dict]:
-        if self.api == "openai":
+        if self.api == "chatcompat":
             return [{"name": m.get("id", ""), "digest": "", "details": {}}
                     for m in self._request("/v1/models", timeout=TAGS_TIMEOUT
                                            ).get("data", [])]
@@ -216,7 +225,7 @@ class Client:
         msgs = [{"role": "system", "content": system},
                 {"role": "user", "content": user}]
         self.calls += 1
-        if self.api == "openai":
+        if self.api == "chatcompat":
             body = {"model": self.model, "temperature": 0, "messages": msgs}
             if json_reply:
                 body["response_format"] = {"type": "json_object"}

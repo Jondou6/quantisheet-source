@@ -1,0 +1,15 @@
+{
+ "version": 1,
+ "about": [
+  "Explicit map from QuantiSheet AI Takeoff result lines to the hand takeoff of Raleigh NC Fire Station No. 15 (the estimate workbook, read by tools/aiken_eval.py --set raleigh). Same rules and format as tools/aiken_map.json.",
+  "The human takeoff is the estimate workbook itself (layout estimate): each quantity row of the sheets below is one item, group R<sheet initials><Excel row>, e.g. RNFS214. Quantities only: the rate and cost columns are never read, and lump-sum rows are left out.",
+  "v1 (Dec 17): empty start. Rules are added from the first run's ai_lines.csv against score_items.csv."
+ ],
+ "layout": "estimate",
+ "sheets": ["NEW FIRE STATION", "EXISTING FIRE STATION", "PARKING LOT RECONFIGURATION"],
+ "groups": {},
+ "rules": [],
+ "info": [],
+ "checks": [],
+ "regroup": {}
+}

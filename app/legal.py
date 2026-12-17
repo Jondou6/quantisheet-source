@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog,
                                QHBoxLayout, QLabel, QPushButton, QTabWidget,
                                QTextBrowser, QVBoxLayout)
 
-from . import settings, version_label
+from . import extnames, settings, version_label
 
 PUBLISHER = {
     "name": "QuantiSheet",                 # the name on the installers
@@ -106,7 +106,7 @@ you may not remove the notices in the program.</p>
 <p>Your drawings, documents, takeoff, estimates and project records belong
 to you. QuantiSheet keeps them on your computer, in your files, and on any
 server or service you choose to send them to (for example your office's
-QuantiLink or relay server, Dropbox or DocuSign). We do not receive them.
+QuantiLink or relay server, Dropbox or the signature service). We do not receive them.
 See Privacy for exactly what leaves your computer and when.</p>
 
 <h3>3. Quantities, estimates and automatic tools</h3>
@@ -151,7 +151,8 @@ qualified professional check them.</p>
 
 <h3>6. Services that are not ours</h3>
 <p>Some features use services run by others, only when you use them:
-Dropbox, DocuSign, parcel carriers, weather and government data
+Dropbox, the signature service, GC Portal, Model Cloud, Chat A, Chat B and
+Chat C (Team Chat), parcel carriers, weather and government data
 services, a signature timestamp server if you set one, and the servers
 your own office runs (QuantiLink, the collaboration relay, an AI server).
 Those services have their own terms and privacy rules, can change or
@@ -241,22 +242,22 @@ work.</p>
 and in the folders you choose).</li>
 <li>Settings, recent files, AutoSave recovery copies and the price database
 (in {html_escape(settings.DIR)}).</li>
-<li>AI features use a model running on this computer (Ollama); nothing is
+<li>AI features use a model running on this computer (the local AI runtime); nothing is
 sent to an outside AI service. Your IT department can point QuantiSheet at
-an Ollama server on another computer (the AIHost setting); then the text
+an local AI runtime server on another computer (the AIHost setting); then the text
 the AI reads goes to that server.</li>
-<li><b>Claude with your own key</b>: off unless you turn it on in Review
-&gt; AI Connection and type your own Anthropic API key. Then the AI
+<li><b>Cloud AI with your own key</b>: off unless you turn it on in Review
+&gt; AI Connection and type your own Cloud AI API key. Then the AI
 features send what they ask, including the document text they read, to
-Anthropic's API (api.anthropic.com) over HTTPS instead of the local model,
-under your Anthropic account and its terms. The key is kept on this
+the Cloud AI provider's API ({extnames.CLOUD_AI_HOST}) over HTTPS instead
+of the local model, under your account with that provider and its terms. The key is kept on this
 computer, encrypted by the computer's own key store (Windows' encryption,
 the macOS Keychain or the Linux keyring); on a computer with none of these,
 the AI Connection window says before you save that the key will be kept
 unencrypted in QuantiSheet's settings file.</li>
 <li><b>Another AI service with your own key</b>: off unless you turn it
-on in Review &gt; AI Connection, pick a service (Grok, ChatGPT, Gemini,
-OpenRouter or any address you type) and type your own key for it. Then
+on in Review &gt; AI Connection, pick a service (a preset service,
+Preset D or any address you type) and type your own key for it. Then
 the AI features send what they ask, including the document text they
 read, to that service over HTTPS instead of the local model, under your
 account with that service and its terms. Each service's key is kept on
@@ -300,8 +301,8 @@ until the link ends.</li>
 Back Office self-service server, Publish and Pull send employee details
 to it and bring requests and time punches back, only when someone clicks
 them. Whoever runs that server holds that data.</li>
-<li><b>DocuSign</b>: documents you choose to send with DocuSign go to
-DocuSign under its own terms.</li>
+<li><b>the signature service</b>: documents you choose to send with the signature service go to
+the signature service under its own terms.</li>
 <li><b>Signature timestamps</b>: off unless a timestamp server has been
 set for QuantiSheet. When one is set, signing a PDF sends that server a
 fingerprint
@@ -320,6 +321,29 @@ Owner Report fetches the weather and forecast (Open-Meteo) by itself when
 the project has a location set.</li>
 <li><b>Dropbox</b>: files you choose to send to or bring in from Dropbox go
 through your own Dropbox account, under Dropbox's terms.</li>
+<li><b>GC Portal</b> (Project &gt; GC Portal Link, only after you sign in): the
+RFIs, pay applications and bid PDFs you choose to send go into the GC Portal
+project you pick, through your own GC Portal sign-in, under the GC Portal's terms.
+Your sign-in is kept encrypted on this computer.</li>
+<li><b>Model Cloud</b> (Project &gt; Model Cloud Link, only after you
+sign in): the RFIs, submittal packages, pay applications and bid PDFs you
+choose to send go into the Model Cloud project you pick, through your own
+Model Cloud sign-in, under the Model Cloud's terms. The same sign-in reads your
+Bid Network Bid Board when you choose Sync in the Bid Board; nothing is
+sent to Bid Network. Your sign-in is kept encrypted on this
+computer.</li>
+<li><b>Team Chat</b> (Project &gt; Team Chat, only after you paste a
+channel's incoming webhook): the job updates that channel asked for (RFIs,
+submittals, punch items, daily logs, change events, bid results, addenda
+and a morning summary, with the job's and people's names in them) go from
+this computer straight to that team chat
+channel, under that service's terms. The webhook address is kept
+encrypted on this computer; on the web it stays in your browser.</li>
+<li><b>Bid invitations</b> sent from a project shared through your own
+relay carry a small picture that tells your relay when the email was
+opened, and the relay notes which bid files each invited company
+downloads. This goes only to your own relay (Project &gt; Track When Bid
+Invitations Are Opened turns the picture off).</li>
 <li><b>OneDrive, SharePoint and Google Drive</b> (File &gt; Copies &amp;
 Cloud, only after your company sets its own app ID and you sign in): files
 you choose to open from or save to them go through your own Microsoft or
@@ -331,19 +355,24 @@ government services (USGS, Census, FEMA, U.S. Fish and Wildlife).</li>
 <li><b>Package status</b> (Package Tracker &gt; Check Status, only with a
 carrier's keys you entered) sends just the tracking number to that
 carrier (UPS, FedEx, USPS or DHL).</li>
-<li><b>Procore link</b> (Project Center &gt; Procore Sign-In and Sync, only
-with your company's own Procore app keys and after you sign in) reads the
-RFIs and Submittals of the project you pick from Procore. It sends your
-sign-in to Procore and nothing from your drawings or estimates, and
+<li><b>GC Portal Sign-In and Sync</b> (Project Center, only with your
+company's own GC Portal app keys and after you sign in) reads the RFIs and
+Submittals of the project you pick from the GC Portal. It sends your
+sign-in to the GC Portal and nothing from your drawings or estimates, and
 writes nothing there.</li>
 <li><b>Accounting and supplier links</b> (Project Center &gt; Accounting
-Link for QuickBooks Online and Acumatica; Estimating Tools &gt; Live
+Link for Books Online, Xero and Acumatica; Estimating Tools &gt; Live
 Supplier Prices for ABC Supply; only with your company's own keys or
 sign-in for that service) read the costs of the job you pick, your item
 costs, and your own prices for the items you ask about. They send your
 sign-in and the item numbers you price to that service and nothing from
-your drawings or estimates, and write nothing there. Reading Sage 300 CRE
-happens on your PC and uses no internet.</li>
+your drawings or estimates, and write nothing there. Reading the job cost
+program and a Gusto payroll report file happens on your PC and uses no
+internet.</li>
+<li><b>Leads and homeowner packets</b> (Leads &amp; Homeowners) are kept on
+this computer, or in the browser's own storage on the web. A homeowner
+packet is a file you send yourself; the replies come back as files.
+QuantiSheet sends nothing and has no server for them.</li>
 <li><b>Links that open your web browser</b> (videos, code references,
 carrier tracking pages, permit offices, the source code) take you to
 those websites, which have their own privacy rules.</li>
@@ -356,16 +385,28 @@ network paths taken out. Nothing goes until you click Send; the drawing
 itself goes only if you tick "Attach this drawing".</li>
 </ul>
 <p><b>Crash and freeze records</b> are written to your own data folder so
-the next start can offer a report. They are never sent by themselves.</p>
+the next start can offer a report.</p>
+<p><b>Error reports and usage statistics</b>: on its first start
+QuantiSheet asks about each, and nothing is sent before you choose. Change
+either at any time on the Help menu. <b>Send Error Reports
+Automatically</b>: after an error QuantiSheet sends a short report - what
+happened, the QuantiSheet and system versions, and where in the program
+the error was - to our error tracker (Sentry, in the United States).
+<b>Share Anonymous Usage Statistics</b>: the names of the menu commands
+you use, the QuantiSheet and system versions and a random number made for
+this copy go to our statistics service (PostHog, in the United States),
+which is told not to work out a place from your internet address. Neither
+sends drawings, job files, file or folder names, anything you type,
+prices, email addresses, your name, your computer's name or the log.</p>
 <p><b>Backups</b> made with Tools &gt; Back Up My QuantiSheet Data (and the
 daily copy in Documents\\QuantiSheet Backups) hold your settings,
 signing key, carrier keys and Back Office data. They stay where they are
 saved; keep them somewhere private.</p>
 {_updates_html()}
-<p>IT can turn off the weather, site lookups, price indexes, DocuSign,
-Dropbox, the other cloud drives, Send with QuantiLink, package status and automatic error reports
+<p>IT can turn off the weather, site lookups, price indexes, the signature service,
+Dropbox, the other cloud drives, GC Portal Link, Model Cloud Link, Team Chat, Send with QuantiLink, package status, automatic error reports and usage statistics
 for everyone, each by its own setting or all at once (the OfflineMode
-setting){_updates_it()}, the AI features (DisableAI) and Claude or
+setting){_updates_it()}, the AI features (DisableAI) and Cloud AI or
 another AI service with your own key (DisableCloudAI).</p>
 <h3>Deleting your data</h3>
 <p>Your drawings and job folders are yours and stay where you put them.
@@ -401,13 +442,10 @@ def _updates_html():
                 "click Update now; QuantiSheet then closes, updates and "
                 "opens again by itself. Turn it off "
                 "with Help &gt; Check for Updates Automatically.</p>"
-                "<p><b>Error reports (team copy)</b>: off unless you turn "
-                "on Help &gt; Send Error Reports Automatically. When on, "
-                "after an error QuantiSheet sends a short report: what "
-                "happened, the QuantiSheet and Windows versions, and where "
-                "in the program the error was. It never sends drawings, "
-                "job files, file or folder names, prices, email addresses "
-                "or the log.</p>")
+                "<p><b>Error reports (team copy)</b>: when Help &gt; Send "
+                "Error Reports Automatically is on, the team copy also "
+                "sends the same short report to the QuantiSheet team's "
+                "own receiver.</p>")
     if betalicense.is_linux():
         return ("<p><b>Updates</b>: this copy never checks for, downloads "
                 "or installs updates. To update, download the newer "
@@ -466,7 +504,7 @@ THIRD_PARTY = [
      "keychain"),
     ("Tesseract OCR (optional)", "Apache 2.0", "Making scans searchable"),
     ("Ghostscript (optional)", "GNU AGPL v3", "PDF/A conversion"),
-    ("Ollama and Llama 3.2 (optional)", "MIT; Llama 3.2 Community "
+    ("the local AI runtime and Llama 3.2 (optional)", "MIT; Llama 3.2 Community "
      "License", "Local AI features"),
     ("Liberation Sans 2.1.5 (Red Hat; Arimo digitized data, Google)",
      "SIL Open Font License 1.1 (text in app/data/fonts/OFL.txt)",

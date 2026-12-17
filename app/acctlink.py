@@ -2,12 +2,12 @@
 
 The links (each reads only; nothing is written to the other program):
 
-  acct_qbo.py        QuickBooks Online   your own free Intuit app keys
+  acct_books.py      Books Online        your own free app keys
   acct_acumatica.py  Acumatica           your own site and sign-in
-  acct_sage300.py    Sage 300 CRE        read on this PC (Windows only)
+  acct_jobcost.py    Job Cost            read on this PC (Windows only)
   supplier_abc.py    ABC Supply          your own free ABC Supply keys
 
-Why your own keys: like the Procore link (procore_api.py), a sign-in
+Why your own keys: like the GC Portal link (gcportal_live.py), a sign-in
 secret can't ship inside a program whose source is public, and none of
 these services charge a company for keys to its own data. Keys stay on
 this computer, encrypted for this user (secretstore), and are never

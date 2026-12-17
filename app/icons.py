@@ -194,6 +194,7 @@ _P = {
     "truck": '<path d="M2 6h12v10H2z"/><path d="M14 10h4l3 3v3h-7"/><circle A cx="6" cy="18" r="2"/><circle A cx="17" cy="18" r="2"/>',
     "people": '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0"/><path A d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 4 6"/>',
     "mail": '<rect x="2" y="5" width="20" height="14" rx="2"/><path A d="m2 7 10 6 10-6"/>',
+    "chat": '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path A d="M7 9h10M7 13h6"/>',
     "sync": '<path d="M20 11A8 8 0 0 0 6 6.3L4 8"/><path d="M4 4v4h4"/><path A d="M4 13a8 8 0 0 0 14 4.7l2-1.7M20 20v-4h-4"/>',
     "photo": '<rect x="3" y="4" width="18" height="16" rx="2"/><circle A cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
     "attach": '<path A d="M21 11.5 12.5 20a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 17.7a1.7 1.7 0 0 1-2.4-2.4L15.5 7.6"/>',

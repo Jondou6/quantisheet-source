@@ -549,7 +549,7 @@ class RecoveryDialog(QDialog):
         self._offer_suggest(msg)
 
     def _offer_suggest(self, msg):
-        """The AI couldn't answer (Ollama down, model error): offer the
+        """The AI couldn't answer (the local AI runtime down, model error): offer the
         built-in Suggest Steps instead. Returns True when it ran."""
         box = QMessageBox(QMessageBox.Warning, "AI Helper",
                           f"The AI helper couldn't answer:\n{msg}",

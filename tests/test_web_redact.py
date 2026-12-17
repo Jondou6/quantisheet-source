@@ -9,7 +9,7 @@ import time
 import fitz
 import pytest
 
-from app import acrobat, redaction, webredact
+from app import pdfcore, redaction, webredact
 
 SECRET = "48250"
 
@@ -99,7 +99,7 @@ def test_search_boxes_sit_on_the_words_on_a_rotated_page():
         p.insert_text((100, 200), "HELLO SECRET", fontsize=20)
         d[0].set_rotation(rot)
         word = d[0].search_for("SECRET")[0]
-        (pno, r), = acrobat.find_for_redaction(d, text="SECRET")
+        (pno, r), = pdfcore.find_for_redaction(d, text="SECRET")
         assert pno == 0 and r.contains(fitz.Point((word.x0 + word.x1) / 2,
                                                   (word.y0 + word.y1) / 2))
 
@@ -131,7 +131,7 @@ def test_patterns_are_the_desktops(tmp_path):
     src = str(tmp_path / "p.pdf")
     d.save(src)
     n = {k: len(webredact.find(src, kind=k)["hits"])
-         for k in acrobat.PATTERNS}
+         for k in pdfcore.PATTERNS}
     assert n == {"Phone numbers": 1, "Email addresses": 1, "SSNs": 1,
                  "Credit card numbers": 1, "Dates": 1}
     assert webredact.KINDS[0] == "Words or phrases"

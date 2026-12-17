@@ -23,6 +23,11 @@ hidden += collect_submodules("ezdxf")      # DXF import/export
 hidden += collect_submodules("pptx")       # PowerPoint export
 hidden += collect_submodules("modulor")    # Generate Set drawing kernel
 hidden += collect_submodules("shapely")    # envelope / site takeoff geometry
+# the Cloud AI package is imported by name (app/ai/cloud.py), so PyInstaller
+# can't see it: its name comes from app/extnames.py
+sys.path.insert(0, ROOT)
+from app import extnames as _ext                     # noqa: E402
+hidden += collect_submodules(_ext.CLOUD_AI_SDK)
 hidden += ["manifold3d"]
 # app/latedrop.py needs win32com.shell and win32com.server: the build
 # finds them through app's own imports (checked in the 1.1.46 build)
@@ -73,8 +78,8 @@ if os.path.exists(os.path.join(ROOT, "icon.ico")):  # sharp taskbar icon
     datas += [(os.path.join(ROOT, "icon.ico"), ".")]
 datas += [(os.path.join(ROOT, "app", "data"), os.path.join("app", "data"))]
 
-# research briefs, reviews, notes for Claude, private/ and Xactimate /
-# SageSure / EagleView material must never ship (review 0.12.35 #21):
+# research briefs, reviews, developer notes, private/ and claims-program /
+# roof-report material (tools/ship_check.py lists it) must never ship (review 0.12.35 #21):
 # stop the build if any is in what this spec packages
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import ship_check                                    # noqa: E402
@@ -104,7 +109,7 @@ elif not os.path.exists(icon_file):
 a = Analysis(
     [os.path.join(ROOT, "quantisheet.py")],
     pathex=[ROOT],
-    # manifold3d's wheel carries its own MSVC runtime DLL (Grok M11)
+    # manifold3d's wheel carries its own MSVC runtime DLL (review M11)
     binaries=(collect_dynamic_libs("manifold3d")
               + collect_dynamic_libs("espeakng_loader")),   # Lily
     datas=datas,

@@ -151,7 +151,7 @@ def test_finding_needs_no_model(win, tmp_path):
             return 0
 
     def broken(prompt):
-        raise RuntimeError("Can't reach Ollama")
+        raise RuntimeError("Can't reach the local AI runtime")
     win.ai_find_rfis(spec_path="", ask=broken, wait=True, dialog=Fake)
     assert seen["n"] >= 3 and seen["note"] == ""      # NW-19 grouping
 

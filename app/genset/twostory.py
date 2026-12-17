@@ -1,6 +1,6 @@
 """Two-story houses (0.12.17): a center stair hall on both floors.
 
-Decisions (Claude, Oct 19 - Jon to confirm; see docs/GENSET_NOTES.md):
+Decisions (Oct 19 - Jon to confirm; see docs/GENSET_NOTES.md):
   * Up to two stories, houses only. Two-story office or retail needs a
     second exit stair and usually an elevator - drawn as one story, with
     a warning.
@@ -186,7 +186,7 @@ def center_hall(order, W, D, t, level_no, stair=None, mirror=False):
                 continue
             col = _stack(bs, x0, x1, y0i, y1i, hall_x)
             if col is None:          # this order doesn't fit: try the next
-                continue             # (Venice review S2: it gave up here)
+                continue             # (review S2: it gave up here)
             if stair and stair[0] == side:
                 sy0, sy1 = stair[1]
                 if any(max(min(y2, sy0) - y, y2 - max(y, sy1)) < DOOR_FREE

@@ -52,9 +52,9 @@ def _quarter_books(o, job):
 
 
 def test_6_1_this_quarters_pl_equals_the_report_to_the_cent(full, job,
-                                                             fake_ollama):
+                                                             fake_localrt):
     _quarter_books(full, job)
-    fake_ollama.reply = router({"p&l": {"tool": "pl",
+    fake_localrt.reply = router({"p&l": {"tool": "pl",
                                         "period": "this quarter"}})
     a = assistant.ask(full, "Pull this quarter's P&L")
     assert a["tool"] == "pl" and a["routed_by"] == "local model"
@@ -100,9 +100,9 @@ RECAT = {"recategorize": {"tool": "recategorize", "payee": "Example Lumber",
 
 
 def test_6_2_recategorize_october_lines_preview_apply_one_undo(full,
-                                                               fake_ollama):
+                                                               fake_localrt):
     b, ids = _lumber(full)
-    fake_ollama.reply = router(RECAT)
+    fake_localrt.reply = router(RECAT)
     tb0 = ledger.trial_balance(full)
     a = assistant.ask(full, "Recategorize all October Example Lumber lines "
                             "to Job cost - Material")
@@ -134,9 +134,9 @@ def test_6_2_recategorize_october_lines_preview_apply_one_undo(full,
     assert "assistant applied" in acts and "assistant undone" in acts
 
 
-def test_6_2_the_correction_feeds_similarity(full, fake_ollama):
+def test_6_2_the_correction_feeds_similarity(full, fake_localrt):
     b, ids = _lumber(full)
-    fake_ollama.reply = router(RECAT)
+    fake_localrt.reply = router(RECAT)
     actions.apply(full, assistant.ask(
         full, "Recategorize all October Example Lumber lines to Job cost - "
               "Material")["action_id"])
@@ -145,14 +145,14 @@ def test_6_2_the_correction_feeds_similarity(full, fake_ollama):
                              fmt="csv")
     new = [ln for ln in banking.review_queue(full, b)
            if ln["status"] in ("New", "Suggested")][0]
-    calls = len(fake_ollama.chats())
+    calls = len(fake_localrt.chats())
     s = aicat.suggest_line(full, new["id"])
-    assert s["layer"] == "similar" and len(fake_ollama.chats()) == calls
+    assert s["layer"] == "similar" and len(fake_localrt.chats()) == calls
     assert ledger.account(full, s["account_id"])["number"] == "5020"
 
 
-def test_6_2_drafted_journal_entry_posts_only_on_apply(full, fake_ollama):
-    fake_ollama.reply = router({"journal": {
+def test_6_2_drafted_journal_entry_posts_only_on_apply(full, fake_localrt):
+    fake_localrt.reply = router({"journal": {
         "tool": "journal", "date": "2026-10-15", "amount": "250.00",
         "debit_account": "6050", "credit_account": "2800",
         "memo": "October accounting fee"}})
@@ -171,8 +171,8 @@ def test_6_2_drafted_journal_entry_posts_only_on_apply(full, fake_ollama):
     assert ledger.balance(full, "6050") == 0
 
 
-def test_6_2_add_rule_is_a_proposal(full, fake_ollama):
-    fake_ollama.reply = router({"rule": {"tool": "add_rule",
+def test_6_2_add_rule_is_a_proposal(full, fake_localrt):
+    fake_localrt.reply = router({"rule": {"tool": "add_rule",
                                          "text": "EXAMPLE FUEL",
                                          "account": "6040"}})
     a = assistant.ask(full, "Add a rule: Example Fuel goes to vehicles")
@@ -206,9 +206,9 @@ def test_6_3_model_stopped_unavailable_and_reports_still_run(full, job):
         "unavailable"
 
 
-def test_model_never_supplies_numbers(office, job, fake_ollama):
+def test_model_never_supplies_numbers(office, job, fake_localrt):
     _costs(office, job)
-    fake_ollama.reply = lambda body: {
+    fake_localrt.reply = lambda body: {
         "tool": "job_cost", "job": "2611", "cost_code": "concrete",
         "period": "last month", "answer": "$999,999.00"}
     a = assistant.ask(office, "How did the clinic's concrete go in money "
@@ -220,18 +220,18 @@ def test_model_never_supplies_numbers(office, job, fake_ollama):
 
 
 def test_personal_data_questions_declined_before_any_model(office, job,
-                                                           fake_ollama):
+                                                           fake_localrt):
     for q in ("What is Hana Reyes's SSN?", "Show M. Chen's bank account",
               "What's the pay rate for J. Ruiz?", "date of birth of T. Okafor"):
         a = assistant.ask(office, q)
         assert a["tool"] == "declined"
         assert "personal or pay data" in a["text"]
-    assert fake_ollama.chats() == []
+    assert fake_localrt.chats() == []
 
 
 def test_unknown_tool_no_keyword_fallback_and_rights_kept(office, job,
-                                                          fake_ollama):
-    fake_ollama.reply = lambda body: {"tool": "delete_everything"}
+                                                          fake_localrt):
+    fake_localrt.reply = lambda body: {"tool": "delete_everything"}
     a = assistant.ask(office, "What do we owe vendors?")
     assert a["tool"] == "" and "couldn't match" in a["text"]
     assert "search" in a and not re.search(r"\$\d", a["text"])
@@ -240,22 +240,22 @@ def test_unknown_tool_no_keyword_fallback_and_rights_kept(office, job,
         assistant.ask(office, "What do we owe vendors?")
 
 
-def test_typed_ssn_is_scrubbed_before_logging(office, fake_ollama):
-    fake_ollama.reply = lambda body: {"tool": ""}
+def test_typed_ssn_is_scrubbed_before_logging(office, fake_localrt):
+    fake_localrt.reply = lambda body: {"tool": ""}
     a = assistant.ask(office, "Who is 900-00-0001 and 000099990001?")
     q = office.db.get("ai_actions", a["question_id"])
     assert "900-00-0001" not in q["question"]
     assert "000099990001" not in q["question"]
     assert "[id]" in q["question"]
-    assert "900-00-0001" not in fake_ollama.sent_text()
+    assert "900-00-0001" not in fake_localrt.sent_text()
     localai.configure(model="")
     a = assistant.ask(office, "find 900-00-0001")
     assert "900-00-0001" not in office.db.get("ai_actions",
                                                a["question_id"])["question"]
 
 
-def test_bad_model_values_are_an_answer_not_a_crash(office, fake_ollama):
-    fake_ollama.reply = lambda body: {"tool": "recode_time", "hours": "abc",
+def test_bad_model_values_are_an_answer_not_a_crash(office, fake_localrt):
+    fake_localrt.reply = lambda body: {"tool": "recode_time", "hours": "abc",
                                       "from_code": "03-3000",
                                       "to_code": "03-2000",
                                       "worker": "[person]",
@@ -268,7 +268,7 @@ def test_bad_model_values_are_an_answer_not_a_crash(office, fake_ollama):
     a = assistant.ask(office, "Recode 4 h from 03-3000 to 03-2000 for "
                               "M. Chen on 2026-10-19")
     assert a["tool"] == "recode_time" and "action_id" not in a
-    fake_ollama.reply = lambda body: {"tool": "journal", "amount": "1e999x",
+    fake_localrt.reply = lambda body: {"tool": "journal", "amount": "1e999x",
                                       "debit_account": "6050",
                                       "credit_account": "2800"}
     a = assistant.ask(office, "draft an entry")

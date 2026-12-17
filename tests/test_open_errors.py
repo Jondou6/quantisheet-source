@@ -1,4 +1,4 @@
-"""Venice #9/#10 (Nov 4): plain reasons when a file won't open, and a
+"""review #9/#10 (Nov 4): plain reasons when a file won't open, and a
 repair pass that writes a cleaned copy (the original is never changed)."""
 import errno
 import os
@@ -138,7 +138,7 @@ def test_help_recent_problems_opens_the_log_viewer(win):
 
 
 def test_timestamp_server_setting(win, monkeypatch):
-    """Venice #3 / PR 14: off until set; blank turns it off again."""
+    """review #3 / PR 14: off until set; blank turns it off again."""
     from app.sign import signer, timestamp
     assert timestamp.for_signing() is None
     assert win.timestamp_server(ask=lambda t, v: "http://127.0.0.1:9/") == \
@@ -185,7 +185,7 @@ def test_practice_job_walkthrough(win):
 
 
 def test_undo_names_the_step(win, tmp_path):
-    """Venice #17: "Undo Add Markup (2 items)", redaction named and
+    """review #17: "Undo Add Markup (2 items)", redaction named and
     undoable until saved."""
     p = tmp_path / "u.pdf"
     _pdf(p, 1)
@@ -216,7 +216,7 @@ def test_undo_names_the_step(win, tmp_path):
 
 
 def test_screen_reader_names_on_the_main_window(win):
-    """Venice #18: icon-only buttons and form fields get names."""
+    """review #18: icon-only buttons and form fields get names."""
     from app import a11y
     a11y.name_widgets(win)
     left = a11y.audit(win)
@@ -248,7 +248,7 @@ def test_a11y_names_and_dialogs(win):
 
 
 def test_local_copy_and_copy_back(tmp_path):
-    """Venice #14: a copy on this PC, copied back - refused if the
+    """review #14: a copy on this PC, copied back - refused if the
     original changed, and then kept as "(mine)" instead."""
     from app import jobsafe
     share = tmp_path / "share"

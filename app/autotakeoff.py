@@ -1974,7 +1974,7 @@ def _swing_arcs(page):
                 a1 = math.atan2(p3.y - ctr.y, p3.x - ctr.x)
                 sweep = abs((a1 - a0 + math.pi) % (2 * math.pi) - math.pi)
                 arcs.append([ctr, r, [p0, p3], sweep])
-            # many CAD exports (Revit among them) draw arcs as runs of
+            # many CAD exports (BIM among them) draw arcs as runs of
             # short straight lines
             items = p.get("items", ())
             if len(items) < 3:        # an arc drawn in lines has many

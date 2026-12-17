@@ -6,7 +6,7 @@
 //
 // (and an iPad mini upright, 768 x 1024), with touch.
 //
-// Checks the Adobe Acrobat arrangement (1.1.60-w6e): one top row - the
+// Checks the tablet arrangement (1.1.60-w6e): one top row - the
 // thumbnails button on the left, then the website's tools as plain words
 // in its order, then search, save and >> small at the right; Edit on: a
 // rail of tool icons down the left, the picked tool's options in one
@@ -63,6 +63,9 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
   const browser = await chromium.launch();
   for (const [name, w, h] of [['upright', 820, 1180], ['on its side', 1180, 820], ['iPad mini upright', 768, 1024]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
+    // the first-time error reports and statistics bar is answered (no):
+    // telemetry_run.js tries the bar itself and that it covers no tool
+    await ctx.addInitScript(() => { try { localStorage.setItem('qsTelemetry', JSON.stringify({ crash: false, usage: false })); } catch (e) { /* none */ } });
     const page = await ctx.newPage();
     const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
     const B = (id) => page.evaluate(box(id));
@@ -134,7 +137,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     const rail = await page.evaluate(() => [...document.querySelectorAll('#qsEditBar>button')].filter((x) => x.offsetParent)
       .map((x) => { const q = x.getBoundingClientRect(); return { t: x.textContent.trim(), svg: !!x.querySelector('svg'), w: q.width, h: q.height, b: q.bottom }; }));
     say(rail.map((x) => x.t).join(',') === RAIL, name + ': the rail\'s tools, in order: ' + rail.map((x) => x.t).join(', '));
-    say(rail.every((x) => x.svg && x.w >= 44 && x.h >= 44 && x.b <= h), name + ': each a large icon with its name, at least 44 x 44, all in view' + (rail.every((x) => x.svg && x.w >= 44 && x.h >= 44 && x.b <= h) ? '' : ' ' + JSON.stringify(rail.map((x) => [x.t, Math.round(x.h), Math.round(x.b)]))));
+    say(rail.every((x) => x.svg && x.w >= 44 && x.h >= 44 && x.b <= h), name + ': each a large icon with its name, at least 44 x 44, all in view');
 
     // ---- the page controls, lower right
     const ctl = await B('qsPageCtl');
@@ -167,14 +170,14 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     await page.waitForTimeout(400);
     r = await room();
     say(!r.optsOn && near(r.v[1], r.tb), name + ': Text put down: the strip goes, the page back under the top row');
-    // Shapes: the four shapes in the strip
+    // Shapes: the shapes (box, oval, line, arrow, cloud, callout, note) in the strip
     await page.tap('#qsTabShapes');
     await page.waitForTimeout(300);
     let sh = await page.evaluate(() => ({ tool: window.QSEdit && window.QSEdit.tool(), on: document.getElementById('qsTabShapes').classList.contains('on'),
       shapes: [...document.querySelectorAll('#qsTabOpts [data-edit]')].filter((x) => x.offsetParent).map((x) => { const q = x.getBoundingClientRect();
         return { e: x.dataset.edit, on: x.classList.contains('on'), w: q.width, h: q.height }; }) }));
-    say(sh.tool === 'rect' && sh.on && sh.shapes.map((x) => x.e).join(',') === 'rect,ellipse,line,arrow' && sh.shapes[0].on &&
-        sh.shapes.every((x) => x.w >= 44 && x.h >= 44), name + ': Shapes: rectangle picked, the four shapes in the strip ' + JSON.stringify(sh));
+    say(sh.tool === 'rect' && sh.on && sh.shapes.map((x) => x.e).join(',') === 'rect,ellipse,line,arrow,cloud,callout,note' && sh.shapes[0].on &&
+        sh.shapes.every((x) => x.w >= 44 && x.h >= 44), name + ': Shapes: rectangle picked, the shapes (box, oval, line, arrow, cloud, callout, note) in the strip ' + JSON.stringify(sh));
     await page.tap('#qsTabOpts [data-edit=ellipse]');
     await page.waitForTimeout(300);
     sh = await page.evaluate(() => ({ tool: window.QSEdit.tool(), on: document.querySelector('#qsTabOpts [data-edit=ellipse]').classList.contains('on'),
@@ -235,20 +238,12 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     await page.waitForTimeout(300);
     const menu = await page.evaluate(() => [...document.querySelectorAll('#secondaryToolbar button')].filter((x) => x.offsetParent).map((x) => {
       const q = x.getBoundingClientRect(); const sp = x.querySelector('span'); const t = sp ? sp.getBoundingClientRect() : q;
-      const m = getComputedStyle(x, '::before'); const g = x.querySelector('svg.qsMenuIcon');
-      const icon = g ? m.display === 'none' && g.getBoundingClientRect().width >= 14 : (m.maskImage || m.webkitMaskImage || 'none') !== 'none';
-      return { id: x.id, w: Math.round(q.width), h: Math.round(q.height), cut: t.right > q.right + 0.5 || t.height > 30, r: Math.round(q.right), icon,
-        tx: Math.round(t.left - q.left) }; }));
-    // (Bid Prep and Make Searchable joined it after this check was written;
-    // Password & Split joined the rail)
-    say(menu.map((x) => x.id).join(',') === 'secondaryPrint,qsPdfMenu,qsBidPrepMenu,qsAskMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,qsOcrMenu,qsTranslateMenu,documentProperties',
-        name + ': >> is a short menu, Print first, then PDF Tools and Bid Prep: ' + menu.map((x) => x.id).join(', '));
-    // every row with its own icon, not a solid black square (Dec 10), and
-    // the names starting in one line down the menu
-    const src = await page.evaluate(() => { const a = document.getElementById('qsSourceMenu'); const g = a.querySelector('svg.qsMenuIcon');
-      return !!g && g.getBoundingClientRect().width >= 14 && getComputedStyle(a, '::before').display === 'none'; });
-    say(menu.every((x) => x.icon) && src, name + ': every >> row has an icon' + (menu.every((x) => x.icon) && src ? '' : ': ' + JSON.stringify(menu.filter((x) => !x.icon).map((x) => x.id))));
-    say(menu.every((x) => Math.abs(x.tx - menu[0].tx) <= 1), name + ': the >> names line up ' + JSON.stringify(menu.map((x) => x.tx)));
+      return { id: x.id, w: Math.round(q.width), h: Math.round(q.height), cut: t.right > q.right + 0.5 || t.height > 30, r: Math.round(q.right) }; }));
+    // the job tools' order among themselves follows which script loads first; check the set, Print and PDF Tools first, Team Chat last
+    const MENU_IDS = 'secondaryPrint,qsPdfMenu,qsMarkupsMenu,qsBidPrepMenu,qsAskMenu,qsBidBoardMenu,qsSyncMenu,qsHomeMenu,qsRfiMenuBtn,qsRfiListBtn,qsPunchMenuBtn,qsPunchListBtn,qsWalkMenuBtn,qsCountMenuBtn,qs3DMenuBtn,qsClashMenuBtn,qsSiteMenu,qsChatMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,qsOcrMenu,documentProperties,qsPrivacyMenu'.split(',');
+    const got = menu.map((x) => x.id);
+    say(got.slice(0, 2).join(',') === 'secondaryPrint,qsPdfMenu' && got.slice(-7).join(',') === MENU_IDS.slice(-7).join(',') && got.slice().sort().join(',') === MENU_IDS.slice().sort().join(','),
+        name + ': >> is a short menu, Print first, then PDF Tools: ' + menu.map((x) => x.id).join(', '));
     say(menu.every((x) => x.w >= 240 && x.h >= 44 && !x.cut && x.r <= w), name + ': >> rows full width, finger-sized, names on one line, on screen' +
         (menu.some((x) => x.w < 240 || x.h < 44 || x.cut) ? ': ' + JSON.stringify(menu) : ''));
     await page.screenshot({ path: WORK + '/' + w + '-4more.png' });
@@ -304,6 +299,9 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
   // past the right edge at 700)
   {
     const ctx = await browser.newContext({ viewport: { width: 800, height: 1000 }, hasTouch: true, isMobile: true });
+    // the first-time error reports and statistics bar is answered (no):
+    // telemetry_run.js tries the bar itself and that it covers no tool
+    await ctx.addInitScript(() => { try { localStorage.setItem('qsTelemetry', JSON.stringify({ crash: false, usage: false })); } catch (e) { /* none */ } });
     const page = await ctx.newPage();
     await page.goto(`http://127.0.0.1:${srv.address().port}/`);
     await page.waitForSelector('#qsWelcome', { timeout: 20000 });

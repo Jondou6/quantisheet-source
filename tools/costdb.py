@@ -39,7 +39,7 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS source (
     id           INTEGER PRIMARY KEY,
     name         TEXT NOT NULL UNIQUE,
-    kind         TEXT,              -- bid_tab | rsmeans | vendor | quote | actual | ppi | index
+    kind         TEXT,              -- bid_tab | costguide | vendor | quote | actual | ppi | index
     url          TEXT,
     license      TEXT,
     region       TEXT,
@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS trade (
     code       TEXT PRIMARY KEY,    -- e.g. '03 Concrete'
     csi        TEXT,                -- e.g. '03 30 00'
     uniformat  TEXT,                -- e.g. 'A1030'
-    rsmeans     TEXT,               -- e.g. 'A1030 120'
+    costguide     TEXT,               -- e.g. 'A1030 120'
     parent     TEXT
 );
 
@@ -105,7 +105,7 @@ CREATE INDEX IF NOT EXISTS idx_price_kind ON price(kind);
 CREATE TABLE IF NOT EXISTS crosswalk (
     id         INTEGER PRIMARY KEY,
     item_id    INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
-    system     TEXT NOT NULL,       -- csi | uniformat | rsmeans | costcode | omniclass
+    system     TEXT NOT NULL,       -- csi | uniformat | costguide | costcode | omniclass
     code       TEXT NOT NULL,
     confidence REAL DEFAULT 1.0,
     UNIQUE(item_id, system, code)
@@ -174,7 +174,7 @@ SELECT * FROM (
 
 CREATE VIEW IF NOT EXISTS v_library AS
 SELECT i.id AS item_id, i.code, i.canonical, i.unit, i.trade_code, i.cost_type,
-       t.csi, t.uniformat, t.rsmeans,
+       t.csi, t.uniformat, t.costguide,
        v.value, v.price_date, s.name AS source_name, s.kind AS source_kind, v.region
 FROM item i
 JOIN trade t ON t.code = i.trade_code
@@ -263,10 +263,10 @@ def cmd_init(conn: sqlite3.Connection, args) -> int:
 
 def cmd_seed(conn: sqlite3.Connection, args) -> int:
     require(conn)
-    for code, csi, uniformat, rsmeans in SEED_TRADES:
+    for code, csi, uniformat, costguide in SEED_TRADES:
         conn.execute(
-            "INSERT OR IGNORE INTO trade (code, csi, uniformat, rsmeans) VALUES (?,?,?,?)",
-            (code, csi, uniformat, rsmeans),
+            "INSERT OR IGNORE INTO trade (code, csi, uniformat, costguide) VALUES (?,?,?,?)",
+            (code, csi, uniformat, costguide),
         )
     conn.commit()
     print(f"seeded {len(SEED_TRADES)} trades")
@@ -395,13 +395,13 @@ def cmd_stats(conn: sqlite3.Connection, args) -> int:
 def cmd_export(conn: sqlite3.Connection, args) -> int:
     require(conn)
     rows = conn.execute(
-        "SELECT code, canonical, unit, trade_code, csi, uniformat, rsmeans, value, "
+        "SELECT code, canonical, unit, trade_code, csi, uniformat, costguide, value, "
         "price_date, source_name, source_kind FROM v_library ORDER BY trade_code, canonical"
     ).fetchall()
     with args.out.open("w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow(["code", "description", "unit", "trade", "csi", "uniformat",
-                         "rsmeans", "unit_cost", "price_date", "source", "source_kind"])
+                         "costguide", "unit_cost", "price_date", "source", "source_kind"])
         for r in rows:
             writer.writerow(list(r))
     print(f"wrote {len(rows)} rows -> {args.out}")

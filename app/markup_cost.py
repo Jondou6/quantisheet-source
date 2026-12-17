@@ -10,6 +10,7 @@ From Selected Markup starts from. Click it to make that change order.
 Nothing is written: this only reads the takeoff and the estimate.
 """
 import logging
+from .dmoney import c2 as _c2
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QToolButton

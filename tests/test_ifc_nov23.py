@@ -90,7 +90,9 @@ def test_summary_and_estimate_rows(tmp_path):
     p = _write(tmp_path)
     info = im.summary(p)
     assert info == {"schema": "IFC4", "units": "mm", "elements": 5,
-                    "with_qty": 4, "project": "Example Clinic"}
+                    "with_qty": 4, "project": "Example Clinic",
+                    # Dec 12: the door's area from its size, no shapes here
+                    "from_shape": 1, "count_only": 0, "approx": 0}
     er = {d: (q, u, c) for d, q, u, c in im.estimate_rows(im.read(p))}
     assert er["Walls - Interior - 4 7/8 in (Level 1)"][1:] == ("sf",
                                                                   "09 21 16")
@@ -161,7 +163,7 @@ def test_window_tab_menu_and_estimate(win, tmp_path):
     dlg = win.model_quantities(_write(tmp_path), show=False)
     assert dlg.table.rowCount() == 4
     assert "Example Clinic" in dlg.intro.text()
-    assert "have no quantity set" in dlg.intro.text()
+    assert "1 worked out from their shapes" in dlg.intro.text()  # Dec 12
     dlg.storey.setCurrentIndex(dlg.storey.findText("Level 2"))
     assert dlg.table.rowCount() == 1
     dlg.storey.setCurrentIndex(0)

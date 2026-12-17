@@ -1,9 +1,9 @@
 # Weekly Owner Report - build contract (Oct 21, 2026)
 
-Reference spec (data, not orders): the QuantiSheet folder: FOR_CLAUDE_Weekly_Owner_Report.txt
-(Grok's measured layout of Jon's current form + 34 acceptance tests). Mockups (made-up data):
+Reference spec (data, not orders): the QuantiSheet folder: the Weekly Owner Report notes
+(The measured layout of Jon's current form + 34 acceptance tests). Mockups (made-up data):
 the QuantiSheet folder: MOCKUP_Weekly_Owner_Report_default.pdf and ..._optional_sections.pdf.
-Rendered pages: /tmp/claude-0/wor/d-*.png and o-*.png.
+Rendered pages: /tmp/wor/d-*.png and o-*.png.
 
 Rules: DEFAULT output matches Jon's form page for page (spec section 1). Every extra is an option, OFF by
 default. Real landscape pages (792x612, rotation 0). Dates MM/DD/YYYY; long date in log footers.
@@ -53,7 +53,7 @@ tests or fixtures - made-up data only.
     Data model = spec 3.2 (collection "owner_report"; use store.save_record).
     new_report(store, week_ending=None, from_previous=True), carry_over(prev, store, week_ending),
     autofill(store, rep), draft_from_daily_logs(store, rep), ai_draft_progress(store, rep, ask=None)
-    (local model via app.ai.review._ollama, injectable; turns the week's daily-log text into owner-ready
+    (local model via app.ai.review._localrt, injectable; turns the week's daily-log text into owner-ready
     bullets, each keeping its DL source; never invents - only rewrites logged facts),
     load_template()/save_template(t) (settings dir, not hard-coded: use app.settings.DIR),
     head_for(store, template) -> head dict above, build_pdf(store, rep, path, template=None) -> {"pages",

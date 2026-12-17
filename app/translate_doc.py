@@ -1,5 +1,5 @@
 """Translate a whole PDF into another language (Dec 10, the competitor
-gap list, item 4: Foxit, Nitro and Acrobat translate a document;
+gap list, item 4: other PDF programs translate a document;
 QuantiSheet translated markup comments only).
 
 The page stays the page: drawings, pictures, lines, tables, markups,

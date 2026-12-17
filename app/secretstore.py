@@ -190,7 +190,10 @@ def get_secret(key):
                         "now", key)
             return ""
         try:
-            return kr.get_password(KEYRING_SERVICE, key) or ""
+            from . import extnames
+            old = extnames.legacy_key(key)
+            return kr.get_password(KEYRING_SERVICE, key) or (
+                old and kr.get_password(KEYRING_SERVICE, old)) or ""
         except Exception:
             log.warning("could not read %s from the keychain", key,
                         exc_info=True)

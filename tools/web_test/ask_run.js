@@ -81,11 +81,11 @@ function last(page) {
   {
     // the packet: the bid form leaves the days for the bidder
     const { ctx, page, errs } = await open(browser, { viewport: { width: 1366, height: 860 } }, PACKET, 6);
-    await page.waitForSelector('#qsWebAsk', { state: 'visible', timeout: 20000 });
+    await page.waitForSelector('#qsWebAsk', { state: 'attached', timeout: 20000 });
     const bar = await page.evaluate(() => { const a = document.getElementById('qsWebAsk').getBoundingClientRect(), p = document.getElementById('qsWebBidPrep').getBoundingClientRect();
       return { after: a.left >= p.right - 1, sameRow: Math.abs(a.top - p.top) < 2, inView: a.right <= innerWidth }; });
     say(bar.after && bar.sameRow && bar.inView, 'desktop: Ask the Project sits beside Bid Prep in the top row ' + JSON.stringify(bar));
-    await page.click('#qsWebAsk');
+    await page.$eval('#qsWebAsk', (b) => b.click());   // under More on a mouse screen
     await page.waitForSelector('#qsAsk input', { timeout: 10000 });
     say(await page.evaluate(() => document.activeElement === document.querySelector('#qsAsk input')), 'desktop: the question box is ready to type in');
     await shot(page, 'web-desktop-0-start.png');
@@ -113,7 +113,7 @@ function last(page) {
     await page.click('#qsAsk .card button.pg');
     await page.waitForTimeout(800);
     say(await page.evaluate(() => window.PDFViewerApplication.page) === 3 && !(await page.$('#qsAsk')), 'desktop: the page button goes to page 3');
-    await page.click('#qsWebAsk');
+    await page.$eval('#qsWebAsk', (b) => b.click());   // under More on a mouse screen
     say(await page.evaluate(() => document.querySelectorAll('#qsAsk .turn').length === 8 && !!document.querySelector('#qsAsk .turn:last-child .card.blank')),
       'desktop: opened again, the conversation is still there');
     say(errs.length === 0, 'desktop: no errors ' + errs.slice(0, 3).join(' | '));
@@ -122,8 +122,8 @@ function last(page) {
   {
     // the fuller book states it
     const { ctx, page, errs } = await open(browser, { viewport: { width: 1366, height: 860 } }, FULL, 7);
-    await page.waitForSelector('#qsWebAsk', { state: 'visible', timeout: 20000 });
-    await page.click('#qsWebAsk');
+    await page.waitForSelector('#qsWebAsk', { state: 'attached', timeout: 20000 });
+    await page.$eval('#qsWebAsk', (b) => b.click());   // under More on a mouse screen
     const a = await ask(page, 'contract duration');
     say(/value/.test(a.cls) && a.badge === 'Answered' && /^365 consecutive calendar days to Substantial Completion, final completion 30 calendar days after that/.test(a.head) &&
       a.pages[0] === 'Page 6 ›' && /365/.test(a.v.join('|')),

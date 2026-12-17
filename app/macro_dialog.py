@@ -109,7 +109,7 @@ class MacroDialog(QDialog):
         except (OSError, ValueError) as e:
             QMessageBox.warning(self, "Macro", f"Could not load macro:\n{e}")
             return
-        # who made it (Venice #2, Nov 4): trusted / signed / unsigned
+        # who made it (review #2, Nov 4): trusted / signed / unsigned
         if not self.ask_signer(info):
             return
         pre = macros_mod.preflight(raw, self.view.doc)

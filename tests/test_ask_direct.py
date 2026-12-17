@@ -290,7 +290,7 @@ def test_window_shows_the_answer_first(win, tmp_path, monkeypatch):
     monkeypatch.setattr(win, "_go_page", went.append, raising=False)
 
     def down(prompt):
-        raise OSError("Can't reach Ollama (the draft above is complete "
+        raise OSError("Can't reach the local AI runtime (the draft above is complete "
                       "without it).")
     res = dlg.ask("days to completion", ask=down, wait=True)
     assert res["direct"]["kind"] == "blank"

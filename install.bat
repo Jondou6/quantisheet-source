@@ -1,6 +1,6 @@
 @echo off
 rem QuantiSheet installer for Windows: double-click this file.
-rem Installs the programs QuantiSheet uses (Python, Tesseract OCR, Ollama and
+rem Installs the programs QuantiSheet uses (Python, Tesseract OCR, the local AI runtime and
 rem its AI model, LibreOffice) if they're missing, sets up a private Python
 rem environment in this folder, installs the libraries, runs the tests, and
 rem puts a "QuantiSheet" shortcut on the Desktop.
@@ -71,7 +71,7 @@ type install-test-results.txt | findstr /R /C:"passed" /C:"failed" /C:"error"
 if not "%TESTS%"=="0" (
     echo.
     echo Some tests failed. Details are in install-test-results.txt
-    echo ^(send that file to Claude^). Continuing with the install.
+    echo ^(send that file to support^). Continuing with the install.
 )
 
 if not exist sample.pdf "%VPY%" make_sample.py sample.pdf

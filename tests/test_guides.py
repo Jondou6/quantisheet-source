@@ -72,10 +72,9 @@ def test_the_mac_guide_covers_this_version():
     assert build.platform_version(p) == build.app_version()
     text = build.source("mac")
     assert "not in the Mac App Store version" in text
-    # no IT policies on a Mac, and it cannot make a scan searchable itself
+    # no IT policies on a Mac (OCR is built in from 1.1.62, the Mac App
+    # Store version too, so Make Searchable is in its guide)
     assert "IT department can turn" not in text
-    assert "need Make Searchable (OCR) first" not in text
-    assert "run **Make Searchable (OCR)** first" not in text
 
 
 def test_android_guide_words_and_lines():

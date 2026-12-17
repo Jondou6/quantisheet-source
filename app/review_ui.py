@@ -62,11 +62,11 @@ class ReviewDialog(QDialog):
         qrow.addWidget(self.reason)
         v.addLayout(qrow)
         row = QHBoxLayout()
-        self.acc_btn = QPushButton("Accept (A)")
-        self.acc_btn.setObjectName("primary")
-        self.acc_btn.setToolTip("Take it off at the quantity shown - type a "
+        self.mcloud_btn = QPushButton("Accept (A)")
+        self.mcloud_btn.setObjectName("primary")
+        self.mcloud_btn.setToolTip("Take it off at the quantity shown - type a "
                                 "different number first to fix it")
-        self.acc_btn.clicked.connect(self.accept_one)
+        self.mcloud_btn.clicked.connect(self.accept_one)
         self.del_btn = QPushButton("Delete (D)")
         self.del_btn.setToolTip("Leave it out of the takeoff and workbook")
         self.del_btn.clicked.connect(self.delete_one)
@@ -78,7 +78,7 @@ class ReviewDialog(QDialog):
         self.miss_btn.setToolTip("Log something the AI didn't find (measure "
                                  "it with the normal tools)")
         self.miss_btn.clicked.connect(lambda _c=False: self.report_missed())
-        for b in (self.acc_btn, self.del_btn, self.skip_btn, self.back_btn,
+        for b in (self.mcloud_btn, self.del_btn, self.skip_btn, self.back_btn,
                   self.miss_btn):
             row.addWidget(b)
         row.addStretch()
@@ -104,7 +104,7 @@ class ReviewDialog(QDialog):
             f"{c['fixed']} fixed · {c['deleted']} deleted")
         it = self.current()
         on = it is not None
-        for w in (self.acc_btn, self.del_btn, self.skip_btn, self.qty):
+        for w in (self.mcloud_btn, self.del_btn, self.skip_btn, self.qty):
             w.setEnabled(on)
         self.back_btn.setEnabled(self.i > 0)
         if not on:
@@ -135,7 +135,7 @@ class ReviewDialog(QDialog):
                          else f"{q:g}")
         self.unit.setText(it.get("unit") or "")
         self.reason.setCurrentIndex(0)
-        self.acc_btn.setText("Accept (A)")
+        self.mcloud_btn.setText("Accept (A)")
         self._show_on_sheet(it)
         return it
 
@@ -290,9 +290,9 @@ class ReviewQueueDialog(QDialog):
         qrow.addWidget(self.reason)
         lay.addLayout(qrow)
         row = QHBoxLayout()
-        self.acc_btn = QPushButton("Accept (A)")
-        self.acc_btn.setObjectName("primary")
-        self.acc_btn.clicked.connect(self.accept_one)
+        self.mcloud_btn = QPushButton("Accept (A)")
+        self.mcloud_btn.setObjectName("primary")
+        self.mcloud_btn.clicked.connect(self.accept_one)
         self.del_btn = QPushButton("Deny (D)")
         self.del_btn.setToolTip("Delete it from the drawing / leave it out "
                                 "of the takeoff")
@@ -308,7 +308,7 @@ class ReviewQueueDialog(QDialog):
         self.miss_btn.setToolTip("Log something the AI didn't find (measure "
                                  "it with the normal tools)")
         self.miss_btn.clicked.connect(lambda _c=False: self.report_missed())
-        for b in (self.acc_btn, self.del_btn, self.skip_btn, self.back_btn,
+        for b in (self.mcloud_btn, self.del_btn, self.skip_btn, self.back_btn,
                   self.undo_btn, self.miss_btn):
             row.addWidget(b)
         row.addStretch()
@@ -342,7 +342,7 @@ class ReviewQueueDialog(QDialog):
             f"{self.decided['denied']} denied")
         e = self.current()
         on = e is not None
-        for w in (self.acc_btn, self.del_btn, self.skip_btn):
+        for w in (self.mcloud_btn, self.del_btn, self.skip_btn):
             w.setEnabled(on)
         self.back_btn.setEnabled(self.i > 0)
         self.undo_btn.setEnabled(bool(self.session.done))
@@ -381,7 +381,7 @@ class ReviewQueueDialog(QDialog):
                          else "")
         self.unit.setText(e.get("unit") or "")
         self.reason.setCurrentIndex(0)
-        self.acc_btn.setText("Confirm Scale (A)" if e["kind"] == "scale"
+        self.mcloud_btn.setText("Confirm Scale (A)" if e["kind"] == "scale"
                              else "Accept (A)")
         if e["kind"] == "scale":
             self._show_crop(e)

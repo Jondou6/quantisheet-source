@@ -182,7 +182,7 @@ def _spec_pdf(path):
 
 def test_checklist_window(qapp, win, tmp_path, monkeypatch):
     from app import assemblies, settings
-    from test_planswift import _job
+    from test_assembly_jobs import _job
     monkeypatch.setattr(assemblies, "LIBRARY_PATH",
                         str(tmp_path / "assemblies.json"))
     monkeypatch.setattr(settings, "DIR", str(tmp_path / "cfg"))

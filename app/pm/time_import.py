@@ -1,7 +1,8 @@
 """Hours from payroll or a time clock into the job's Time Cards.
 
 Reads a time export (CSV or Excel, one row per person per day, or per
-person per day per cost code) from Sage, a time clock app or a
+person per day per cost code) from a payroll or job cost program, a
+time clock app or a
 spreadsheet. Headings are matched by name: Date, Employee / Name, Class /
 Trade, Hours (or Regular + Overtime), Cost Code / Phase, Job. Each day
 becomes one time card: its crew lines are each person's hours that day,

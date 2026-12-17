@@ -1,4 +1,4 @@
-"""Trade takeoff: automatic quantities for the trades Beam AI and similar
+"""Trade takeoff: automatic quantities for the trades that AI takeoff
 services do by hand-checked AI - read from the sheet's own linework and
 text, in seconds, as ordinary editable measurements.
 

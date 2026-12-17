@@ -5,7 +5,8 @@ much to find and use features"; the 10 fixes from Chief's review).
      same list as Simple Menus' Pinned group), right-click any ribbon
      button > Pin to Quick Bar, drag to reorder, right-click to unpin.
   2. Right-click on empty paper: Set Scale, Length / Area / Count, Edit
-     Text Here, Redact Area, White-out Area, Snapshot, New RFI Here, Paste.
+     Text Here, Redact Area, White-out Area, Snapshot, New RFI Here, New
+     Punch Item Here, Add 360 Photo Here, Paste.
   3. Ctrl+K also finds sheets ("A2.1"), takeoff items, Tool Chest tools
      and RFIs, and "Show Me Where" lights up a command's ribbon button.
   4. Auto scale when a set opens (title-block scales that read cleanly);
@@ -457,6 +458,11 @@ def page_menu_items(win, page_pt=None):
     cmd("Snapshot", "Snapshot")
     if v is not None and page_pt is not None:
         rows.append(("New RFI Here…", lambda: win.new_rfi_at(page_pt)))
+        # field pins (Dec 12): a punch item with photos and voice notes,
+        # and a 360 photo of the site, pinned where you clicked
+        rows.append(("New Punch Item Here…",
+                     lambda: win.new_punch_at(page_pt)))
+        rows.append(("Add 360 Photo Here…", lambda: win.add_360_at(page_pt)))
     # the last tools used (review QS-035)
     from .viewer import TOOLS
     for tool in list(getattr(win, "_recent_tools", []))[:3]:
@@ -1241,9 +1247,14 @@ SERVICE_LABELS = {"Service Work Order": "Work Order",
                   "T&M Tag": "T&M Tag",
                   "Build-to-Service Handover": "Handover",
                   "Dispatch Board": "Dispatch",
+                  "Dispatch Calendar": "Calendar",
+                  "Technician Day": "Tech Day",
+                  "Reminders & Reviews": "Reminders",
+                  "Online Booking & Payments": "Booking & Pay",
                   "Customer History": "History",
                   "Good / Better / Best Quotes": "GBB Quote",
                   "Tune-up Planner": "Tune-ups",
+                  "Customer Campaigns": "Campaigns",
                   "Warranty Registrations": "Warranty",
                   "Changeout Proposal": "Changeout",
                   "Load Report": "Load Report"}
@@ -1259,9 +1270,14 @@ SERVICE_ICONS = {"Service Work Order": "workorder",
                  "T&M Tag": "tag",
                  "Build-to-Service Handover": "handover",
                  "Dispatch Board": "dispatch",
+                 "Dispatch Calendar": "calendar",
+                 "Technician Day": "truck",
+                 "Reminders & Reviews": "mail",
+                 "Online Booking & Payments": "dollar",
                  "Customer History": "history",
                  "Good / Better / Best Quotes": "proposal",
                  "Tune-up Planner": "gantt",
+                 "Customer Campaigns": "mail",
                  "Warranty Registrations": "shield",
                  "Changeout Proposal": "replace",
                  "Load Report": "attach"}
@@ -1378,10 +1394,14 @@ def add_hidden_commands(win):
     # option quotes. A Service menu holds the same commands (Ctrl+K, F10).
     made += add_service_commands(win)
     sv = rb.page("Service")
-    groups = {"Calls": ["Service Work Order", "Dispatch Board",
-                        "T&M Tag", "Customer History"],
+    groups = {"Calls": ["Service Work Order", "Dispatch Calendar",
+                        "Dispatch Board", "Technician Day", "T&M Tag",
+                        "Customer History"],
+              "Customers": ["Reminders & Reviews",
+                            "Online Booking & Payments"],
               "Agreements": ["Service Agreements",
                              "Agreement Visit Calendar", "Tune-up Planner",
+                             "Customer Campaigns",
                              "Build-to-Service Handover",
                              "Warranty Registrations"],
               "Logs & Tests": ["Refrigerant Log", "Backflow Test Report",
@@ -1517,9 +1537,9 @@ TIPS = {
                                             "rounded up.",
     "tags vs schedule check": "List tags drawn on the plans but not in the "
                               "schedule, and the other way round.",
-    "export to sage 300 job cost (csv)": "Preview the rows, then save the "
-                                         "import file and an undo "
-                                         "(reversal) file next to it.",
+    "export to job cost (csv)": "Preview the rows, then save the "
+                              "import file and an undo "
+                              "(reversal) file next to it.",
     "insert pages from pdf": "Add pages from another PDF here.",
     "split document": "Break this PDF into smaller files.",
     "extract pages": "Save chosen pages as a new PDF.",

@@ -183,7 +183,7 @@ def table(store, today=None):
 
 
 def xlsx(store, path, today=None):
-    from ..acrobat import write_xlsx
+    from ..pdfcore import write_xlsx
     data = months(store, today)
     rows = [[lbl for _k, lbl in COLS]]
     for r in data["rows"]:

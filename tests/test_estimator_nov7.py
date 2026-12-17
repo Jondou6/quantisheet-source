@@ -349,7 +349,7 @@ def test_billing_errors_are_in_words():
 
 
 def test_pay_app_excel_is_in_cents(monkeypatch, tmp_path):
-    from app import acrobat, money
+    from app import pdfcore, money
     noisy = 3516.3500000000004
     g = {k: noisy for k, _l in money.G702_LINES}
     row = {"item": "1", "csi": "", "desc": "Example", "scheduled": noisy,
@@ -360,7 +360,7 @@ def test_pay_app_excel_is_in_cents(monkeypatch, tmp_path):
          "g702": g, "rows": [row], "totals": dict(row)}
     monkeypatch.setattr(money, "compute", lambda doc, no: v)
     got = {}
-    monkeypatch.setattr(acrobat, "write_xlsx",
+    monkeypatch.setattr(pdfcore, "write_xlsx",
                         lambda path, sheets: got.update(dict(sheets)))
     money.pay_app_xlsx(None, 1, str(tmp_path / "p.xlsx"))
     cells = [c for r in got["Summary"] + got["Detail"] for c in r
@@ -469,7 +469,7 @@ def test_long_labels_wrap_and_page_label_fits(qapp):
 
 
 def test_redact_and_sheet_setup_text_wraps(qapp):
-    from app.acrobat_dialogs import RedactDialog
+    from app.pdfcore_dialogs import RedactDialog
     from app.sheets_dialog import SheetSetupDialog
     doc = fitz.open()
     doc.new_page()
@@ -514,7 +514,7 @@ def test_long_documents_are_reviewed_in_parts():
 def test_summary_says_what_it_read_and_that_it_is_a_draft(monkeypatch):
     from app.ai import review
     seen = {}
-    monkeypatch.setattr(review, "_ollama",
+    monkeypatch.setattr(review, "_localrt",
                         lambda p, **k: seen.setdefault("p", p) and "- x")
     out = review.summarize_text("[Page 1]\nexample", False,
                                 "Reviewed the whole document (9 characters).")

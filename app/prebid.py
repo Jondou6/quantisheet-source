@@ -595,10 +595,10 @@ def export_report(doc, path, report=None):
          r.get("label", "")] for r in rows]
     if str(path).lower().endswith(".xlsx"):
         import tempfile
-        from . import acrobat
+        from . import pdfcore
         fd, tmp = tempfile.mkstemp(suffix=".xlsx")
         os.close(fd)
-        acrobat.write_xlsx(tmp, [("Summary", summary),
+        pdfcore.write_xlsx(tmp, [("Summary", summary),
                                  ("Missed items", table)])
         with open(tmp, "rb") as f:
             safeio.atomic_write(path, f.read())

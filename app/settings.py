@@ -28,6 +28,8 @@ def _load():
             with open(PATH, encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, dict):
+                from . import extnames
+                extnames.migrate(data)          # pre-Dec 12 key names
                 _cache = data
         except FileNotFoundError:
             pass
@@ -55,7 +57,12 @@ def set(key, value):
     try:
         os.makedirs(DIR, exist_ok=True)
         tmp = PATH + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
+        # owner-only on Mac and Linux: with no keychain a key is kept here
+        # as plain text (Dec 12 audit S-3)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            if os.name != "nt":
+                os.chmod(tmp, 0o600)
             json.dump(data, f, indent=2)
         os.replace(tmp, PATH)
     except OSError:

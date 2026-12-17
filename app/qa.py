@@ -10,7 +10,7 @@ job PDF.
   each failed check into a punch item (a deficiency), and the next phase
   can be started from it.
 
-(Built on the Venice AI draft.)
+(Built on an outside draft.)
 """
 import datetime as _dt
 import json
@@ -161,16 +161,54 @@ def get_punch(doc, pid):
     return _punch(read(doc), pid)
 
 
+def pin_text(p):
+    """What a punch pin says: "P-004: Cracked tile [Open] · 2 photos"."""
+    from .fieldpins import badge
+    return (f"{p['id']}: {p['description']} "
+            f"[{STATUS_LABEL[p['status']]}]{badge(p)}")
+
+
+def pin_payload(p, pt):
+    """The add_note op payload for item `p`'s pin at page point `pt` (the
+    desktop drops it through the viewer, so Undo sees it)."""
+    return {"pt": [float(pt[0]), float(pt[1])], "text": pin_text(p),
+            "subject": f"Punch {p['id']}",
+            "color": list(PIN_COLOR[p["status"]]),
+            "author": p.get("by") or _who()}
+
+
+def set_ref(doc, pid, page, ref):
+    """Link an item to a pin dropped elsewhere (the desktop's viewer)."""
+    data = read(doc)
+    p = _punch(data, pid)
+    p["page"] = page
+    p["ref"] = dict(ref) if ref else None
+    write(doc, data)
+    return p
+
+
+def item_for_annot(doc, pno, annot):
+    """The punch item a pin is (by its link, else its "Punch P-004"
+    subject), or None."""
+    ref = annotate.ref(annot)
+    items = read(doc)["punch"]
+    for p in items:
+        if p.get("page") == pno and p.get("ref") == ref:
+            return p
+    subj = (annot.info or {}).get("subject") or ""
+    if subj.startswith("Punch "):
+        for p in items:
+            if p["id"] == subj[6:].strip():
+                return p
+    return None
+
+
 def pin(doc, pid, page, pt):
     """Drop a note marker for the item on page `page` at `pt` (unrotated
     page coordinates). Returns the marker's ref."""
     data = read(doc)
     p = _punch(data, pid)
-    op = annotate.new_op("add_note", page, pt=[float(pt[0]), float(pt[1])],
-                         text=f"{p['id']}: {p['description']}",
-                         subject=f"Punch {p['id']}",
-                         color=list(PIN_COLOR[p["status"]]),
-                         author=p.get("by") or _who())
+    op = annotate.new_op("add_note", page, **pin_payload(p, pt))
     if not annotate.apply_op(doc, op):
         raise QAError("Couldn't place the marker.")
     p["page"] = page
@@ -185,9 +223,7 @@ def _recolor(doc, p):
     try:
         annotate.apply_op(doc, annotate.new_op(
             "set_annot", p["page"], **p["ref"],
-            color=list(PIN_COLOR[p["status"]]),
-            note=f"{p['id']}: {p['description']} "
-                 f"[{STATUS_LABEL[p['status']]}]"))
+            color=list(PIN_COLOR[p["status"]]), note=pin_text(p)))
     except Exception:
         log.warning("could not recolor punch marker", exc_info=True)
 
@@ -300,7 +336,7 @@ def punch_pdf(doc, path, items=None, project="", title="Punch List"):
 
 
 def punch_xlsx(doc, path):
-    from . import acrobat
+    from . import pdfcore
     names = _sheet_names(doc)
     rows = [["No.", "Description", "Location", "Sheet", "Page", "Trade",
              "Assigned to", "Priority", "Due", "Status", "Raised", "Closed",
@@ -313,7 +349,7 @@ def punch_xlsx(doc, path):
                      p["priority"], p.get("due", ""),
                      STATUS_LABEL[p["status"]], p.get("raised", ""),
                      p.get("closed", ""), p.get("source", "")])
-    acrobat.write_xlsx(path, [("Punch List", rows)])
+    pdfcore.write_xlsx(path, [("Punch List", rows)])
     return path
 
 

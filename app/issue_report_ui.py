@@ -67,7 +67,7 @@ class ReportDialog(QDialog):
             self.attach.setText(f"This drawing is too big to attach ({mb:,.0f}"
                                 " MB) - facts about it are sent instead")
         lay.addWidget(self.attach)
-        # Venice #8 (Nov 4): crash reports go along only if you leave this on
+        # review #8 (Nov 4): crash reports go along only if you leave this on
         try:
             from . import crashreport
             n_crash = len(crashreport.reports(10))

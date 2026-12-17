@@ -56,7 +56,7 @@ def test_resolve_says_what_and_why_not(tmp_path):
         {"do": "add_note", "page": 1, "text": "x", "at": [5000, 5]},
         {"do": "format_disk"}, "junk",
         {"do": "set_scale", "pages": [1], "scale": "about so big"},
-    ], "AI (Claude)")
+    ], "AI (Assistant)")
     ok = [it["ok"] for it in items]
     assert ok == [True, True, False, False, False, False, False, False,
                   False]
@@ -87,7 +87,7 @@ def test_apply_save_reopen_undo(tmp_path, home):
         {"do": "name_sheets", "sheets": [
             {"page": 1, "number": "A-100", "name": "FLOOR PLAN LEVEL 0"},
             {"page": 2, "number": "A-101", "name": "FLOOR PLAN LEVEL 1"}]},
-    ], "AI (Claude)"), "set it up", "AI (Claude)")
+    ], "AI (Assistant)"), "set it up", "AI (Assistant)")
     assert len(step1["changes"]) == 3 and not step1["failed"]
     assert d.get_toc() == [[1, "A-100 - FLOOR PLAN LEVEL 0", 1],
                            [1, "A-101 - FLOOR PLAN LEVEL 1", 2]]
@@ -98,7 +98,7 @@ def test_apply_save_reopen_undo(tmp_path, home):
 
     ms = ac.markups(d)
     roger = next(m for m in ms if m["author"] == "Roger")
-    note = next(m for m in ms if m["author"] == "AI (Claude)")
+    note = next(m for m in ms if m["author"] == "AI (Assistant)")
     step2 = ac.apply(d, ac.resolve(d, [
         {"do": "add_measurement", "page": 1, "type": "area",
          "points": SQUARE, "subject": "Carpet"},
@@ -212,7 +212,7 @@ def test_log_keeps_steps_per_pdf(tmp_path, home):
     for i in range(3):
         step = ac.apply(d, ac.resolve(d, [
             {"do": "add_note", "page": 1, "text": f"n{i}", "at": [50, 50]}]),
-            f"req {i}", "AI (Claude)")
+            f"req {i}", "AI (Assistant)")
         ac.record_step(key, step, "a.pdf")
     steps = ac.read_log(key)
     assert [s["request"] for s in steps] == ["req 0", "req 1", "req 2"]
@@ -259,7 +259,7 @@ def test_server_changes_lists_and_undoes(tmp_path, home):
     before = open(path, "rb").read()
     s = mcp_server.Server([str(tmp_path)], allow_changes=True)
     s.handle({"jsonrpc": "2.0", "id": 0, "method": "initialize",
-              "params": {"clientInfo": {"name": "claude-ai"}}})
+              "params": {"clientInfo": {"name": "assistant-ai"}}})
     changes = [
         {"do": "add_shape", "page": 1, "shape": "cloud",
          "around_text": "VERIFY IN FIELD", "all": True, "comment": "RFI"},
@@ -274,14 +274,14 @@ def test_server_changes_lists_and_undoes(tmp_path, home):
                         request="cloud the verify notes")
     assert not err and out["changed"] and out["cant"][0]["change"] == 2
     d = fitz.open(path)
-    mine = [m for m in ac.markups(d) if m["author"] == "AI (Claude)"]
+    mine = [m for m in ac.markups(d) if m["author"] == "AI (Assistant)"]
     assert len(mine) == 2 and {m["comment"] for m in mine} == {"RFI"}
     d.close()
     assert open(path, "rb").read().startswith(before)  # added at the end
 
     out, err, _ = _call(s, "list_changes", path=path)
     assert out["changes"][0]["request"] == "cloud the verify notes"
-    assert out["changes"][0]["by"] == "AI (Claude)"
+    assert out["changes"][0]["by"] == "AI (Assistant)"
     assert "pages" not in out["changes"][0]            # no undo data to AI
 
     out, err, _ = _call(s, "undo_change", path=path)

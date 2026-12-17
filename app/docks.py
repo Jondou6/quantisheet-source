@@ -664,6 +664,7 @@ class ToolChestPanel(QWidget):
     whole team draws with the same tools."""
 
     use = Signal(dict)
+    apply = Signal(dict)               # give the selected markups its look
     imported = Signal(dict)            # {"statuses", "columns"} from a file
 
     def __init__(self):
@@ -681,11 +682,31 @@ class ToolChestPanel(QWidget):
         sm.addAction("Open a Tool Set File…", lambda: self.import_dialog())
         sm.addAction("Save Sets as a File…", lambda: self.export_dialog())
         sm.addSeparator()
+        sm.addAction("Follow a Shared Tool Set File…",
+                     lambda: self.link_dialog())
+        sm.addAction("Check Shared Sets for Changes Now",
+                     lambda: self.sync(tell=True))
+        sm.addSeparator()
         sm.addAction("Restore Default Tools", lambda: self._restore())
         sets.setMenu(sm)
         top.addWidget(sets)
+        # Apply to Selected (Dec 11): a click gives the selected
+        # markups the tool's look and item instead of drawing with it
+        self.apply_mode = QToolButton()
+        self.apply_mode.setText("Apply to Selected")
+        self.apply_mode.setCheckable(True)
+        self.apply_mode.setToolTip(
+            "On: clicking a tool gives the markups selected on the page "
+            "its colour, line, layer and item name (a measurement keeps "
+            "its kind). Off: clicking a tool draws with it.")
+        top.addWidget(self.apply_mode)
         top.addStretch(1)
         lay.addLayout(top)
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText("Find a tool…")
+        self.filter.setClearButtonEnabled(True)
+        self.filter.textChanged.connect(lambda _t: self.refresh())
+        lay.addWidget(self.filter)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.itemClicked.connect(self._clicked)
@@ -699,15 +720,99 @@ class ToolChestPanel(QWidget):
                       "rise/drop.</small>")
         hint.setWordWrap(True)
         lay.addWidget(hint)
+        self.problems = {}
         self.refresh()
+        # shared sets: looked at again every half minute while the panel
+        # is shown (a stat of each shared file; read only when it changed)
+        self._sync_timer = QTimer(self)
+        self._sync_timer.setInterval(30000)
+        self._sync_timer.timeout.connect(
+            lambda: self.isVisible() and self.sync())
+        self._sync_timer.start()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.sync()
+
+    def sync(self, tell=False):
+        """Bring the shared sets up to date with their files."""
+        try:
+            updated, self.problems = toolchest.sync_links(
+                self.chest, known=set(TOOLS))
+        except Exception:                                 # noqa: BLE001
+            log.warning("shared tool sets not checked", exc_info=True)
+            return set()
+        if updated or tell:
+            self.refresh()
+        if tell:
+            if updated:
+                msg = "Updated from the shared file: " + ", ".join(
+                    f"'{n}'" for n in sorted(updated)) + "."
+            elif toolchest.links():
+                msg = "The shared sets are up to date."
+            else:
+                msg = ("No shared sets yet. Use Tool Sets > Follow a "
+                       "Shared Tool Set File to follow one.")
+            if self.problems:
+                msg += "\n\n" + "\n".join(f"'{k}': {v}" for k, v in
+                                           sorted(self.problems.items()))
+            QMessageBox.information(self, "Tool Sets", msg)
+        return updated
+
+    def _saved(self, group):
+        """Keep a change: on this computer, and in the shared file too when
+        the set is a shared one."""
+        toolchest.save(self.chest)
+        if group and toolchest.linked_path(group):
+            from . import annotate as _an
+            try:
+                toolchest.push_link(
+                    self.chest, group,
+                    statuses=[x for x in _an.statuses()
+                              if x and x not in _an.STATUSES],
+                    columns=self.get_columns())
+            except OSError as e:
+                QMessageBox.information(
+                    self, "Tool Sets",
+                    f"'{group}' is a shared set, and its file can't be "
+                    f"changed from here ({e.strerror or e}). The change is "
+                    "kept on this computer; the next change to the shared "
+                    "file replaces it.")
 
     def refresh(self):
         self.tree.clear()
+        words = self.filter.text().lower().split() \
+            if hasattr(self, "filter") else []
+
+        def shown(it, group):
+            hay = f"{it.get('name', '')} {it.get('subject', '')} " \
+                f"{TOOLS.get(it.get('tool'), ('', ''))[0]} {group}".lower()
+            return all(w in hay for w in words)
+        rec = [t for t in toolchest.recent() if t.get("tool") in TOOLS
+               and shown(t, "recent")]
+        if rec:
+            g = QTreeWidgetItem(["Recent"])
+            g.setFlags(Qt.ItemIsEnabled)
+            g.setToolTip(0, "The tools you used last")
+            self.tree.addTopLevelItem(g)
+            for t in rec:
+                c = QTreeWidgetItem([f"{t['name']}  "
+                                     f"({TOOLS[t['tool']][0]})"])
+                c.setIcon(0, swatch(t.get("color")))
+                c.setData(0, Qt.UserRole + 2, t)
+                g.addChild(c)
+            g.setExpanded(True)
         n = 0                 # keys 1-9 pick the first nine tools (Nov 4)
         for group, items in self.chest.items():
-            g = QTreeWidgetItem([group])
+            shared = toolchest.linked_path(group)
+            g = QTreeWidgetItem([group + ("  (shared)" if shared else "")])
             g.setFlags(Qt.ItemIsEnabled)
             g.setData(0, Qt.UserRole + 1, group)
+            if shared:
+                tip = f"Follows {shared}"
+                if group in self.problems:
+                    tip += f"\n{self.problems[group]}"
+                g.setToolTip(0, tip)
             self.tree.addTopLevelItem(g)
             for i, it in enumerate(items):
                 label = TOOLS.get(it.get("tool"), ("?", ""))[0]
@@ -725,6 +830,8 @@ class ToolChestPanel(QWidget):
                 if it.get("tool"):
                     n += 1
                     key = f"{n}  " if n <= 9 else ""
+                if not shown(it, group):
+                    continue
                 c = QTreeWidgetItem([f"{key}{it['name']}  ({label}{extra})"])
                 if key:
                     c.setToolTip(0, f"Press {n} on the drawing to use it")
@@ -732,12 +839,26 @@ class ToolChestPanel(QWidget):
                 c.setData(0, Qt.UserRole, (group, i))
                 g.addChild(c)
             g.setExpanded(True)
+            if words and not g.childCount():
+                self.tree.takeTopLevelItem(
+                    self.tree.indexOfTopLevelItem(g))
 
     def _clicked(self, item, _col):
         data = item.data(0, Qt.UserRole)
-        if data:
-            group, i = data
-            self.use.emit(self.chest[group][i])
+        tool = self.chest[data[0]][data[1]] if data else \
+            item.data(0, Qt.UserRole + 2)
+        if tool:
+            self.pick(tool)
+
+    def pick(self, tool):
+        """A tool was clicked: draw with it, or (Apply to Selected on) give
+        its look to the selected markups."""
+        if self.apply_mode.isChecked():
+            self.apply.emit(tool)
+        else:
+            self.use.emit(tool)
+        toolchest.note_recent(tool)
+        QTimer.singleShot(0, self.refresh)
 
     def add(self, item, group=None):
         if group is None:
@@ -747,6 +868,7 @@ class ToolChestPanel(QWidget):
             if not ok or not group.strip():
                 return False
         toolchest.add(self.chest, group.strip(), item)
+        self._saved(group.strip())
         self.refresh()
         return True
 
@@ -760,9 +882,7 @@ class ToolChestPanel(QWidget):
             m.addAction("Edit…", lambda: self.edit_tool(group, i))
             m.addAction("Rename…", lambda: self._rename(group, i))
             m.addAction("Move to Set…", lambda: self.move_tool(group, i))
-            m.addAction("Remove", lambda: (toolchest.remove(self.chest,
-                                                            group, i),
-                                           self.refresh()))
+            m.addAction("Remove", lambda: self.remove_tool(group, i))
             set_name = group
         if set_name:
             m.addSeparator()
@@ -770,6 +890,11 @@ class ToolChestPanel(QWidget):
                         lambda g=set_name: self.export_dialog([g]))
             m.addAction(f"Rename Set '{set_name}'…",
                         lambda g=set_name: self.rename_set(g))
+            if toolchest.linked_path(set_name):
+                m.addAction(f"Stop Following the Shared File for "
+                            f"'{set_name}'",
+                            lambda g=set_name: (toolchest.unlink(g),
+                                                self.refresh()))
         m.addSeparator()
         m.addAction("New Set…", lambda: self.new_set())
         m.addAction("Open a Tool Set File…", lambda: self.import_dialog())
@@ -782,8 +907,14 @@ class ToolChestPanel(QWidget):
                                         text=it["name"])
         if ok and name.strip():
             it["name"] = name.strip()
-            toolchest.save(self.chest)
+            self._saved(group)
             self.refresh()
+
+    def remove_tool(self, group, i):
+        toolchest.remove(self.chest, group, i)
+        if group in self.chest:
+            self._saved(group)
+        self.refresh()
 
     def new_set(self, name=None):
         if name is None:
@@ -808,6 +939,12 @@ class ToolChestPanel(QWidget):
         name = (name or "").strip()[:60]
         if not name or name in self.chest or group not in self.chest:
             return False
+        if toolchest.linked_path(group):
+            QMessageBox.information(
+                self, "Rename Set", f"'{group}' follows a shared file, "
+                "where everyone knows it by that name. Stop following the "
+                "shared file first, or rename it in the shared file.")
+            return False
         self.chest = {(name if k == group else k): v
                       for k, v in self.chest.items()}
         toolchest.save(self.chest)
@@ -827,6 +964,9 @@ class ToolChestPanel(QWidget):
         it = self.chest[group][i]
         toolchest.remove(self.chest, group, i)
         toolchest.add(self.chest, to, it)
+        if group in self.chest:
+            self._saved(group)
+        self._saved(to)
         self.refresh()
         return True
 
@@ -847,7 +987,7 @@ class ToolChestPanel(QWidget):
         if not new:
             return False
         self.chest[group][i] = new
-        toolchest.save(self.chest)
+        self._saved(group)
         self.refresh()
         return True
 
@@ -880,15 +1020,15 @@ class ToolChestPanel(QWidget):
             path, _ = QFileDialog.getOpenFileName(
                 self, "Open a Tool Set File", "",
                 f"Tool sets (*{toolchest.FILE_EXT} "
-                f"*{toolchest.BLUEBEAM_EXT});;"
+                f"*{toolchest.BTX_EXT});;"
                 f"QuantiSheet tool sets (*{toolchest.FILE_EXT});;"
-                f".btx tool sets (*{toolchest.BLUEBEAM_EXT})")
+                f".btx tool sets (*{toolchest.BTX_EXT})")
             if not path:
                 return None
         return self.import_file(path)
 
     def import_file(self, path, ask=True):
-        """Add the sets in a .qstools file or a Bluebeam .btx file (a set
+        """Add the sets in a .qstools file or a .btx file (a set
         of the same name is replaced). Returns the set names, or None."""
         try:
             data = toolchest.read_sets(path, known=set(TOOLS))
@@ -920,6 +1060,39 @@ class ToolChestPanel(QWidget):
         if data.get("statuses") or data.get("columns"):
             self.imported.emit({"statuses": data.get("statuses") or [],
                                 "columns": data.get("columns") or []})
+        return names
+
+    def link_dialog(self, path=None):
+        """Follow a .qstools file on a shared drive: its sets come in now
+        and again whenever someone changes the file."""
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Follow a Shared Tool Set File", "",
+                f"QuantiSheet tool sets (*{toolchest.FILE_EXT})")
+            if not path:
+                return None
+        same = []
+        try:
+            peek = toolchest.read_sets(path, known=set(TOOLS))
+            same = [n for n in peek["sets"] if n in self.chest
+                    and toolchest.linked_path(n) is None]
+        except toolchest.ToolSetError as e:
+            QMessageBox.information(self, "Tool Sets", str(e))
+            return None
+        if same and QMessageBox.question(
+                self, "Tool Sets", "Replace your set(s) " +
+                ", ".join(f"'{n}'" for n in same) + " with the shared "
+                "one(s)?") != QMessageBox.Yes:
+            return None
+        try:
+            names = toolchest.link_file(self.chest, path, known=set(TOOLS))
+        except toolchest.ToolSetError as e:
+            QMessageBox.information(self, "Tool Sets", str(e))
+            return None
+        if peek.get("statuses") or peek.get("columns"):
+            self.imported.emit({"statuses": peek.get("statuses") or [],
+                                "columns": peek.get("columns") or []})
+        self.refresh()
         return names
 
     def _restore(self):
@@ -1187,10 +1360,33 @@ class EstimatePanel(QWidget):
         self.msg.setVisible(bool(text))
 
     # ---- table -------------------------------------------------------------
+    def commit_open_edit(self):
+        """A cell still being typed in (a unit cost, say) goes in before
+        the table is rebuilt (Dec 16, a buyer's test on the web: a unit
+        cost typed, then a labor line added, came back $0; here a tool
+        button doesn't take the focus, so the editor stayed open)."""
+        from PySide6.QtWidgets import QAbstractItemDelegate, QApplication
+        if self._loading or getattr(self, "_committing", False):
+            return
+        w = QApplication.focusWidget()
+        if w is None or w is self.table or not self.table.isAncestorOf(w):
+            return
+        self._committing = True
+        try:
+            self.table.commitData(w)
+            # (the commit may have rebuilt the table and its editor with it)
+            import shiboken6
+            if shiboken6.isValid(w) and w.isVisible() and \
+                    self.table.isAncestorOf(w):
+                self.table.closeEditor(w, QAbstractItemDelegate.NoHint)
+        finally:
+            self._committing = False
+
     def refresh(self):
         if self.doc is None or self.doc.is_closed:
             return
         from . import estimate_lines
+        self.commit_open_edit()
         self._loading = True
         try:
             page = self.current_page if self.page_only.isChecked() else None
@@ -1236,11 +1432,17 @@ class EstimatePanel(QWidget):
                 # (hands-on pass, Nov 10), like the lines added below
                 self.C_UC: _dec(repr(round(float(g['unit_cost'] or 0), 4))),
                 self.C_TOTAL: f"{_c2(g['total']):,.2f}"}
+        from . import pricebasis
+        price_tip = ("Price: " + pricebasis.label(*pricebasis.for_takeoff(g))
+                     if g.get("unit_cost") else "")
         for col, text in vals.items():
+            tip = f"Pages {g['pages']}" if col == self.C_DESC and \
+                g.get("pages") else ""
+            if col == self.C_UC:
+                tip = price_tip
             self._cell(r, col, text, col in self.EDITABLE,
                        right=col >= self.C_COUNT and col != self.C_UNIT,
-                       tip=f"Pages {g['pages']}" if col == self.C_DESC and
-                       g.get("pages") else "")
+                       tip=tip)
 
     def _added_row(self, r, p):
         up, link = p["unit_price"], p.get("link")
@@ -1278,6 +1480,9 @@ class EstimatePanel(QWidget):
                 tip = f"From {p['source']}"
                 if p.get("note"):
                     tip += f"\n{p['note']}"
+            elif col == self.C_UC:
+                from . import pricebasis
+                tip = "Price: " + pricebasis.label(*pricebasis.for_line(p))
             elif col == self.C_TOTAL:
                 e = p["ext"]
                 tip = (f"Mat ${_c2(e['mat']):,.2f} + Lab ${_c2(e['lab']):,.2f} + Eqp "
@@ -1322,7 +1527,7 @@ class EstimatePanel(QWidget):
                 f"<b>{loc[2][0]}: {fmt(loc[2][1])}</b>")
         else:
             self.total.setText(f"<b>Estimate total: {fmt(grand)}</b>{split}")
-        from . import rounding          # Venice #16: shown with every job
+        from . import rounding          # review #16: shown with every job
         self.total.setText(self.total.text() +
                            f"<br><small>{rounding.SHORT}</small>")
         self.total.setToolTip(rounding.POLICY)
@@ -1389,6 +1594,7 @@ class EstimatePanel(QWidget):
         from . import estimate_lines
         if self.doc is None:
             return None
+        self.commit_open_edit()
         values.setdefault("desc", "New line")
         try:
             ids = estimate_lines.add(self.doc,
@@ -1634,7 +1840,7 @@ _CLOUD_ONLY = 0x400000 | 0x40000 | 0x1000   # RECALL_ON_DATA_ACCESS,
 
 def _cloud_only(st, path=None):
     """A OneDrive (Files On-Demand) or network-offline file: opening it
-    would download it, so its pages aren't counted (Grok F16)."""
+    would download it, so its pages aren't counted (review F16)."""
     return bool(getattr(st, "st_file_attributes", 0) & _CLOUD_ONLY)
 
 

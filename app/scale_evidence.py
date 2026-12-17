@@ -181,6 +181,32 @@ def evidence(page, scale, source="text", dpi=None, dims=None, user=False,
         return {"score": 0, "reasons": why, "rect": None, "text": "",
                 "review": True}
     if user:
+        # Dec 16 (a buyer's test: a sheet printed 1/4" = 1'-0" and was set
+        # by hand to 1/8"; AI Takeoff called the hand scale 100/100): a
+        # hand-set scale is still read against what the sheet prints
+        printed = []
+        try:
+            from . import takeoff
+            chars = chars_from_words(ocr_words or []) if source == "ocr" \
+                else _chars(page)
+            printed = [f for f in takeoff.find_scales(chars[0])
+                       if f[2] == scale[2]] if chars[0] else []
+        except Exception:                                # noqa: BLE001
+            printed = []
+        if printed and not any(_same(f[1:], scale) for f in printed):
+            other = printed[0]
+            try:
+                rect = locate(page, other, chars)[0]
+            except Exception:                            # noqa: BLE001
+                rect = None
+            return {"score": 40,
+                    "reasons": [f"set by a person to {scale[0]}, but the "
+                                f"sheet prints {other[0]} - check which is "
+                                "right before measuring (-60)"],
+                    "rect": [round(v, 1) for v in rect]
+                    if rect is not None else None,
+                    "text": scale[0], "review": True,
+                    "printed": other[0]}
         return {"score": 100, "reasons": ["set on the sheet by a person"],
                 "rect": None, "text": scale[0], "review": False}
     reasons = []

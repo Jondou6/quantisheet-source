@@ -1,0 +1,5 @@
+QuantiSheet 1.1.68
+- The ribbon's green tiles are back, smaller: the same buttons and names as before, at a little over half the old height, so the drawing still gets about 83% of a 1600 by 950 window (it was 43% before 1.1.67). A group's name shows when you rest the pointer on it. View > Screen Space > Ribbon picks Compact Tiles (the usual), Slim (one row of icons with names beside them) or Large Tiles (the full-size ribbon), and the button with three lines at the right end of the ribbon's bar flips between Compact Tiles and Slim in one click.
+- Panels on the right come up only for what needs them: the Tool Chest opens when you pick a takeoff tool, not for the Takeoff tab alone, and Properties no longer stays up at start unless you opened it yourself (View > Properties) or keep it pinned.
+- QuantiSheet on the web, iPhone, iPad and Android: no change; the web version has no ribbon, and its side panel already starts closed.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.68 - the full source of this build. Help > About shows the same link.

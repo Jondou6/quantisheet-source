@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import csv
 
-from . import ap, cents, fileguard
+from . import ap, cents, extnames, fileguard
 from .crypto import mask
 
 NOTE = ("Check the current IRS instructions for Forms 1099-NEC and "
         "1099-MISC; Back Office does not file or print IRS forms.")
-CARD_METHODS = ("card", "credit card", "debit card", "paypal", "network")
+CARD_METHODS = ("card", "credit card", "debit card", "network") + \
+    extnames.PAYMENT_NETWORKS
 
 
 def threshold(office, year) -> int:

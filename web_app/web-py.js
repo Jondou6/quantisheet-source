@@ -7,7 +7,7 @@
 // leaves the page.
 (function () {
   "use strict";
-  let loading = null;
+  let loading = null, done = false;
   let keep = () => Promise.resolve();   // saves the per-user folder
   const BASE = new URL("../../", document.baseURI || location.href);
   const WHEELS = ["et_xmlfile-2.0.0-py3-none-any.whl", "openpyxl-3.1.5-py2.py3-none-any.whl"];
@@ -73,12 +73,63 @@
     return py;
   }
 
+  // everyone waiting hears the progress, also when the engine started
+  // loading in the background before they asked (warm, below)
+  const hear = new Set();
+  let said = "";
+  function tellAll(t) { said = t || ""; for (const f of hear) { try { f(said); } catch (e) { /* theirs */ } } }
   function ready(progress) {
-    if (!loading) {
-      loading = load(progress).catch((e) => { loading = null; throw e; });
+    if (progress) {
+      hear.add(progress);
+      if (loading && said) progress(said);
     }
+    if (!loading) {
+      done = false;
+      loading = load(tellAll).then((py) => { done = true; return py; }, (e) => { loading = null; throw e; });
+    }
+    if (progress) loading.then(() => hear.delete(progress), () => hear.delete(progress));
     return loading;
   }
+
+  // Calculators and Estimate were slow the first time (chief's buyer
+  // test, Dec 16): the engine loads then. Now it starts loading on its
+  // own once a PDF is open and the page is quiet (not on a phone), or as soon as a finger
+  // or the mouse comes to one of those buttons, so it's usually ready by
+  // the first click. Not on a connection that saves data, is slow or is
+  // a phone's mobile data (about 25 MB): there it still loads on the
+  // first click, as before.
+  const WARM_BUTTONS = "#qsWebEstimate,#qsWebCalc,#qsWebBid,#qsWebService";
+  function roomy() {
+    const c = navigator.connection;
+    if (!c) return true;
+    if (c.saveData) return false;
+    if (c.type === "cellular") return false;
+    return !/(^|-)(2g|3g)$/.test(c.effectiveType || "");
+  }
+  let warmed = false;
+  function warm(why) {
+    if (warmed || loading || !roomy()) return;
+    warmed = true;
+    ready().catch((e) => { warmed = false; console.warn("engine warm-up (" + why + "):", e && e.message); });
+  }
+  function warmLater() {
+    // a phone keeps its memory for the drawing: there it waits for a tap
+    if (window.matchMedia && matchMedia("(max-width: 699px)").matches) return;
+    const go = () => warm("idle");
+    setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 8000 }) : go()), 4000);
+  }
+  document.addEventListener("pointerover", (e) => {
+    if (e.target && e.target.closest && e.target.closest(WARM_BUTTONS)) warm("button");
+  }, true);
+  document.addEventListener("pointerdown", (e) => {
+    if (e.target && e.target.closest && e.target.closest(WARM_BUTTONS)) warm("button");
+  }, true);
+  document.addEventListener("webviewerloaded", () => {
+    const a = window.PDFViewerApplication;
+    if (a && a.initializedPromise) {
+      a.initializedPromise.then(() => a.eventBus.on("documentloaded", warmLater)).catch(() => null);
+    }
+  });
 
   // name, args (object). Files: write `files` {path: bytes} first; the
   // answer's files are read back by readFile.
@@ -113,7 +164,7 @@
     const wheels = feats.wheels || {};
     const big = want.filter((p) => !wheels[p]);
     if (big.length) {
-      if (progress) progress("Loading the sheet comparer (first time only, about 13 MB)…");
+      if (progress) progress("Loading the picture tools (first time only, about 13 MB)…");
       await py.loadPackage(big);
     }
     // small pure-Python helpers (segno for QR codes) come as wheel files
@@ -130,5 +181,7 @@
     return want;
   }
 
-  window.QSPy = { ready, call, readFile, ensure, loaded: () => !!loading };
+  window.QSPy = { ready, call, readFile, ensure, loaded: () => !!loading,
+                  // "idle", "loading" or "ready" (the warm-up's tests)
+                  state: () => (!loading ? "idle" : done ? "ready" : "loading") };
 })();

@@ -17,5 +17,5 @@ try:
     print("Outlook: registered")
 except Exception as e:
     print("Outlook: not registered", e)
-for exe in ("gswin64c", "gswin32c", "gs", "tesseract", "ollama"):
+for exe in ("gswin64c", "gswin32c", "gs", "tesseract", "localrt"):
     print(exe, shutil.which(exe))

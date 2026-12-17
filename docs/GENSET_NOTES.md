@@ -103,7 +103,7 @@ Plan: `docs/GENERATE_SET_V1_PLAN.md`. Shipped in 0.12.14.
   porch's front edge when there is a porch - the walk is no longer drawn
   under the porch).
 
-## 0.12.22 - narrow lots (Claude, Oct 19 - for Jon to confirm)
+## 0.12.22 - narrow lots (Oct 19 - for Jon to confirm)
 - When the brief gives the lot and the house doesn't fit its setbacks,
   other proportions are tried (narrower and deeper for a tight width,
   wider for a shallow lot, from 2.4:1 to 1:2). The first that fits the
@@ -135,7 +135,7 @@ Plan: `docs/GENERATE_SET_V1_PLAN.md`. Shipped in 0.12.14.
   64-bit registry from 32-bit PowerShell and refuses a bad version; winget
   manifests carry each setup's ProductCode.
 
-## 0.12.23 - two-story houses on narrow lots (Claude, Oct 20 - for Jon to confirm)
+## 0.12.23 - two-story houses on narrow lots (Oct 20 - for Jon to confirm)
 - A floor too narrow for a good wing on each side of the center stair hall
   (under 10'-6" each) gets a side hall: the stair hall along the west
   wall with the stair against that wall, and every room in one wide wing
@@ -146,7 +146,7 @@ Plan: `docs/GENERATE_SET_V1_PLAN.md`. Shipped in 0.12.14.
   28' x 42' and fits, where 0.12.22 kept it 44' x 28' and over the side
   setbacks.
 
-## 0.12.24 - fixes from the Venice review (verified first)
+## 0.12.24 - fixes from the review (verified first)
 - Garage walls in the quantities: 2 x width + depth (was 2 x depth + width).
 - Two-story wings: every band order is tried before a room is dropped.
 - The garage door keeps 3'-6" clear of the stair (side-hall houses), and a

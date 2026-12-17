@@ -12,7 +12,7 @@ PPF = 18.0                                      # 1/4" = 1'-0"
 
 def swing(pg, hx, hy, a0, a1, r_ft=3.0):
     """A swing as a run of short lines from angle a0 to a1 (degrees) plus
-    the leaf, the way Revit exports draw it."""
+    the leaf, the way BIM exports draw it."""
     r = r_ft * PPF
     step = 6 if a1 > a0 else -6
     pts = [fitz.Point(hx + r * math.cos(math.radians(a)),

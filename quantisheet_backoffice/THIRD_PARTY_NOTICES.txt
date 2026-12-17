@@ -57,5 +57,4 @@ adds:
 The server's web pages are plain HTML/JavaScript written for Back Office
 and load nothing from other sites.
 
-QuickBooks is a trademark of Intuit Inc. QuantiSheet is not affiliated with or endorsed by Intuit.
-Sage 300 Construction and Real Estate is a trademark of The Sage Group plc.
+QuantiSheet is not affiliated with or endorsed by the makers of the accounting programs it exchanges files with.

@@ -104,3 +104,18 @@ def test_toggle_from_the_menu(qapp, win):
     win.toggle_autosave()
     assert autosave.mode() == "file" and win.autosaver.timer.isActive()
     assert win.command("AutoSave") is not None
+
+
+def test_protected_pdf_that_cant_be_kept_is_not_counted(qapp, win,
+                                                        monkeypatch):
+    """Dec 12 audit B-6: no recovery copy is written for a password-
+    protected PDF, so AutoSave says so instead of reporting a save."""
+    win.set_autosave("recovery")
+    _mark(win)
+    monkeypatch.setattr(autosave, "write_recovery", lambda *a, **k: None)
+    win.autosaver.last = None
+    assert win.autosaver.tick(force=True) == 0
+    assert win.autosaver.last is None
+    assert "password-protected" in win.autosaver.problem
+    assert win._view.dirty
+    settings.set("autosave_mode", "file")

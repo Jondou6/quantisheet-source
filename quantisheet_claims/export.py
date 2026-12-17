@@ -4,7 +4,7 @@ Settlement tab. Plain reports only: no carrier logos or forms, built-in
 Helvetica in the PDF (no font files to license).
 
 No ESX import or export (Jon, Oct 20, 2026). Do not read or write
-Xactimate files.
+another claims program's files.
 """
 from __future__ import annotations
 

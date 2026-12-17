@@ -794,10 +794,10 @@ def export_rows(path, sheet, rows):
     from . import safeio
     if str(path).lower().endswith(".xlsx"):
         import tempfile
-        from . import acrobat
+        from . import pdfcore
         fd, tmp = tempfile.mkstemp(suffix=".xlsx")
         os.close(fd)
-        acrobat.write_xlsx(tmp, [(sheet, rows)])
+        pdfcore.write_xlsx(tmp, [(sheet, rows)])
         with open(tmp, "rb") as f:
             safeio.atomic_write(path, f.read())
         os.remove(tmp)
@@ -906,17 +906,29 @@ def read_pay_items(path):
         de = pick(h, "description", "desc")
         un = pick(h, "unit", "uom", "units")
         qt = pick(h, "quantity", "qty", "est. qty", "estimated quantity")
+        # a DOT schedule of items also has its line numbers and, when the
+        # owner publishes it, the engineer's estimate (bid day checks
+        # each price against it)
+        ln = next((i for i, x in enumerate(h) if x in (
+            "line", "line no", "line no.", "line number") and i != no), None)
+        ee = next((i for i, x in enumerate(h) if "engineer" in x or
+                   x in ("ee", "ee unit price", "ee price")), None)
         if de is not None and qt is not None:
             out = []
             for r in rows[hi + 1:]:
                 if len(r) <= max(de, qt) or not str(r[de]).strip():
                     continue
-                out.append({"no": str(r[no]).strip() if no is not None and
-                            no < len(r) else str(len(out) + 1),
-                            "desc": str(r[de]).strip(),
-                            "unit": str(r[un]).strip() if un is not None
-                            and un < len(r) else "",
-                            "owner_qty": str(D(r[qt])), "weight": "1"})
+                p = {"no": str(r[no]).strip() if no is not None and
+                     no < len(r) else str(len(out) + 1),
+                     "desc": str(r[de]).strip(),
+                     "unit": str(r[un]).strip() if un is not None
+                     and un < len(r) else "",
+                     "owner_qty": str(D(r[qt])), "weight": "1"}
+                if ln is not None and ln < len(r) and str(r[ln]).strip():
+                    p["line"] = str(r[ln]).strip()
+                if ee is not None and ee < len(r) and str(r[ee]).strip():
+                    p["ee_price"] = str(D(r[ee]))
+                out.append(p)
             return out
     raise HeavyError("No description and quantity columns found.")
 
@@ -1000,9 +1012,13 @@ def quantity_check(job, flag_pct=QTY_FLAG_PCT):
 
 
 def export_schedule(job, lib, path):
-    """The priced bid schedule as Excel (.xlsx) or CSV."""
-    from . import safeio
+    """The priced bid schedule as Excel (.xlsx) or CSV - at the bid-day
+    prices when Bid Day has moved any (bidday.py)."""
+    from . import bidday, safeio
     s = spread(job, lib)
+    if bidday.active(job):
+        u = bidday.unbalance(job, lib)
+        s = {"items": u["items"], "bid": u["bid"]}
     rows = [["Item", "Description", "Unit", "Quantity", "Unit price",
              "Amount"]]
     rows += [[i["no"], i["desc"], i["unit"], float(i["owner_qty"]),
@@ -1011,10 +1027,10 @@ def export_schedule(job, lib, path):
     rows += [[], ["", "Total bid", "", "", "", float(s["bid"])]]
     if str(path).lower().endswith(".xlsx"):
         import tempfile
-        from . import acrobat
+        from . import pdfcore
         fd, tmp = tempfile.mkstemp(suffix=".xlsx")
         os.close(fd)
-        acrobat.write_xlsx(tmp, [("Bid Schedule", rows)])
+        pdfcore.write_xlsx(tmp, [("Bid Schedule", rows)])
         with open(tmp, "rb") as f:
             safeio.atomic_write(path, f.read())
         os.remove(tmp)

@@ -1,5 +1,5 @@
-"""Accounting exports (P1-17): CSV and Excel always, QuickBooks Desktop
-IIF files, and Sage 300 CRE import files with a saved column map.
+"""Accounting exports (P1-17): CSV and Excel always, Accounting Desktop
+IIF files, and Job Cost (CRE) import files with a saved column map.
 
 Every transaction is written from its balanced journal entry (P1-19), so
 an export can never be unbalanced. Each batch is numbered, can be
@@ -7,9 +7,9 @@ re-printed, and marks its records exported so they never go twice; a
 voided batch (reason required) makes them exportable again. Lines that
 can't go are listed with the reason, never exported.
 
-QuickBooks is a trademark of Intuit Inc. QuantiSheet is not affiliated
-with or endorsed by Intuit. Back Office writes IIF text files only; it
-never opens QuickBooks company files and uses no Intuit API.
+QuantiSheet is not affiliated with the makers of these programs. Back
+Office writes IIF text files only; it never opens accounting company
+files and uses no accounting program's API.
 """
 from __future__ import annotations
 
@@ -25,10 +25,10 @@ TYPES = {"ap": "AP invoices (bills)", "ar": "AR invoices",
          "payments": "Customer payments", "billpay": "Bill payments",
          "time": "Approved time", "jobcost": "Job cost detail",
          "perdiem": "Approved per diem"}          # r38 G2.2
-FORMATS = {"csv": "CSV", "xlsx": "Excel", "iif": "QuickBooks Desktop IIF file",
-           "sage": "Sage 300 CRE import file"}
+FORMATS = {"csv": "CSV", "xlsx": "Excel", "iif": "Accounting Desktop IIF file",
+           "jobcost": "Job Cost (CRE) import file"}
 CODE_FORMAT = "{div}-{a}{b}"          # CSI '03 30 00' -> '03-3000'
-SAGE_AP_COLUMNS = ["Vendor", "Invoice", "Invoice Date", "Due Date",
+JOBCOST_AP_COLUMNS = ["Vendor", "Invoice", "Invoice Date", "Due Date",
                    "Accounting Date", "Amount", "Retainage", "Job", "Extra",
                    "Cost Code", "Category", "GL Account", "Description"]
 IIF_TYPE = {"ap": "BILL", "ar": "INVOICE", "payments": "GENERAL JOURNAL",
@@ -73,8 +73,8 @@ def column_map(office, target, record_type, default=True):
         r = dict(r)
         r["columns"] = json.loads(r["columns"])
         return r
-    if default and target == "sage" and record_type == "ap":
-        return {"id": None, "columns": SAGE_AP_COLUMNS,
+    if default and target == "jobcost" and record_type == "ap":
+        return {"id": None, "columns": JOBCOST_AP_COLUMNS,
                 "code_format": CODE_FORMAT}
     return None
 
@@ -158,9 +158,9 @@ def _problems(office, type_, rec, fmt) -> list[str]:
             a = ledger.account(office, ln["account_id"])
             if fmt == "iif" and not (a["qb_name"] or "").strip():
                 out.append(f"account {a['number']} {a['name']}: no "
-                           f"QuickBooks name")
-            if fmt == "sage" and not (a["sage_gl"] or "").strip():
-                out.append(f"account {a['number']} {a['name']}: no Sage GL "
+                           f"Accounting name")
+            if fmt == "jobcost" and not (a["jobcost_gl"] or "").strip():
+                out.append(f"account {a['number']} {a['name']}: no Job Cost GL "
                            f"account")
     return list(dict.fromkeys(out))
 
@@ -290,8 +290,8 @@ def _flat_rows(office, type_, records, batch_no):
     return GL_HEADERS, out
 
 
-def _sage_rows(office, records, cmap):
-    """Sage 300 CRE AP import rows, columns in the saved map's order."""
+def _jobcost_rows(office, records, cmap):
+    """Job Cost (CRE) AP import rows, columns in the saved map's order."""
     rows = []
     for rec in records:
         inv = office.db.get("ap_invoices", rec["id"])
@@ -318,7 +318,7 @@ def _sage_rows(office, records, cmap):
                                              cmap["code_format"]) if
                     ln["cost_code"] else "",
                     "Category": ln["category"] or "",
-                    "GL Account": acct["sage_gl"] or "",
+                    "GL Account": acct["jobcost_gl"] or "",
                     "Description": ln["description"] or ""}
             rows.append([vals.get(c, "") for c in cmap["columns"]])
     return cmap["columns"], rows
@@ -342,17 +342,17 @@ def export(office, type_, date_from, date_to, fmt, folder=None) -> dict:
         except Exception:                                 # noqa: BLE001
             pass
     number = office.db.next_number("EXP", "EXP-{n:04d}")
-    ext = {"csv": "csv", "xlsx": "xlsx", "iif": "iif", "sage": "csv"}[fmt]
+    ext = {"csv": "csv", "xlsx": "xlsx", "iif": "iif", "jobcost": "csv"}[fmt]
     path = fileguard.safe_path(folder, f"{number} {type_}.{ext}")
     if fmt == "iif":
         write_iif(office, type_, pv["records"], path)
     else:
-        if fmt == "sage":
+        if fmt == "jobcost":
             if type_ != "ap":
-                raise ExportError("Sage import files are set up for AP "
+                raise ExportError("Job Cost import files are set up for AP "
                                   "invoices; use CSV for the others.")
-            hdr, rows = _sage_rows(office, pv["records"],
-                                   column_map(office, "sage", "ap"))
+            hdr, rows = _jobcost_rows(office, pv["records"],
+                                   column_map(office, "jobcost", "ap"))
         else:
             hdr, rows = _flat_rows(office, type_, pv["records"], number)
         if fmt == "xlsx":

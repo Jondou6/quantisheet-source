@@ -8,7 +8,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from app import (acrobat, annotate, assemblies, bidtab,  # noqa: E402
+from app import (pdfcore, annotate, assemblies, bidtab,  # noqa: E402
                  bidtab_core, costbook, pricedb, settings)
 from test_gui import ANSWERS, win, qapp                    # noqa: E402,F401
 
@@ -118,7 +118,7 @@ def _tabs(tmp_path):
     p = tmp_path / "tab.csv"
     p.write_text(bidtab_core.SAMPLE, encoding="utf-8")
     x = tmp_path / "tab2.xlsx"
-    acrobat.write_xlsx(str(x), [("Bids", [
+    pdfcore.write_xlsx(str(x), [("Bids", [
         ["Bid Item", "Description", "Unit", "Quantity", "Unit Price"],
         [1, "Excavation, unclassified", "CY", 500, 21.00],
         [2, "Concrete sidewalk, 4 in", "SF", 900, 8.25]])])

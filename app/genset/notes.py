@@ -86,7 +86,7 @@ _NO = re.compile(r"\b(seal(?:ed|ing)?|stamp(?:ed)?|certif\w*|approved|"
 
 def _clean(note):
     """Words only: no code citations, no dimensions or other numbers, and
-    nothing that claims the set is sealed or approved (Grok N1)."""
+    nothing that claims the set is sealed or approved (review N1)."""
     note = re.sub(r"\s+", " ", str(note)).strip()
     note = re.sub(r"\b(IBC|IRC|NFPA|ADA|IECC)\b(\s*[\d.()]+)*", "", note)
     if re.search(r"\d", note) or _NO.search(note):
@@ -117,7 +117,7 @@ def project_notes(plan, ask=None, timeout=AI_TIMEOUT):
                 out["raw"] = ask(prompt)
             else:
                 from ..ai import review
-                out["raw"] = review._ollama(prompt, json_mode=True)
+                out["raw"] = review._localrt(prompt, json_mode=True)
         except Exception as e:                            # noqa: BLE001
             out["err"] = e
     th = threading.Thread(target=run, daemon=True)

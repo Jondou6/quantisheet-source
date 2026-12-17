@@ -7,7 +7,7 @@
 //   this list with toolchest.DEFAULT).
 // - Your own tools are kept on this device (localStorage), in "My Tools".
 // - A tool set file from a computer opens here: a .qstools file is read
-//   on the page; a Bluebeam .btx goes through the desktop's own reader
+//   on the page; a .btx goes through the desktop's own reader
 //   (app/btx.py by web-py.js). My Tools saves as a .qstools file for the
 //   computer. Nothing is uploaded.
 //
@@ -240,7 +240,7 @@
         let sets, skipped = 0;
         if (/\.btx$/i.test(f.name)) {
           if (f.size > 20e6) throw new Error("That file is too big to be a tool set.");
-          say("Reading the Bluebeam tool set…");
+          say("Reading the .btx tool set…");
           const P = "/tmp/qs-toolset.btx";
           const r = await window.QSPy.call("toolset_read", { file: P }, { [P]: new Uint8Array(await f.arrayBuffer()) });
           sets = cleanSets(r.sets);
@@ -255,7 +255,7 @@
         draw();
         const n = Object.values(sets).reduce((t, x) => t + x.length, 0);
         say((ok ? "Added " : "Shown for now (this device would not keep them): ") + n + " tool(s) in " + Object.keys(sets).length + " set(s)" +
-          (skipped ? "; " + skipped + " Bluebeam tool(s) have no match here" : "") + ".", !ok);
+          (skipped ? "; " + skipped + " .btx tool(s) have no match here" : "") + ".", !ok);
       } catch (e) {
         say((e && e.message) || "That file can't be read as a tool set.", true);
       }

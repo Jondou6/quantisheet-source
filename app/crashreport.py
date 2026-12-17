@@ -58,6 +58,57 @@ def _freeze(text):
     return _FROZE.search(text)
 
 
+# Dec 16: "closed unexpectedly last time" after people simply closed
+# QuantiSheet and opened it again. Once the window is closed, Qt and Python
+# still tear everything down, and a fault there (PySide objects freed in the
+# wrong order, a PDF still being read on another thread) or a shut-down
+# that takes longer than the freeze recorder's 10 s went into crash.log like
+# a real crash. Nothing was lost - the person had already closed it - so a
+# "closed normally" line is now written when QuantiSheet starts to quit,
+# and anything after it (up to the next start) isn't reported.
+_CLOSED = re.compile(r"^--- closed normally\b.*$", re.M)
+_STARTED = re.compile(r"^--- \d{4}-\d\d-\d\dT[\d:]+ QuantiSheet .*---$", re.M)
+
+
+def mark_closing(file):
+    """QuantiSheet is quitting normally (app.aboutToQuit): stop the freeze
+    recorder and note it in crash.log. Never raises."""
+    try:
+        from . import freeze_watch
+        freeze_watch.stop_all()
+    except Exception:                                     # noqa: BLE001
+        pass
+    if file is None:
+        return
+    try:
+        file.write(f"--- closed normally pid {os.getpid()} "
+                   f"{datetime.datetime.now().isoformat(timespec='seconds')}"
+                   f" ---\n")
+        file.flush()
+    except Exception:                                     # noqa: BLE001
+        pass
+
+
+def _without_shutdown(text):
+    """`text` without what was written after a normal close (up to the
+    next start): faults and timeouts while quitting aren't crashes the
+    person saw."""
+    out, pos = [], 0
+    for m in _CLOSED.finditer(text):
+        if m.start() < pos:
+            continue
+        out.append(text[pos:m.start()])
+        nxt = _STARTED.search(text, m.end())
+        pos = nxt.start() if nxt else len(text)
+    out.append(text[pos:])
+    kept = "".join(out)
+    if len(kept) != len(text) and (_fatal(text) or _freeze(text)) and \
+            not (_fatal(kept) or _freeze(kept)):
+        log.info("crash.log: a fault while QuantiSheet was closing - "
+                 "not reported (it had already been closed normally)")
+    return kept
+
+
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _lock = threading.Lock()
 _last_notice = [0.0]
@@ -190,6 +241,7 @@ def check_previous_run(crash_log):
     with open(crash_log, "rb") as f:
         f.seek(start)
         new = f.read(2_000_000).decode("utf-8", "replace")
+    new = _without_shutdown(new)
     m = _fatal(new)
     kind = "crash"
     if not m:

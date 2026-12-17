@@ -26,7 +26,8 @@ so far.
   App sets it with the desktop's own `xdg-mime`.
 - Not on Linux: the QuantiSheet Printer and sending through Outlook
   (both are Windows features; email drafts open in the mail program).
-- OCR needs Tesseract and PDF/A needs Ghostscript from the distro
+- OCR is built in (1.1.62). The distro's Tesseract is used instead when
+  it is installed, and PDF/A with embedded fonts needs Ghostscript
   (`sudo apt install tesseract-ocr ghostscript`); the .deb recommends
   them, so apt installs them along with it.
 - Saved passwords and AI keys go in the desktop's keyring (GNOME
@@ -37,7 +38,7 @@ so far.
 
 On Linux, or in Ubuntu under WSL on the Windows PC:
 
-    sudo apt install python3.12-venv squashfs-tools dpkg
+    sudo apt install python3.12-venv squashfs-tools dpkg libpulse0 libspeechd2
     python3.12 -m venv .venv && . .venv/bin/activate
     pip install -r requirements.txt "pyinstaller>=6.3,<7"
     python tools/install_modulor.py
@@ -58,9 +59,11 @@ the one whose SHA-256 is
 Without it the AppImage is skipped and the other two are still made.
 
 The snap must be built on Ubuntu 24.04, its base: the build copies the
-system libraries the program needs (libGL, libxcb, Wayland) from the
-build computer into the snap, and stops if one would be missing. On a
-newer system the snap is skipped.
+system libraries the program needs (libGL, libxcb, Wayland, and for Read
+Aloud libpulse and libspeechd) from the build computer into the snap,
+and stops if one would be missing. On a newer system the snap is
+skipped. Inside the snap Read Aloud speaks with Lily; the computer's
+own voices (Speech Dispatcher) can't be reached from a strict snap.
 
 A build runs on the distro it was made on and newer ones. Built on
 Ubuntu 24.04 it needs Ubuntu 24.04, Debian 13, Fedora 40 or newer. To

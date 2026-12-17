@@ -31,7 +31,7 @@ __pycache__/
 *.pyc
 # real client documents (layout reference only)
 private/
-# research briefs, reviews and notes for Claude (never ship, review #21)
+# research briefs, reviews and developer notes (never ship, review #21)
 *DEEP_DIVE*
 *_BRIEF.md
 *_BRIEF.pdf

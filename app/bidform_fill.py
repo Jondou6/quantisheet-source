@@ -763,7 +763,7 @@ def _ai_match(ai, items, texts):
 def ai_words():
     """(name, privacy sentence) for the AI that's picked - the shared
     wording from Review > AI Connection (app/ai/review.privacy_note) when
-    this build has it, else the same sentences for Local AI or Claude."""
+    this build has it, else the same sentences for Local AI or Cloud AI."""
     try:
         from .ai import review
         name, note = getattr(review, "short_name", None), \
@@ -772,7 +772,7 @@ def ai_words():
             return name(), note()
         from .ai import cloud
         if cloud.enabled():
-            return "Claude", ("The text it reads goes to Claude over the "
+            return "Cloud AI", ("The text it reads goes to Cloud AI over the "
                               "internet (Review > AI Connection; pick Local "
                               "AI to keep it on this PC).")
     except Exception:                                     # noqa: BLE001
@@ -785,7 +785,7 @@ def local_ai():
     says otherwise), else None."""
     try:
         from .ai import review
-        return lambda p: review._ollama(p, json_mode=True)
+        return lambda p: review._localrt(p, json_mode=True)
     except Exception:                                     # noqa: BLE001
         return None
 

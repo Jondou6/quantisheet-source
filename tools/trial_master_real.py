@@ -38,7 +38,7 @@ def main():
         if "markup" in os.path.basename(f).lower():
             continue                      # a marked-up copy of another one
         p = pdfsched.read_pages(pdfsched._words(f))
-        if p["layout"] == "p6" and p["data_date"]:
+        if p["layout"] == "xer" and p["data_date"]:
             pdfs.append((p["data_date"], f, p))
     pdfs.sort(key=lambda x: (x[0], os.path.basename(x[1])))
     print("printouts in date order:")
@@ -61,7 +61,7 @@ def main():
                 rec["percent"] = round((r["orig"] - r["rem"]) /
                                        r["orig"] * 100)
         a = s.save_record("activity", rec)
-        ids[f"p6:{r['id']}"] = a["_id"]
+        ids[f"xer:{r['id']}"] = a["_id"]
     s.flush()
     mine = set(model.slice_ids(s, SUB))   # milestones stay the GC's
     gc = {k: v for k, v in ids.items() if v not in mine}

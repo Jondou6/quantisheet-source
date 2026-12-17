@@ -119,6 +119,8 @@ def read(path, kind, blank):
         raise FileError(f"Can't read {os.path.basename(path)}: {e}") from e
     if not isinstance(data, dict) or data.get("kind") != kind:
         raise FileError(f"{os.path.basename(path)} is not a {kind} file.")
+    from .. import extnames
+    extnames.migrate(data)                  # pre-Dec 12 key names
     for k, v in base.items():
         if k not in data:
             data[k] = v

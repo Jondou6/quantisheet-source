@@ -1,15 +1,15 @@
 """Migration import with opening balances (addendum P2-17). Full-books.
 
 Sources, all files the user exports themselves:
-- QuickBooks Desktop IIF files (the tab-separated Intuit Interchange
-  Format): lists (accounts, customers, vendors, items, classes) and open
+- Accounting Desktop IIF files (the tab-separated interchange
+  format): lists (accounts, customers, vendors, items, classes) and open
   invoices and bills;
-- the CSV files QuickBooks Online's own 'Export data' produces;
+- the CSV files Accounting Online's own 'Export data' produces;
 - generic CSV with a column map.
-No Intuit API and no QuickBooks company files (fileguard refuses them).
+No accounting program's API and no company files (fileguard refuses them).
 Preview first, with problems; nothing posts until Apply; a batch can be
-undone as a whole. QuickBooks is a trademark of Intuit Inc. QuantiSheet is
-not affiliated with or endorsed by Intuit.
+undone as a whole. QuantiSheet is not affiliated with the makers of the
+accounting programs.
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ class MigrateError(ValueError):
 
 
 def read_file(path) -> str:
-    """Text of an import file. QuickBooks company files are refused."""
+    """Text of an import file. Accounting company files are refused."""
     fileguard.refuse_company_file(path)
     with open(path, "rb") as fh:
         raw = fh.read()
@@ -243,7 +243,7 @@ def _apply_plan(office, plan, batch, as_of=None) -> dict:
         made["accounts"].append(db.insert(
             "accounts", number=num, name=a["name"], type=a["type"],
             subtype=a["subtype"], active=1, qb_name=a["name"],
-            sage_gl="", description=a.get("description", ""), system=0))
+            jobcost_gl="", description=a.get("description", ""), system=0))
     for c in plan["customers"]:
         made["customers"].append(db.insert(
             "customers", name=c.get("NAME", ""),
@@ -320,7 +320,7 @@ def apply_iif(office, path, as_of=None) -> int:
     return batch
 
 
-# ---- QuickBooks Online 'Export data' CSV files -----------------------------
+# ---- Accounting Online 'Export data' CSV files -----------------------------
 
 def _csv_rows(path):
     return list(csv.DictReader(io.StringIO(read_file(path))))
@@ -336,7 +336,7 @@ def _col(r, *names):
 
 def preview_qbo(office, files: dict) -> dict:
     """files: {'accounts': path, 'customers': path, 'vendors': path}
-    (any subset), as QuickBooks Online's Export data writes them."""
+    (any subset), as Accounting Online's Export data writes them."""
     ex = _existing(office)
     plan = {"accounts": [], "customers": [], "vendors": [], "items": [],
             "classes": [], "invoices": [], "bills": []}

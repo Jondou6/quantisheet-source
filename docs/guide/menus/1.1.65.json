@@ -120,6 +120,11 @@
        "text": "Version History…",
        "keys": "",
        "tip": "Version History"
+      },
+      {
+       "text": "Sync Folder (OneDrive, Dropbox, Google Drive)…",
+       "keys": "",
+       "tip": "Share the Bid Board, cost edits and jobs between your PCs, phones and tablets through a folder you already sync"
       }
      ]
     },
@@ -1733,6 +1738,11 @@
      "tip": "Location Factors"
     },
     {
+     "text": "Regional Cost Database…",
+     "keys": "",
+     "tip": "Material, labor and equipment factors for every state and 365 metro areas, from public government data; Check for Update"
+    },
+    {
      "text": "Import Your Own Price List…",
      "keys": "",
      "tip": "Import Your Own Price List"
@@ -1776,6 +1786,11 @@
      "text": "Linked Bid Forms…",
      "keys": "",
      "tip": "Linked Bid Forms"
+    },
+    {
+     "text": "Excel Live Sync…",
+     "keys": "",
+     "tip": "Keep this job's estimate and your own bid workbook in step, both ways"
     },
     {
      "text": "Builder's Risk Quote Request…",
@@ -1853,6 +1868,11 @@
      "tip": "Bid Board"
     },
     {
+     "text": "Leads & Homeowners…",
+     "keys": "",
+     "tip": "Leads & Homeowners"
+    },
+    {
      "text": "Show Unpriced Markups",
      "keys": "",
      "tip": ""
@@ -1903,14 +1923,14 @@
      "tip": "Export Quantities (CSV)"
     },
     {
-     "text": "Export to Sage 300 Job Cost (CSV)…",
+     "text": "Export to Job Cost (CSV)…",
      "keys": "",
      "tip": "Preview the rows, then save the import file and an undo (reversal) file next to it."
     },
     {
-     "text": "Export Budget to Procore (Excel)…",
+     "text": "Export Budget to GC Portal (Excel)…",
      "keys": "",
-     "tip": "Export Budget to Procore (Excel)"
+     "tip": "Export Budget to GC Portal (Excel)"
     },
     {
      "text": "Link Quantities to Excel…",
@@ -2538,9 +2558,9 @@
      "tip": "Local AI Models"
     },
     {
-     "text": "AI Connection (Local, Claude or Another AI)…",
+     "text": "AI Connection (Local, Cloud AI or Another AI)…",
      "keys": "",
-     "tip": "AI Connection (Local, Claude or Another AI)"
+     "tip": "AI Connection (Local, Cloud AI or Another AI)"
     },
     {
      "text": "RFI / Submittal Log",
@@ -4709,14 +4729,19 @@
      "tip": "Bid Board"
     },
     {
-     "label": "Sage 300",
-     "action": "Export to Sage 300 Job Cost (CSV)…",
-     "tip": "Export to Sage 300 Job Cost (CSV)\nPreview the rows, then save the import file and an undo (reversal) file next to it."
+     "label": "Homeowners",
+     "action": "Leads & Homeowners…",
+     "tip": "Leads & Homeowners"
     },
     {
-     "label": "Procore",
-     "action": "Export Budget to Procore (Excel)…",
-     "tip": "Export Budget to Procore (Excel)"
+     "label": "Job Cost",
+     "action": "Export to Job Cost (CSV)…",
+     "tip": "Export to Job Cost (CSV)\nPreview the rows, then save the import file and an undo (reversal) file next to it."
+    },
+    {
+     "label": "GC Portal",
+     "action": "Export Budget to GC Portal (Excel)…",
+     "tip": "Export Budget to GC Portal (Excel)"
     }
    ],
    "Civil Takeoff": [

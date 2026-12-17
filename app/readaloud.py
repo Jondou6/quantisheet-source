@@ -1,5 +1,5 @@
-"""Read Aloud (View > Read Aloud, Dec 10: Acrobat's Read Out Loud, Foxit
-and PDF-XChange have it): the words of a page, cut into pieces a voice
+"""Read Aloud (View > Read Aloud, Dec 10: the other PDF programs have
+it): the words of a page, cut into pieces a voice
 can say one at a time, so reading can pause, stop and move on to the
 next page. No Qt here; readaloud_ui.py does the speaking, and the web
 version does the same with the browser's own voice.

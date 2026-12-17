@@ -1,4 +1,4 @@
-"""Research briefs, reviews, notes for Claude, private/ and Xactimate /
+"""Research briefs, reviews, developer notes, private/ and Xactimate /
 SageSure / EagleView material never ship (review 0.12.35 #21). The check
 works on names, so the files needn't exist here."""
 import os
@@ -152,8 +152,8 @@ LICENSED_NEVER = ["RSMeans assemblies.txt", "rsmeans assemblies.txt",
                   "app/data/national_construction_estimator.csv",
                   "data/bni_unit_costs.csv", "eConverge export.csv",
                   "BNi 2026 Costbook.xlsx", "app/data/building news.json"]
-LICENSED_OK = ["app/rsmeans.py", "_internal/app/rsmeans.pyc",
-               "app/__pycache__/rsmeans.cpython-313.pyc",
+LICENSED_OK = ["app/costguide.py", "_internal/app/costguide.pyc",
+               "app/__pycache__/costguide.cpython-313.pyc",
                "tests/test_starter_costbook.py",
                "app/data/styles/craftsman.json",
                "app/bni_import.py", "app/data/combined_costs.csv",

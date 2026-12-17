@@ -146,7 +146,11 @@ def from_board(board):
         cells = {}
         for n in names:
             c = r["cells"][n]
-            cells[n] = (MISSING, None) if c["plugged"] else \
+            # Dec 16: a lump-sum quote covers the line without a price;
+            # an extra row (lump sum / other lines) is n/a for the others
+            cells[n] = (NA, None) if c.get("none") else \
+                (INCLUDED, None) if c.get("lump") else \
+                (MISSING, None) if c["plugged"] else \
                 (PRICED, cents(c["amount"]))
         rows.append({"id": r["id"], "desc": r["desc"],
                      "ours": cents(r["plug"]), "cells": cells})
@@ -259,8 +263,8 @@ def tables(res, title=""):
 
 
 def export_xlsx(res, path, title=""):
-    from . import acrobat
-    acrobat.write_xlsx(path, tables(res, title))
+    from . import pdfcore
+    pdfcore.write_xlsx(path, tables(res, title))
     return path
 
 

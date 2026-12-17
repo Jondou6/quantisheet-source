@@ -1,5 +1,5 @@
 """The user's own line-item library (P1: "Own line-item library (user
-codes), no Xactimate codes").
+codes), no other program's codes").
 
 Nothing is shipped in it: the library starts empty and every code in it
 was typed or imported by the user from their own CSV. It lives in the

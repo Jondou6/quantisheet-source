@@ -103,6 +103,15 @@ def starter_rows():
                     "cities": "", "zips": "", "materials": idx, "labor": lab,
                     "equipment": idx, "source": src, "origin": "starter"})
     out.sort(key=lambda r: (r["region"] != "national", r["region"].lower()))
+    # Dec 12: the metro areas of the Regional Cost Database (city cost
+    # indexes), after the states
+    try:
+        from . import regionaldb
+        have = {r["region"].lower() for r in out}
+        out += [r for r in regionaldb.location_rows()
+                if r["region"].lower() not in have]
+    except Exception:                                     # noqa: BLE001
+        log.warning("regional cost database not read", exc_info=True)
     return out
 
 

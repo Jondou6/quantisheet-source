@@ -113,7 +113,7 @@ def test_same_crash_not_shown_again_when_seen_cant_be_saved(tmp_path,
 
 
 def test_crash_reports_can_be_left_out_of_the_report(tmp_path, monkeypatch):
-    """Venice #8 (Nov 4): the Report an Issue checkbox."""
+    """review #8 (Nov 4): the Report an Issue checkbox."""
     from app import crashreport, diagnostics
     _logs(tmp_path, monkeypatch)
     crashreport.write("error: KeyError", "Traceback ... KeyError: 'w'")
@@ -122,3 +122,49 @@ def test_crash_reports_can_be_left_out_of_the_report(tmp_path, monkeypatch):
         names = z.namelist()
     assert not [n for n in names if "crashes/" in n]
     assert "install.txt" in names and "report.json" in names
+
+
+def test_fault_after_a_normal_close_is_not_reported(tmp_path, monkeypatch):
+    """Dec 16: people closed QuantiSheet, opened it again and were told it
+    "closed unexpectedly last time" - a fault (or a 10 s timeout) while it
+    was shutting down. After the "closed normally" line it isn't a crash."""
+    from app import crashreport
+    d = _logs(tmp_path, monkeypatch)
+    crash = d / "crash.log"
+    crash.write_text("--- 2026-12-16T08:00:00 QuantiSheet 1.1.63 pid 10 ---\n",
+                     encoding="utf-8")
+    assert crashreport.check_previous_run(str(crash)) is None   # first run
+    with open(crash, "a", encoding="utf-8") as f:
+        crashreport.mark_closing(f)
+        f.write("Windows fatal exception: access violation\n\n"
+                "Current thread 0x2:\n  File shiboken, line 1\n"
+                "Timeout (0:00:10)!\nThread 0x3:\n"
+                "--- 2026-12-16T09:00:00 QuantiSheet 1.1.63 pid 11 ---\n")
+    assert crashreport.check_previous_run(str(crash)) is None
+    # a real crash in the next session (no "closed normally" before it)
+    # is still reported
+    with open(crash, "a", encoding="utf-8") as f:
+        f.write("Windows fatal exception: access violation\n\n"
+                "Current thread 0x2:\n  File app/render.py, line 9\n"
+                "--- 2026-12-16T10:00:00 QuantiSheet 1.1.63 pid 12 ---\n")
+    p = crashreport.check_previous_run(str(crash))
+    assert p and "hard crash in the previous session" in open(
+        p, encoding="utf-8").read()
+
+
+def test_closing_stops_the_freeze_recorder(monkeypatch):
+    import faulthandler
+    from app import crashreport, freeze_watch
+    called = []
+    monkeypatch.setattr(faulthandler, "cancel_dump_traceback_later",
+                        lambda: called.append(1))
+
+    class W:
+        stopped = False
+
+        def stop(self):
+            called.append("stop")
+    w = W()
+    monkeypatch.setattr(freeze_watch, "_watchers", [w])
+    crashreport.mark_closing(None)
+    assert w.stopped and "stop" in called and 1 in called

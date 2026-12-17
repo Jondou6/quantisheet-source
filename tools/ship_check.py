@@ -1,9 +1,9 @@
 """Files that must never ship (review 0.12.35 #21): research briefs and
-reviews, notes for Claude, real client documents (private/), and anything
+reviews, developer notes, real client documents (private/), and anything
 Xactimate / SageSure / EagleView (no ESX import/export, no Xactimate data,
 no aerial roof reports), and licensed cost-book data (RSMeans, Gordian,
 Craftsman's National Construction Estimator) - the data, not the code that
-imports a customer's own copy (app/rsmeans.py).
+imports a customer's own copy (app/costguide.py).
 
 The source folder on Jon's PC has these at its top level; they stay out of
 the build because the spec only packages app/ and named assets. This
@@ -35,7 +35,7 @@ NEVER_NAMES = [
 ]
 # licensed cost-book data (review 0.12.38 #11): RSMeans / Gordian, Craftsman
 # National Construction Estimator. Refused as data or documents only -
-# app/rsmeans.py is the importer (code, no prices) and ships; the licensed
+# app/costguide.py is the importer (code, no prices) and ships; the licensed
 # export it reads ("RSMeans assemblies.txt") never does. Craftsman is
 # matched with its book's name, so a "craftsman" house style would pass.
 LICENSED_DATA_NAMES = [

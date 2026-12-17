@@ -1,4 +1,4 @@
-"""Regression tests for the Oct 15 code review (bg worker lifetime, Ollama
+"""Regression tests for the Oct 15 code review (bg worker lifetime, the local AI runtime
 failure handling, takeoff geometry)."""
 import http.client
 import io
@@ -25,7 +25,7 @@ def _fake_ai_requests_through_urlopen(monkeypatch):
     """AI requests go through review._opener() (no proxy, no redirects -
     threat model T-009); these tests fake urllib.request.urlopen, so the
     opener hands its requests to whatever urlopen is patched in - nothing
-    reaches a real Ollama on the test PC."""
+    reaches a real the local AI runtime on the test PC."""
     from app.ai import review as _rv
 
     class _Op:
@@ -65,7 +65,7 @@ def test_worker_survives_deleted_signal_source(fail):
     escape the worker thread as an unhandled error."""
     def fn():
         if fail:
-            raise review.AIError("Ollama error 500: token repeat limit")
+            raise review.AIError("the local AI runtime error 500: token repeat limit")
         return 1
     job = bg._Job(fn)
     job.signals = _DeadSignals()
@@ -106,7 +106,7 @@ def test_normal_paths_still_deliver(qapp):
     assert 42 in got and ("err", "division by zero") in got
 
 
-# ---- Ollama failures degrade to AIError ------------------------------------
+# ---- the local AI runtime failures degrade to AIError ------------------------------------
 
 class _Resp(io.BytesIO):
     def __enter__(self):
@@ -121,26 +121,26 @@ class _Resp(io.BytesIO):
     b"<html>proxy error</html>",                          # not JSON
     b'["unexpected"]',                                    # wrong shape
 ])
-def test_ollama_bad_reply_is_aierror(monkeypatch, body):
+def test_localrt_bad_reply_is_aierror(monkeypatch, body):
     monkeypatch.setattr(review.urllib.request, "urlopen",
                         lambda *a, **k: _Resp(body))
     with pytest.raises(review.AIError):
-        review._ollama("hi")
+        review._localrt("hi")
 
 
-def test_ollama_dropped_connection_is_aierror(monkeypatch):
+def test_localrt_dropped_connection_is_aierror(monkeypatch):
     def drop(*a, **k):
         raise http.client.IncompleteRead(b"partial")
     monkeypatch.setattr(review.urllib.request, "urlopen", drop)
     with pytest.raises(review.AIError):
-        review._ollama("hi")
+        review._localrt("hi")
 
 
-def test_ollama_good_reply(monkeypatch):
+def test_localrt_good_reply(monkeypatch):
     monkeypatch.setattr(review.urllib.request, "urlopen",
                         lambda *a, **k: _Resp(json.dumps(
                             {"response": "ok"}).encode()))
-    assert review._ollama("hi") == "ok"
+    assert review._localrt("hi") == "ok"
 
 
 # ---- takeoff math against known geometry -----------------------------------

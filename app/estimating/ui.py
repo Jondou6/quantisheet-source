@@ -754,9 +754,34 @@ class SupplierPage(Page):
         self.table = QTableWidget()
         self.lay.addWidget(self.table)
         self.buttons(("Choose CSV or Excel File…", self.choose),
+                     ("Save Mapping…", self.save_mapping),
                      ("Save As New Price List…", self.save))
         self.lay.addWidget(self.msg)
         self.src, self.head, self.rows = "", [], []
+
+    def save_mapping(self, name=None):
+        """Keep the column mapping (by header words, Dec 16): the next
+        file with these columns comes in mapped."""
+        from .. import colmaps
+        from PySide6.QtWidgets import QInputDialog
+        if not self.head:
+            self.msg.setText("Choose a file first.")
+            return None
+        if name is None:
+            name, ok = QInputDialog.getText(
+                self, "Save Mapping", "Name this column mapping (for "
+                "example the supplier):", text=self.supplier.text())
+            if not ok:
+                return None
+        try:
+            entry = colmaps.save("supplier_prices", name, self.head,
+                                 self.mapping())
+        except ValueError as e:
+            self.msg.setText(str(e))
+            return None
+        self.msg.setText(f"Saved the mapping \u201c{entry['name']}\u201d: "
+                         "a file with these columns is mapped with it.")
+        return entry
 
     def choose(self):
         p = _open_name(self, "Supplier price list", "CSV or Excel (*.csv "
@@ -767,8 +792,15 @@ class SupplierPage(Page):
     def load(self, path):
         from . import supplier_prices
         self.src = path
+        from .. import colmaps
         self.head, self.rows = supplier_prices.read(path)
-        guess = supplier_prices.guess_mapping(self.head)
+        entry, idx = colmaps.find("supplier_prices", self.head)
+        guess = idx or supplier_prices.guess_mapping(self.head)
+        if entry:
+            self.msg.setText(f"Mapped with your saved mapping "
+                             f"\u201c{entry['name']}\u201d.")
+            if not self.supplier.text().strip():
+                self.supplier.setText(entry["name"])
         for f, cb in self.maps.items():
             cb.clear()
             cb.addItem("(none)", None)

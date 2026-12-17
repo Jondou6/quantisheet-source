@@ -10,17 +10,17 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit,
                                QDialog,
                                QDoubleSpinBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QHeaderView, QInputDialog,
-                               QLabel, QMessageBox, QPushButton,
+                               QLabel, QLineEdit, QMessageBox, QPushButton,
                                QTableWidget, QTableWidgetItem, QTabWidget,
                                QVBoxLayout, QWidget)
 
-from . import heavy
+from . import bidday, heavy
 from .dmoney import D, bad, fmt
 
 RED = QColor(255, 215, 215)
 TABS = ["Activities", "Crews", "Equipment", "Labor", "Bid Schedule",
         "Indirects", "Haul", "Versions", "Field", "Quotes", "Schedule",
-        "Resources", "Forecast"]
+        "Resources", "Forecast", "Bid Day", "Quote Compare"]
 
 
 def _ro(v, right=False):
@@ -1445,3 +1445,352 @@ class HeavyDialog(QDialog):
         if not path:
             return None
         return heavy.export_resources(self.job, self.lib, path)
+
+    # ============================================================ bid day
+    BCOLS = ["Item", "Description", "Unit", "Owner qty", "Expected qty",
+             "Cost/unit", "Balanced", "Adjust %", "Lock price", "Bid price",
+             "Amount", "Change %", "Engineer's", "vs engineer %",
+             "Watch"]
+
+    def _spin(self, row, label, lo, hi, dec=1, fn=None):
+        row.addWidget(QLabel(label))
+        b = QDoubleSpinBox()
+        b.setRange(lo, hi)
+        b.setDecimals(dec)
+        b.editingFinished.connect(fn or self._guard_changed)
+        row.addWidget(b)
+        return b
+
+    def _build_bid_day(self, w):
+        v = QVBoxLayout(w)
+        v.addWidget(QLabel(
+            "Bid day: move money between pay items without changing the "
+            "bid total. Type Adjust % (or a Lock price) on the items to "
+            "raise or lower; the untouched items take up the difference. "
+            "Expected qty is what you think will really be paid (blank = "
+            "your takeoff), and Expected gain is what the unbalancing earns "
+            "if you're right."))
+        g = QHBoxLayout()
+        self.bd_floor = self._spin(g, "Floor (% of cost):", 0, 200)
+        self.bd_up = self._spin(g, "Max up %:", 0, 1000)
+        self.bd_down = self._spin(g, "Max down %:", 0, 100)
+        self.bd_ee = self._spin(g, "Flag vs engineer's %:", 0, 1000)
+        self.bd_plug = self._spin(g, "Bid-day plug $:", -1e9, 1e9, 2)
+        g.addStretch()
+        v.addLayout(g)
+        self._buttons(v, [("Suggest From Quantities", self.bd_suggest),
+                          ("Back to Balanced", self.bd_reset),
+                          ("Export E-Bid Prices…", self.export_ebid),
+                          ("Export to CivilBid (Excel)…",
+                           self.export_civilbid),
+                          ("Import CivilBid Estimate…",
+                           self.import_civilbid)])
+        self.bd = Table(self.BCOLS, self._edit_bd)
+        v.addWidget(self.bd, 2)
+        self.bd_note = QLabel()
+        self.bd_note.setWordWrap(True)
+        v.addWidget(self.bd_note)
+        v.addWidget(QLabel("What if: the bid at a range of markups with "
+                           "costs changed (production +10% = crews 10% "
+                           "faster). Type a competitor's number to see the "
+                           "most markup that still wins."))
+        h = QHBoxLayout()
+        self.wi = {}
+        for key, label in (("labor_pct", "Labor %:"),
+                           ("equipment_pct", "Equipment %:"),
+                           ("material_pct", "Material %:"),
+                           ("sub_pct", "Sub %:"),
+                           ("production_pct", "Production %:")):
+            self.wi[key] = self._spin(h, label, -90, 500, 1,
+                                      self._fill_what_if)
+        h.addWidget(QLabel("Competitor $:"))
+        self.wi_comp = QLineEdit()
+        self.wi_comp.editingFinished.connect(self._comp_changed)
+        h.addWidget(self.wi_comp)
+        h.addStretch()
+        v.addLayout(h)
+        self.wi_table = Table(["Markup %", "Direct", "Indirects", "Markup",
+                               "Bond", "Bid", "Margin %", "vs competitor"])
+        self.wi_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        v.addWidget(self.wi_table, 1)
+        self.wi_note = QLabel()
+        self.wi_note.setWordWrap(True)
+        v.addWidget(self.wi_note)
+
+    def _fill_bid_day(self):
+        b = bidday.state(self.job)
+        g = b["guard"]
+        for box, k in ((self.bd_floor, "floor_pct"), (self.bd_up,
+                       "max_up_pct"), (self.bd_down, "max_down_pct"),
+                       (self.bd_ee, "ee_pct")):
+            box.setValue(float(D(g.get(k))))
+        self.bd_plug.setValue(float(D(b.get("plug"))))
+        self.wi_comp.setText(str(b.get("competitor") or ""))
+        u = bidday.unbalance(self.job, self.lib)
+        rows = []
+        for r in u["items"]:
+            it = b["items"].get(r["no"]) or {}
+            row = [_ro(r["no"]), _ro(r["desc"]), _ro(r["unit"]),
+                   _ro(r["owner_qty"], True), _ed(it.get("expect_qty", "")),
+                   _ro(fmt(r["unit_cost"]), True),
+                   _ro(fmt(r["balanced"]), True),
+                   _ed(it.get("adjust_pct", "")), _ed(it.get("lock", "")),
+                   _ro(fmt(r["unit_price"]), True),
+                   _ro(fmt(r["amount"]), True),
+                   _ro(f"{r['change_pct']}%", True),
+                   _ro("" if r["ee_price"] is None else fmt(r["ee_price"]),
+                       True),
+                   _ro("" if r["ee_diff_pct"] is None else
+                       f"{r['ee_diff_pct']}%", True),
+                   _ro("; ".join(r["flags"]))]
+            if r["flags"]:
+                for x in row:
+                    x.setBackground(RED)
+            rows.append(row)
+        self.bd.fill(rows)
+        bits = [f"Bid {fmt(u['bid'])} (balanced {fmt(u['balanced_bid'])})",
+                f"expected gain {fmt(u['gain'])}"]
+        if D(b.get("plug")):
+            bits.append(f"plug {fmt(D(b['plug']))}")
+        self.bd_note.setText(" · ".join(bits) + (
+            "\n⚠ " + " ".join(u["notes"]) if u["notes"] else ""))
+        self._fill_what_if()
+        return u
+
+    BKEYS = {4: "expect_qty", 7: "adjust_pct", 8: "lock"}
+
+    def _edit_bd(self, r, c, text):
+        k = self.BKEYS.get(c)
+        if k is None or r >= len(self.job["pay_items"]):
+            return
+        if self._typo(text):
+            return
+        bidday.set_item(self.job, self.job["pay_items"][r]["no"],
+                        **{k: text.strip()})
+        self.save()
+        self.refresh()
+
+    def _guard_changed(self):
+        b = bidday.state(self.job)
+        b["guard"].update(floor_pct=str(self.bd_floor.value()),
+                          max_up_pct=str(self.bd_up.value()),
+                          max_down_pct=str(self.bd_down.value()),
+                          ee_pct=str(self.bd_ee.value()))
+        b["plug"] = str(D(self.bd_plug.value()).quantize(Decimal("0.01")))
+        self.save()
+        self.refresh()
+
+    def _comp_changed(self):
+        t = self.wi_comp.text().strip()
+        if t and self._typo(t):
+            return
+        bidday.state(self.job)["competitor"] = str(D(t)) if t else ""
+        self.save()
+        self._fill_what_if()
+
+    def _fill_what_if(self):
+        comp = bidday.state(self.job).get("competitor") or None
+        w = bidday.what_if(self.job, self.lib, competitor=comp,
+                           **{k: b.value() for k, b in self.wi.items()})
+        self.wi_table.fill([[
+            _ro(f"{r['markup_pct']:g}%", True), _ro(fmt(r["direct"]), True),
+            _ro(fmt(r["indirect"]), True), _ro(fmt(r["markup"]), True),
+            _ro(fmt(r["bond"]), True), _ro(fmt(r["bid"]), True),
+            _ro(f"{r['margin_pct']}%", True),
+            _ro("" if r["vs_competitor"] is None else
+                fmt(r["vs_competitor"]), True)] for r in w["rows"]])
+        bits = [f"Break-even (no markup): {fmt(w['break_even']['bid'])}"]
+        if "max_markup_to_win" in w:
+            m = w["max_markup_to_win"]
+            bits.append(f"most markup that beats {fmt(D(comp))}: {m}%"
+                        if m >= 0 else
+                        f"{fmt(D(comp))} is below your cost")
+        self.wi_note.setText(" · ".join(bits))
+        return w
+
+    def bd_suggest(self, step=None):
+        if step is None:
+            step, ok = QInputDialog.getDouble(
+                self, "Suggest From Quantities",
+                "Raise items you expect to overrun, and lower the ones you "
+                "expect to underrun, by this % (only where your quantity "
+                "is more than 10% off the owner's):", 10, 1, 100, 1)
+            if not ok:
+                return None
+        out = bidday.suggest(self.job, self.lib, step)
+        self.save()
+        self.refresh()
+        if not out:
+            self.bd_note.setText(self.bd_note.text() + "\nNo item's "
+                                 "quantity is more than 10% off the "
+                                 "owner's, so nothing was changed.")
+        return out
+
+    def bd_reset(self):
+        bidday.reset(self.job)
+        self.save()
+        self.refresh()
+
+    def export_ebid(self, path=None):
+        if path is None:
+            path, _ = QFileDialog.getSaveFileName(
+                self, "E-Bid Prices", self._rname("E-Bid Prices", ".csv"),
+                "CSV (*.csv);;Excel (*.xlsx)")
+        if not path:
+            return None
+        r = bidday.export_ebid(self.job, self.lib, path)
+        msg = (f"{r['lines']} lines, total {fmt(r['bid'])}. Import it in "
+               "the bidding program (the e-bid portal, AASHTOWare Project Bids) "
+               "with its import-from-file, matching Line, Item and Unit "
+               "Price, or type the prices from it. Check the total there "
+               "matches before you sign.")
+        if r["problems"]:
+            msg += "\n⚠ " + "; ".join(r["problems"])
+        self.bd_note.setText(msg)
+        return r
+
+    def export_civilbid(self, path=None):
+        if path is None:
+            path, _ = QFileDialog.getSaveFileName(
+                self, "Export to CivilBid",
+                self._rname("CivilBid Estimate", ".xlsx"), "Excel (*.xlsx)")
+        if not path:
+            return None
+        return bidday.export_estimate(self.job, self.lib, path)
+
+    def import_civilbid(self, path=None):
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Import CivilBid Estimate", "",
+                "Estimate (*.xlsx *.csv)")
+        if not path:
+            return None
+        try:
+            r = bidday.import_estimate(path, self.job)
+        except Exception as e:                            # noqa: BLE001
+            QMessageBox.warning(self, "Import CivilBid Estimate", str(e))
+            return None
+        self.save()
+        self.refresh()
+        self.bd_note.setText(f"Imported {r['pay_items']} bid item(s) and "
+                             f"{r['activities']} activit(ies).")
+        return r
+
+    # ============================================================ quote compare
+    def _build_quote_compare(self, w):
+        v = QVBoxLayout(w)
+        v.addWidget(QLabel(
+            "Every material and sub quote side by side by vendor. A vendor "
+            "who didn't quote a scope is plugged (in brackets) with your "
+            "own price for it, or the highest quote, so the totals compare "
+            "like for like. Expired quotes are marked."))
+        self._buttons(v, [("Import Quotes…", self.import_quotes),
+                          ("Use Lowest Each (Best Mix)", self.use_lowest),
+                          ("Use One Vendor…", self.qc_use_vendor),
+                          ("Export Comparison…", self.export_comparison)])
+        self.qc = Table(["Activity", "Pay item", "Kind"])
+        self.qc.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        v.addWidget(self.qc, 1)
+        self.qc_note = QLabel()
+        self.qc_note.setWordWrap(True)
+        v.addWidget(self.qc_note)
+
+    def _fill_quote_compare(self):
+        c = bidday.compare_vendors(self.job)
+        vs = c["vendors"]
+        heads = ["Activity", "Pay item", "Kind"] + vs + ["Low", "Spread"]
+        self.qc.setColumnCount(len(heads))
+        self.qc.setHorizontalHeaderLabels(heads)
+        rows = []
+        for r in c["rows"]:
+            row = [_ro(r["activity"]), _ro(r["pay_item"]), _ro(r["kind"])]
+            for vname in vs:
+                cell = r["cells"].get(vname)
+                if cell is None:
+                    row.append(_ro(""))
+                    continue
+                t = fmt(cell["amount"])
+                if cell["plug"]:
+                    t = f"({t})"
+                if cell["expired"]:
+                    t += " expired"
+                if cell["use"]:
+                    t = "✔ " + t
+                it = _ro(t, True)
+                if cell["low"]:
+                    it.setBackground(QColor(215, 245, 215))
+                elif cell["expired"]:
+                    it.setBackground(RED)
+                row.append(it)
+            row += [_ro(fmt(r["low"]), True), _ro(fmt(r["spread"]), True)]
+            rows.append(row)
+        tot = [_ro("Total with plugs"), _ro(""), _ro("")]
+        tot += [_ro(fmt(c["totals"][x]["plugged"]), True) for x in vs]
+        tot += [_ro(""), _ro("")]
+        if rows:
+            rows.append(tot)
+        self.qc.fill(rows)
+        bits = []
+        for kind in ("material", "sub"):
+            if kind in c["best_vendor"]:
+                bv = c["best_vendor"][kind]
+                bits.append(
+                    f"{kind}: best single vendor {bv} "
+                    f"{fmt(c['totals'][bv]['plugged_by_kind'][kind])}, "
+                    f"best mix {fmt(c['best_mix'][kind])}, in use "
+                    f"{fmt(c['in_use'][kind])}" + (
+                        f" (⚠ {c['expired_in_use'][kind]} expired quote"
+                        f"{'s' * (c['expired_in_use'][kind] != 1)} in use)"
+                        if c["expired_in_use"].get(kind) else ""))
+        self.qc_note.setText(" · ".join(bits) if bits else
+                             "No quotes yet: add them on the Quotes tab or "
+                             "Import Quotes (vendor, activity or pay item, "
+                             "price, per, kind, valid until).")
+        return c
+
+    def import_quotes(self, path=None):
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Import Quotes", "", "Quotes (*.csv *.xlsx)")
+        if not path:
+            return None
+        try:
+            r = bidday.add_quotes(self.job, bidday.read_quotes(path))
+        except Exception as e:                            # noqa: BLE001
+            QMessageBox.warning(self, "Import Quotes", str(e))
+            return None
+        self.save()
+        self.refresh()
+        msg = f"Added {r['added']} quote(s)."
+        if r["missed"]:
+            msg += (f" {len(r['missed'])} didn't match an activity or pay "
+                    "item: " + ", ".join(
+                        f"{m['vendor']} {m.get('activity') or m.get('pay_item')}"
+                        for m in r["missed"][:5]))
+        self.qc_note.setText(msg)
+        return r
+
+    def qc_use_vendor(self, vendor=None):
+        vs = bidday.compare_vendors(self.job)["vendors"]
+        if not vs:
+            return 0
+        if vendor is None:
+            vendor, ok = QInputDialog.getItem(
+                self, "Use One Vendor", "Use this vendor's quote wherever "
+                "it quoted:", vs, 0, False)
+            if not ok:
+                return 0
+        n = bidday.use_vendor(self.job, vendor)
+        self.save()
+        self.refresh()
+        return n
+
+    def export_comparison(self, path=None):
+        if path is None:
+            path, _ = QFileDialog.getSaveFileName(
+                self, "Quote Comparison",
+                self._rname("Quote Comparison", ".xlsx"),
+                "Excel (*.xlsx);;CSV (*.csv)")
+        if not path:
+            return None
+        return bidday.export_comparison(self.job, path)

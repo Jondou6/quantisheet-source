@@ -791,7 +791,7 @@ def from_page(pdf, pno, path, drawing=True, text=True, markups=True):
     doc = ezdxf.new("R2010", setup=True)
     doc.header["$INSUNITS"] = insunits
     doc.header["$MEASUREMENT"] = 1 if unit in ("m", "mm", "cm", "km") else 0
-    msp = doc.modelspace()
+    xmlsched = doc.modelspace()
     count = 0
 
     def layer(name, aci=7):
@@ -816,19 +816,19 @@ def from_page(pdf, pno, path, drawing=True, text=True, markups=True):
             for it in d.get("items", ()):
                 op = it[0]
                 if op == "l":
-                    msp.add_line(P(it[1]), P(it[2]), dxfattribs=attr)
+                    xmlsched.add_line(P(it[1]), P(it[2]), dxfattribs=attr)
                 elif op == "c":
                     pts = [P(it[1])] + [P(fitz.Point(x, y)) for x, y in
                                         _bezier(*[fitz.Point(v) for v in
                                                   it[1:5]])]
-                    msp.add_lwpolyline(pts, dxfattribs=attr)
+                    xmlsched.add_lwpolyline(pts, dxfattribs=attr)
                 elif op == "re":
                     r = fitz.Rect(it[1])
-                    msp.add_lwpolyline([P(r.tl), P(r.tr), P(r.br), P(r.bl)],
+                    xmlsched.add_lwpolyline([P(r.tl), P(r.tr), P(r.br), P(r.bl)],
                                        close=True, dxfattribs=attr)
                 elif op == "qu":
                     q = fitz.Quad(it[1])
-                    msp.add_lwpolyline([P(q.ul), P(q.ur), P(q.lr), P(q.ll)],
+                    xmlsched.add_lwpolyline([P(q.ul), P(q.ur), P(q.lr), P(q.ll)],
                                        close=True, dxfattribs=attr)
                 else:
                     continue
@@ -846,7 +846,7 @@ def from_page(pdf, pno, path, drawing=True, text=True, markups=True):
                     if not s:
                         continue
                     h = span["size"] * 0.7 * per        # cap height
-                    msp.add_text(s, height=h, rotation=angle,
+                    xmlsched.add_text(s, height=h, rotation=angle,
                                  dxfattribs={"layer": lay}).set_placement(
                         P(span["origin"]))
                     count += 1
@@ -870,18 +870,18 @@ def from_page(pdf, pno, path, drawing=True, text=True, markups=True):
             try:
                 if t in (fitz.PDF_ANNOT_POLYGON, fitz.PDF_ANNOT_POLY_LINE,
                          fitz.PDF_ANNOT_LINE) and verts:
-                    msp.add_lwpolyline([P(v) for v in verts],
+                    xmlsched.add_lwpolyline([P(v) for v in verts],
                                        close=t == fitz.PDF_ANNOT_POLYGON,
                                        dxfattribs=attr)
                 elif t == fitz.PDF_ANNOT_INK and verts:
                     for stroke in verts:
-                        msp.add_lwpolyline([P(v) for v in stroke],
+                        xmlsched.add_lwpolyline([P(v) for v in stroke],
                                            dxfattribs=attr)
                 elif t == fitz.PDF_ANNOT_FREE_TEXT:
                     r = fitz.Rect(a.rect)          # unrotated, like verts
                     s = info.get("content", "")
                     if s:
-                        m = msp.add_mtext(s, dxfattribs=attr)
+                        m = xmlsched.add_mtext(s, dxfattribs=attr)
                         m.dxf.char_height = max(r.height / 3, 6) * per
                         m.set_location(P(r.tl))
                 elif t in (fitz.PDF_ANNOT_SQUARE, fitz.PDF_ANNOT_CIRCLE,
@@ -889,17 +889,17 @@ def from_page(pdf, pno, path, drawing=True, text=True, markups=True):
                     r = fitz.Rect(a.rect)
                     if t == fitz.PDF_ANNOT_CIRCLE:
                         c = P((r.tl + r.br) / 2)
-                        msp.add_ellipse(
+                        xmlsched.add_ellipse(
                             c, major_axis=(r.width / 2 * per, 0),
                             ratio=max(0.01, min(1, r.height /
                                                 max(r.width, 1e-6))),
                             dxfattribs=attr)
                     else:
-                        msp.add_lwpolyline([P(r.tl), P(r.tr), P(r.br),
+                        xmlsched.add_lwpolyline([P(r.tl), P(r.tr), P(r.br),
                                             P(r.bl)], close=True,
                                            dxfattribs=attr)
                     if info.get("content"):
-                        msp.add_text(info["content"][:250],
+                        xmlsched.add_text(info["content"][:250],
                                      height=8 * per,
                                      dxfattribs=attr).set_placement(
                             P(r.bl))

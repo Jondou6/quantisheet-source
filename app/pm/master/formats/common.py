@@ -1,4 +1,4 @@
-"""Shared by the MS Project XML and P6 XER readers: hostile-file checks,
+"""Shared by the XML schedule and XER readers: hostile-file checks,
 data date, and the step from matched file rows to the neutral rows that
 validate / diff already take (design 3.3-3.4, 4.1, 4.10, 4.11, 4.14).
 Pure: reads the store, writes nothing."""

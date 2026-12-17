@@ -10,18 +10,19 @@ from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QPainter
 from PySide6.QtWidgets import (
     QApplication, QColorDialog, QDockWidget, QFileDialog, QInputDialog,
     QComboBox, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
-    QScrollArea, QTabWidget, QToolBar,
+    QTabWidget, QToolBar,
     QVBoxLayout, QWidget
 )
 
 from . import (__version__, annotate, columns, icons, pagetools, settings,
-               styles, takeoff, toolchest, rules as rules_mod)
+               helpcenter, styles, takeoff, toolchest, rules as rules_mod)
 from .docks import (BookmarksPanel, DocumentsPanel, EstimatePanel,
                     MarkupsPanel, PropertiesPanel, ToolChestPanel)
 from .panels import QuantitiesPanel, SearchBar, ThumbList
 from .assembly_ui import AssembliesPanel, chest_item
 from .viewer import PdfView, TOOLS
 from .dmoney import c2 as _c2
+from .usagestats import feature  # menu commands used, when allowed
 
 log = logging.getLogger(__name__)
 
@@ -84,6 +85,7 @@ TOOL_MENU = [
     ("Takeoff", "Viewport (Scale Region)", "viewport", None, False),
     ("Takeoff", "Count", "count", "Shift+C", True),
     ("Takeoff", "Count Symbol", "symbol", None, True),
+    ("Takeoff", "Erase (Click a Markup)", "erase", "Shift+E", False),
 ]
 
 # annotation type -> tool, for "Add to Tool Chest"
@@ -106,17 +108,8 @@ TAKEOFF_MODE_TOOLS = frozenset({
 })
 
 
-class DocTab(QScrollArea):
-    """One open document: its scrolling page view."""
-
-    def __init__(self, view, path):
-        super().__init__()
-        self.view = view
-        self.path = path
-        self.setObjectName("docTab")
-        self.setAlignment(Qt.AlignHCenter)
-        self.setWidgetResizable(False)
-        self.setWidget(view)
+# one open document: all its pages in one scrolling strip (Dec 16)
+from .pagestrip import DocTab  # noqa: E402,F401
 
 
 # ---- links and document protection (0.13.5 security fixes) ---------------
@@ -213,7 +206,7 @@ class DocProtection:
     permissions instead of dropping them. The passwords are kept in memory
     only: never logged, never written anywhere but into the saved PDF's
     own encryption. Removing protection is only done by Remove Security
-    (acrobat.save_unprotected)."""
+    (pdfcore.save_unprotected)."""
 
     __slots__ = ("method", "permissions", "user_pw", "owner_pw", "open_pw")
 
@@ -353,9 +346,13 @@ from .savesafe import saved_file_ok, reopen_saved  # noqa: E402,F401
 from .mw_menus import MenusMixin            # noqa: E402
 from .mw_ai import AiCommandsMixin          # noqa: E402
 from .mw_exchange import ExchangeMixin      # noqa: E402
+from .mw_field import FieldToolsMixin       # noqa: E402
+from .mw_sync import SyncMixin              # noqa: E402
 
 
-class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
+class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
+                 SyncMixin,
+                 QMainWindow):
     def setWindowTitle(self, title):
         """Beta copies carry who they're licensed to in the title bar."""
         if not hasattr(self, "_beta_label"):
@@ -425,6 +422,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         self.properties = PropertiesPanel()
         self.chest = ToolChestPanel()
         self.chest.use.connect(self.use_chest_tool)
+        self.chest.apply.connect(self.apply_chest_tool)
         self.chest.imported.connect(self._tool_sets_imported)
         self.chest.get_columns = lambda: (
             columns.read(self._view.doc)["columns"] if self._view else [])
@@ -445,7 +443,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         from .rfi_ui import RfiPanel
         self.rfis = RfiPanel()
         self.rfis.go_to.connect(self._go_rfi)
-        self.rfis.edited.connect(self._doc_edited)
+        self.rfis.edited.connect(self._rfi_edited)
 
         self.thumb_dock = self._dock("Pages", self.thumbs, Qt.LeftDockWidgetArea)
         self.bm_dock = self._dock("Bookmarks", self.bookmarks,
@@ -532,6 +530,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         self._build_start_page()
         from . import modern_ui            # the modern layout (stage 2)
         modern_ui.install(self)
+        from . import roomy                # room for the drawing (Dec 16)
+        roomy.install(self)
         self._empty_state_tips()
         self._enable_doc_actions(False)
         self.properties.set_view(None)
@@ -669,9 +669,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         a = QAction(text, self)
         if shortcut:
             a.setShortcut(shortcut)
-        # call with no arguments: triggered(checked) would otherwise arrive
-        # as the first parameter (a file path, a page...) and break it
-        a.triggered.connect(lambda _checked=False, s=slot: s())
+        # no arguments (checked would break it); counted (usagestats.py)
+        a.triggered.connect(lambda _c=False, s=slot, t=text: (feature(t), s()))
         parent.addAction(a)
         if needs_doc:
             self._doc_actions.append(a)
@@ -763,7 +762,9 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                                  "measure_cutout"),
                                 ("Volume", "Volume", "measure_volume"),
                                 ["Wall Area (Length x Height)", "Angle",
-                                 "Radius", "Diameter"]]),
+                                 "Radius", "Diameter"],
+                                ["Multi-Item Takeoff (Trace Once, Several "
+                                 "Items)", "Erase (Click a Markup)"]]),
         ("Takeoff", "Count", [("Count", "Count", "count"),
                               ("Count Symbol", "Symbol", "symbol"),
                               ("Count From a Picture", "From Picture",
@@ -791,7 +792,11 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                                    "assembly"),
                                   ("Check Takeoff", "Check", "checklist")]),
         # sitework from a free aerial photo - was hard to find (Jon, Oct 19)
-        ("Takeoff", "Site", [("Aerial Photo Page", "Aerial Photo", "photo")]),
+        ("Takeoff", "Site", [("Aerial Photo Page", "Aerial Photo", "photo"),
+                             # paving, striping, lawn and snow from the
+                             # photo, onto the estimate (Jon, Dec 12)
+                             ("Aerial Site Takeoff", "Site Takeoff",
+                              "quantities")]),
         # the 1.1.1 takeoff additions, on the ribbon instead of menu-only
         # (reviews 1 + 2, Nov 4)
         ("Takeoff", "Plan Set", [("Buy Quantities (Sheets, Boxes, Rolls)",
@@ -837,12 +842,20 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                                       "Steel", "assembly"),
                                      ("Earthwork Calculator", "Earthwork",
                                       "measure_volume"),
+                                     ("Earthwork From Traced Grades "
+                                      "(Cut/Fill, Strip)", "Grades",
+                                      "measure_volume"),
                                      ("Aggregate and Asphalt Calculator",
                                       "Aggregate", "measure_area"),
                                      ("Drywall Calculator", "Drywall",
                                       "walls"),
                                      ("Paint Calculator", "Paint",
                                       "color"),
+                                     ("Electrical Calculator (Voltage "
+                                      "Drop, Wire, Conduit Fill)",
+                                      "Electrical", "bulb"),
+                                     ("Ductwork Calculator", "Ductwork",
+                                      "measure_polylength"),
                                      ("Date and Time Calculators",
                                       "Dates", "calendar")]),
         ("Estimate", "Bidding", [("Bid Tabs", "Bid Tabs", "bidtabs"),
@@ -874,6 +887,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                               ("Haul Calculator", "Haul", "truck"),
                               # was only in the Civil menu (Jon, Oct 19)
                               ("Aerial Photo Page", "Aerial", "photo"),
+                              ("Aerial Site Takeoff", "Site Takeoff",
+                               "quantities"),
                               ("Export to CivilBid (Excel)", "CivilBid",
                                "excel")]),
         ("Civil", "Estimate", [("Crew Estimate (Activities)", "Estimate",
@@ -983,13 +998,17 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                                      "link")]),
         ("Document", "Content", [("Edit Text", "Edit Text", "edit_text"),
                                  ("Make Searchable (OCR)", "OCR", "ocr"),
-                                 ["Add Image", "Search & Redact"]]),
+                                 ["Add Image", "Search & Redact",
+                                  "Find and Replace Text"],
+                                 ["Enhance Scans (Straighten, Clean Up)",
+                                  "Read This Page"]]),
         ("Document", "Forms", [("Prepare Form (detect fields)", "Prepare",
                                 "form"),
                                ["Add Text Field", "Add Checkbox",
                                 "Add Dropdown"],
-                               ["Clear Form", "Fill Form From Job",
-                                "Flatten Markups & Fields"]]),
+                               ["Field Calculations", "Clear Form",
+                                "Fill Form From Job"],
+                               ["Flatten Markups & Fields"]]),
         ("Document", "Sign", [("Signature", "Signature", "fs_signature"),
                               ["Initials", "Fill Text", "Check Mark"],
                               ["Date", "Sign", "Verify Signatures"]]),
@@ -1019,7 +1038,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                                "Export Markups (XFDF)"]]),
         # Nov 23 (Jon): a 3D Model tab after AI
         ("3D Model", "IFC Model",
-         [("3D Model Quantities (IFC)", "Model Quantities", "assembly")]),
+         [("3D Model Quantities (IFC)", "Model Quantities", "assembly"),
+          ("Check Model Clashes (IFC)", "Clashes", "find")]),
         # Nov 20 (Jon): a Project Analysis tab after Tools
         ("Project Analysis", "Project Analysis",
          [("Project Analysis", "Project Analysis", "checklist"),
@@ -1031,6 +1051,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                                ["Author Name", "Keyboard Shortcuts",
                                 "Document Properties"]]),
         ("Help", "Learn", [("Help Center & Tutorials", "Tutorials", "info"),
+                           ("Online Help Center", "Online Help", "info"),
                            ("Features & How-To Guide (PDF)", "Guide",
                             "book"),
                            ("Video Tutorials", "Videos", "info"),
@@ -1128,7 +1149,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
 
     def _preload(self):
         try:
-            from . import acrobat, qlink, revisions  # noqa: F401
+            from . import pdfcore, qlink, revisions  # noqa: F401
         except Exception:
             logging.getLogger(__name__).debug("ignored error", exc_info=True)
 
@@ -1173,10 +1194,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return dlg
 
     def _in_takeoff_mode(self):
-        """Takeoff tab, or a measurement / count tool in use."""
-        rb = getattr(self, "ribbon", None)
-        if rb is not None and rb.current() == "Takeoff":
-            return True
+        """A measurement / count tool in use (not the tab alone, Dec 17)."""
         v = getattr(self, "_view", None)
         tool = getattr(v, "tool", None) if v is not None else None
         return tool in TAKEOFF_MODE_TOOLS
@@ -1194,8 +1212,11 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             return False
         mode = self._in_takeoff_mode()
         if tab_change:
+            # Dec 17 (Jon): side panels come up only for the tool that
+            # needs them - the Takeoff tab alone no longer opens the
+            # chest; a takeoff tool in use keeps it
             rb = getattr(self, "ribbon", None)
-            on = rb is not None and rb.current() == "Takeoff"
+            on = rb is not None and rb.current() == "Takeoff" and mode
             self._chest_mode = mode          # a tool change shows it again
             if on:
                 dock.show()
@@ -1425,8 +1446,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         self._doc_actions.append(self.scale_all)
         col = QWidget()
         lay = QVBoxLayout(col)
-        lay.setContentsMargins(2, 6, 2, 0)
-        lay.setSpacing(4)
+        lay.setContentsMargins(2, 0, 2, 0)          # fits the compact
+        lay.setSpacing(1)                           # tiles (Dec 17)
         lay.addWidget(QLabel("Page scale"))
         lay.addWidget(box)
         cb = QCheckBox("All pages")
@@ -1989,6 +2010,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             self.properties.refresh()
             self._update_status()
             self._flash(f"Tool Chest: {item['name']}")
+            toolchest.note_recent(item)
 
     def use_assembly(self, a):
         """Take off with an assembly: measure with the right tool, named
@@ -2096,6 +2118,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         target = QPoint(int(old.x() * ratio), int(old.y() * ratio))
 
         def keep():
+            if self._scroll is None:
+                return
             now = v.mapTo(vp, target)
             h = self._scroll.horizontalScrollBar()
             b = self._scroll.verticalScrollBar()
@@ -2617,22 +2641,6 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                         "in the Tool Chest take keys 1-9", 4000)
         return it
 
-    def new_rfi_at(self, pt):
-        """Right-click > New RFI Here: an RFI on this sheet, where you
-        clicked."""
-        v = self._view
-        if not v:
-            return None
-        from . import sheets
-        try:
-            sheet = sheets.label_for(v.doc[v.page]) or f"Page {v.page + 1}"
-        except Exception:                                 # noqa: BLE001
-            sheet = f"Page {v.page + 1}"
-        self.rfi_dock.show()
-        self.rfi_dock.raise_()
-        return self.rfis.new("RFI", {"title": "Question", "sheet": sheet,
-                                     "page": v.page})
-
     def new_window(self, popen=None):
         """File > New Window: a second QuantiSheet on purpose (a plain start
         brings the running one forward - singleinstance.py)."""
@@ -2754,6 +2762,11 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             self.set_tool("select_text")
         return v.select_all_text()
 
+    def _open_zoom(self):
+        from . import roomy                # Fit Width / Fit Page / last
+        if self._view:
+            roomy.apply_open_zoom(self)
+
     def fit_width(self):
         if self._view:
             self._push_view(force=True)
@@ -2772,8 +2785,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             under = nav.reserve() if nav is not None else 0
             self._view.set_zoom(min((vp.width() - 24) / r.width,
                                     (vp.height() - 24 - under) / r.height))
-            bar = self._scroll.verticalScrollBar()
-            bar.setValue(bar.minimum())
+            self._tab.to_page_top()
 
     def go_to_page(self):
         if not self._view:
@@ -2787,7 +2799,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
     def _go_page(self, i):
         if self._view:
             self._view.go_to(i)
-            self._scroll.verticalScrollBar().setValue(0)
+            self._tab.to_page_top()
 
     def set_snap(self, on):
         for i in range(self.tabs.count()):
@@ -2810,6 +2822,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             top = max(0, int(v._q(fitz.Rect(pt, pt)).top()) - 90)
         except Exception:
             return
+        top = self._tab.view_to_strip(QPoint(0, top)).y()
         bar = self._scroll.verticalScrollBar()
         bar.setValue(top)
         # the page may still be resizing; set it again once laid out
@@ -2824,6 +2837,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             if zoombox.wheel_zoom(self, ev, ev.position().toPoint()) or \
                     zoombox.just_zoomed(self):
                 return True
+            if self._tab.strip.continuous():
+                return False         # every page is in the strip: scroll on
             bar = self._scroll.verticalScrollBar()
             dy = ev.angleDelta().y()
             if dy < 0 and bar.value() >= bar.maximum() \
@@ -3004,6 +3019,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                 else:
                     panel._stale = True
             self._update_qlink()
+            self._update_jobcost_link()
 
     def _panel_shown(self, panel, visible):
         if visible and getattr(panel, "_stale", False) and self._view:
@@ -3345,6 +3361,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         self._show_estimate()
         return self.estimate.model_estimate(show)
 
+    _rfi_syncing = False
+
     def _doc_edited(self):
         """A panel changed the document directly (estimate, bookmarks)."""
         v = self._view
@@ -3498,6 +3516,9 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                 self._flash("Nothing new in the plan folder")
             return []
         offered |= {(it["rel"], it["mtime"]) for it in fresh}
+        items = self._plan_files_to_chat(v.doc, fresh, items)
+        if not items:
+            return fresh
         if show:
             from .planwatch_ui import NewPlansDialog
             dlg = NewPlansDialog(self, v.doc, items)
@@ -3642,16 +3663,21 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return dlg
 
     def video_tutorials(self, open_url=None):
-        """Help > Video Tutorials: QuantiSheet's YouTube channel in the
-        browser (Nov 17). Returns the address."""
-        from . import helpcenter
-        url = helpcenter.VIDEO_URL
+        """Help > Video Tutorials: the YouTube channel (Nov 17)."""
+        return self._open_web("VIDEO_URL", open_url, "Opening QuantiSheet's video tutorials in your browser")
+
+    def online_help_center(self, open_url=None):
+        """Help > Online Help Center: quantisheet.com/help/ (Dec 16)."""
+        return self._open_web("HELP_URL", open_url, "Opening the QuantiSheet Help Center in your browser")
+
+    def _open_web(self, key, open_url, note):     # helpcenter's address, in the browser
+        url = getattr(helpcenter, key)
         if open_url is None:
             from PySide6.QtCore import QUrl
             from PySide6.QtGui import QDesktopServices
             open_url = (lambda u: QDesktopServices.openUrl(QUrl(u)))
         open_url(url)
-        self._flash("Opening QuantiSheet's video tutorials in your browser")
+        self._flash(note)
         return url
 
     def _open_file_external(self, path):
@@ -4014,7 +4040,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
 
     def _open_failed(self, path, exc, kind=None, ask=None, show=None,
                      recover=None):
-        """Venice #9/#10 (Nov 4): say why a file didn't open and what to
+        """review #9/#10 (Nov 4): say why a file didn't open and what to
         do next, with the technical text under Details. For a damaged PDF,
         offer to repair a copy; the original is never changed. If kept job
         data matches the drawings, the usual on-open check offers it back
@@ -4139,6 +4165,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         view.marquee_zoom.connect(self.zoom_to_rect)
         view.rfi_requested.connect(
             lambda: self.new_rfi("RFI", from_selection=True))
+        view.field_requested.connect(self.open_field_pin)
         view.view_menu.connect(self._view_menu)
         view.want_tool.connect(lambda t: self.set_tool(t, ask=False))
         view.repeat_tool.connect(self.repeat_last_tool)
@@ -4157,7 +4184,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         self.tabs.setCurrentIndex(i)
         self._tab_switched(i)
         view.setFocus()
-        QTimer.singleShot(0, self.fit_width)
+        QTimer.singleShot(0, self._open_zoom)
         self._job_safety_on_open(view, path)
         from . import render_worker   # every drawing process opens it
         render_worker.warm(path)
@@ -4172,6 +4199,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                 quickaccess.labels_on_open(view, path)
             except Exception:                             # noqa: BLE001
                 log.debug("sheet names on open", exc_info=True)
+        self._warm_takeoff(view)
         try:          # takeoff clicked out in the browser add-on's viewer
             from . import webmarks
             got = webmarks.take(view, path)
@@ -4201,6 +4229,29 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                 "click a field to type in it; Tab goes to the next one.",
                 12000))
         return True
+
+    def _warm_takeoff(self, view, start=0):
+        """Read a big job's takeoff into the per-sheet memo while the app
+        is idle, a few sheets per tick, so the first takeoff click and the
+        Takeoff panel don't read every markup in the set first (Dec 11:
+        3.4 s on a 200-sheet job with 5,000 measurements)."""
+        doc = getattr(view, "doc", None)
+        if doc is None or getattr(doc, "is_closed", False) or \
+                start >= doc.page_count:
+            return
+        t = time.perf_counter()
+        n = start
+        try:
+            while n < doc.page_count and time.perf_counter() - t < 0.03:
+                annotate.warm_takeoff(doc, [n])
+                tree = getattr(self, "takeoff_tree", None)
+                if tree is not None:
+                    tree.warm(doc, n)
+                n += 1
+        except Exception:                                 # noqa: BLE001
+            log.debug("takeoff warm-up stopped", exc_info=True)
+            return
+        QTimer.singleShot(15, self, lambda: self._warm_takeoff(view, n))
 
     def bid_buildup(self, show=True):
         """Markups, margin by trade and front-loading for the job; saved
@@ -4274,6 +4325,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         view.marquee_zoom.connect(self.zoom_to_rect)
         view.rfi_requested.connect(
             lambda: self.new_rfi("RFI", from_selection=True))
+        view.field_requested.connect(self.open_field_pin)
         view.view_menu.connect(self._view_menu)
         view.want_tool.connect(lambda t: self.set_tool(t, ask=False))
         view.repeat_tool.connect(self.repeat_last_tool)
@@ -4312,6 +4364,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             self.estimate.set_doc(self._view.doc)
             self.assemblies.set_doc(self._view.doc)
         self.rfis.set_doc(self._view.doc)
+        self._rfi_sync()                # the job's Project Center RFIs
         self.properties.refresh()
 
     def _write(self, path, view=None):
@@ -4631,7 +4684,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                     "Signed PDF: Document > Verify Signatures checks them. "
                     "Changes you save are added after the signatures.",
                     15000))
-            from . import activecontent     # Venice #1 (Nov 4)
+            from . import activecontent     # review #1 (Nov 4)
             note = activecontent.note_on_open(view.doc, path)
             if note:
                 found["active"] = note
@@ -4879,70 +4932,6 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
              ("OSHA Type B - 1:1 slopes over 5 ft", "B"),
              ("OSHA Type C - 1.5:1 slopes over 5 ft", "C")]
 
-    @staticmethod
-    def _heavybid_pages(doc, scales):
-        """Utility plan sheets with a scale (title blocks read only on the
-        scaled sheets first; the whole set only if none of those match)."""
-        from . import heavy
-        scaled = sorted(scales)
-        pages = heavy.pipe_plan_pages(doc, scaled)
-        if not pages:
-            pages = [p for p in heavy.pipe_plan_pages(
-                doc, heavy.civil_pages(doc), loose=True) if p in scales]
-        return pages
-
-    def _heavybid_in_background(self, v, pages, scales, folder, soil):
-        """The civil takeoff behind the HeavyBid export reads every pipe
-        sheet and can take minutes on a big set, so it runs on a worker
-        thread (on its own copy of the PDF) while the window stays usable;
-        the export carries on when it's done."""
-        import fitz
-        from PySide6.QtWidgets import QProgressDialog
-        from . import bg, civiltakeoff
-        data = v.doc.tobytes()
-        dlg = QProgressDialog(
-            "Finding and reading the civil sheets for CivilBid... "
-            "You can keep working; this window closes when it's done.",
-            "Hide", 0, 0, self)
-        dlg.setWindowTitle("Export to CivilBid")
-        dlg.setMinimumDuration(0)
-        dlg.setWindowModality(Qt.NonModal)
-        dlg.show()
-        self._hb_progress = dlg
-
-        def work():
-            doc = fitz.open("pdf", data)
-            try:
-                found = pages if pages is not None else \
-                    self._heavybid_pages(doc, scales)
-                if not found:
-                    return None
-                return civiltakeoff.takeoff(doc, found, scales)
-            finally:
-                doc.close()
-
-        def done(result):
-            dlg.close()
-            self._hb_progress = None
-            if result is None:
-                QMessageBox.information(
-                    self, "Export to CivilBid",
-                    "No civil plan sheet with a scale was found. Set the "
-                    "scale on the utility plans (Takeoff > Auto Scale) and "
-                    "try again.")
-                return
-            self.export_heavybid(folder, soil, result=result)
-
-        def failed(msg):
-            dlg.close()
-            self._hb_progress = None
-            QMessageBox.warning(self, "Export to CivilBid",
-                                f"The civil takeoff failed:\n{msg}")
-        self._flash("CivilBid export: reading the civil sheets in the "
-                    "background...")
-        bg.run(work, done, failed, self)
-        return None
-
     def bid_invite_sender(self, name=None, email=None):
         """Project > Bid Invites Send As: the mailbox invitations and
         follow-ups go out from (default: the company bid mailbox).
@@ -5184,6 +5173,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         if self._view and not self._collab_blocked("Undo"):
             name = self._view.history.undo_label()
             self._history_result(self._view.history.undo(self._view.doc))
+            self._rfi_sync(record=False)    # an undone RFI leaves the list
             if name:
                 self._flash(f"Undid {name}")
             self._undo_names()
@@ -5192,12 +5182,13 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         if self._view and not self._collab_blocked("Redo"):
             name = self._view.history.redo_label()
             self._history_result(self._view.history.redo(self._view.doc))
+            self._rfi_sync(record=False)
             if name:
                 self._flash(f"Redid {name}")
             self._undo_names()
 
     def _undo_names(self):
-        """Venice #17: the Undo / Redo tips name the step ("Undo Bulk Edit
+        """review #17: the Undo / Redo tips name the step ("Undo Bulk Edit
         (412 items)"). The menu text stays "Undo" so the ribbon and
         shortcuts that look for it keep working."""
         v = self._view
@@ -5240,8 +5231,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         v.search_hits, v.search_current = hits, rect
         v.update()
         q = v._q(rect)
-        self._scroll.ensureVisible(int(q.center().x()), int(q.center().y()),
-                                   100, 150)
+        self._tab.ensure_view_visible(q.center().x(), q.center().y())
 
     def _clear_search(self):
         if self._view:
@@ -5525,22 +5515,30 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                                                    "PDF (*.pdf)")
         if not other:
             return
+        import shutil
         from . import versions
+        # chief's audit (Dec 11): the temp folder was never deleted; the
+        # result now opens from memory (like the overlay compare) and the
+        # folder goes as soon as the comparison is read
         tmpdir = tempfile.mkdtemp(prefix="quantisheet-compare-")
-        cur = os.path.join(tmpdir, "current.pdf")
-        out = os.path.join(tmpdir, "comparison.pdf")
-        self._view.doc.save(cur)
-        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            versions.compare(cur, other, out)
-        except Exception as ex:
-            QMessageBox.warning(self, "Compare", str(ex))
-            return
+            cur = os.path.join(tmpdir, "current.pdf")
+            out = os.path.join(tmpdir, "comparison.pdf")
+            self._view.doc.save(cur)
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                versions.compare(cur, other, out)
+                with open(out, "rb") as f:
+                    data = f.read()
+            except Exception as ex:
+                QMessageBox.warning(self, "Compare", str(ex))
+                return
+            finally:
+                QApplication.restoreOverrideCursor()
         finally:
-            QApplication.restoreOverrideCursor()
-        if self.open_path(out):
-            self.tabs.setTabText(self.tabs.currentIndex(),
-                                 f"Compare: {os.path.basename(other)}")
+            shutil.rmtree(tmpdir, ignore_errors=True)
+        doc = fitz.open(stream=data, filetype="pdf")
+        self.open_document(doc, f"Compare: {os.path.basename(other)}")
 
     # ---- takeoff -----------------------------------------------------------------
     def show_scale(self):
@@ -5567,6 +5565,12 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             from . import rfilog
             found = annotate.find_annots(v.pg, v.selected["ref"])
             if found:
+                # already an RFI's (a New RFI Here pin): open that one
+                have = rfilog.item_for_annot(v.doc, v.page, found[0])
+                if have is not None:
+                    self.rfi_dock.show()
+                    self.rfi_dock.raise_()
+                    return self.rfis.edit_item(have["id"])
                 fields = rfilog.from_markup(v.doc, v.page, found[0])
         self.rfi_dock.show()
         self.rfi_dock.raise_()
@@ -5884,15 +5888,24 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         v._render()
 
     def _go_annot(self, page, ref):
+        # chief's audit (Dec 11): a jump that lands after the last tab
+        # closed (a dock's queued click, a late search result) crashed on
+        # the missing view; and a page past the end of a shorter document
         v = self._view
+        if v is None or getattr(v, "doc", None) is None:
+            return
+        try:
+            if not 0 <= int(page) < v.doc.page_count:
+                return
+        except (TypeError, ValueError):
+            return
         v.go_to(page)
         found = annotate.find_annots(v.pg, ref)
         if found:
             v.set_tool(None)
             v.select(found[0])
             q = v._q(annotate.from_page(v.pg, fitz.Rect(found[0].rect)))
-            self._scroll.ensureVisible(int(q.center().x()),
-                                       int(q.center().y()), 100, 150)
+            self._tab.ensure_view_visible(q.center().x(), q.center().y())
 
     def auto_walls(self, quiet=False):
         """Walls (centerline length by thickness) and doors (by width)
@@ -5970,7 +5983,9 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         """Concrete (0), Brick & Block (1), Roofing (2), Rebar (3), Beam
         and Header (4), Column and Post (5), Footing Size (6), Metal Stud
         Framing (7), Structural Steel (8), Earthwork (9), Aggregate and
-        Asphalt (10), Drywall (11) and Paint (12) calculators; a drawing's takeoff can fill the sizes, but none is
+        Asphalt (10), Drywall (11), Paint (12), Electrical (13), Ductwork (14)
+        and Haul (15) calculators (More Calculators opens Date and Time,
+        Wood Sheathing and Earthwork From Traced Grades); a drawing's takeoff can fill the sizes, but none is
         needed."""
         from .calculators_ui import CalculatorDialog
         doc = self._view.doc if self._view is not None else None
@@ -6178,7 +6193,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         self.open_path(out)
 
     def timestamp_server(self, ask=None):
-        """File > Signing Timestamp Server (Venice #3): off until a server
+        """File > Signing Timestamp Server (review #3): off until a server
         is set. With one, each signature gets a trusted time from it (the
         only time signing goes online). Blank turns it off."""
         from .sign import timestamp
@@ -6221,7 +6236,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                     lines.append(f"✗ {r['field']}: error — {r['error']}")
                     continue
                 state = "✓" if r.get("valid") else "✗"
-                # one plain line per signature (Venice #4, Nov 4)
+                # one plain line per signature (review #4, Nov 4)
                 lines.append(f"{state} {r['field']}: " + (r.get("message") or
                              ("intact" if r.get("valid") else "BROKEN")))
             elif "audit_entries" in r:
@@ -6394,7 +6409,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return path
 
     def work_on_local_copy(self, ask=None):
-        """File > Work on a Local Copy (Venice #14): for a file on a share
+        """File > Work on a Local Copy (review #14): for a file on a share
         or in OneDrive - save it, copy it to this PC and keep working on
         the copy. Copy Back to the Original puts it back, refused if
         someone changed the original meanwhile."""
@@ -6636,7 +6651,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return path
 
     def combine_files(self):
-        from . import acrobat
+        from . import pdfcore
         paths, _ = QFileDialog.getOpenFileNames(
             self, "Combine Files", "",
             "PDFs and images (*.pdf *.png *.jpg *.jpeg *.tif *.tiff *.bmp)")
@@ -6644,7 +6659,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             return None
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            doc = acrobat.combine(paths)
+            doc = pdfcore.combine(paths)
         except Exception as ex:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, "Combine", str(ex))
@@ -6656,19 +6671,19 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
 
     def _export_big(self, fmt, target):
         """export_as for a big set: the same exports, on a worker thread."""
-        from . import acrobat, acrobat2
+        from . import pdfcore, pdfcore2
         jobs = {
-            "png": lambda d: acrobat.export_images(d, target, "png", dpi=150),
-            "jpg": lambda d: acrobat.export_images(d, target, "jpg", dpi=150),
-            "docx": lambda d: acrobat.export_word(d, target),
-            "pptx": lambda d: acrobat2.export_powerpoint(d, target),
-            "html": lambda d: acrobat2.export_html(d, target),
-            "xlsx": lambda d: acrobat.export_excel(d, target),
-            "txt": lambda d: acrobat.export_text(d, target)}
+            "png": lambda d: pdfcore.export_images(d, target, "png", dpi=150),
+            "jpg": lambda d: pdfcore.export_images(d, target, "jpg", dpi=150),
+            "docx": lambda d: pdfcore.export_word(d, target),
+            "pptx": lambda d: pdfcore2.export_powerpoint(d, target),
+            "html": lambda d: pdfcore2.export_html(d, target),
+            "xlsx": lambda d: pdfcore.export_excel(d, target),
+            "txt": lambda d: pdfcore.export_text(d, target)}
 
         def done(out):
             # pick the message first: Excel returns a count, not a list,
-            # and len() on it raised before (Grok r5 #4)
+            # and len() on it raised before (review r5 #4)
             if fmt == "docx":
                 msg = "Exported to Word (text; tables from pages up to 11x17)"
             elif fmt in ("png", "jpg"):
@@ -6681,7 +6696,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             # of handing over an empty sheet without a word (Dec 11)
             scans = list(getattr(out, "scanned", ()) or ())
             if fmt == "xlsx" and scans:
-                QMessageBox.information(self, "Export", acrobat.scan_note(
+                QMessageBox.information(self, "Export", pdfcore.scan_note(
                     scans, self._view.doc.page_count if self._view else 0))
         n = self._view.doc.page_count
         self._in_background("Export", f"Exporting {n} pages...", jobs[fmt],
@@ -6689,8 +6704,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return target
 
     def protect(self):
-        from . import acrobat
-        from .acrobat_dialogs import ProtectDialog
+        from . import pdfcore
+        from .pdfcore_dialogs import ProtectDialog
         if not self._view:
             return None
         dlg = ProtectDialog(self)
@@ -6701,7 +6716,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         if not path:
             return None
         try:
-            acrobat.save_protected(self._view.doc, path, **dlg.values())
+            pdfcore.save_protected(self._view.doc, path, **dlg.values())
         except Exception as ex:
             QMessageBox.warning(self, "Protect", str(ex))
             return None
@@ -6709,7 +6724,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return path
 
     def unprotect(self):
-        from . import acrobat
+        from . import pdfcore
         if not self._view:
             return None
         if not self._view.doc.metadata.get("encryption"):
@@ -6720,7 +6735,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                               "PDF (*.pdf)")
         if path:
             try:
-                acrobat.save_unprotected(self._view.doc, path)
+                pdfcore.save_unprotected(self._view.doc, path)
             except OSError as ex:            # e.g. open in another program
                 QMessageBox.warning(self, "Remove Security", str(ex))
                 return None
@@ -6741,7 +6756,13 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         """A smaller copy of this document at `path` (images down to
         `image_dpi`); this document is not changed. Returns the new size,
         or None when nothing was written."""
-        from . import acrobat, safeio
+        from . import pdfcore, betalicense, safeio
+        if betalicense.read_only():   # chief's audit (Dec 11): a copy is
+            self._flash(betalicense.READ_ONLY_MESSAGE, 15000)   # a save
+            if show:
+                QMessageBox.information(self, title,
+                                        betalicense.READ_ONLY_MESSAGE)
+            return None
         prot = getattr(self._view, "protection", None)
         not_smaller = None
         unprotected = False
@@ -6752,7 +6773,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                 # as a normal save would write it); keep the copy only if
                 # smaller. A protected document's copy keeps its passwords
                 # and permissions (it is copied with its own encryption).
-                before = acrobat.baseline_size(self._view.doc, self._path,
+                before = pdfcore.baseline_size(self._view.doc, self._path,
                                                edited=self._view.dirty)
                 if unprotected:
                     tmp = fitz.open(stream=self._view.doc.tobytes(),
@@ -6761,10 +6782,10 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                     tmp = safeio.protected_copy(
                         self._view.doc, prot.open_pw if prot else None)
                 try:
-                    after = acrobat.reduce_size(tmp, path, original=before,
+                    after = pdfcore.reduce_size(tmp, path, original=before,
                                                    in_place=True,
                                                    image_dpi=image_dpi)
-                except acrobat.NotSmaller as e:
+                except pdfcore.NotSmaller as e:
                     not_smaller = e
                 finally:
                     tmp.close()
@@ -6796,7 +6817,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         """File > Check / Repair PDF…: check the file on disk page by page
         and, when it has problems, save '<name> (repaired).pdf' next to it.
         The original is never changed."""
-        from . import acrobat2
+        from . import pdfcore2
         if not self._view:
             return None
         path = self._path
@@ -6807,7 +6828,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             return None
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            rep = acrobat2.check_and_repair(path)
+            rep = pdfcore2.check_and_repair(path)
         finally:
             QApplication.restoreOverrideCursor()
         text = rep.text()
@@ -6870,8 +6891,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return out
 
     def header_footer(self, page_numbers=False):
-        from . import acrobat
-        from .acrobat_dialogs import HeaderFooterDialog
+        from . import pdfcore
+        from .pdfcore_dialogs import HeaderFooterDialog
         if not self._view or self._collab_blocked("Headers and footers"):
             return
         dlg = HeaderFooterDialog(self, page_numbers_only=page_numbers)
@@ -6880,12 +6901,12 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         v = dlg.values()
         if not v["texts"]:
             return
-        self._page_change(lambda: acrobat.header_footer(
+        self._page_change(lambda: pdfcore.header_footer(
             self._view.doc, v["texts"], size=v["size"], margin=v["margin"],
             start=v["start"]), "Added header/footer")
 
     def crop_pages(self, rect, all_pages=None):
-        from . import acrobat
+        from . import pdfcore
         if not self._view or self._collab_blocked("Cropping"):
             return
         v = self._view
@@ -6895,25 +6916,22 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                 "(No = this page only)") == QMessageBox.Yes
         pages = list(range(v.doc.page_count)) if all_pages else [v.page]
         v.set_tool(None)
-        self._page_change(lambda: acrobat.crop(v.doc, pages, rect),
+        self._page_change(lambda: pdfcore.crop(v.doc, pages, rect),
                           f"Cropped {len(pages)} page(s)")
 
     def make_searchable(self):
-        from . import acrobat
+        from . import pdfcore
         from PySide6.QtWidgets import QProgressDialog
         if not self._view or self._collab_blocked("OCR"):
             return 0
         doc = self._view.doc
-        pages = acrobat.pages_needing_ocr(doc)
+        pages = pdfcore.pages_needing_ocr(doc)
         if not pages:
             QMessageBox.information(self, "OCR", "Every page already has "
                                     "searchable text.")
             return 0
-        if not acrobat.tessdata_dir():
-            QMessageBox.warning(
-                self, "OCR", "Tesseract is not installed, so OCR isn't "
-                "available. Install it from https://github.com/UB-Mannheim/"
-                "tesseract/wiki and restart QuantiSheet.")
+        if not pdfcore.tessdata_dir():
+            QMessageBox.warning(self, "OCR", pdfcore.NO_OCR)
             return 0
         prog = QProgressDialog("Recognising text…", "Stop", 0, len(pages),
                                self)
@@ -6927,7 +6945,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             return not prog.wasCanceled()
 
         skipped = []
-        n = self._page_change(lambda: acrobat.make_searchable(
+        n = self._page_change(lambda: pdfcore.make_searchable(
             doc, pages, progress=step, skipped=skipped),
             "Made scanned pages searchable")
         prog.close()
@@ -6940,7 +6958,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return n or 0
 
     def search_redact(self):
-        from .acrobat_dialogs import RedactDialog
+        from .pdfcore_dialogs import RedactDialog
         if not self._view:
             return 0
         dlg = RedactDialog(self._view.doc, self,
@@ -6964,10 +6982,10 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         QMessageBox.warning(self, "Redact", msg)
 
     def prepare_form(self):
-        from . import acrobat
+        from . import pdfcore
         if not self._view:
             return 0
-        marks = acrobat.detect_fields(self._view.doc)
+        marks = pdfcore.detect_fields(self._view.doc)
         if not marks:
             QMessageBox.information(
                 self, "Prepare Form", "No blanks or checkboxes were found. "
@@ -6994,7 +7012,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return v.apply_marks(marks)
 
     def flatten(self):
-        from . import acrobat
+        from . import pdfcore
         if not self._view or self._collab_blocked("Flattening"):
             return
         n_take = 0
@@ -7012,7 +7030,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                 "no longer be editable. (Undo works until you save.)" + warn) \
                 != QMessageBox.Yes:
             return
-        self._page_change(lambda: acrobat.flatten(self._view.doc),
+        self._page_change(lambda: pdfcore.flatten(self._view.doc),
                           "Flattened markups and fields")
 
     # ---- more PDF tools ---------------------------------------------------------
@@ -7107,14 +7125,14 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return done
 
     def create_pdf(self):
-        from . import acrobat2
+        from . import pdfcore2
         paths, _ = QFileDialog.getOpenFileNames(self, "Create PDF From", "",
-                                                acrobat2.CREATE_FILTER)
+                                                pdfcore2.CREATE_FILTER)
         made = []
         for path in paths:
             QApplication.setOverrideCursor(Qt.WaitCursor)
             try:
-                doc = acrobat2.create_pdf(path)
+                doc = pdfcore2.create_pdf(path)
             except Exception as ex:
                 QApplication.restoreOverrideCursor()
                 QMessageBox.warning(self, "Create PDF",
@@ -7166,17 +7184,17 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         SignaturePad(kind, self).exec()
 
     def doc_properties(self):
-        from . import acrobat2
-        from .acrobat2_dialogs import PropertiesDialog
+        from . import pdfcore2
+        from .pdfcore2_dialogs import PropertiesDialog
         if not self._view:
             return
         dlg = PropertiesDialog(self._view.doc, self)
         if dlg.exec():
-            acrobat2.set_properties(self._view.doc, **dlg.values())
+            pdfcore2.set_properties(self._view.doc, **dlg.values())
             self._doc_edited()
 
     def sanitize(self):
-        from . import acrobat2
+        from . import pdfcore2
         if not self._view or self._collab_blocked("Removing hidden data"):
             return
         if QMessageBox.question(
@@ -7189,14 +7207,14 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                 != QMessageBox.Yes:
             return
         doc = self._view.doc
-        hid = acrobat2._has_hidden_text(doc)
-        failed = self._page_change(lambda: acrobat2.sanitize(doc,
+        hid = pdfcore2._has_hidden_text(doc)
+        failed = self._page_change(lambda: pdfcore2.sanitize(doc,
                                                              hidden_text=hid),
                                    "Removed hidden information")
         if failed is None:
             return
-        # proof: check the cleaned file item by item (Venice, Oct 19)
-        rows = acrobat2.verify_clean(doc, hidden_text=hid)
+        # proof: check the cleaned file item by item (review, Oct 19)
+        rows = pdfcore2.verify_clean(doc, hidden_text=hid)
         bad = [r for r in rows if r[0] != "PASS"]
 
         def line(st, item, det):
@@ -7226,17 +7244,17 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                                     "Checked after cleaning:\n\n" + text)
 
     def duplicate_page(self):
-        from . import acrobat2
+        from . import pdfcore2
         if not self._view or self._collab_blocked("Changing pages"):
             return
         v = self._view
         i = v.page
-        if self._page_change(lambda: acrobat2.duplicate_page(v.doc, i),
+        if self._page_change(lambda: pdfcore2.duplicate_page(v.doc, i),
                              f"Duplicated page {i + 1}") is not None:
             v.go_to(i + 1)
 
     def replace_pages(self):
-        from . import acrobat2
+        from . import pdfcore2
         v = self._view
         if not v or self._collab_blocked("Changing pages"):
             return
@@ -7254,11 +7272,11 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                                         v.doc.page_count - first + 1)
         if not ok:
             return
-        self._page_change(lambda: acrobat2.replace_pages(
+        self._page_change(lambda: pdfcore2.replace_pages(
             v.doc, first - 1, count, src), f"Replaced {count} page(s)")
 
     def split_doc(self):
-        from . import acrobat2
+        from . import pdfcore2
         v = self._view
         if not v:
             return None
@@ -7279,7 +7297,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
             return None
         base = os.path.splitext(os.path.basename(self._path or "document"))[0]
         try:
-            out = acrobat2.split(v.doc, folder, every=every,
+            out = pdfcore2.split(v.doc, folder, every=every,
                                  by_bookmarks=mode == modes[1], base=base)
         except Exception as ex:
             QMessageBox.warning(self, "Split", str(ex))
@@ -7311,7 +7329,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
 
     def request_signatures(self):
         """Send this PDF out for e-signature (QuantiSheet relay or
-        DocuSign)."""
+        the signature service)."""
         if not self._view:
             return
         from .esign_ui import RequestDialog
@@ -7416,7 +7434,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return dlg
 
     def compare_visual(self, other=None):
-        from . import acrobat2
+        from . import pdfcore2
         if not self._view:
             return None
         if not other:
@@ -7425,16 +7443,19 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
                 "PDF (*.pdf)")
         if not other:
             return None
-        cur = os.path.join(tempfile.mkdtemp(prefix="quantisheet-cmp-"),
-                           "current.pdf")
-        self._view.doc.save(cur)
+        import shutil
+        tmpdir = tempfile.mkdtemp(prefix="quantisheet-cmp-")
+        cur = os.path.join(tmpdir, "current.pdf")
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            doc, stats = acrobat2.visual_compare(other, cur)
+            self._view.doc.save(cur)
+            doc, stats = pdfcore2.visual_compare(other, cur)
         except Exception as ex:
             QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, "Compare", str(ex))
             return None
+        finally:                  # chief's audit (Dec 11): never deleted
+            shutil.rmtree(tmpdir, ignore_errors=True)
         QApplication.restoreOverrideCursor()
         v = self.open_document(
             doc, f"Overlay: {os.path.basename(other)} vs current")
@@ -7443,7 +7464,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         return v, stats
 
     def batch(self):
-        from .acrobat2_dialogs import BatchDialog, run_with_progress
+        from .pdfcore2_dialogs import BatchDialog, run_with_progress
         dlg = BatchDialog(self)
         if not dlg.exec():
             return None
@@ -7454,11 +7475,25 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, QMainWindow):
         skipped = [f"{os.path.basename(s)}: {str(r)[len('SKIPPED: '):]}"
                    for s, r in results if str(r).startswith("SKIPPED")]
         done = len(results) - len(bad) - len(skipped)
-        QMessageBox.information(
-            self, "Action Wizard",
-            f"Processed {done} of {len(paths)} file(s) "
-            f"into:\n{out_dir}" +
-            ("\n\nSkipped (no file written):\n" + "\n".join(skipped[:10])
-             if skipped else "") +
-            ("\n\nProblems:\n" + "\n".join(bad[:10]) if bad else ""))
+        text = (f"Processed {done} of {len(paths)} file(s) "
+                f"into:\n{out_dir}" +
+                ("\n\nSkipped (no file written):\n" +
+                 "\n".join(skipped[:10]) if skipped else "") +
+                ("\n\nProblems:\n" + "\n".join(bad[:10]) if bad else ""))
+        from . import pdfcore2
+        report = os.path.join(out_dir, pdfcore2.PREFLIGHT_REPORT)
+        if "preflight" not in actions or not os.path.isfile(report):
+            QMessageBox.information(self, "Action Wizard", text)
+            return results
+        # Dec 11: the preflight report, one click away
+        box = QMessageBox(QMessageBox.Information, "Action Wizard",
+                          text + "\n\nPreflight report:\n" + report,
+                          parent=self)
+        open_btn = box.addButton("Open Report", QMessageBox.AcceptRole)
+        box.addButton(QMessageBox.Close)
+        box.exec()
+        if box.clickedButton() is open_btn:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            QDesktopServices.openUrl(QUrl.fromLocalFile(report))
         return results

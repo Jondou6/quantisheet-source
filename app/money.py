@@ -16,7 +16,7 @@ and lien waivers, saved inside the job PDF.
 * Lien waivers: conditional / unconditional, progress / final.
 
 (The layout follows the G702 / G703 forms; it is not an AIA document.)
-(Built on the Venice AI draft, rewritten: the draft counted executed
+(Built on an outside draft, rewritten: the draft counted executed
 change orders twice and invented 10% progress when none was entered.)
 """
 from . import safeio
@@ -883,7 +883,7 @@ def pay_app_pdf(doc, no, path):
 
 
 def pay_app_xlsx(doc, no, path):
-    from . import acrobat
+    from . import pdfcore
     v = compute(doc, no)
     g = v["g702"]
     summary = [["Application", v["no"]], ["Period to", v["period_to"]],
@@ -913,12 +913,12 @@ def pay_app_xlsx(doc, no, path):
                    round(t["completed"] / t["scheduled"] * 100, 1)
                    if t["scheduled"] else "", c2(t["balance"]),
                    c2(t["retainage"])])
-    acrobat.write_xlsx(path, [("Summary", summary), ("Detail", detail)])
+    pdfcore.write_xlsx(path, [("Summary", summary), ("Detail", detail)])
     return path
 
 
 def change_log_xlsx(doc, path):
-    from . import acrobat
+    from . import pdfcore
     rows = [["PCO", "COR", "CO", "Title", "Stage", "Amount", "Approved",
              "Days", "Approved days", "Raised", "Submitted", "Executed",
              "RFI", "Reason"]]
@@ -929,7 +929,7 @@ def change_log_xlsx(doc, path):
                      c.get("approved_days", 0), c.get("raised", ""),
                      c.get("submitted", ""), c.get("executed", ""),
                      c.get("rfi", ""), c.get("reason", "")])
-    acrobat.write_xlsx(path, [("Change Orders", rows)])
+    pdfcore.write_xlsx(path, [("Change Orders", rows)])
     return path
 
 

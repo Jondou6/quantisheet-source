@@ -244,6 +244,11 @@ def open_in_app(path):
         flags |= getattr(subprocess, f, 0)
     kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
               stderr=subprocess.DEVNULL, close_fds=True)
+    if os.name != "nt":
+        # its own session on Mac and Linux, so the browser closing (and
+        # taking this host's process group with it) doesn't close
+        # QuantiSheet too (Dec 12 audit X-1; openfile.py does the same)
+        kw["start_new_session"] = True
     try:
         subprocess.Popen(cmd, creationflags=flags, **kw)
     except OSError:

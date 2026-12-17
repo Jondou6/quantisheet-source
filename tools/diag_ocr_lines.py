@@ -17,12 +17,12 @@ PAT = re.compile(_ARG or
 
 def main(a):
     import fitz
-    from app import acrobat, civiltakeoff as ct
+    from app import pdfcore, civiltakeoff as ct
     doc = fitz.open(sorted(glob.glob(os.path.join(ROOT, a[0])))[0])
     pages = [int(x) - 1 for x in a[1:] if x.isdigit()]
     if "--tags-off" in a:
         globals()["_NO_TAGS"] = True
-    acrobat.make_searchable(doc, pages)
+    pdfcore.make_searchable(doc, pages)
     for p in pages:
         items = ct.lines_sized(doc[p])
         print(f"== p{p + 1}: {len(items)} lines")

@@ -1,4 +1,4 @@
-"""The public build's deep scan (Venice leftover): it reads inside files."""
+"""The public build's deep scan (review leftover): it reads inside files."""
 import json
 import os
 import sys

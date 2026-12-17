@@ -1,5 +1,5 @@
 """E-signature requests: fields, sending through the hub, signing order,
-the signed copy with certificate and seal, DocuSign, and the dialogs."""
+the signed copy with certificate and seal, the signature service, and the dialogs."""
 import base64
 import json
 import os
@@ -9,7 +9,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from app import esign, mail, settings                         # noqa: E402
+from app import esign, extnames, mail, settings                       # noqa: E402
 from app.collab import hub as hubmod                          # noqa: E402
 
 PNG = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 40, 12), 0)
@@ -178,12 +178,12 @@ def test_auto_place_finds_signature_lines(env):
     assert kinds == ["date", "signature", "signature"]
 
 
-def test_docusign(env, monkeypatch):
+def test_esignsvc(env, monkeypatch):
     tmp, H, Client = env
-    from app import esign_docusign as ds
-    settings.set("docusign_base", "https://demo.docusign.net/restapi")
-    settings.set("docusign_account", "acct-1")
-    settings.set("docusign_token", "tkn")
+    from app import esign_esignsvc as ds
+    settings.set("esignsvc_base", extnames.ESIGN_SANDBOX)
+    settings.set("esignsvc_account", "acct-1")
+    settings.set("esignsvc_token", "tkn")
     calls = []
 
     class Resp:
@@ -206,7 +206,7 @@ def test_docusign(env, monkeypatch):
         if req.get_method() == "POST":
             return Resp(b'{"envelopeId": "ds-env-9", "status": "sent"}')
         if "documents/combined" in req.full_url:
-            return Resp(b"%PDF-1.7 signed by docusign")
+            return Resp(b"%PDF-1.7 signed by esignsvc")
         return Resp(json.dumps({"status": "completed", "recipients": {
             "signers": [{"name": "Lee Volt", "email": "lee@volt.example",
                          "status": "completed",
@@ -218,7 +218,7 @@ def test_docusign(env, monkeypatch):
                    (0, "date", 0, (360, 588, 450, 604))])
     e = esign.send(str(path), [{"name": "Lee Volt",
                                 "email": "lee@volt.example"}],
-                   provider="docusign")
+                   provider="esignsvc")
     method, url, body, auth = calls[0]
     assert method == "POST" and url.endswith("/v2.1/accounts/acct-1/"
                                              "envelopes")
@@ -227,7 +227,7 @@ def test_docusign(env, monkeypatch):
     assert tabs["signHereTabs"][0]["xPosition"] == "120"
     assert tabs["signHereTabs"][0]["yPosition"] == "576"
     assert "dateSignedTabs" in tabs
-    assert e["id"] == "ds-env-9" and not mail.OUTBOX   # DocuSign emails
+    assert e["id"] == "ds-env-9" and not mail.OUTBOX   # the signature service emails
     st = esign.status(e)
     assert st["status"] == "completed" and \
         st["signers"][0]["status"] == "signed"
@@ -261,3 +261,59 @@ def test_dialog_places_fields(qapp, win, tmp_path, monkeypatch):
 
 
 from test_gui import win, qapp                                   # noqa
+
+
+def test_signed_copy_carries_a_chained_audit_trail(env):
+    """Dec 11: the audit trail goes inside the signed PDF, hash-chained,
+    before the seal, so the seal covers it and any edit to it shows."""
+    tmp, H, Client = env
+    path = _contract(tmp / "SC-010.pdf")
+    _fields(path, [(0, "signature", 0, (120, 576, 260, 604))])
+    e = esign.send(str(path), [{"name": "Lee Volt",
+                                "email": "lee@volt.example"}],
+                   "Electrical subcontract", client=Client())
+    t = e["signers"][0]["token"]
+    H.call("sign.open", {"token": t}, {"ip": "198.51.100.4"}, authed=False)
+    H.call("sign.submit", {"token": t, "values": {"f1": SIG},
+                           "consent": True}, {"ip": "198.51.100.4"},
+           authed=False)
+    out = esign.finish(e, st=esign.status(e, Client()), seal=False)
+    from app.sign import embed
+    trail = embed.read_audit(out)
+    assert trail is not None and trail.verify()
+    acts = [x.action for x in trail.entries]
+    assert acts[0] == "sent" and acts[-1] == "completed"
+    assert "signer_complete" in acts
+    first = trail.entries[0].detail
+    assert first["document_sha256"] == e["sha256"]
+    assert first["signers"][0]["email"] == "lee@volt.example"
+    done = [x for x in trail.entries if x.action == "signer_complete"][0]
+    assert done.detail["consented_to_sign_electronically"] is True
+    assert done.detail["ip"] == "198.51.100.4"
+    assert len(done.detail["images_sha256"]) == 1
+    # the events the hub recorded are in it, with their own times
+    assert any("198.51.100.4" in str(x.detail) for x in trail.entries
+               if x.action not in ("sent", "signer_complete", "completed"))
+    assert "quantisheet_audit.json" in fitz.open(out)[1].get_text()
+    # an edited entry breaks the chain
+    trail.entries[1].detail = {"ip": "10.0.0.1"}
+    assert not trail.verify()
+
+
+def test_sealed_copy_verifies_with_its_trail(env):
+    pytest.importorskip("pyhanko")
+    tmp, H, Client = env
+    path = _contract(tmp / "SC-011.pdf")
+    _fields(path, [(0, "signature", 0, (120, 576, 260, 604))])
+    e = esign.send(str(path), [{"name": "A", "email": "a@x.example"}],
+                   client=Client())
+    t = e["signers"][0]["token"]
+    H.call("sign.submit", {"token": t, "values": {"f1": SIG},
+                           "consent": True}, {}, authed=False)
+    out = esign.finish(e, st=esign.status(e, Client()))
+    from app.sign import verify
+    res = verify.verify_document(out)
+    sigs = [r for r in res if "field" in r]
+    assert sigs and sigs[0]["intact"] and sigs[0]["covers_whole_file"]
+    audit = [r for r in res if "audit_entries" in r][0]
+    assert audit["audit_chain_valid"] and audit["audit_entries"] >= 3

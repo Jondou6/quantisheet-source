@@ -1,6 +1,6 @@
 """Stand-alone restaurant: assembly (A-2), one story, 2,000 - 12,000 SF.
 
-Rules (Claude, Oct 21 - for Jon to confirm; every default below is an
+Rules (Oct 21 - for Jon to confirm; every default below is an
 assumption and the set says so):
   * Footprint about 1.4:1 (wide to deep), 2 ft increments, the street and
     the parking to the south; made deeper when the kitchen and the

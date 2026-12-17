@@ -226,7 +226,7 @@ def _watcher(tmp_path, monkeypatch):
 
 def test_a_locked_pdf_is_said_once_and_tried_again_later(tmp_path,
                                                          monkeypatch):
-    # Chief, Dec 7: the filled PDF open in Acrobat brought up a new warning
+    # Chief, Dec 7: the filled PDF open in a PDF reader brought up a new warning
     # every ~4 seconds (6 in 25 seconds)
     w, sheet, out, told, now = _watcher(tmp_path, monkeypatch)
     real = BL.os.replace
@@ -247,7 +247,7 @@ def test_a_locked_pdf_is_said_once_and_tried_again_later(tmp_path,
     assert "open in another program" in bad[0][0]
     assert "keeps trying" in bad[0][0] and "next save" not in bad[0][0]
     assert 2 <= len(tries) <= 6, tries          # backing off, not every tick
-    # closed in Acrobat: the next try works and the notice is cleared
+    # closed in the reader: the next try works and the notice is cleared
     monkeypatch.setattr(BL.os, "replace", real)
     while t <= 200 and not (told and told[-1][1]):
         now[0] = t

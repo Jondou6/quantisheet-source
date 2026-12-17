@@ -1,5 +1,5 @@
-"""Why a file didn't open, in words that say what to do (Venice #9, Nov 4),
-and a repair pass for a damaged PDF (Venice #10).
+"""Why a file didn't open, in words that say what to do (review #9, Nov 4),
+and a repair pass for a damaged PDF (review #10).
 
 Kinds: "missing", "empty", "permission", "in_use", "not_pdf", "damaged",
 "password", "internal". Each has a plain message and a next step; the

@@ -1,6 +1,6 @@
 """A covered front porch and a rear deck (0.12.20).
 
-Rules (Claude, Oct 19 - for Jon to confirm, see docs/GENSET_NOTES.md):
+Rules (Oct 19 - for Jon to confirm, see docs/GENSET_NOTES.md):
   * Houses only. "porch" / "front porch" / "covered porch" in the brief:
     a porch at the front door, 6 ft deep (8 ft if the brief says "wide" or
     "wraparound" - drawn as a front porch), as wide as the room the front
@@ -24,7 +24,7 @@ POST = 0.5
 _PORCH = re.compile(r"\b(?:(wide|deep|wraparound|wrap-around|covered|front|"
                     r"farmhouse)\s+)?porch(?:es)?\b", re.I)
 _DECK = re.compile(r"\b(?:(rear|back|wood|large|big)\s+)?deck\b", re.I)
-# "no porch", "without a covered front porch", "no wood deck" (Venice
+# "no porch", "without a covered front porch", "no wood deck" (review
 # review M10: an adjective in between used to draw the porch anyway)
 _NO = re.compile(r"\b(no|without)\s+(?:an?\s+)?(?:(?:front|rear|back|covered|"
                  r"wide|deep|wraparound|wrap-around|farmhouse|wood|large|big)"

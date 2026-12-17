@@ -12,12 +12,12 @@ from .. import store
 # (column, sql type) in the order a new database creates them.
 # A column listed here that an older file lacks is added in place.
 TABLES = {
-    "sage_imports": (
+    "jobcost_imports": (
         ("job_id", "INTEGER"), ("job_number", "TEXT"), ("job_name", "TEXT"),
         ("address", "TEXT"), ("source_name", "TEXT"), ("source_path", "TEXT"),
         ("source_hash", "TEXT"), ("status", "TEXT"), ("page_count", "INTEGER"),
         ("note", "TEXT")),
-    "sage_lines": (
+    "jobcost_lines": (
         ("import_id", "INTEGER"), ("line_no", "INTEGER"),
         ("cost_code", "TEXT"), ("description", "TEXT"), ("category", "TEXT"),
         ("is_total", "INTEGER"), ("original", "INTEGER"),

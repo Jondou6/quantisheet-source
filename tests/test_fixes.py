@@ -1,4 +1,4 @@
-"""Regression tests for the bugs fixed after the initial (Venice) version."""
+"""Regression tests for the bugs fixed after the initial version."""
 import json
 import os
 
