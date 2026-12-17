@@ -18,10 +18,14 @@ on:
         type: choice
         options: [pinned, live]
         default: pinned
+      confirm:
+        description: "asc-release only: VERSION BUILD of the approved version to put on sale, e.g. 1.1.66 17.2"
+        type: string
+        default: ""
       mode:
         description: "touch: the touch tests on three devices; store: App Store screenshots (6.9-inch iPhone, 13-inch iPad)"
         type: choice
-        options: [touch, store, asc-read, asc-listing, asc-testflight, asc-submit]
+        options: [touch, store, asc-read, asc-listing, asc-testflight, asc-submit, asc-release]
         default: touch
 
 permissions:
@@ -316,6 +320,12 @@ jobs:
           # (editable fields only; never attaches a build or submits)
           if [ "${{ github.event.inputs.mode }}" = "asc-testflight" ]; then
             python3 packaging/ipad/tools/asc_add_build.py
+            echo "---- after ----"
+          fi
+          # asc-release: put the approved version on sale (only after Jon says so)
+          if [ "${{ github.event.inputs.mode }}" = "asc-release" ]; then
+            set -- ${{ github.event.inputs.confirm }}
+            CONFIRM_VERSION="$1" CONFIRM_BUILD="$2" python3 packaging/ipad/tools/asc_release.py
             echo "---- after ----"
           fi
           # asc-submit: send the prepared version to App Review (only after Jon says yes)
