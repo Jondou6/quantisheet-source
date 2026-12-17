@@ -303,46 +303,75 @@
             m[1] * n[4] + m[3] * n[5] + m[5]];
   }
 
+  // Each end also carries (as .w and .len, which JSON leaves out) the
+  // stroke width it is drawn with and the length of its line, both in
+  // page units, so a zoomed-out click can prefer a wall's corner to a
+  // dimension's tick (chief's buyer test, Dec 16).
   function lineEnds(ops, args, OPS) {
     const out = [];
-    let m = [1, 0, 0, 1, 0, 0];
+    let m = [1, 0, 0, 1, 0, 0], lw = 1;
     const stack = [];
+    const wide = () => lw * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 0;
     const add = (x, y) => {
-      if (out.length < SNAP_MOST) {
-        out.push([m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
-      }
+      if (out.length >= SNAP_MOST) return null;
+      const q = [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+      q.w = wide();
+      q.len = 0;
+      out.push(q);
+      return q;
+    };
+    const join = (a, b) => {
+      if (!a || !b) return;
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d > a.len) a.len = d;
+      if (d > b.len) b.len = d;
     };
     for (let i = 0; i < ops.length; i++) {
       const op = ops[i], a = args[i];
       if (op === OPS.save) {
-        stack.push(m);
+        stack.push([m, lw]);
       } else if (op === OPS.restore) {
-        if (stack.length) m = stack.pop();
+        if (stack.length) [m, lw] = stack.pop();
       } else if (op === OPS.transform) {
         m = times(m, a);
+      } else if (OPS.setLineWidth !== undefined && op === OPS.setLineWidth && a) {
+        lw = +a[0] || 0;
+      } else if (OPS.setGState !== undefined && op === OPS.setGState && a && Array.isArray(a[0])) {
+        for (const kv of a[0]) if (Array.isArray(kv) && kv[0] === "LW") lw = +kv[1] || 0;
       } else if (op === OPS.paintFormXObjectBegin) {
-        stack.push(m);
+        stack.push([m, lw]);
         if (a && Array.isArray(a[0]) && a[0].length === 6) m = times(m, a[0]);
       } else if (op === OPS.paintFormXObjectEnd) {
-        if (stack.length) m = stack.pop();
+        if (stack.length) [m, lw] = stack.pop();
       } else if (op === OPS.constructPath && a) {
         const kinds = a[0], n = a[1];
+        let prev = null, first = null;
         for (let k = 0, j = 0; k < kinds.length; k++) {
           const kind = kinds[k] | 0;
           if (kind === OPS.rectangle) {
             const x = n[j++], y = n[j++], w = n[j++], h = n[j++];
-            add(x, y);
-            add(x + w, y);
-            add(x + w, y + h);
-            add(x, y + h);
-          } else if (kind === OPS.moveTo || kind === OPS.lineTo) {
-            add(n[j++], n[j++]);
+            const c = [add(x, y), add(x + w, y), add(x + w, y + h), add(x, y + h)];
+            for (let e = 0; e < 4; e++) join(c[e], c[(e + 1) % 4]);
+            prev = first = null;
+          } else if (kind === OPS.moveTo) {
+            prev = first = add(n[j++], n[j++]);
+          } else if (kind === OPS.lineTo) {
+            const q = add(n[j++], n[j++]);
+            join(prev, q);
+            prev = q;
           } else if (kind === OPS.curveTo) {
             j += 4;
-            add(n[j++], n[j++]);           // where the curve ends
+            const q = add(n[j++], n[j++]);           // where the curve ends
+            join(prev, q);
+            prev = q;
           } else if (kind === OPS.curveTo2 || kind === OPS.curveTo3) {
             j += 2;
-            add(n[j++], n[j++]);
+            const q = add(n[j++], n[j++]);
+            join(prev, q);
+            prev = q;
+          } else if (kind === OPS.closePath) {
+            join(prev, first);
+            prev = first;
           }
         }
       }
@@ -380,6 +409,34 @@
       }
     }
     return best;
+  }
+
+  // Zoomed out, the click's reach covers a lot of paper, and a dimension's
+  // tick or a hatch line's end can sit nearer the pointer than the wall's
+  // corner the click was for (chief's buyer test, Dec 16). Then the
+  // heaviest lines within reach win, and of those a long line's end
+  // before a short one's; the nearest of what is left is taken.
+  const ZOOMED_OUT = 7;                // page units of reach (9 px at ~95%)
+  function nearestDrawn(grid, p, reach) {
+    if (reach <= ZOOMED_OUT) return nearest(grid, p, reach);
+    const near = [];
+    const cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL);
+    const span = Math.ceil(reach / CELL);
+    for (let x = cx - span; x <= cx + span; x++) {
+      for (let y = cy - span; y <= cy + span; y++) {
+        for (const q of grid.get(x + "," + y) || []) {
+          const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (d <= reach) near.push([q, d]);
+        }
+      }
+    }
+    if (!near.length) return null;
+    const most = Math.max(...near.map(([q]) => q.w || 0));
+    let keep = near.filter(([q]) => (q.w || 0) >= most * 0.7);
+    const long = keep.filter(([q]) => (q.len || 0) >= Math.max(reach, 18));
+    if (long.length) keep = long;
+    keep.sort((a, b) => a[1] - b[1]);
+    return keep[0][0];
   }
 
   // With Shift held: p pulled onto the straight, level or 45-degree line
@@ -431,7 +488,7 @@
     const grid = snaps.get(page);
     if (!grid) loadSnaps(page);
     else if (grid !== "loading") {
-      const drawn = nearest(grid, p, best
+      const drawn = nearestDrawn(grid, p, best
         ? Math.hypot(best[0] - p[0], best[1] - p[1]) : reach);
       if (drawn) best = drawn;
     }
@@ -492,20 +549,147 @@
     return -1;
   }
 
+  // Offset Copy (Dec 10, as the desktop's): the points of a line parallel
+  // to pts, d away. A run: d > 0 is left of the way it was drawn. A closed
+  // shape: d > 0 outside, d < 0 inside; null when there is no room inside.
+  // PDF coordinates (y up). Sharp corners are mitred, a hairpin cut short.
+  const MITER = 4;
+  function offsetPoints(pts, d, closed) {
+    const P = [];
+    for (const p of pts) {
+      const q = P[P.length - 1];
+      if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6) P.push([p[0], p[1]]);
+    }
+    if (closed && P.length > 3 &&
+        Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 1e-6) P.pop();
+    const n = P.length;
+    if (n < (closed ? 3 : 2) || !d) return null;
+    const area2 = (pp) => pp.reduce((t, a, i) => {
+      const b = pp[(i + 1) % pp.length];
+      return t + a[0] * b[1] - b[0] * a[1];
+    }, 0);
+    // y up: a positive sum is anticlockwise, where left of travel is inside
+    if (closed && area2(P) > 0) d = -d;
+    const normals = [];
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const a = P[i], b = P[(i + 1) % n];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      normals.push([-(b[1] - a[1]) / L, (b[0] - a[0]) / L]);
+    }
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      let n1, n2;
+      if (closed) { n1 = normals[(i - 1 + n) % n]; n2 = normals[i]; }
+      else if (i === 0) n1 = n2 = normals[0];
+      else if (i === n - 1) n1 = n2 = normals[n - 2];
+      else { n1 = normals[i - 1]; n2 = normals[i]; }
+      let bx = n1[0] + n2[0], by = n1[1] + n2[1], scale;
+      const k = bx * n1[0] + by * n1[1];
+      if (k < 2 / (MITER * MITER)) {
+        const bl = Math.hypot(bx, by);
+        if (bl < 1e-9) { bx = n1[0]; by = n1[1]; scale = d; }
+        else { bx /= bl; by /= bl; scale = d * MITER; }
+      } else {
+        scale = d / k;
+      }
+      out.push([P[i][0] + bx * scale, P[i][1] + by * scale]);
+    }
+    if (closed) {
+      if (area2(P) * area2(out) <= 0) return null;
+      for (let i = 0; i < n; i++) {
+        const a = P[i], b = P[(i + 1) % n], c = out[i], e = out[(i + 1) % n];
+        if ((b[0] - a[0]) * (e[0] - c[0]) + (b[1] - a[1]) * (e[1] - c[1]) <= 0) return null;
+      }
+    }
+    return out;
+  }
+  const FEET = { ft: 1, in: 1 / 12, yd: 3, m: 1 / 0.3048, cm: 1 / 30.48, mm: 1 / 304.8 };
+
   function scaleFor(page) {
     return state.scales[page] || state.everyPage || null;
+  }
+
+  // Each measurement keeps the scale it was taken at (Dec 16, a buyer's
+  // test: setting a page's scale again silently turned 120 ft into 30 ft).
+  // One taken before the page had a scale takes the first one set; after
+  // that, a new scale reaches it only when the person says Rescale.
+  function scaleCopy(sc) {
+    if (!sc) return null;
+    const c = { ppu: sc.ppu, unit: sc.unit, name: sc.name || "" };
+    if (sc.ppu_y > 0 && sc.ppu_y !== sc.ppu) { c.ppu_y = sc.ppu_y; c.y_axis = sc.y_axis === "x" ? "x" : "y"; }
+    return c;
+  }
+
+  function sameScale(a, b) {
+    if (!a || !b) return !a && !b;
+    const near = (x, y) => Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y), 1);
+    return near(a.ppu, b.ppu) && a.unit === b.unit &&
+      near(a.ppu_y || a.ppu, b.ppu_y || b.ppu) && (a.y_axis || "y") === (b.y_axis || "y");
+  }
+
+  function markScale(m) {
+    return (m && m.sc && m.sc.ppu > 0) ? m.sc : scaleFor(m.page);
+  }
+
+  // measurements with no scale of their own take their page's (a new
+  // one, or one made before the page had a scale)
+  function stampScales() {
+    for (const m of state.marks) {
+      if (m.type === "count" || (m.sc && m.sc.ppu > 0)) continue;
+      const sc = scaleFor(m.page);
+      if (sc) m.sc = scaleCopy(sc);
+    }
+  }
+
+  // ---- Undo: every change to the takeoff, one at a time ----------------
+  // (Dec 16, the buyer's test: Undo took off an earlier run.) Each change
+  // keeps the takeoff as it was just before; Undo puts back the last one.
+  const history = [];
+  function remember() {
+    history.push(JSON.stringify({ scales: state.scales, everyPage: state.everyPage,
+                                  marks: state.marks }));
+    if (history.length > 100) history.shift();
+  }
+
+  function undo() {
+    if (state.now && state.now.pts.length) {
+      state.now.pts.pop();
+      if (!state.now.pts.length) state.now = null;
+      drawAll();
+      return "point";
+    }
+    const last = history.pop();
+    if (!last) return "";
+    const d = JSON.parse(last);
+    state.scales = d.scales || {};
+    state.everyPage = d.everyPage || null;
+    state.marks = d.marks || [];
+    if (state.pick >= state.marks.length) state.pick = -1;
+    hideRescale();
+    changed();
+    return "change";
+  }
+
+  // A separate vertical scale set on a computer (sc.ppu_y, Dec 10: a
+  // profile drawn stretched): the points in the real world's proportions,
+  // so a length over sc.ppu comes out right whichever way it runs
+  // (takeoff.real_pts on the desktop). One scale: the points as they are.
+  function realPts(pts, sc) {
+    if (!sc || !(sc.ppu_y > 0) || Math.abs(sc.ppu_y - sc.ppu) <= 1e-9 * sc.ppu) return pts;
+    const k = sc.ppu / sc.ppu_y, side = sc.y_axis === "x";
+    return pts.map((p) => (side ? [p[0] * k, p[1]] : [p[0], p[1] * k]));
   }
 
   // A preview only: QuantiSheet's own figure is the one that counts.
   function preview(mark) {
     if (mark.type === "count") return "";
-    const sc = scaleFor(mark.page);
+    const sc = markScale(mark);
     if (!sc) return "no scale";
     if (mark.type === "length") {
-      return (pathLength(mark.pts) / sc.ppu).toFixed(2) + " " + sc.unit;
+      return (pathLength(realPts(mark.pts, sc)) / sc.ppu).toFixed(2) + " " + sc.unit;
     }
     return (mark.type === "cutout" ? "Cutout -" : "") +
-      (polygonArea(mark.pts) / (sc.ppu * sc.ppu)).toFixed(2) +
+      (polygonArea(realPts(mark.pts, sc)) / (sc.ppu * sc.ppu)).toFixed(2) +
       " sq " + sc.unit;
   }
 
@@ -530,10 +714,12 @@
     return best;
   }
 
-  function totals() {
+  // byPage (Dec 16, a buyer's test: the quantities CSV had no sheet):
+  // one row per page and name, each with its page
+  function totals(byPage) {
     const rows = new Map();
     for (const m of state.marks) {
-      const sc = scaleFor(m.page);
+      const sc = markScale(m);
       // a cut-out comes off its area's line; one outside every area is
       // shown on its own, because QuantiSheet will leave it out
       const of = m.type === "cutout" ? areaOf(m) : null;
@@ -542,12 +728,12 @@
       const unit = type === "count" ? "ea"
         : type === "cutout" ? "not inside an area"
           : !sc ? "?" : type === "length" ? sc.unit : "sq " + sc.unit;
-      const key = type + "|" + (group || "") + "|" + unit;
+      const key = (byPage ? m.page + "|" : "") + type + "|" + (group || "") + "|" + unit;
       const size = type === "count" ? 1 : !sc ? 0
-        : type === "length" ? pathLength(m.pts) / sc.ppu
-          : polygonArea(m.pts) / (sc.ppu * sc.ppu);
-      const row = rows.get(key) || { type, group: group || "", unit,
-                                     value: 0, n: 0 };
+        : type === "length" ? pathLength(realPts(m.pts, sc)) / sc.ppu
+          : polygonArea(realPts(m.pts, sc)) / (sc.ppu * sc.ppu);
+      const row = rows.get(key) || Object.assign({ type, group: group || "", unit,
+                                     value: 0, n: 0 }, byPage ? { page: m.page } : {});
       row.value += of ? -size : size;
       if (!of) row.n += 1;
       rows.set(key, row);
@@ -569,7 +755,8 @@
       marks: state.marks.map((m) => Object.assign({
         page: m.page, type: m.type, group: m.group || "",
         pts: m.pts.map((p) => [p[0], p[1]])
-      }, okColor(m.color) ? { color: m.color.slice() } : {}))
+      }, okColor(m.color) ? { color: m.color.slice() } : {},
+      m.type !== "count" && m.sc && m.sc.ppu > 0 ? { sc: scaleCopy(m.sc) } : {}))
     };
   }
 
@@ -604,6 +791,7 @@
   }
 
   function keep() {
+    if (offered) return;            // asked, not answered: the kept one stays
     try {
       if (!state.marks.length && !state.everyPage &&
           !Object.keys(state.scales).length) {
@@ -617,15 +805,91 @@
     } catch (e) { /* private window: kept for this page only */ }
   }
 
-  function restore() {
+  // Dec 16 (a buyer's test: reopening a PDF silently brought back old
+  // measurements): what this browser kept for the file is offered, not
+  // put back. Until the person answers, nothing new overwrites it; Bring
+  // back adds it to whatever was done meanwhile, Start fresh forgets it.
+  let offered = null;
+
+  function kept() {
     prune();
     try {
       const got = JSON.parse(shelf().getItem(KEY) || "null");
-      if (!got) return;
-      state.scales = got.scales || {};
-      state.everyPage = got.everyPage || null;
-      state.marks = Array.isArray(got.marks) ? got.marks : [];
-    } catch (e) { /* nothing kept */ }
+      if (!got) return null;
+      const marks = Array.isArray(got.marks) ? got.marks : [];
+      const scales = got.scales || {};
+      if (!marks.length && !got.everyPage && !Object.keys(scales).length) return null;
+      return { at: got.at || 0, scales, everyPage: got.everyPage || null, marks };
+    } catch (e) { return null; }
+  }
+
+  function restore() {
+    hideKept();
+    const got = kept();
+    if (got && !got.marks.length) {
+      // only a scale was kept: a setting, not work - it comes back
+      state.scales = got.scales;
+      state.everyPage = got.everyPage;
+      return;
+    }
+    offered = got;
+    if (offered) offerKept(offered);
+  }
+
+  function bringBack() {
+    const got = offered;
+    hideKept();
+    if (!got) return 0;
+    remember();
+    for (const [k, v] of Object.entries(got.scales)) {
+      if (!(k in state.scales)) state.scales[k] = v;
+    }
+    if (!state.everyPage && got.everyPage) state.everyPage = got.everyPage;
+    state.marks = got.marks.concat(state.marks);
+    stampScales();
+    changed();
+    if (panel) { dock(true); showPanel(); }
+    return got.marks.length;
+  }
+
+  function startFresh() {
+    hideKept();
+    keep();
+  }
+
+  function hideKept() {
+    offered = null;
+    const b = typeof document !== "undefined" && document.getElementById("qsKept");
+    if (b) b.remove();
+  }
+
+  function offerKept(got) {
+    if (typeof document === "undefined") return;
+    const b = document.createElement("div");
+    b.id = "qsKept";
+    b.setAttribute("role", "alertdialog");
+    b.style.cssText = "position:fixed;left:50%;top:56px;transform:translateX(-50%);z-index:100000;" +
+      "max-width:min(560px,94vw);background:#fff8dc;color:#222;border:1px solid #c9a400;border-radius:6px;" +
+      "padding:10px 12px;font:14px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.25)";
+    const n = got.marks.length;
+    const when = got.at ? new Date(got.at).toLocaleString() : "an earlier visit";
+    const what = n + " measurement" + (n === 1 ? "" : "s");
+    const t = document.createElement("div");
+    t.id = "qsKeptWhat";
+    t.textContent = "This browser kept " + what + " for this PDF from " + when +
+      ". Bring " + (n === 1 ? "it" : "them") + " back?";
+    const btn = "margin:8px 8px 0 0;padding:6px 12px;min-height:34px;font:inherit;cursor:pointer";
+    const yes = document.createElement("button");
+    yes.id = "qsKeptYes"; yes.textContent = "Bring back"; yes.style.cssText = btn + ";font-weight:600";
+    const no = document.createElement("button");
+    no.id = "qsKeptNo"; no.textContent = "Start fresh"; no.style.cssText = btn;
+    yes.onclick = () => {
+      const k = bringBack();
+      say(k ? "Brought back " + k + " measurement" + (k === 1 ? "" : "s") + ". Undo takes them away." : "Brought back.");
+    };
+    no.onclick = () => { startFresh(); say("Started fresh. The kept measurements are forgotten."); };
+    b.append(t, yes, no);
+    document.body.appendChild(b);
   }
 
   // ---- drawing ----------------------------------------------------------
@@ -700,7 +964,14 @@
     svg.appendChild(t);
   }
 
-  function drawMark(svg, m, live) {
+  function drawMark(svg, m, live, index) {
+    // each measurement in its own group that names it, so a click on any
+    // part of it (its label too) finds it (Erase, Copy As, the Tool Chest)
+    if (index >= 0) {
+      const g = el("g", { "data-mark": index });
+      svg.appendChild(g);
+      svg = g;
+    }
     const pts = m.pts.map((p) => toScreen(m.page, p));
     const color = colorFor(m);
     if (m.type === "count") {
@@ -745,14 +1016,14 @@
     if (!svg) return;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     const n = {};
-    for (const m of state.marks) {
+    state.marks.forEach((m, i) => {
       if (m.type === "count") {
         const key = m.page + "|" + (m.group || "");
         n[key] = (n[key] || 0) + 1;
         m.n = n[key];
       }
-      if (m.page === page) drawMark(svg, m, false);
-    }
+      if (m.page === page) drawMark(svg, m, false, i);
+    });
     if (state.tool && state.tool !== "erase" && state.tool !== "move" && state.tool !== "apply" &&
         state.at &&
         state.at.page === page) {
@@ -808,6 +1079,7 @@
     const hit = cornerAt(state.marks, page, toPdf(page, svg, e),
                          9 / (view(page).viewport.scale || 1));
     state.drag = hit ? Object.assign({ page }, hit) : null;
+    if (state.drag) remember();
   }
 
   function onUp() {
@@ -816,16 +1088,29 @@
     changed();
   }
 
+  // The measurement a click or tap lands on: the drawn line, the shape,
+  // the count's dot or the label clicked; or the nearest one within reach
+  // (Dec 16, a buyer's test: Erase "did nothing" when the click was on the
+  // label or just off the line). A finger gets more reach than a mouse.
+  const REACH_MOUSE = 10, REACH_TOUCH = 18;
+  function clickedMark(e, page, pt) {
+    const g = e && e.target && e.target.closest ? e.target.closest("[data-mark]") : null;
+    const at = g ? Number(g.getAttribute("data-mark")) : -1;
+    if (at >= 0 && state.marks[at] && state.marks[at].page === page) return at;
+    const reach = e && e.pointerType === "touch" ? REACH_TOUCH : REACH_MOUSE;
+    return markAt(state.marks, page, pt, reach / (view(page).viewport.scale || 1));
+  }
+
   function onClick(e, page, svg) {
     if (!state.tool || state.tool === "move") return;
     e.preventDefault();
     e.stopPropagation();
     let pt = toPdf(page, svg, e);
-    if (state.tool !== "erase" && state.tool !== "apply") pt = aim(page, pt, e);
+    if (state.tool !== "erase" && state.tool !== "apply" && state.tool !== "copy") pt = aim(page, pt, e);
     if (state.tool === "erase") {
-      const i = markAt(state.marks, page, pt,
-                       8 / (view(page).viewport.scale || 1));
+      const i = clickedMark(e, page, pt);
       if (i >= 0) {
+        remember();
         state.marks.splice(i, 1);
         changed();
       }
@@ -833,14 +1118,15 @@
     }
     if (state.tool === "apply") {
       // Apply mode: a tapped measurement takes the tool's name and colour
-      const i = markAt(state.marks, page, pt,
-                       8 / (view(page).viewport.scale || 1));
+      const i = clickedMark(e, page, pt);
       if (i < 0) return;
+      remember();
       if (applyTool(chest.apply, state.marks[i])) {
         changed();
         say("Now " + state.marks[i].group + ". Tap another, or tap the " +
             "tool again to stop.");
       } else {
+        history.pop();                   // nothing changed
         const k = WEB_KIND[chest.apply.tool] || "";
         const an = k === "area" ? "an " : "a ";
         say(an.charAt(0).toUpperCase() + an.slice(1) + k + " tool only " +
@@ -848,7 +1134,15 @@
       }
       return;
     }
+    if (state.tool === "copy") {
+      const i = clickedMark(e, page, pt);
+      const m = i >= 0 ? state.marks[i] : null;
+      state.pick = m && (m.type === "length" || m.type === "area") ? i : -1;
+      showCopy();
+      return;
+    }
     if (state.tool === "count") {
+      remember();
       state.marks.push(withColor({ page, type: "count", pts: [pt],
                                    group: group() }));
       changed();
@@ -878,8 +1172,28 @@
     return m;
   }
 
+  // Erase lights up what a click would take (Dec 16, chief): the mark's
+  // own drawing gets a red glow; nothing is redrawn for it
+  function eraseHover(e, page, svg) {
+    const i = state.tool === "erase" ? clickedMark(e, page, toPdf(page, svg, e)) : -1;
+    for (const g of document.querySelectorAll("svg.qsTakeoff g.qsEraseHit")) {
+      if (Number(g.getAttribute("data-mark")) !== i) g.classList.remove("qsEraseHit");
+    }
+    if (i < 0) return;
+    if (!document.getElementById("qsEraseCss")) {
+      const st = document.createElement("style");
+      st.id = "qsEraseCss";
+      st.textContent = "svg.qsTakeoff g.qsEraseHit{filter:drop-shadow(0 0 2px #e00) drop-shadow(0 0 3px #e00);" +
+        "opacity:.75}svg.qsTakeoff g.qsEraseHit *{stroke:#e00}";
+      document.head.appendChild(st);
+    }
+    const g = svg.querySelector("g[data-mark='" + i + "']");
+    if (g) g.classList.add("qsEraseHit");
+  }
+
   function onMove(e, page, svg) {
-    if (!state.tool || state.tool === "erase" || state.tool === "apply") return;
+    if (state.tool === "erase") { eraseHover(e, page, svg); return; }
+    if (!state.tool || state.tool === "apply") return;
     if (state.tool === "move") {
       const d = state.drag;
       if (!d || d.page !== page) return;
@@ -953,6 +1267,7 @@
       now.batch = Date.now() + ":" + Math.random();
       const also = alsoMarks(now);
       if (!also.length) delete now.batch;
+      remember();
       state.marks.push(now, ...also);
       changed();
     } else {
@@ -967,6 +1282,28 @@
     }
   }
 
+  // Esc as in other takeoff programs (Dec 16, a buyer's test: Esc threw away the run
+  // being clicked out): the first Esc finishes the length or area with
+  // the points placed so far, as Enter does (too few points to make one
+  // are dropped); an Esc with nothing underway puts the tool down.
+  // Setting the scale is not a measurement: Esc there still cancels.
+  function escape() {
+    const now = state.now;
+    if (now && now.pts.length && now.type !== "calibrate") {
+      finish();
+      return "finished";
+    }
+    if (now && now.pts.length) {
+      cancel();
+      return "cancelled";
+    }
+    if (state.tool) {
+      setTool(state.tool);               // the same tool again puts it down
+      return "tool off";
+    }
+    return "";
+  }
+
   function cancel() {
     const page = state.now && state.now.page;
     state.now = null;
@@ -976,13 +1313,93 @@
   }
 
   function changed() {
+    stampScales();
     keep();
     drawAll();
+  }
+
+  // Copy As (Dec 10): the measurement clicked, again as the other kind
+  // (an area's outline as a length, a closed run as an area) or as an
+  // offset copy a set distance outside, inside or beside it
+  function showCopy() {
+    const box = panel && panel.querySelector("#qsCopy");
+    if (!box) return;
+    const m = state.tool === "copy" && state.pick >= 0 ? state.marks[state.pick] : null;
+    box.hidden = !m;
+    if (!m) return;
+    const area = m.type === "area";
+    const as = box.querySelector("#qsCopyAs");
+    as.textContent = area ? "Outline as a Length" : "As an Area";
+    as.hidden = !area && m.pts.length < 3;
+    const side = box.querySelector("#qsCopySide");
+    const want = area ? ["Outside", "Inside"] : ["Left", "Right"];
+    if (side.options.length !== 2 || side.options[0].value !== want[0]) {
+      side.innerHTML = "";
+      for (const w of want) {
+        const o = document.createElement("option");
+        o.value = o.textContent = w;
+        side.appendChild(o);
+      }
+    }
+    box.querySelector("#qsCopyWhat").textContent =
+      (m.group || "(no name)") + (area ? ", area" : ", length") +
+      ". The copy takes the name typed above, or keeps this one.";
+  }
+
+  // a copy measures at the scale its first was taken at
+  function withScale(c, m) {
+    if (m.sc && m.sc.ppu > 0) c.sc = scaleCopy(m.sc);
+    return c;
+  }
+
+  function copyAs() {
+    const m = state.marks[state.pick];
+    if (!m) return;
+    const pts = m.pts.map((p) => [p[0], p[1]]);
+    const name = group() || m.group;
+    if (m.type === "area") {
+      pts.push([pts[0][0], pts[0][1]]);
+      remember();
+      state.marks.push(withScale({ page: m.page, type: "length", pts, group: name }, m));
+    } else {
+      const n = pts.length;
+      if (n > 3 && Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) < 1) pts.pop();
+      if (pts.length < 3) return;
+      remember();
+      state.marks.push(withScale({ page: m.page, type: "area", pts, group: name }, m));
+    }
+    changed();
+    say("Added. The first measurement is still there; Undo takes the copy off.");
+  }
+
+  function copyOffset() {
+    const m = state.marks[state.pick];
+    if (!m) return;
+    const sc = markScale(m);
+    if (!sc) { say("Set the scale first."); return; }
+    const typed = parseLength(panel.querySelector("#qsCopyDist").value);
+    if (!typed || !(typed.value > 0)) { say("Enter a distance, for example 2'."); return; }
+    const feet = typed.value * (FEET[typed.unit || sc.unit] || 1);
+    let d = feet / (FEET[sc.unit] || 1) * sc.ppu;
+    const side = panel.querySelector("#qsCopySide").value;
+    if (side === "Inside" || side === "Right") d = -d;
+    const got = offsetPoints(m.pts, d, m.type === "area");
+    if (!got) {
+      say(m.type === "area" ? "This shape has no room for a copy that far " +
+        "inside it. Try a smaller distance." : "This run can't be offset.");
+      return;
+    }
+    remember();
+    state.marks.push(withScale({ page: m.page, type: m.type, pts: got, group: group() || m.group }, m));
+    changed();
+    say("Offset copy added " + side.toLowerCase() + ". Undo takes it off.");
   }
 
   function setTool(tool) {
     finish();
     state.tool = state.tool === tool ? null : tool;
+    state.pick = -1;
+    showCopy();
     state.at = null;
     // a PDF editing tool (text, drawing...) steps aside for takeoff
     if (state.tool && app.pdfViewer && app.pdfViewer.annotationEditorMode > 0) {
@@ -995,14 +1412,52 @@
   }
 
   // ---- scale ------------------------------------------------------------
-  function setScale(page, sc, every) {
+  // A new scale where measurements were taken at another: they keep
+  // their own unless the person says Rescale (Dec 16, the buyer's test;
+  // other takeoff programs ask too). Undo takes the change back either way.
+  function setScale(page, sc, every, how) {
+    const hit = state.marks.filter((m) => m.type !== "count" && (every || m.page === page) &&
+      m.sc && m.sc.ppu > 0 && !sameScale(m.sc, sc));
+    if (hit.length && !how && panel) {
+      askRescale(page, sc, every, hit);
+      return "asked";
+    }
+    remember();
     if (every) {
       state.everyPage = sc;
       state.scales = {};
     } else {
       state.scales[page] = sc;
     }
+    if (how === "rescale") for (const m of hit) m.sc = scaleCopy(sc);
     changed();
+    return how || "set";
+  }
+
+  function hideRescale() {
+    const box = panel && panel.querySelector("#qsRescale");
+    if (box) box.hidden = true;
+  }
+
+  function askRescale(page, sc, every, hit) {
+    const box = panel.querySelector("#qsRescale");
+    const was = hit[0].sc;
+    const n = hit.length;
+    box.querySelector("#qsRescaleWhat").textContent = n + " measurement" + (n === 1 ? "" : "s") +
+      (every ? " in this file" : " on this page") + " " + (n === 1 ? "was" : "were") +
+      " taken at " + (was.name || was.ppu.toFixed(2) + " points to the " + was.unit) +
+      ". Rescale " + (n === 1 ? "it" : "them") + " to " + (sc.name || "the new scale") +
+      ", or keep " + (n === 1 ? "its" : "their") + " own scale? (Undo takes it back.)";
+    box.hidden = false;
+    const go = (how) => {
+      box.hidden = true;
+      setScale(page, sc, every, how);
+      say(how === "rescale" ? "Rescaled to the new scale. Undo puts them back."
+        : "New scale set; the measurements already taken keep theirs. Undo takes it back.");
+    };
+    box.querySelector("#qsRescaleYes").onclick = () => go("rescale");
+    box.querySelector("#qsRescaleKeep").onclick = () => go("keep");
+    box.scrollIntoView && box.scrollIntoView({ block: "nearest" });
   }
 
   function askCalibration() {
@@ -1043,16 +1498,20 @@
 
   function hint() {
     const t = state.tool;
-    say(t === "length" ? "Click along the run. Double-click, Enter or Done " +
-      "to finish. Esc cancels. Hold Shift for a straight or 45-degree line."
-      : t === "area" ? "Click each corner. Double-click, Enter or Done " +
-        "to finish. Esc cancels. Hold Shift to square up."
+    say(t === "length" ? "Click along the run. Double-click, Enter, Esc or " +
+      "Done to finish; Esc again puts the tool down. Hold Shift for a " +
+      "straight or 45-degree line."
+      : t === "area" ? "Click each corner. Double-click, Enter, Esc or Done " +
+        "to finish; Esc again puts the tool down. Hold Shift to square up."
         : t === "cutout" ? "Click each corner of the opening, inside an " +
           "area you measured. Double-click, Enter or Done to finish."
         : t === "count" ? "Click each one. Click Count again when done."
           : t === "calibrate" ? "Click the two ends of a known dimension."
             : t === "erase" ? "Click a measurement to remove it. Click " +
               "Erase again when done."
+              : t === "copy" ? "Click a length or an area to copy it " +
+                "as the other kind, or a set distance away. Click Copy As " +
+                "again when done."
               : t === "move" ? "Drag a corner of a measurement to where " +
                 "it should be. Click Move again when done."
               : t === "apply" ? "Tap a measurement to give it " +
@@ -1077,7 +1536,9 @@
     const page = (app.page || 1) - 1;
     const sc = scaleFor(page);
     panel.querySelector("#qsScaleNow").textContent = sc
-      ? "Page " + (page + 1) + " scale: " + sc.name
+      ? "Page " + (page + 1) + " scale: " + sc.name +
+        (sc.ppu_y > 0 && sc.ppu_y !== sc.ppu
+          ? " \u00b7 vertical " + (sc.ppu_y >= sc.ppu ? +(sc.ppu_y / sc.ppu).toFixed(3) + "x" : "1/" + +(sc.ppu / sc.ppu_y).toFixed(3) + "x") : "")
       : "Page " + (page + 1) + ": no scale set";
     suggest(page, !!sc);
     const list = panel.querySelector("#qsTotals");
@@ -1088,8 +1549,12 @@
         : r.type === "cutout" ? r.n + " " + r.unit + " (won't be taken off)"
         : r.unit.startsWith("?") ? r.n + " without a scale"
           : r.value.toFixed(2) + " " + r.unit;
+      // Dec 16 (a buyer's test: a second run with the same name looked
+      // dropped): runs of one name add up on one line, which says so
+      const runs = r.type !== "count" && r.n > 1
+        ? " (" + r.n + " " + (r.type === "area" ? "areas" : "runs") + ")" : "";
       li.textContent = (r.group || "(no name)") + " - " +
-        r.type + ": " + what;
+        r.type + ": " + what + runs;
       list.appendChild(li);
     }
     if (!state.marks.length) list.textContent = "Nothing measured yet.";
@@ -1184,6 +1649,12 @@
       "<div id='qsCal' hidden style='margin:4px 0'>Real length: " +
       "<input id='qsCalLen' size='6'> <select id='qsCalUnit'></select> " +
       "<button id='qsCalOk' style=\"" + btn + "\">Set</button></div>" +
+      // a new scale where measurements were taken at another (Dec 16)
+      "<div id='qsRescale' hidden role='alertdialog' style='margin:4px 0;padding:6px;" +
+      "border:1px solid #b5651d;border-radius:4px;background:#fff7ec'>" +
+      "<div id='qsRescaleWhat' style='margin-bottom:4px'></div>" +
+      "<button id='qsRescaleYes' style=\"" + btn + "\">Rescale</button> " +
+      "<button id='qsRescaleKeep' style=\"" + btn + "\">Keep their scale</button></div>" +
       "<div id='qsNameRow' style='margin-top:6px'>Name: <input id='qsGroup' " +
       "size='18' maxlength='60' placeholder='Walls, Doors...'>" +
       // Multi-Item Takeoff (Dec 12): what is traced is taken off as these items too
@@ -1198,6 +1669,9 @@
       "<button data-tool='count' style=\"" + btn + "\">Count</button>" +
       "<button data-tool='move' style=\"" + btn + "\">Move</button>" +
       "<button data-tool='erase' style=\"" + btn + "\">Erase</button>" +
+      "<button data-tool='copy' title='Copy a measurement as the other " +
+      "kind, or a set distance outside, inside or beside it' style=\"" +
+      btn + "\">Copy As</button>" +
       "<button id='qsDone' style=\"" + btn + "\">Done</button>" +
       "<button id='qsUndo' style=\"" + btn + "\">Undo</button>" +
       "<button id='qsClear' style=\"" + btn + "\">Clear</button></div>" +
@@ -1217,6 +1691,13 @@
       "Remove tool</button></div>" +
       "<input type='file' id='qsSetFile' accept='.qstools,.json," +
       "application/json' hidden></div>" +
+      "<div id='qsCopy' hidden style='margin-top:6px;border-top:1px solid " +
+      "#e0e6e5;padding-top:4px'><div id='qsCopyWhat' style='margin-bottom:" +
+      "4px'></div><button id='qsCopyAs' style=\"" + btn + "\"></button>" +
+      "<div style='margin-top:4px'>Offset copy: <input id='qsCopyDist' " +
+      "size='6' placeholder=\"2'\" aria-label='Offset distance'> " +
+      "<select id='qsCopySide' aria-label='Side'></select> " +
+      "<button id='qsCopyOff' style=\"" + btn + "\">Add</button></div></div>" +
       "<div id='qsTotals' style='margin-top:6px;" +
       "border-top:1px solid #e0e6e5;padding-top:4px'></div>" +
       "<div id='qsHint' style='margin-top:6px;color:#4d5f5c'></div>";
@@ -1255,17 +1736,11 @@
     // finishes a length or area without a double-click (a finger can't
     // double-click reliably; Enter does the same on a keyboard)
     panel.querySelector("#qsDone").addEventListener("click", () => finish());
+    panel.querySelector("#qsCopyAs").addEventListener("click", copyAs);
+    panel.querySelector("#qsCopyOff").addEventListener("click", copyOffset);
     panel.querySelector("#qsUndo").addEventListener("click", () => {
-      if (state.now && state.now.pts.length) state.now.pts.pop();
-      else {
-        // one shape taken off as several items goes back in one Undo
-        const last = state.marks.pop();
-        while (last && last.batch && state.marks.length &&
-               state.marks[state.marks.length - 1].batch === last.batch) {
-          state.marks.pop();
-        }
-      }
-      changed();
+      if (!undo()) say("Nothing to undo.");
+      else showCopy();
     });
     let sure = 0;
     panel.querySelector("#qsClear").addEventListener("click", (e) => {
@@ -1276,6 +1751,7 @@
         setTimeout(() => { e.target.textContent = "Clear"; }, 4000);
         return;
       }
+      remember();
       state.marks = [];
       state.now = null;
       e.target.textContent = "Clear";
@@ -1501,6 +1977,8 @@
   // Right-click (or a long press) on a measured area: Cut-out (it was
   // hard to find on the toolbar alone)
   function areaMenu(e) {
+    // the website's right-click menu (web-rfipin.js) has Cut-out in it
+    if (e.defaultPrevented) return;
     const div = e.target && e.target.closest && e.target.closest(".page[data-page-number]");
     if (!div || !state.marks.length) return;
     const page = Number(div.dataset.pageNumber) - 1;
@@ -1568,7 +2046,9 @@
         return;
       }
       if (!state.tool) return;
-      if (e.key === "Escape") cancel();
+      // (Command Search's own Esc closes only it)
+      if (e.target && e.target.closest && e.target.closest("#qsCmd")) return;
+      if (e.key === "Escape") escape();
       else if (e.key === "Enter" && !typing) finish();
     }, true);
     if (state.marks.length) dock(true);
@@ -1583,9 +2063,10 @@
   if (typeof module !== "undefined") {          // the tests, outside a page
     module.exports = { pathLength, polygonArea, PRESETS, data, totals,
                        state, markAt, parseLength, scaleInText, lineEnds,
-                       gridOf, nearest, square, cornerAt, PALETTE,
+                       gridOf, nearest, nearestDrawn, square, cornerAt, PALETTE,
                        colorFor, cleanTool, readSets, writeSets, fitsMark,
-                       applyTool, DEFAULT_SETS, WEB_KIND, okColor, alsoItems };
+                       applyTool, DEFAULT_SETS, WEB_KIND, okColor, alsoItems,
+                       offsetPoints, realPts };
     return;
   }
   document.addEventListener("webviewerloaded", () => {
@@ -1603,9 +2084,11 @@
     state.now = null;
     state.hover = null;
     state.tool = null;
+    history.length = 0;
     snaps.clear();
     said.clear();
     restore();
+    stampScales();
     if (panel) {
       if (state.marks.length) dock(true);
       showPanel();
@@ -1638,18 +2121,24 @@
   // A job file's takeoff (the web version's Open Job): replaces what is
   // shown. d = {scales: [{page, all, ppu, unit, name}], marks: [...]};
   // marks may carry the web version's own fields (desk, deskPts).
-  function load(d) {
+  function load(d, how) {
+    // a job's own takeoff wins over what the browser kept; the practice
+    // drawing's own scale leaves the question open
+    if (!(how && how.keepOffer)) hideKept();
     state.now = null;
     state.hover = null;
     state.scales = {};
     state.everyPage = null;
     for (const sc of (d && d.scales) || []) {
       const v = { ppu: sc.ppu, unit: sc.unit, name: sc.name || "" };
+      if (sc.ppu_y > 0 && sc.ppu_y !== sc.ppu) { v.ppu_y = sc.ppu_y; v.y_axis = sc.y_axis === "x" ? "x" : "y"; }
       if (sc.all) state.everyPage = v;
       else state.scales[sc.page] = v;
     }
     state.marks = ((d && d.marks) || []).filter((m) => m && Array.isArray(m.pts))
       .map((m) => Object.assign({}, m, { pts: m.pts.map((p) => [p[0], p[1]]) }));
+    history.length = 0;
+    stampScales();
     snaps.clear();
     keep();
     if (app && app.pdfViewer) drawAll();
@@ -1666,8 +2155,50 @@
                        marksFull: () => state.marks.map((m) => Object.assign({}, m,
                          { pts: m.pts.map((p) => [p[0], p[1]]) })),
                        stop: () => { if (state.tool) setTool(state.tool); },
+                       // the tool in use, and one put in hand (Command Search)
+                       tool: () => state.tool,
+                       use: (t) => { if (state.tool !== t) setTool(t); },
+                       escape: () => escape(),
+                       undo: () => undo(),
+                       setScaleAsk: (page, sc, every, how) => setScale(page, scaleCopy(sc), !!every, how),
                        remapPages,
+                       // the whole takeoff as text, and put back from it
+                       // (the web version's Undo of a page change)
+                       snapshot: () => JSON.stringify({ scales: state.scales, everyPage: state.everyPage,
+                                                        marks: state.marks }),
+                       restore: (text) => {
+                         const d = JSON.parse(text);
+                         state.now = null;
+                         state.hover = null;
+                         state.scales = d.scales || {};
+                         state.everyPage = d.everyPage || null;
+                         state.marks = d.marks || [];
+                         snaps.clear();
+                         keep();
+                         if (app && app.pdfViewer) drawAll();
+                       },
                        count: () => state.marks.length,
+                       // the measurement under a PDF point of a page (the
+                       // website's right-click menu), and taking it out
+                       markNear: (page, p) => {
+                         const pv = view(page);
+                         const i = markAt(state.marks, page, p, 6 / ((pv && pv.viewport && pv.viewport.scale) || 1));
+                         if (i < 0) return null;
+                         const m = state.marks[i];
+                         return { i, type: m.type, group: m.group || "", page: m.page };
+                       },
+                       removeMark: (i) => {
+                         if (!(i >= 0 && i < state.marks.length)) return false;
+                         remember();
+                         state.marks.splice(i, 1);
+                         changed();
+                         return true;
+                       },
+                       cutout: () => {
+                         if (panel && panel.hidden) { dock(true); showPanel(); }
+                         if (state.tool !== "cutout") setTool("cutout");
+                       },
+                       keptOffered: () => !!offered, bringBack, startFresh,
                        // Aerial Site Takeoff (web-site.js, Dec 12): a
                        // photo page's own scale, and the outlines ticked
                        // from Find Turf & Pavement as measurements
@@ -1679,6 +2210,7 @@
                        },
                        addMarks: (list) => {
                          let n = 0;
+                         remember();
                          for (const m of list || []) {
                            if (!m || !["area", "length", "count"].includes(m.type) ||
                                !Array.isArray(m.pts) || !m.pts.length) continue;
@@ -1687,6 +2219,7 @@
                            okColor(m.color) ? { color: m.color.slice() } : {}));
                            n++;
                          }
+                         if (!n) history.pop();
                          if (n) {
                            changed();
                            if (panel) { dock(true); showPanel(); }

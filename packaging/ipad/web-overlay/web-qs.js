@@ -58,6 +58,10 @@
       // before a PDF is open PDF.js keeps the tools disabled; a click on
       // one then reaches the row, which asks for a PDF (see addButtons)
       "#editorModeButtons button:disabled{pointer-events:none}" +
+      // one Text tool: QuantiSheet's own (Edit's Text) changes the PDF's
+      // words or adds new ones; PDF.js's second "Text" stays hidden
+      // (chief's buyer test, Dec 16). Callout and Note add worded markups.
+      "#editorFreeTextButton{display:none!important}" +
       // a mid-size window (a laptop at 150%, a half-screen window): our
       // four buttons pushed the editing tools off the right edge, where
       // they can't be clicked. Zoom, print and download step aside (zoom
@@ -100,7 +104,34 @@
 
   // the file's own name, and a key for its kept takeoff: name + pages +
   // the PDF's own fingerprint, so two different files of one name differ
+  // Dec 16 (a buyer's test: the tab's title repeated the project name
+  // about 15 times): the same words said again are said once; long
+  // titles are cut
+  function tidyTitle(t) {
+    let s = String(t || "").replace(/\s+/g, " ").trim();
+    for (let n = 1; n < 6; n++) {                     // "A A A" -> "A"
+      const again = s.replace(/(\b.{3,80}?)(?:[\s\-|:,;]+\1\b)+/g, "$1");
+      if (again === s) break;
+      s = again;
+    }
+    const parts = [];
+    for (const p of s.split(/\s+[-|]\s+/)) if (!parts.some((q) => q.toLowerCase() === p.toLowerCase())) parts.push(p);
+    s = parts.join(" - ");
+    return s.length > 90 ? s.slice(0, 87).trimEnd() + "…" : s;
+  }
+  let titleWatch = null;
+  function watchTitle() {
+    if (titleWatch || typeof MutationObserver === "undefined") return;
+    const fix = () => { const t = tidyTitle(document.title); if (t && t !== document.title) document.title = t; };
+    const el = document.querySelector("title");
+    if (!el) return;
+    titleWatch = new MutationObserver(fix);
+    titleWatch.observe(el, { childList: true, characterData: true, subtree: true });
+    fix();
+  }
+
   function opened(app) {
+    watchTitle();
     welcome(app, false);
     // the editor reloading the same PDF after a page change: same file,
     // same name, same takeoff
@@ -145,7 +176,7 @@
     // the scale is set unless this browser already has one for it (the
     // visitor's own measurements on it are kept)
     const d = t.data();
-    if (!d.scales.length) t.load({ scales: [SAMPLE_SCALE], marks: d.marks });
+    if (!d.scales.length) t.load({ scales: [SAMPLE_SCALE], marks: d.marks }, { keepOffer: true });
     if (t.open) t.open();
     tell("A made-up practice drawing, scale 1/4\" = 1'-0\" already set. " +
          "Pick Length or Area in the takeoff panel and click on the plan.");
@@ -211,6 +242,12 @@
              "on a PC", () => window.QSJobs && window.QSJobs.saveJob()),
       button("qsWebCsv", "Quantities (CSV)",
              "Download the totals as a spreadsheet file", () => saveCsv()),
+      button("qsWebChest", "Tool Chest",
+             "Saved tools: tap one to measure under its name",
+             () => window.QSTools && window.QSTools.open()),
+      button("qsWeb3d", "3D Check",
+             "The page's takeoff stood up in 3D, to spot what was measured " +
+             "twice or missed", () => window.QS3D && window.QS3D.open()),
       button("qsWebSave", "Save for QuantiSheet",
              "Download a small file to put beside the PDF; QuantiSheet on " +
              "a PC takes the measurements in", () => saveMarks()));
@@ -274,6 +311,9 @@
       tell("Saving the PDF with your edits…");
       return window.QSEdit.save(fileName).then((r) => {
         if (r && r.redact && window.QSRedact) tell(window.QSRedact.savedText(r.redact));
+        if (r && r.unlocked) {
+          tell("Saved your edits as an unlocked copy, " + r.savedAs + ". The locked PDF you opened wasn't changed.");
+        }
         if (r && r.covered) {
           tell("Saved. " + r.covered + " changed text" + (r.covered > 1 ? "s were" : " was") +
                " covered with white (the old words are still in the file there).");
@@ -400,6 +440,22 @@
     return box;
   }
   window.QSXmas = { on: christmas, hat: santaHat };
+  // Help: the guide for this version (iPad, iPhone, Android and the
+  // website share it), a PDF beside the page
+  const GUIDE = "../../help/QuantiSheet-Features-and-How-To.pdf";
+  // the Android app has a guide of its own (its Open, Save and install
+  // are Android's); the app is known by the object it gives the page
+  const GUIDE_ANDROID = "../../help/QuantiSheet-Features-and-How-To-Android.pdf";
+  function openGuide(app) {
+    const show = (file) => {
+      nextName = "QuantiSheet Features and How-To Guide.pdf";
+      return Promise.resolve(app.open({ url: new URL(file, document.baseURI).href }));
+    };
+    const none = () => { nextName = null; tell("This copy doesn't have the guide."); };
+    // a copy without the Android guide still has the shared one
+    if (window.QSAndroid) show(GUIDE_ANDROID).catch(() => show(GUIDE).catch(none));
+    else show(GUIDE).catch(none);
+  }
 
   // the first screen: one big button, and what happens to the file
   function welcome(app, show) {
@@ -478,6 +534,15 @@
       t.style.margin = "0";
       tools.appendChild(t);
     }
+    // the Features and How-To Guide ships with the build (help/, put there
+    // by tools/build_web_app.py) and opens here like any other PDF: it is
+    // read from beside this page, nothing is sent
+    const guide = button("qsWebGuideBig", "Features & How-To Guide",
+                         "Every tool and how to use it, as a PDF that opens here",
+                         () => openGuide(app));
+    guide.style.height = "44px";
+    guide.style.padding = "0 16px";
+    guide.style.margin = "0";
     const src = sourceLink("qsWelcomeSource");
     src.style.cssText = "display:inline-flex;align-items:center;min-height:44px;padding:0 10px;" +
       "color:#0e6a60;font-size:13px";
@@ -488,7 +553,7 @@
     dev.style.cssText = "color:#4d5f5c;font-size:12px";
     box.append(h);
     if (xmas) box.append(xmas);
-    box.append(p, b, sample, sampleNote, tools, note, src, dev);
+    box.append(p, b, sample, sampleNote, tools, guide, note, src, dev);
     // nothing on it is squeezed when it has to scroll: it scrolls instead
     if (!document.getElementById("qsWelcomeNoShrink")) {
       const st = document.createElement("style");
@@ -540,6 +605,47 @@
     const a = sourceLink("qsSourceMenu", "toolbarButton labeled");
     a.style.textDecoration = "none";
     menu.appendChild(a);
+    menuIcons();
+    new MutationObserver(menuIcons).observe(menu, { childList: true, subtree: true });
+  }
+  // PDF.js draws a menu row's icon as a square filled with the text
+  // colour and cut to the icon's shape; a row of ours has no shape, so it
+  // showed the whole square, solid black (Dec 10). Each of ours gets its
+  // own small drawing instead (rows other files add later too).
+  const MENU_ICONS = {
+    // a page with a folded corner
+    qsPdfMenu: "<path d='M4 1.7h5l3.3 3.3v9.3H4z'/><path d='M9 1.7V5h3.3'/><path d='M6.2 8h4M6.2 10.2h4M6.2 12.4h2.4'/>",
+    // a clipboard with a check
+    qsBidPrepMenu: "<path d='M5.6 2.7H3.7v11.6h8.6V2.7h-1.9'/><path d='M5.6 1.7h4.8v2.2H5.6z'/><path d='M5.9 9.1l1.6 1.6 2.8-3.2'/>",
+    // a speech bubble with a question mark
+    qsAskMenu: "<path d='M2.2 2.7h11.6v8.2H7.4l-3 2.6v-2.6H2.2z'/><path d='M6.7 5.9a1.4 1.4 0 1 1 2.1 1.2c-.5.3-.7.6-.7 1M8.1 9.3h0'/>",
+    // a scan frame round lines of words
+    qsOcrMenu: "<path d='M1.7 4.6V1.7h2.9M11.4 1.7h2.9v2.9M14.3 11.4v2.9h-2.9M4.6 14.3H1.7v-2.9'/><path d='M4.6 5.8h6.8M4.6 8h6.8M4.6 10.2h4.2'/>",
+    // a letter A and an arrow
+    qsTranslateMenu: "<path d='M1.8 12.6L4.9 4l3.1 8.6M2.9 9.9h4'/><path d='M9.6 8h4.6M12.4 6.2L14.2 8l-1.8 1.8'/>",
+    // a shield (Privacy Choices, web-telemetry.js)
+    qsPrivacyMenu: "<path d='M8 1.7l5.3 2v4.1c0 3.2-2.2 5.6-5.3 6.5-3.1-.9-5.3-3.3-5.3-6.5V3.7z'/><path d='M5.8 8.1l1.6 1.6 2.9-3.1'/>",
+    // </>
+    qsSourceMenu: "<path d='M5 4.6L1.7 8 5 11.4M11 4.6L14.3 8 11 11.4M9.2 3L6.8 13'/>",
+  };
+  function menuIcons() {
+    if (!document.getElementById("qsMenuIcons")) {
+      const css = document.createElement("style");
+      css.id = "qsMenuIcons";
+      css.textContent = Object.keys(MENU_ICONS).map((id) => "#secondaryToolbar #" + id + "::before").join(",") +
+        "{display:none!important}" +
+        "#secondaryToolbar .qsMenuIcon{width:16px;height:16px;flex:none;pointer-events:none;" +
+        "opacity:var(--doorhanger-icon-opacity)}";
+      document.head.appendChild(css);
+    }
+    for (const id of Object.keys(MENU_ICONS)) {
+      const row = document.getElementById(id);
+      if (!row || row.querySelector(".qsMenuIcon")) continue;
+      const box = document.createElement("span");
+      box.innerHTML = "<svg class='qsMenuIcon' viewBox='0 0 16 16' fill='none' stroke='currentColor' " +
+        "stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>" + MENU_ICONS[id] + "</svg>";
+      row.insertBefore(box.firstChild, row.firstChild);
+    }
   }
 
   function download(name, text, type) {
@@ -561,26 +667,40 @@
     return '"' + s.replace(/"/g, '""') + '"';
   }
 
-  function csvText(rows) {
-    const lines = [["Item", "Type", "Quantity", "Unit", "Measurements"]];
+  // one row per sheet and item (Dec 16, a buyer's test: no sheet column);
+  // `sheets`: page index -> its sheet number, or "Page N"
+  function csvText(rows, sheets) {
+    const lines = [["Sheet", "Item", "Type", "Quantity", "Unit", "Measurements"]];
     for (const r of rows) {
       const qty = r.type === "count" ? r.n
         : r.unit.startsWith("?") || r.type === "cutout" ? ""
           : r.value.toFixed(2);
-      lines.push([r.group || "(no name)", r.type, qty,
+      const sheet = r.page === undefined ? "" : (sheets && sheets[r.page]) || "Page " + (r.page + 1);
+      lines.push([sheet, r.group || "(no name)", r.type, qty,
                   r.type === "count" ? "ea" : r.unit, r.n]);
     }
     return lines.map((l) => l.map(csvCell).join(",")).join("\r\n") + "\r\n";
   }
 
-  function saveCsv() {
-    const rows = window.QSTakeoff ? window.QSTakeoff.totals() : [];
+  async function saveCsv() {
+    const rows = window.QSTakeoff ? window.QSTakeoff.totals(true) : [];
     if (!rows.length) {
       tell("Nothing measured yet.");
       return;
     }
+    rows.sort((a, b) => a.page - b.page);
+    const sheets = {};
+    const app = window.PDFViewerApplication;
+    for (const pi of new Set(rows.map((r) => r.page))) {
+      try {
+        const page = await app.pdfDocument.getPage(pi + 1);
+        const tc = await page.getTextContent();
+        const name = window.QSSpace && window.QSSpace.sheetName ? window.QSSpace.sheetName(tc.items, page.view) : "";
+        sheets[pi] = name ? name + " (page " + (pi + 1) + ")" : "Page " + (pi + 1);
+      } catch (e) { /* the page number is enough */ }
+    }
     download(fileName.replace(/\.pdf$/i, "") + " - quantities.csv",
-             csvText(rows), "text/csv");
+             csvText(rows, sheets), "text/csv");
   }
 
   function saveMarks() {
@@ -597,7 +717,8 @@
 
   // for web-edit.js and web-jobs.js
   // (web-phone.js: Done stops editing even before a PDF is open)
-  window.QSWeb = { tell: (t) => tell(t), name: () => fileName,
+  window.QSWeb = { tidyTitle, tell: (t) => tell(t), name: () => fileName,
+                   openGuide: () => openGuide(window.PDFViewerApplication),
                    stopEditing: () => setEditing(window.PDFViewerApplication, false),
                    setName: (n) => { nextName = n; },
                    sourceUrl: () => sourceUrl(),

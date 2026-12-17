@@ -141,8 +141,15 @@
     const text = String(h || "");
     const out = document.createElement("div");
     if (!/<[a-zA-Z!\/][^>]*>/.test(text) && !/&[a-zA-Z#]\w*;/.test(text)) {
+      // runs of spaces stay as the desktop spaces them ("Executed $0.00
+      //   Pending..." ran together on the web, chief's buyer test Dec 16)
       text.split("\n").forEach((line, i) => { if (i) out.appendChild(document.createElement("br"));
-        out.appendChild(document.createTextNode(line)); });
+        if (/[ \t]{2,}|\t/.test(line)) {
+          const sp = document.createElement("span");
+          sp.style.whiteSpace = "pre-wrap";
+          sp.textContent = line;
+          out.appendChild(sp);
+        } else out.appendChild(document.createTextNode(line)); });
       return out.innerHTML;
     }
     const doc = new DOMParser().parseFromString("<body>" + text, "text/html");
@@ -250,7 +257,8 @@
       if (r.kind === "label" || r.kind === "note") {
         const d = document.createElement("div");
         d.className = r.kind === "label" && /<b>/.test(r.text || "") ? "out" : "";
-        d.innerHTML = safeHtml((r.label ? r.label + ": " : "") + (r.text || ""));
+        // (a desktop form label carries its own colon: "Contract sum:")
+        d.innerHTML = safeHtml((r.label ? r.label.replace(/:\s*$/, "") + ": " : "") + (r.text || ""));
         full(d);
         continue;
       }
@@ -307,6 +315,8 @@
             } else if (cell.edit) {
               const inp = document.createElement("input");
               inp.value = cell.text;
+              inp.dataset.k = r.id + ":" + ri + ":" + ci;
+              inp.dataset.orig = cell.text;
               inp.addEventListener("change", () => set(r.id, { r: ri, c: ci, text: inp.value }));
               td.appendChild(inp);
             } else {
@@ -345,6 +355,8 @@
             if (cell.edit) {
               const inp = document.createElement("input");
               inp.value = cell.text;
+              inp.dataset.k = r.id + ":" + i + ":" + ci;
+              inp.dataset.orig = cell.text;
               inp.addEventListener("change", () => set(r.id, { i, c: ci, text: inp.value }));
               td.appendChild(inp);
             } else {
@@ -524,11 +536,12 @@
                    bidbuild: "Bid Build-up", placeholders: "Placeholders & Allowances",
                    escalation: "Escalation to Buy Date", model: "Model Estimate", quicksf: "Quick $/SF Estimate",
                    submittal: "Bid Submittal Checklist", bidtabs: "Bid Tabs", location: "Location Factors",
-                   labor: "Labor Rates & Crews", costbooks: "Cost Books", billing: "Billing",
+                   labor: "Labor Rates & Crews", costbooks: "Cost Books", priceimport: "Import Your Own Price List", billing: "Billing",
                    proposal: "Create Proposal", heavy: "Civil Estimate", assemblies: "Assemblies", audit: "Measurement Audit",
                    specmfrs: "Manufacturers in Specs", bidterms: "Find Bid Terms",
                    svc_calendar: "Dispatch Calendar", svc_techday: "Technician Day",
-                   svc_messages: "Reminders & Reviews", svc_online: "Online Booking & Payments" };
+                   svc_messages: "Reminders & Reviews", svc_online: "Online Booking & Payments",
+                   regional: "Regional Cost Database" };
 
   function download(bytes, name, type) {
     const a = document.createElement("a");
@@ -576,7 +589,34 @@
     // the dialog's own Close / OK / Cancel live in its rows; the window's
     // bar keeps Copy Results only when the dialog has text to copy
     box.querySelector("[data-x=copy]").hidden = !st.text;
+
+    // A table cell being typed in when the window is redrawn (the answer
+    // to the cell before it, Dec 16: a pay application's figure landed in
+    // the wrong cell in a buyer's test) keeps its typing, its place and
+    // the focus; its own change still saves it when the person leaves it.
+    const a = document.activeElement;
+    const held = a && a.dataset && a.dataset.k && box.contains(a)
+      ? { k: a.dataset.k, v: a.value, typed: a.value !== a.dataset.orig,
+          s: a.selectionStart, e: a.selectionEnd } : null;
     drawRows(box.querySelector(".rows"), st.rows, dlgSet);
+    // the window's bar has Close: the dialog's own plain Close (the
+    // desktop's button box) isn't shown a second time (chief's buyer
+    // test, Dec 16: two Close buttons)
+    // (only the window's own dialog: a dialog it opened goes back to it
+    // with its Close)
+    if (!st.depth) {
+      for (const b of box.querySelectorAll(".rows button")) {
+        if (b.textContent.replace(/&/g, "").trim() === "Close") b.hidden = true;
+      }
+    }
+    if (held) {
+      const again = box.querySelector("input[data-k='" + held.k + "']");
+      if (again) {
+        if (held.typed) again.value = held.v;
+        again.focus();
+        try { again.setSelectionRange(held.s, held.e); } catch (e) { /* not a text box */ }
+      }
+    }
   }
 
   async function takeDownloads(st) {
@@ -654,6 +694,29 @@
     });
   }
 
+  // Dec 16 (a buyer's test: a change order's OK click was lost): typing a
+  // figure and then pressing OK saves the figure as the box loses focus,
+  // and the window is drawn again with that answer - between the press
+  // and the release - so the release lands on a new OK button and the
+  // browser drops the click. A press on a dialog button whose button was
+  // redrawn before the release clicks the redrawn one.
+  function keepClicks(root) {
+    let down = null;
+    root.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest && e.target.closest("button[data-id]");
+      down = b && root.contains(b) ? { el: b, id: b.dataset.id } : null;
+    }, true);
+    document.addEventListener("pointerup", () => {
+      const d = down;
+      down = null;
+      if (!d || d.el.isConnected || !root.isConnected) return;
+      setTimeout(() => {
+        const again = root.querySelector("button[data-id='" + d.id + "']");
+        if (again && !again.disabled) again.click();
+      }, 0);
+    }, true);
+  }
+
   function dlgSet(id, value) {
     return run(async () => {
       say("");
@@ -685,6 +748,7 @@
     document.body.appendChild(box);
     box.querySelector("[data-x=close]").addEventListener("click", () => { box.remove(); box = null; });
     box.querySelector("[data-x=copy]").addEventListener("click", copy);
+    keepClicks(box);
     return run(async () => {
       await window.QSPy.ready(say);
       const bytes = await jobBytes();

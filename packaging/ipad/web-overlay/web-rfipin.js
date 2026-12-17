@@ -29,6 +29,9 @@
       "#qsRfiMenu{position:fixed;z-index:199500;background:#fff;border:1px solid #d1d5db;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:4px}" +
       "#qsRfiMenu button{display:block;width:100%;text-align:left;border:none;background:none;padding:8px 14px;font:14px system-ui,sans-serif;cursor:pointer;border-radius:6px}" +
       "#qsRfiMenu button:hover{background:#f1f3f5}" +
+      "#qsRfiMenu{min-width:220px;max-height:calc(100vh - 8px);overflow:auto}" +
+      "#qsRfiMenu .sep{height:1px;background:#e5e7eb;margin:4px 6px}" +
+      "#qsRfiMenu .hd{padding:6px 14px 2px;font:600 12px system-ui,sans-serif;color:#4d5f5c}" +
       "#qsRfi{position:fixed;inset:0;z-index:200000;background:rgba(15,23,22,.5);display:flex;align-items:center;justify-content:center}" +
       "#qsRfi .box{background:#fff;border-radius:14px;width:min(560px,96vw);max-height:94vh;display:flex;flex-direction:column;overflow:hidden;" +
       "font:14px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;color:#16181d;box-shadow:0 18px 50px rgba(0,0,0,.28)}" +
@@ -110,9 +113,44 @@
     closeMenu();
     menu = document.createElement("div");
     menu.id = "qsRfiMenu";
-    menu.innerHTML = "<button type='button'>New RFI Here…</button>";
-    menu.style.left = Math.min(x, innerWidth - 180) + "px";
-    menu.querySelector("button").onclick = () => { closeMenu(); form(hit.n - 1, pt); };
+    menu.style.left = Math.min(x, innerWidth - 240) + "px";
+    const row = (label, fn, id) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = label;
+      if (id) b.dataset.m = id;
+      b.onclick = () => { closeMenu(); fn(); };
+      menu.appendChild(b);
+      return b;
+    };
+    const sep = () => { const d = document.createElement("div"); d.className = "sep"; menu.appendChild(d); };
+    // the right-click menu was only the field's "Here" rows (chief's buyer
+    // test, Dec 16): now the measurement under the mouse, the takeoff
+    // tools and the view come first, as on a computer's QuantiSheet
+    const T = window.QSTakeoff;
+    const near = T && T.markNear ? T.markNear(hit.n - 1, pt) : null;
+    if (near) {
+      const what = { length: "length", area: "area", count: "count" }[near.type] || near.type;
+      const h = document.createElement("div"); h.className = "hd";
+      h.textContent = (near.group || "Measurement") + " (" + what + ")";
+      menu.appendChild(h);
+      row("Delete This Measurement", () => T.removeMark(near.i), "del");
+      if (near.type === "area" && T.cutout) row("Cut-out (deduct from this area)", () => T.cutout(), "cutout").id = "qsAreaCutout";
+      sep();
+    }
+    if (T && T.use) {
+      const measure = (t) => () => { if (T.open) T.open(); T.use(t); };
+      row("Measure Length", measure("length"), "length");
+      row("Measure Area", measure("area"), "area");
+      row("Count", measure("count"), "count");
+      sep();
+    }
+    const a = app();
+    row("Zoom In", () => a.zoomIn(), "zin");
+    row("Zoom Out", () => a.zoomOut(), "zout");
+    row("Fit Width", () => { a.pdfViewer.currentScaleValue = "page-width"; }, "fit");
+    if (window.QSMarkups) row("Markups List", () => window.QSMarkups.open(), "markups");
+    sep();
+    row("New RFI Here…", () => form(hit.n - 1, pt), "rfi");
     // more "Here" rows from other screens (punch item, 360 photo)
     (window.QSPinMenuItems || []).forEach((it) => {
       const b = document.createElement("button");
@@ -120,8 +158,8 @@
       b.onclick = () => { closeMenu(); it.fn(hit.n - 1, pt); };
       menu.appendChild(b);
     });
-    menu.style.top = Math.min(y, innerHeight - 30 - 30 * menu.children.length) + "px";
     document.body.appendChild(menu);
+    menu.style.top = Math.max(4, Math.min(y, innerHeight - 8 - menu.offsetHeight)) + "px";
   }
 
   function hook() {

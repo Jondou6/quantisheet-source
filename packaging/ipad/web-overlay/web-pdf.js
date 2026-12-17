@@ -57,8 +57,7 @@
       "@media (max-width: 700px){#qsPdf .box{width:100vw;height:100vh;border-radius:0}#qsPdf .split{grid-template-columns:1fr}" +
       "#qsPdf .tabs button{flex:1 1 auto;padding:8px 6px}}" +
       // an iPad's top row is full: there PDF Tools is in the >> menu
-      "html body.qsTablet #qsWebPdf{display:none!important}" +
-      "#qsPdfMenu span{padding-inline-start:4px}";
+      "html body.qsTablet #qsWebPdf{display:none!important}";
     document.head.appendChild(s);
   }
 
@@ -222,6 +221,16 @@
       await write("qr_add", { page: page(), url: url.trim(), caption: caption.trim(), where: pick });
       await draw(); say("QR code added to page " + (page() + 1) + ". It's part of the page, with a link over it.");
     }));
+    // Export to Excel (Dec 11): the desktop's File > Export To > Excel
+    // (pdfcore.export_excel), the workbook saved to this device.
+    on(top, "excel", () => run(async () => {
+      say("Reading the pages…");
+      const r = await call("export_excel", { out: "/job/export.xlsx" });
+      if (r.empty) return say(r.note, true);
+      const name = ((W().name && W().name()) || "document.pdf").replace(/\.pdf$/i, "") + ".xlsx";
+      download(await window.QSPy.readFile("/job/export.xlsx"), name, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      say("Saved " + name + (r.note ? ". " + r.note : "."), !!r.note);
+    }));
     on(top, "words", () => run(async () => {
       const text = prompt("Link every place these words appear (e.g. SEE A-501):");
       if (!text || text.trim().length < 2) return;
@@ -283,9 +292,11 @@
 
   // ---- Stamps --------------------------------------------------------------
   async function stampsTab(body, top) {
-    top.innerHTML = btn("New Word Stamp…", { a: "words" }) + btn("New Picture Stamp…", { a: "pic" }) + btn("Delete", { a: "del" });
+    top.innerHTML = btn("New Word Stamp…", { a: "words" }) + btn("New Picture Stamp…", { a: "pic" }) + btn("Next Number…", { a: "next" }) + btn("Delete", { a: "del" });
+    let stamps = [];
     const draw = async () => {
       const r = await plain("stamps_list");
+      stamps = r.stamps;
       let h = "<div class='row'><b>Put it:</b><select class='where'>" +
         ["Top right", "Top left", "Bottom right", "Bottom left", "Center"].map((w) => "<option>" + w + "</option>").join("") +
         "</select><select class='size'><option value='0.75'>Small</option><option value='1' selected>Normal</option><option value='1.5'>Large</option></select>" +
@@ -293,7 +304,7 @@
       // the construction stamps and yours first; the standard PDF stamps
       // behind More
       const card = (s) => "<div class='stamp" + (s.id === st.stamp ? " sel" : "") + "' data-id='" + esc(s.id) + "' data-kind='" + esc(s.kind) + "'>" +
-          (s.preview ? "<img alt='' src='data:image/png;base64," + s.preview + "'>" : "") + "<div>" + esc(s.name) + "</div></div>";
+          (s.preview ? "<img alt='' src='data:image/png;base64," + s.preview + "'>" : "") + "<div>" + esc(s.name) + (s.next ? " <small>(next: " + s.next + ")</small>" : "") + "</div></div>";
       const std = r.stamps.filter((s) => s.kind === "standard");
       if (st.stamp && st.stamp.startsWith("std-")) st.more = true;
       for (const s of r.stamps) if (s.kind !== "standard") h += card(s);
@@ -307,12 +318,16 @@
       on(body, "place", () => run(async () => {
         if (!st.stamp) return say("Tap a stamp first.", true);
         await write("stamp_place", { id: st.stamp, page: page(), where: body.querySelector(".where").value, size: +body.querySelector(".size").value });
-        say("Stamped page " + (page() + 1) + ". Undo with the editor's Undo, or delete it like any markup.");
+        const counted = (stamps.find((s) => s.id === st.stamp) || {}).next;
+        if (counted) await draw();          // a counting stamp shows its next number
+        say("Stamped page " + (page() + 1) + ". Undo with the editor's Undo, or delete it like any markup." +
+          (counted ? " (A counting stamp keeps its count: set it back with Next Number.)" : ""));
       }));
       say("Tap a stamp, pick where it goes, then Stamp This Page. Word stamps fill in today's date and your name.");
     };
     on(top, "words", () => run(async () => {
-      const text = prompt("Words on the stamp. Use {date}, {time} and {name} to fill those in when placed:", "RECEIVED {date} {name}");
+      const text = prompt("Words on the stamp. Use {date}, {time} and {name} to fill those in when placed. " +
+        "{number} counts up by itself (1, 2, 3) each time the stamp is placed, and {letter} goes A, B, C:", "RECEIVED {date} {name}");
       if (!text) return;
       const name = prompt("Name in the stamp list:", text.split(/\s|\{/)[0] || "My stamp");
       if (name == null) return;
@@ -329,6 +344,15 @@
       const p = "/job/stamp-upload";
       const r = await plain("stamp_add_picture", { name: name, file: p, clear: clear }, { [p]: f.bytes });
       st.stamp = r.id; await draw(); say("Picture stamp saved in this browser.");
+    }));
+    // a stamp that counts up ({number} or {letter}): where it starts next
+    on(top, "next", () => run(async () => {
+      const s = stamps.find((x) => x.id === st.stamp);
+      if (!s || !s.next) return say("Tap a stamp that counts up first: one with {number} or {letter} in its words.", true);
+      const n = prompt("\"" + s.name + "\" counts up by one each time it is placed. The next one placed will show (a number, or a letter such as D):", String(s.next));
+      if (n == null) return;
+      await plain("stamp_set_next", { id: s.id, next: n.trim() });
+      await draw(); say("The next \"" + s.name + "\" will show " + n.trim() + ".");
     }));
     on(top, "del", () => run(async () => {
       if (!st.stamp || st.stamp.startsWith("std-")) return say("Tap one of your own stamps first.", true);
@@ -394,9 +418,12 @@
   // ---- Pages ---------------------------------------------------------------
   async function pagesTab(body, top) {
     top.innerHTML = btn("Delete Blank Pages", { a: "blank" }) + btn("Trim White Margins", { a: "trim" }) +
-      btn("Find Duplicate Pages", { a: "dup" }) + btn("Reverse Page Order", { a: "rev" }) + btn("Word Count", { a: "words" }) +
+      btn("Find Duplicate Pages", { a: "dup" }) + btn("Reverse Page Order", { a: "rev" }) + btn("Straighten Scanned Pages", { a: "straight" }) +
+      btn("Compare Revisions…", { a: "compare", title: "This PDF against another issue of the same set: what was added, removed and changed" }) + btn("Word Count", { a: "words" }) +
+      btn("Export to Excel", { a: "excel", title: "A report or a table in this PDF as an Excel workbook, in its rows and columns" }) +
+      btn("Read Aloud", { a: "read", title: "The page read out by this device's own voice" }) +
       btn("Save as Word", { a: "word" }) + btn("Print Check", { a: "print" });
-    body.innerHTML = "<p>Tidy a scanned or combined set: take out blank sheets and repeated pages, crop away empty white borders, or put a set scanned backwards in order. Every change can be undone.</p>";
+    body.innerHTML = "<p>Tidy a scanned or combined set: take out blank sheets and repeated pages, crop away empty white borders, put a set scanned backwards in order, or turn scanned pages that went through the scanner crooked level. Undo in the editing tools takes a change back.</p><p><b>Export to Excel</b> saves a report or a table in this PDF as a workbook, in its rows and columns.</p>";
     const list = (ps) => ps.map((p) => p + 1).join(", ");
     on(top, "blank", () => run(async () => {
       const r = await call("pages_blank", {});
@@ -451,6 +478,58 @@
       download(bytes, base + ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
       say("Saved " + base + ".docx (" + r.pages + " page" + (r.pages === 1 ? "" : "s") + "). Columns, pictures, fonts and tables keep their places.");
     }));
+    // Straighten Scanned Pages (Dec 10): the desktop's scan_straighten.py.
+    // It measures the tilt with OpenCV, loaded the first time it is used.
+    on(top, "straight", () => run(async () => {
+      const all = confirm("Straighten every scanned page that is tilted? (Cancel straightens only the page showing.)\n\n" +
+        "The scan is turned, not re-made, so it gets no blurrier. Pages with markups are left alone.");
+      say("Getting the tilt measure ready…");
+      await window.QSPy.ensure(["numpy", "opencv-python"], say);
+      say("Measuring the scanned pages…");
+      const r = await call("pages_straighten", Object.assign({ out: NEXT }, all ? {} : { pages: [page()] }));
+      if (r.count) {
+        const next = await window.QSPy.readFile(NEXT);
+        if (window.QSEdit && window.QSEdit.reloadBytes) await window.QSEdit.reloadBytes(next, "the straightened pages");
+      }
+      body.innerHTML = "<p>" + r.lines.map(esc).join("<br>") + "</p>" +
+        (r.count ? "<p>Save PDF keeps the straightened pages. Undo in the editing tools puts them back.</p>" : "");
+      say(r.count ? "Straightened " + r.count + " page(s)." : "No scanned page needed straightening.");
+    }));
+    // Read Aloud (web-read.js): its bar stays on the page, so this closes
+    on(top, "read", () => { close(); if (window.QSRead) window.QSRead.open(); });
+    // Compare Revisions (Dec 10): the desktop's overlay.py. The other
+    // issue is picked from the device; the answer is a new PDF to save,
+    // older drawing red, newer green, each change clouded. Nothing here
+    // changes the open PDF.
+    on(top, "compare", async () => {
+      const f = await pickFile(".pdf,application/pdf");
+      if (!f) return null;
+      return run(async () => {
+        const newer = confirm("Which is the newer issue?\n\nOK: the PDF that is open here is newer.\nCancel: \"" + f.name + "\" is newer.");
+        say("Getting the comparison ready…");
+        await window.QSPy.ensure(["numpy", "opencv-python"], say);
+        say("Lining the sheets up and finding what changed… a large set takes a few minutes.");
+        const OTHER = "/tmp/qs-compare-other.pdf", OUT = "/tmp/qs-compare-out.pdf";
+        const r = await call("compare_overlay", { other: OTHER, out: OUT, open_is_newer: newer }, { [OTHER]: f.bytes });
+        const bytes = await window.QSPy.readFile(OUT);
+        const base = ((window.QSWeb && window.QSWeb.name && window.QSWeb.name()) || "drawings.pdf").replace(/\.pdf$/i, "");
+        const name = base + " - revisions compared.pdf";
+        const save = () => download(bytes, name, "application/pdf");
+        body.innerHTML = "<p><b>" + r.changed + " of " + r.rows.length + " sheet(s) changed.</b> Red is the older drawing, green the newer; what did not change stays dark, and each change has a cloud.</p>" +
+          "<p>" + btn("Save the Comparison PDF", { a: "cmpsave", cls: "go" }) + "</p>" +
+          "<table><tr><th>Sheet</th><th>What changed</th><th>Page in the comparison</th></tr>" +
+          r.rows.map((x) => "<tr><td>" + esc(x.sheet) + "</td><td>" + esc(x.what) + (x.changes ? " (" + x.pct + "% of the sheet)" : "") + "</td><td>" + x.page + "</td></tr>").join("") + "</table>" +
+          // the takeoff a change runs through (Dec 16, a buyer's test)
+          ((r.affected || []).length ? "<p><b>Takeoff on changed areas (" + r.affected.length + "):</b></p><table><tr><th>Item</th><th>Kind</th><th>Quantity</th><th>Sheet</th></tr>" +
+            r.affected.map((a) => "<tr><td>" + esc(a.name) + "</td><td>" + esc(a.type) + "</td><td>" +
+              (a.value === null ? "" : esc(Number(a.value).toFixed(2) + " " + a.unit)) + "</td><td>" + esc(a.sheet || "Page " + (a.page + 1)) + "</td></tr>").join("") + "</table>"
+            : r.changed ? "<p>No takeoff quantity sits on a changed area.</p>" : "") +
+          (r.left_out ? "<p>The first " + r.rows.length + " sheets were compared; " + r.left_out + " more were left out. Compare a set that long on a computer.</p>" : "") +
+          "<p>The open PDF was only read. Slip-sheeting the new issue under your takeoff is on a computer (Review &gt; Compare Revisions).</p>";
+        on(body, "cmpsave", save);
+        say(r.changed ? r.changed + " sheet(s) changed. Save the comparison PDF to see them." : "No changes found.");
+      });
+    });
     on(top, "words", () => run(async () => {
       const r = await call("word_count", {});
       body.innerHTML = "<table><tr><th>Words</th><td>" + r.words.toLocaleString() + "</td></tr><tr><th>Characters</th><td>" + r.characters.toLocaleString() +

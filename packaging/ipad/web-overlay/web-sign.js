@@ -238,6 +238,10 @@
     }
     row.append(sep(),
                button("qsSignDelete", "Delete", "Delete what is picked", del),
+               button("qsSignUndo", "Undo", "Undo the last thing placed, moved or deleted",
+                      () => window.QSEdit && window.QSEdit.undo()),
+               button("qsSignRedo", "Redo", "Redo what was undone",
+                      () => window.QSEdit && window.QSEdit.redo()),
                button("qsSignSave", "Save PDF", "Download the PDF signed and filled in",
                       () => { const s = document.getElementById("qsWebSavePdf"); if (s) s.click(); }),
                sep(),

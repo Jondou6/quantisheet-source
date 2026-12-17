@@ -389,12 +389,31 @@
         "<button type='button' data-f='" + k + "' class='" + (k === filter ? "on" : "") + "'>" + t + "</button>").join("") +
       "</div><div class='items'><p class='msg'>Reading…</p></div></div>" +
       "<div class='ft'><span class='msg'></span><button type='button' data-a='reply'>Import Reply</button>" +
-      "<button type='button' data-a='packet'>Sub Packet</button><button type='button' data-a='new'>New Punch Item Here</button>" +
+      "<button type='button' data-a='packet'>Sub Packet</button><button type='button' data-x='pdf'>PDF</button>" +
+      "<button type='button' data-x='xlsx'>Excel</button><button type='button' data-a='new'>New Punch Item Here</button>" +
       "<button type='button' data-a='close'>Close</button></div><input type='file' class='rep' accept='.qspunch,application/octet-stream' hidden>");
     const say = msgOf(d);
     d.querySelector("[data-a=close]").onclick = close;
     d.querySelector("[data-a=new]").onclick = () => { close(); startPlacing("punch"); };
     d.querySelector("[data-a=packet]").onclick = () => packet();
+    // the whole punch list as a PDF report or an Excel workbook (the
+    // desktop's Punch List > PDF / Excel)
+    d.querySelectorAll("[data-x]").forEach((b) => {
+      b.onclick = async () => {
+        const kind = b.dataset.x, out = "/job/punch." + kind;
+        busy = true; lockAll(d, true);
+        try {
+          const r = await call("punch_export", { out, kind }, say);
+          const bytes = await window.QSPy.readFile(out);
+          const type = kind === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type }));
+          a.download = "Punch List." + kind; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+          say("Saved Punch List." + kind + " (" + r.items + " item(s)).");
+        } catch (e) { say("That didn't work: " + (e && e.message), true); }
+        busy = false; lockAll(d, false);
+      };
+    });
     const rep = d.querySelector(".rep");
     d.querySelector("[data-a=reply]").onclick = () => rep.click();
     rep.onchange = async () => {

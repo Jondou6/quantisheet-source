@@ -75,6 +75,16 @@
     if (add) { add.disabled = !ticks.size; add.textContent = "Count " + ticks.size + " Ticked"; }
   }
 
+  // ticked: the copies at or above the chosen certainty (90% at first,
+  // the finder's own "sure" line); amber: below it
+  function retick() {
+    const at = (last.sure || 90) / 100;
+    for (const h of hits) h.band = h.score >= at - 1e-9 ? "high" : "review";
+    ticks = new Set(hits.filter((h) => h.band === "high").map((h) => h.i));
+    draw();
+    enable();
+  }
+
   function draw() {
     const body = box.querySelector(".body");
     if (!hits.length) {
@@ -102,7 +112,7 @@
     const name = box.querySelector("[data-k=name]").value.trim();
     if (!name) return say("Type a name for the symbol first (for example Duplex Outlet).", true);
     const all = box.querySelector("[data-k=where]").value === "all";
-    last = { name, all };
+    last = { name, all, sure: last.sure };
     const T = window.QSPdfTools;
     if (!T || !T.dragBox) return say("This build can't box a symbol.", true);
     box.style.display = "none";
@@ -117,8 +127,7 @@
       const bytes = await jobBytes();
       const r = await window.QSPy.call("count_find", { path: JOB, page: got.page, rect: got.rect, all_pages: all }, { [JOB]: bytes });
       hits = r.hits;
-      ticks = new Set(hits.filter((h) => h.band === "high").map((h) => h.i));
-      draw();
+      retick();
       const rv = hits.length - ticks.size;
       say(hits.length ? hits.length + " found" + (r.pages > 1 ? " on " + r.pages + " pages" : "") + ". " + ticks.size + " ticked" +
         (rv ? "; " + rv + " less certain ones (amber) are not ticked: tap to count them." : ".") + " Then Count Ticked." :
@@ -153,7 +162,11 @@
       "<div class='top'><input type='text' data-k='name' placeholder='Name, e.g. Duplex Outlet'>" +
       "<select data-k='where'><option value='page'>This page</option><option value='all'>Every page</option></select>" +
       "<button class='main' data-a='box'>Box a Symbol</button><button data-a='add' disabled>Count 0 Ticked</button>" +
-      "<button data-a='all'>Tick All</button><button data-a='none'>Untick All</button></div>" +
+      "<button data-a='all'>Tick All</button><button data-a='none'>Untick All</button>" +
+      // how sure a copy must be to start ticked (chief's buyer test, Dec 16)
+      "<label class='sure'>Tick at <select data-k='sure' title='Copies this sure or more are ticked; the rest are shown amber to check'>" +
+      [95, 90, 85, 80].map((v) => "<option value='" + v + "'" + (v === 90 ? " selected" : "") + ">" + v + "% and up</option>").join("") +
+      "</select></label></div>" +
       "<div class='msg'></div><div class='body'></div></div>";
     document.body.appendChild(box);
     box.querySelector("[data-k=name]").value = last.name;
@@ -163,6 +176,9 @@
     box.querySelector("[data-a=add]").onclick = addTicked;
     box.querySelector("[data-a=all]").onclick = () => { ticks = new Set(hits.map((h) => h.i)); draw(); enable(); };
     box.querySelector("[data-a=none]").onclick = () => { ticks = new Set(); draw(); enable(); };
+    const sure = box.querySelector("[data-k=sure]");
+    sure.value = String(last.sure || 90);
+    sure.onchange = () => { last.sure = +sure.value; retick(); };
     draw();
     enable();
     return box;
