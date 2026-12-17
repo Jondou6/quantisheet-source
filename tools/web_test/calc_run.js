@@ -81,7 +81,7 @@ const srv = http.createServer((q, r) => {
   await page.waitForFunction(() => { const r = document.querySelector('#qsCalc .res'); return r && /cubic yards|didn.t work/.test(r.textContent + document.querySelector('#qsCalc .msg').textContent); },
     null, { timeout: 60000 }).catch(() => {});
   const tabs = await page.$$eval('#qsCalc .head select option', (o) => o.map((x) => x.textContent));
-  say(tabs.length === 13 && tabs[0] === 'Concrete' && tabs.includes('Brick & Block'), 'every calculator tab: ' + tabs.join(', '));
+  say(tabs.length === 19 && tabs.includes('Haul') && tabs.includes('Date and Time Calculators…') && tabs.includes('Electrical') && tabs.includes('Ductwork') && tabs[0] === 'Concrete' && tabs.includes('Brick & Block'), 'every calculator tab: ' + tabs.join(', '));
   const res0 = await page.textContent('#qsCalc .res');
   say(/^5\.19 cubic yards/.test(res0), 'the concrete slab, as on a PC: ' + res0);
   // From takeoff: the 100 sf slab fills the sizes
@@ -102,6 +102,16 @@ const srv = http.createServer((q, r) => {
   await page.selectOption('#qsCalc .head select', { label: 'Drywall' });
   await page.waitForFunction(() => /boards/.test(document.querySelector('#qsCalc .res').textContent), null, { timeout: 20000 }).catch(() => {});
   say(/boards/.test(await page.textContent('#qsCalc .res')), 'the drywall tab: ' + await page.textContent('#qsCalc .res'));
+  // Electrical and Ductwork (Dec 12): the desktop's own tabs
+  await page.selectOption('#qsCalc .head select', { label: 'Electrical' });
+  await page.waitForFunction(() => /V drop/.test(document.querySelector('#qsCalc .res').textContent), null, { timeout: 20000 }).catch(() => {});
+  say(/V drop/.test(await page.textContent('#qsCalc .res')), 'the electrical tab: ' + await page.textContent('#qsCalc .res'));
+  await page.locator('#qsCalc .rows label:has-text("Work out") + select').selectOption({ label: 'Conduit fill' });
+  await page.waitForFunction(() => /EMT/.test(document.querySelector('#qsCalc .res').textContent), null, { timeout: 20000 }).catch(() => {});
+  say(/EMT fits/.test(await page.textContent('#qsCalc .res')), 'conduit fill on the web: ' + await page.textContent('#qsCalc .res'));
+  await page.selectOption('#qsCalc .head select', { label: 'Ductwork' });
+  await page.waitForFunction(() => /ga galvanized/.test(document.querySelector('#qsCalc .res').textContent), null, { timeout: 20000 }).catch(() => {});
+  say(/24 ga galvanized/.test(await page.textContent('#qsCalc .res')), 'the ductwork tab: ' + await page.textContent('#qsCalc .res'));
   // the structural checks color OK / OVER (the desktop's own HTML, kept safe)
   await page.selectOption('#qsCalc .head select', { label: 'Beam / Header' });
   await page.waitForTimeout(300);
@@ -132,8 +142,8 @@ const srv = http.createServer((q, r) => {
   await page.click('#qsCalc .rows button:has-text("Add to Estimate")');
   await page.waitForFunction(() => /Saved into the job|didn.t work/.test((document.querySelector('#qsCalc .msg') || {}).textContent || ''), null, { timeout: 60000 }).catch(() => {});
   say(/Saved into the job/.test(await page.textContent('#qsCalc .msg')), 'Wood Sheathing Helper (' + shOut.slice(0, 60) + ') adds its line: ' + await page.textContent('#qsCalc .msg'));
-  await page.click('#qsCalc .rows button:has-text("Close")');
-  say(!(await page.$('#qsCalc')), "the dialog's own Close closes it");
+  await page.click('#qsCalc [data-x=close]');
+  say(!(await page.$('#qsCalc')), "the window's Close closes it (the dialog's own Close isn't shown twice)");
   await page.selectOption('#qsEst [data-x=more]', 'bidbuild');
   await page.waitForFunction(() => document.querySelector('#qsCalc[data-dialog=bidbuild] .rows input'), null, { timeout: 30000 }).catch(() => {});
   const oh = page.locator('#qsCalc .rows label:text-matches("^Overhead", "i") + .num input').first();
@@ -261,7 +271,9 @@ const srv = http.createServer((q, r) => {
   await page.click('#qsWebEstimate');
   await page.waitForFunction(() => { const m = document.querySelector('#qsEst .msg'); return m && /Same code|Nothing to price|didn.t work/.test(m.textContent); }, null, { timeout: 60000 }).catch(() => {});
   // every other dialog in More tools opens and draws
-  const names = await page.$$eval('#qsEst [data-x=more] option', (o) => o.map((x) => x.value).filter(Boolean));
+  const names = await page.$$eval('#qsEst [data-x=more] option', (o) => o.map((x) => x.value).filter(Boolean))
+    // Count Symbol and 3D Model are their own windows (and Count closes Estimate)
+    .then((v) => v.filter((x) => !['count', 'ifc', 'clash'].includes(x)));
   const opened = [];
   for (const v of names) {
     await page.selectOption('#qsEst [data-x=more]', v);
@@ -276,6 +288,30 @@ const srv = http.createServer((q, r) => {
   }
   const badOnes = opened.filter((o) => o[2] < 2 || o[3]);
   say(names.length >= 20 && !badOnes.length, names.length + ' dialogs open: ' + JSON.stringify(badOnes.length ? badOnes : opened.map((o) => o[1])));
+  // Haul Calculator (in the Calculators group, once since Dec 16): the Calculators
+  // window's Haul tab - the answer above the inputs, no "bid $0.00" line
+  for (const v of ['calc:15']) {
+    await page.selectOption('#qsEst [data-x=more]', v);
+    await page.waitForFunction(() => /per bank CY/.test((document.querySelector('#qsCalc .res') || {}).textContent || ''), null, { timeout: 60000 }).catch(() => {});
+    const haul = await page.evaluate(() => {
+      const q = document.querySelector('#qsCalc'); if (!q) return {};
+      const res = q.querySelector('.res'), rows = q.querySelector('.rows');
+      return { text: q.innerText, sel: q.querySelector('.head select').selectedOptions[0].textContent,
+               first: !!(res.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING),
+               top: res.getBoundingClientRect().top };
+    });
+    say(/per bank CY/.test(haul.text) && /Bank cubic yards/.test(haul.text) && /truck/i.test(haul.text) &&
+        !/bid \$0\.00/.test(haul.text) && haul.sel === 'Haul' && haul.first && haul.top < 664 && !/didn.t work/.test(haul.text),
+        'Haul Calculator (' + v + ') answer first at y=' + Math.round(haul.top) + ': ' + (haul.text || '').replace(/\s+/g, ' ').slice(0, 160));
+    // More calculators in the same window: Date and Time opens its own window
+    if (v === 'calc:15') {
+      await page.selectOption('#qsCalc .head select', 'd:datecalc');
+      await page.waitForFunction(() => { const q = document.querySelector('#qsCalc[data-dialog=datecalc] .rows'); return q && q.children.length; }, null, { timeout: 60000 }).catch(() => {});
+      const dt = await page.textContent('#qsCalc .head b').catch(() => '');
+      say(/Date and Time/.test(dt), 'Calculators > More calculators > Date and Time opens: ' + dt);
+    }
+    await page.click('#qsCalc [data-x=close]').catch(() => {});
+  }
   // Create Proposal: OK downloads the proposal PDF
   await page.selectOption('#qsEst [data-x=more]', 'proposal');
   await page.waitForSelector('#qsCalc[data-dialog=proposal] .rows button', { timeout: 30000 });

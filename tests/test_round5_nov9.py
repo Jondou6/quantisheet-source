@@ -90,7 +90,7 @@ def test_made_up_sheet_and_scale_are_marked():
 
 def test_summary_footer_names_what_was_made_up(monkeypatch):
     from app.ai import review
-    monkeypatch.setattr(review, "_ollama", lambda prompt: (
+    monkeypatch.setattr(review, "_localrt", lambda prompt: (
         "- A-100 is the cover sheet.\n- Plans at 1/8\" = 1'-0\"."))
     out = review.summarize_text("A-101 FLOOR PLAN SCALE: 1/4\" = 1'-0\"",
                                 in_set=["A-101"])
@@ -121,14 +121,14 @@ def _check_protected(path, perms):
 @pytest.mark.parametrize("forced", [True, False])
 def test_watermark_and_reduce_keep_the_password(tmp_path, monkeypatch,
                                                 forced):
-    from app import acrobat, acrobat2
+    from app import pdfcore, pdfcore2
     p, perms = _locked(tmp_path)
     if forced:                       # the "not smaller" path
-        real = acrobat.reduce_size
-        monkeypatch.setattr(acrobat, "reduce_size",
+        real = pdfcore.reduce_size
+        monkeypatch.setattr(pdfcore, "reduce_size",
                             lambda doc, path, **k: real(doc, path,
                                                         original=10))
-    res = acrobat2.run_batch([p], ["watermark", "reduce"],
+    res = pdfcore2.run_batch([p], ["watermark", "reduce"],
                              str(tmp_path / "o"), {"watermark": "DRAFT"})
     out = res[0][1]
     assert not str(out).startswith(("ERROR", "SKIPPED")), res
@@ -136,9 +136,9 @@ def test_watermark_and_reduce_keep_the_password(tmp_path, monkeypatch,
 
 
 def test_watermark_alone_keeps_the_password(tmp_path):
-    from app import acrobat2
+    from app import pdfcore2
     p, perms = _locked(tmp_path)
-    res = acrobat2.run_batch([p], ["watermark"], str(tmp_path / "o"),
+    res = pdfcore2.run_batch([p], ["watermark"], str(tmp_path / "o"),
                              {"watermark": "DRAFT"})
     assert not str(res[0][1]).startswith("ERROR"), res
     _check_protected(res[0][1], perms)

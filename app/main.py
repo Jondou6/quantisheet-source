@@ -69,7 +69,7 @@ def _setup_logging():
             with open(probe, "w") as f:
                 f.write("ok")
             os.remove(probe)
-        except OSError:              # Venice review M3: else no log at all
+        except OSError:              # review M3: else no log at all
             log_dir = settings.DIR
             os.makedirs(log_dir, exist_ok=True)
             _setup_logging.fallback = True
@@ -156,7 +156,14 @@ def run(argv=None):
     else:
         app = QApplication(argv)
     _mark("Qt started")
-    try:                                    # Venice #18: screen-reader names
+    try:            # Dec 16: a normal close is noted first, so a fault or a
+        from . import crashreport     # slow shut-down after it isn't
+        app.aboutToQuit.connect(      # "closed unexpectedly" next time
+            lambda: crashreport.mark_closing(
+                getattr(_setup_logging, "crash_file", None)))
+    except Exception:                                     # noqa: BLE001
+        logging.getLogger(__name__).debug("ignored error", exc_info=True)
+    try:                                    # review #18: screen-reader names
         from . import a11y
         a11y.install(app)
     except Exception:                                     # noqa: BLE001
@@ -166,6 +173,13 @@ def run(argv=None):
     verb = shellverbs.parse(argv)
     if verb and verb[0] == shellverbs.REDUCE:
         from PySide6.QtWidgets import QMessageBox
+        from . import betalicense
+        if betalicense.required() and not betalicense.current():
+            # chief's audit (Dec 11): the Explorer "Reduce Size" ran before
+            # the license check, so it wrote files with saving turned off
+            QMessageBox.information(None, "Reduce Size",
+                                    betalicense.READ_ONLY_MESSAGE)
+            return 0
         try:
             out, a, b = shellverbs.reduce(verb[1])
             QMessageBox.information(
@@ -183,7 +197,10 @@ def run(argv=None):
     try:                    # quantisheet://open links (the browser add-on)
         from . import weblink
         files += [f for f in weblink.files(argv) if f not in files]
+        # Team Chat's buttons: quantisheet://item?... (handed over as is)
+        chat_links = weblink.item_links(argv)
     except Exception:                                     # noqa: BLE001
+        chat_links = []
         logging.getLogger(__name__).debug("ignored", exc_info=True)
     new_window = "--new-window" in argv
     if not os.environ.get("QUANTISHEET_SMOKE") and not verb and \
@@ -194,8 +211,9 @@ def run(argv=None):
             # a file, or another copy running or starting: hand over.
             # With one running, keep trying for a while - a busy window
             # (rendering a big sheet) can be slow to answer (Nov 5).
-            if (files or not first) and singleinstance.bring_forward(
-                    files, wait_s=0.0 if first else 45.0):
+            if (files or chat_links or not first) and \
+                    singleinstance.bring_forward(
+                        files + chat_links, wait_s=0.0 if first else 45.0):
                 logging.getLogger("quantisheet").info(
                     "handed %d file(s) to the running QuantiSheet; it came "
                     "forward", len(files))
@@ -273,6 +291,8 @@ def run(argv=None):
     _beta_warn = betalicense.current() if betalicense.required() else None
     _mark("license")
     from .main_window import MainWindow
+    from . import macstore            # Mac App Store copy only (Dec 13-15)
+    macstore.hook_window(MainWindow)
     _mark("program code loaded")
     w = MainWindow()
     _mark("main window built")
@@ -299,6 +319,12 @@ def run(argv=None):
                                 kind=crashreport.last_kind[0])
     except Exception:
         logging.getLogger(__name__).debug("ignored error", exc_info=True)
+    if not os.environ.get("QUANTISHEET_SMOKE"):
+        try:                        # Dec 17: crash reports and usage stats,
+            from . import telemetry_ui          # once the person has chosen
+            telemetry_ui.schedule(w)
+        except Exception:
+            logging.getLogger(__name__).debug("ignored error", exc_info=True)
     try:                            # Nov 3: active time per job and sheet
         from . import timelog
         timelog.install(app, w)
@@ -323,6 +349,13 @@ def run(argv=None):
             f"{_beta_warn['x']}. Ask for a new key to keep testing.")
     for f in files:
         w.open_path(f)
+        _jobcost_drill(w, f)
+    if chat_links:          # a Team Chat button started QuantiSheet
+        from PySide6.QtCore import QTimer
+        from . import weblink
+        for link in chat_links:
+            QTimer.singleShot(800, lambda link=link: w.open_chat_link(
+                weblink.item_from(link)))
     if verb:
         shellverbs.run_in_window(w, *verb)
     if not os.environ.get("QUANTISHEET_SMOKE"):
@@ -359,8 +392,15 @@ def run(argv=None):
         from . import singleinstance
 
         def take(paths, w=w):
+            from . import weblink
             for p in paths:
-                w.open_path(p)
+                item = weblink.item_from(p) if p.startswith(
+                    "quantisheet:") else None
+                if item is not None:
+                    w.open_chat_link(item)
+                else:
+                    w.open_path(p)
+                    _jobcost_drill(w, p)
             w.showNormal() if w.isMinimized() else None
             w.raise_()
             w.activateWindow()
@@ -400,6 +440,16 @@ def run(argv=None):
     except Exception:                                     # noqa: BLE001
         logging.getLogger(__name__).debug("ignored error", exc_info=True)
     return app.exec()
+
+
+def _jobcost_drill(w, path):
+    """A Estimating Link line's "Open in QuantiSheet" link: select the
+    line's markups once the drawing is open (Dec 12)."""
+    try:
+        from . import estlink_ui
+        estlink_ui.drill_after_open(w, path)
+    except Exception:                                     # noqa: BLE001
+        logging.getLogger(__name__).debug("ignored", exc_info=True)
 
 
 _SMOKE_DIRS = []        # the build check's throwaway folders, removed at exit
@@ -465,6 +515,8 @@ def _smoke(app, out_path):
 
     def window():
         from .main_window import MainWindow
+        from . import macstore
+        macstore.hook_window(MainWindow)
         w = MainWindow()
         w.show()
         holder["w"] = w
@@ -766,6 +818,39 @@ def _smoke_sandbox(step, holder):
             raise RuntimeError(f"{names[0]}: {tts.errorString()}")
         return [names, len(tts.availableVoices())]
     step("sandbox: read aloud voice", voice)
+
+    def ocr_builtin():
+        """1.1.68: OCR is built in (MuPDF's Tesseract with the shipped
+        English data), so the store copy reads scans too."""
+        import tempfile
+        import fitz
+        from . import ocr_engine
+        if ocr_engine.engine() != "builtin":
+            raise RuntimeError(f"OCR engine: {ocr_engine.engine()}")
+        d = fitz.open()
+        pg = d.new_page(width=400, height=120)
+        pg.insert_text((20, 70), "QUANTISHEET TAKEOFF", fontsize=28)
+        img = os.path.join(tempfile.mkdtemp(), "tile.png")
+        pg.get_pixmap(dpi=200, colorspace=fitz.csGRAY).save(img)
+        text = " ".join(w[4] for ln in ocr_engine.builtin_lines(img, dpi=200)
+                        for w in ln)
+        if "QUANTISHEET" not in text.upper():
+            raise RuntimeError(f"read: {text!r}")
+        return text[:60]
+    step("sandbox: OCR built in", ocr_builtin)
+
+    def lily():
+        """1.1.68: Read Aloud's own voice (Kokoro on onnxruntime, espeak-ng
+        inside the app) makes sound inside the sandbox."""
+        from . import readaloud_lily
+        why = readaloud_lily.why_not()
+        if why:
+            raise RuntimeError(why)
+        pcm, rate = readaloud_lily.speak("Takeoff saved.")
+        if len(pcm) < rate:            # under half a second of sound
+            raise RuntimeError(f"{len(pcm)} bytes at {rate}")
+        return [len(pcm), rate]
+    step("sandbox: Lily voice", lily)
 
     def local_server():
         """Apple review, Dec 15 (2.4.5): the store copy has no

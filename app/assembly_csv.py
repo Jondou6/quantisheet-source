@@ -332,7 +332,7 @@ _CACHE = {}
 
 
 def user_dir():
-    """Your own catalogs (e.g. imported RSMeans assemblies): every CSV in
+    """Your own catalogs (e.g. imported cost guide assemblies): every CSV in
     ~/.quantisheet/catalogs is loaded with the shipped catalog."""
     from . import settings
     path = os.path.join(settings.DIR, "catalogs")
@@ -371,7 +371,7 @@ def _db_stamps():
 
 def catalog():
     """The assemblies shipped with QuantiSheet, the catalogs in the price
-    database (e.g. imported RSMeans) and CSVs in ~/.quantisheet/catalogs,
+    database (e.g. imported cost guide) and CSVs in ~/.quantisheet/catalogs,
     {name: assembly}."""
     files = catalog_files()
     dbs = _db_stamps()

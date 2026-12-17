@@ -64,10 +64,11 @@ def _out(office, name) -> str:
 def _header(office, pg, title):
     c = office.company()
     y = 54
-    if c.get("logo") and os.path.isfile(c["logo"]):
+    logo = fileguard.local_picture(c.get("logo"))
+    if logo:
         import fitz
         try:
-            pg.p.insert_image(fitz.Rect(458, 36, 558, 86), filename=c["logo"],
+            pg.p.insert_image(fitz.Rect(458, 36, 558, 86), filename=logo,
                               keep_proportion=True)
         except Exception:                                 # noqa: BLE001
             pass

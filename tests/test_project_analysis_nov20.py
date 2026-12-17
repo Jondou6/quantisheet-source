@@ -275,7 +275,7 @@ def test_local_ai_summary_inside_the_window(win, tmp_path):
         "A new single-story restroom building with site utilities."
 
     def broken(prompt):
-        raise RuntimeError("Can't reach Ollama")
+        raise RuntimeError("Can't reach the local AI runtime")
     assert dlg.ai_summary(ask=broken, wait=True) is None
     assert "No AI summary" in dlg.intro.text() and dlg.ai_btn.isEnabled()
 

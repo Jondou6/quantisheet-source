@@ -153,7 +153,7 @@ def test_jobs_are_the_pdf_itself_and_stay_in_this_browser():
                  "http://", "https://"):
         assert word not in js, word
     t = _read("browser_extension", "takeoff.js")
-    assert "function load(d)" in t and 'k.startsWith("qs-takeoff:file:")' in t
+    assert "function load(d, how)" in t and 'k.startsWith("qs-takeoff:file:")' in t
 
 
 def test_a_phone_opens_a_pdf_without_the_outline_over_it():
@@ -187,7 +187,8 @@ def test_the_phone_layout_ships_and_sends_nothing(tmp_path):
     server, and the web version's number says W6."""
     tool = _tool()
     assert "web-phone.js" in tool.SCRIPTS
-    assert tool.WEB_STAGE.startswith("w6")
+    # the phone layout came in stage w6; every later stage keeps it (w7a: Dec 11)
+    assert int(re.match(r"w(\d+)", tool.WEB_STAGE).group(1)) >= 6
     out = tool.build(str(tmp_path / "dist"))
     assert os.path.isfile(os.path.join(out, "web-phone.js"))
     with open(os.path.join(out, "pdfjs", "web", "viewer.html"), encoding="utf-8") as f:
@@ -306,7 +307,8 @@ def test_make_searchable_ships_with_its_engine_and_asks_no_cdn(tmp_path, monkeyp
     plays it on a desktop, iPad and iPhone; ocr_webkit_run.py in WebKit.)"""
     tool = _tool()
     assert "web-ocr.js" in tool.SCRIPTS
-    assert {"app.webapi_ocr", "app.acrobat", "app.ocr"} <= set(tool.web_modules())
+    assert {"app.webapi_ocr", "app.pdfcore", "app.ocr",
+            "app.ocr_engine"} <= set(tool.web_modules())
     monkeypatch.setenv("QS_OCR", str(tmp_path / "none"))
     out = tool.build(str(tmp_path / "dist"))
     assert os.path.isfile(os.path.join(out, "web-ocr.js"))
@@ -341,7 +343,7 @@ def test_password_and_split_ship_and_send_nothing(tmp_path):
     tool = _tool()
     assert "web-protect.js" in tool.SCRIPTS
     assert tool.SCRIPTS.index("web-protect.js") > tool.SCRIPTS.index("web-tablet.js")
-    assert {"app.webapi_protect", "app.acrobat2"} <= set(tool.web_modules())
+    assert {"app.webapi_protect", "app.pdfcore2"} <= set(tool.web_modules())
     out = tool.build(str(tmp_path / "dist"))
     assert os.path.isfile(os.path.join(out, "web-protect.js"))
     with open(os.path.join(out, "pdfjs", "web", "viewer.html"), encoding="utf-8") as f:
@@ -371,6 +373,108 @@ def test_pages_has_extract_for_the_ticked_pages():
 
 
 
+def test_app_is_the_viewer_itself_and_only_it_is_indexed(tmp_path):
+    """Dec 11 (chief, live on quantisheet.com/app/ since 4:10 PM ET): /app/
+    is the viewer page, not a meta-refresh stub; it has its own title,
+    description and a line for no JavaScript, and is the one indexed
+    page. The viewer under pdfjs/web/ is noindex and names /app/."""
+    out = _tool().build(str(tmp_path / "dist"))
+    index = _read(out, "index.html")
+    viewer = _read(out, "pdfjs", "web", "viewer.html")
+    assert "http-equiv=\"refresh\"" not in index
+    canon = '<link rel="canonical" href="https://quantisheet.com/app/">'
+    assert canon in index and canon in viewer
+    assert '<meta name="robots" content="index, follow">' in index
+    assert "noindex" not in index
+    assert '<meta name="robots" content="noindex, follow">' in viewer
+    # the base comes right after the charset; relative, so the same folder
+    # works at /app/, at / and inside the phone and tablet apps
+    assert '<meta charset="utf-8">\n    <base href="pdfjs/web/">' in index
+    assert "<base" not in viewer
+    assert "<title>QuantiSheet on the web: plan takeoff" in index
+    assert '<meta name="description" content="QuantiSheet on the web:' in index
+    assert "<noscript><p>QuantiSheet on the web needs JavaScript." in index
+    # Mozilla's licence block and the Adobe CMap notice stay as they are
+    for page in (index, viewer):
+        assert "Copyright 2012 Mozilla Foundation" in page
+        assert "Copyright 1990-2015 Adobe Systems Incorporated." in page
+    # everything else is the viewer's own page, line for line
+    def rest(t):
+        return [ln for ln in t.splitlines() if not any(
+            k in ln for k in ("<base", "<title>", "robots", "description",
+                              "<noscript>"))]
+    assert rest(index) == rest(viewer)
+
+
+def test_the_brand_strip_comes_right_after_web_qs(tmp_path):
+    tool = _tool()
+    s = tool.SCRIPTS
+    assert s[s.index("web-qs.js") + 1] == "web-brand.js"
+    out = tool.build(str(tmp_path / "dist"))
+    assert os.path.isfile(os.path.join(out, "web-brand.js"))
+    viewer = _read(out, "pdfjs", "web", "viewer.html")
+    assert viewer.index("web-qs.js?v=") < viewer.index("web-brand.js?v=") \
+        < viewer.index("takeoff.js?v=")
+    js = _read("web_app", "web-brand.js")
+    # links only to the site itself, never fetches anything, and stays out
+    # of the phone and tablet apps (served from localhost)
+    assert "fetch(" not in js and "XMLHttpRequest" not in js
+    assert '"/#platforms"' in js and "http" not in js.replace(
+        "^https?:", "")
+    assert 'location.hostname === "localhost"' in js
+    # every platform named, with Mac as coming soon until it ships (Dec 16)
+    assert "Windows, iPhone, iPad, Android and Linux" in js
+    assert "Mac coming soon" in js and "Mac app is coming soon" in js
+    assert "Windows, Mac," not in js
+    # the Help Center on the site: first screen, >> menu and the phone's More
+    assert '"/help/"' in js
+    for i in ("qsBrandHelp", "qsBrandMenuHelp", "qsMoreHelp"):
+        assert '"' + i + '"' in js
+
+
+def test_the_app_policy_is_the_one_quantisheet_com_serves():
+    """Dec 11: /app/ gets its own policy, not the site's strict one (which
+    blocked blob: PDFs, WebAssembly, workers and inline styles). The deploy
+    check serves the build with this file. Dec 12: Aerial Site Takeoff may
+    reach only the USGS aerial photo service and the OpenStreetMap address
+    lookup, nothing else."""
+    from app import extnames
+    csp = _read("cloudflare", "site", "app-csp.txt").strip()
+    assert csp == (
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+        "font-src 'self' data:; connect-src 'self' blob: data: "
+        # Team Chat (Dec 12): the user's own channel webhooks, only
+        + " ".join("https://" + h for h in extnames.CHAT_HOSTS) + " "
+        # Aerial Site Takeoff (Dec 12): the USGS photo and the address lookup
+        "https://imagery.nationalmap.gov https://nominatim.openstreetmap.org "
+        # error reports and usage statistics (Dec 17, web-telemetry.js):
+        # Sentry and PostHog, only after the person chooses
+        "https://o4512614465404928.ingest.us.sentry.io https://us.i.posthog.com; "
+        "worker-src 'self' blob:; frame-src 'self' blob:; "
+        "media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; "
+        "form-action 'self'; frame-ancestors 'self'")
+    check = _read("tools", "web_test", "deploy_check.js")
+    assert "app-csp.txt" in check and "securitypolicyviolation" in check
+    # every build runs it before the zip is made
+    assert "deploy_check(out)" in _read("tools", "build_web_app.py")
+
+
+def test_the_practice_drawing_is_in_the_build(tmp_path):
+    """Dec 11 (approved by Jon): Try Sample Floor Plan opens a made-up
+    practice floor plan from the build, its scale set to 1/4" = 1'-0"."""
+    import fitz
+    tool = _tool()
+    out = tool.build(str(tmp_path / "dist"))
+    path = os.path.join(out, "sample", "practice-floor-plan.pdf")
+    doc = fitz.open(path)
+    text = doc[0].get_text()
+    assert len(doc) == 1 and "PRACTICE DRAWING - MADE UP" in text
+    assert "SCALE: 1/4\" = 1'-0\"" in text
+    js = _read("web_app", "web-qs.js")
+    assert '"Try Sample Floor Plan"' in js and "practice drawing (made up)" in js
+    assert "ppu: 18" in js and tool.SAMPLE_PPF == 18
+    assert "../../sample/practice-floor-plan.pdf" in js
 def test_translate_document_ships_with_its_engine_and_asks_no_other_site(
         tmp_path, monkeypatch):
     """Translate Document on the web (web-translate.js, Dec 10): the

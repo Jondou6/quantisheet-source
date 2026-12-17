@@ -7,7 +7,7 @@ import fitz
 import pytest
 
 from app import settings
-from app.service import agreements, invoice_route as IR, sage_ar, workorder
+from app.service import agreements, invoice_route as IR, acct_ar, workorder
 from r111_support import isolate, qapp, use_company  # noqa: F401
 
 
@@ -139,7 +139,7 @@ def test_fee_and_tax_are_lines_of_their_own_in_every_export(tmp_path):
                                       tax_rate="7.0", card=True,
                                       write_pdf=False,
                                       agreements_store=_no_agreements())
-    rows, held = sage_ar.rows(st, [inv])
+    rows, held = acct_ar.rows(st, [inv])
     assert not held
     descs = [r["desc"] for r in rows]
     assert "Sales tax (7.0%)" in descs
@@ -152,7 +152,7 @@ def test_fee_and_tax_are_lines_of_their_own_in_every_export(tmp_path):
     assert item["total"] == "271.88"
     assert sum(float(ln["amount"]) for ln in item["lines"]) == \
         pytest.approx(271.88)
-    out = IR.export_hh2(st, str(tmp_path / "hh2"), invoices=[inv],
+    out = IR.export_payroll(st, str(tmp_path / "payroll upload"), invoices=[inv],
                         again=True)
     import csv
     man = list(csv.reader(open(out["manifest"], encoding="utf-8-sig")))
@@ -271,7 +271,7 @@ def test_summary_separates_sheets_in_the_set(monkeypatch):
     def fake(p, **k):
         seen["p"] = p
         return "- The RCP is the Roofing Construction Plan (RCP)."
-    monkeypatch.setattr(review, "_ollama", fake)
+    monkeypatch.setattr(review, "_localrt", fake)
     out = review.summarize_text(
         "[Page 1]\nA-101 REFLECTED CEILING PLAN RCP see A-302", False,
         "Reviewed the whole document.", ["A-101"])

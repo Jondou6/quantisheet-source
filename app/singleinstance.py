@@ -106,8 +106,8 @@ def hand_over(paths, timeout_ms=3000):
     s.connectToServer(name())
     if not s.waitForConnected(timeout_ms):
         return False
-    s.write(json.dumps([os.path.abspath(p) for p in paths]).encode("utf-8")
-            + b"\n")
+    s.write(json.dumps([p if _is_link(p) else os.path.abspath(p)
+                        for p in paths]).encode("utf-8") + b"\n")
     s.flush()
     ok = s.waitForBytesWritten(timeout_ms) or s.bytesToWrite() == 0
     reply = b""
@@ -131,7 +131,17 @@ def accepted(paths):
     from . import startfiles
     if not isinstance(paths, list):
         return []
-    return startfiles.pick([p for p in paths[:200] if isinstance(p, str)])
+    links = [p for p in paths[:20] if _is_link(p)]
+    return startfiles.pick([p for p in paths[:200] if isinstance(p, str)
+                            and not _is_link(p)]) + links
+
+
+def _is_link(p):
+    """A Team Chat button's quantisheet://item link (weblink.item_from)."""
+    if not isinstance(p, str) or not p.lower().startswith("quantisheet:"):
+        return False
+    from . import weblink
+    return weblink.item_from(p) is not None
 
 
 def listen(open_paths):

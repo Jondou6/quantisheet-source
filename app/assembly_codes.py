@@ -1,11 +1,11 @@
-"""HeavyBid-coded assemblies (v28): labor / material / equipment components
-per unit, keyed by HeavyBid biditem / activity / resource codes so the
-library round-trips with civil_export.heavybid_export (v22).
+"""Cost-Coded assemblies (v28): labor / material / equipment components
+per unit, keyed by Civil Estimating biditem / activity / resource codes so the
+library round-trips with civil_export.civilest_export (v22).
 
 This sits beside assemblies.py (formula parts, cost book, rollup) rather
 than replacing it: assemblies.py prices material + labor hours by formula;
 this is the flat code-based library estimators import from / export to
-HeavyBid, with equipment as its own component type.
+Civil Estimating, with equipment as its own component type.
 
 Library file (CSV or XLSX, one row per component; codes stay text):
     Biditem Code, Description, Unit, Trade, Activity Code, Resource Code,
@@ -145,8 +145,8 @@ def write(path, lib):
     return write_rows(path, list(_flat(lib)))
 
 
-# ------------------------------------------------------- HeavyBid exchange
-def to_heavybid(lib, qty_by_code):
+# ------------------------------------------------------- Civil Estimating exchange
+def to_civilest(lib, qty_by_code):
     """(biditems, activities, resources) dicts for civil_export writers."""
     bids, acts, res = [], [], []
     for code, a in lib.items():
@@ -169,8 +169,8 @@ def to_heavybid(lib, qty_by_code):
     return bids, acts, res
 
 
-def from_heavybid(bids, acts, res):
-    """Inverse of to_heavybid: qty per unit = resource qty / biditem qty."""
+def from_civilest(bids, acts, res):
+    """Inverse of to_civilest: qty per unit = resource qty / biditem qty."""
     lib = {}
     q = {b["code"]: dec(b.get("qty"), Decimal(0)) for b in bids}
     for b in bids:

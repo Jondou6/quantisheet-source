@@ -527,11 +527,11 @@ def rollup_rows(doc, taken=()):
     return rows
 
 
-SAGE_CATEGORY = {"mat": "M", "lab": "L", "eqp": "E", "sub": "S"}
+JOBCOST_CATEGORY = {"mat": "M", "lab": "L", "eqp": "E", "sub": "S"}
 
 
-def sage_lines(doc):
-    """Added lines as plain lines for sage_export.job_cost_rows: one per
+def jobcost_lines(doc):
+    """Added lines as plain lines for jobcost_export.job_cost_rows: one per
     cost category with money (an Allowance / Other line: one 'O' line)."""
     out = []
     for p in priced(doc):
@@ -543,7 +543,7 @@ def sage_lines(doc):
             continue
         for k in PARTS:
             if p["ext"][k]:
-                out.append(dict(base, category=SAGE_CATEGORY[k],
+                out.append(dict(base, category=JOBCOST_CATEGORY[k],
                                 total=p["ext"][k]))
     return out
 

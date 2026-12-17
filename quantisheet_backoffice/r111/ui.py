@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox,
 from .. import cents, clock
 from ..ui.common import fill, heading, table
 from . import (apdrop, crewboard, equipment, incident, jha, qatemplates,
-               safety, sagejc, waiting, warranty)
+               safety, jcreport, waiting, warranty)
 from . import schema
 
 
@@ -114,23 +114,23 @@ class ReportPage(_Page):
             return None
         # show what would be stored first (reviews 1 + 2, Nov 4)
         try:
-            pv = sagejc.preview(self.office, path, job_id=self._job_id())
+            pv = jcreport.preview(self.office, path, job_id=self._job_id())
         except Exception as e:                        # noqa: BLE001
             self._tell(e)
             return None
-        text = sagejc.preview_text(pv)
+        text = jcreport.preview_text(pv)
         if not self._confirm(text, bool(pv["duplicate_of"])):
             self._tell("Not imported.")
             return None
         try:
-            iid = sagejc.import_pdf(self.office, path, job_id=self._job_id(),
+            iid = jcreport.import_pdf(self.office, path, job_id=self._job_id(),
                                     allow_duplicate=bool(pv["duplicate_of"]))
         except Exception as e:                        # noqa: BLE001
             self._tell(e)
             return None
-        imp = sagejc.get_import(self.office, iid)
+        imp = jcreport.get_import(self.office, iid)
         same_file = self.office.db.scalar(
-            "SELECT COUNT(*) FROM sage_imports WHERE source_hash = ? AND "
+            "SELECT COUNT(*) FROM jobcost_imports WHERE source_hash = ? AND "
             "deleted = 0 AND id >= ?", (imp.get("source_hash"), iid)) or 1
         self._reload_jobs(imp.get("job_id"))
         self.last_import = iid
@@ -158,9 +158,9 @@ class ReportPage(_Page):
         if self.last_import is not None:
             return self.last_import
         jid = self._job_id()
-        if jid is None or not hasattr(sagejc, "latest_import"):
+        if jid is None or not hasattr(jcreport, "latest_import"):
             return None
-        return sagejc.latest_import(self.office, jid)
+        return jcreport.latest_import(self.office, jid)
 
     def publish(self):
         iid = self._current_import()
@@ -168,7 +168,7 @@ class ReportPage(_Page):
             self._tell("Import a job cost report first.")
             return None
         try:
-            sagejc.publish(self.office, iid)
+            jcreport.publish(self.office, iid)
         except Exception as e:                        # noqa: BLE001
             self._tell(e)
             return None
@@ -180,7 +180,7 @@ class ReportPage(_Page):
         if iid is None:
             return None
         try:
-            sagejc.unpublish(self.office, iid)
+            jcreport.unpublish(self.office, iid)
         except Exception as e:                        # noqa: BLE001
             self._tell(e)
             return None
@@ -193,7 +193,7 @@ class ReportPage(_Page):
             self._tell("Pick a job, then Import Job Cost Report.")
             return
         try:
-            rows = sagejc.comparison(self.office, job_id=jid,
+            rows = jcreport.comparison(self.office, job_id=jid,
                                      import_id=import_id)
         except Exception as e:                        # noqa: BLE001
             fill(self.grid, [])

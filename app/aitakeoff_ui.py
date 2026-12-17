@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog,
 import logging
 
 from . import aitakeoff as ait
+from . import extnames
 
 log = logging.getLogger(__name__)
 
@@ -139,14 +140,14 @@ class AITakeoffDialog(QDialog):
         """Scanned sheets with no text are made searchable first (Nov 17),
         as one Undo step, so the set can be read in one go. Returns how
         many pages got text; self.ocr_note says what happened."""
-        from . import acrobat, ocr
+        from . import pdfcore, ocr_engine
         self.ocr_note = ""
         pages = ait.ocr_needed(doc)
         if not pages:
             return 0
-        if not ocr.find_tesseract():
+        if not ocr_engine.engine():
             self.ocr_note = (f" {len(pages)} scanned sheet(s) have no text "
-                             "and OCR (Tesseract) isn't installed - their "
+                             "and OCR isn't available in this copy - their "
                              "sheet names and rooms can't be read.")
             return 0
         dlg = QProgressDialog("Reading scanned sheets…", "Skip", 0,
@@ -163,7 +164,7 @@ class AITakeoffDialog(QDialog):
         skipped = []
         try:
             n = self.win._page_change(
-                lambda: acrobat.make_searchable(doc, pages, progress=step,
+                lambda: pdfcore.make_searchable(doc, pages, progress=step,
                                                 skipped=skipped),
                 f"AI Takeoff: made {len(pages)} scanned sheet(s) "
                 "searchable") or 0
@@ -541,7 +542,8 @@ class AITakeoffDialog(QDialog):
         if not text:
             QMessageBox.information(
                 self, "AI Takeoff", "The local AI model isn't running. "
-                "Install Ollama (Help Center > AI) and run: ollama pull "
+                "Install the local AI runtime (Help Center > AI) and run: "
+                f"{extnames.LOCAL_AI_CLI} pull "
                 "llama3.2 - the takeoff itself doesn't need it.")
             return ""
         self.summary.appendPlainText("\n--- Scope summary (AI) ---\n" + text)

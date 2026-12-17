@@ -14,7 +14,7 @@ sys.path.insert(0, ROOT)
 
 def main(a):
     import fitz
-    from app import acrobat, aitakeoff as ait
+    from app import pdfcore, aitakeoff as ait
     path = sorted(glob.glob(os.path.join(ROOT, a[0])))[0]
     doc = fitz.open(path)
     need = sorted(ait.ocr_needed(doc))
@@ -23,7 +23,7 @@ def main(a):
     print("cpu cores:", os.cpu_count(), " pages needing OCR:", len(need),
           "of", doc.page_count)
     tiles = blank = 0
-    real = acrobat._tess_tile
+    real = pdfcore._tess_tile
     stats = {"n": 0, "t": 0.0}
 
     def timed(exe, png, *k, **kw):
@@ -33,9 +33,9 @@ def main(a):
         finally:
             stats["n"] += 1
             stats["t"] += time.time() - t
-    acrobat._tess_tile = timed
-    if hasattr(acrobat, "_blank_tile"):
-        before = acrobat._blank_tile
+    pdfcore._tess_tile = timed
+    if hasattr(pdfcore, "_blank_tile"):
+        before = pdfcore._blank_tile
 
         def count(pix):
             nonlocal tiles, blank
@@ -43,9 +43,9 @@ def main(a):
             b = before(pix)
             blank += bool(b)
             return b
-        acrobat._blank_tile = count
+        pdfcore._blank_tile = count
     t0 = time.time()
-    acrobat.make_searchable(doc, need, vertical=None)
+    pdfcore.make_searchable(doc, need, vertical=None)
     total = time.time() - t0
     print(f"make_searchable: {total:.1f}s for {len(need)} pages "
           f"({total / max(1, len(need)):.1f}s a page)")

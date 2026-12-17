@@ -139,11 +139,6 @@
        "text": "Import Markups (PDF or XFDF)…",
        "keys": "",
        "tip": "Import Markups (PDF or XFDF)"
-      },
-      {
-       "text": "Merge Another Company's Markups…",
-       "keys": "",
-       "tip": "Merge Another Company's Markups"
       }
      ]
     },
@@ -869,6 +864,33 @@
      "tip": ""
     },
     {
+     "text": "Read Aloud",
+     "keys": "",
+     "tip": "",
+     "menu": [
+      {
+       "text": "Read This Page",
+       "keys": "Ctrl+Shift+Y",
+       "tip": ""
+      },
+      {
+       "text": "Read to the End",
+       "keys": "",
+       "tip": ""
+      },
+      {
+       "text": "Pause / Resume",
+       "keys": "",
+       "tip": ""
+      },
+      {
+       "text": "Stop Reading",
+       "keys": "",
+       "tip": ""
+      }
+     ]
+    },
+    {
      "text": "Marquee Zoom",
      "keys": "Z",
      "tip": "Marquee Zoom (Z)"
@@ -1506,6 +1528,11 @@
      "tip": "3D Model Quantities (IFC)"
     },
     {
+     "text": "Check Model Clashes (IFC)…",
+     "keys": "",
+     "tip": "Check Model Clashes (IFC)"
+    },
+    {
      "text": "Assembly Library…",
      "keys": "Ctrl+Shift+L",
      "tip": "Assembly Library"
@@ -1514,6 +1541,11 @@
      "text": "Take Off Into Assembly…",
      "keys": "",
      "tip": "Pick a CSI division and an assembly; the matching tool starts and what you trace is priced by it"
+    },
+    {
+     "text": "Multi-Item Takeoff (Trace Once, Several Items)…",
+     "keys": "",
+     "tip": "Trace a shape once and take it off as several items at once: a room as Carpet, Ceiling and Base"
     },
     {
      "text": "Assemblies",
@@ -1596,6 +1628,11 @@
      "tip": "Earthwork Calculator"
     },
     {
+     "text": "Earthwork From Traced Grades (Cut/Fill, Strip)…",
+     "keys": "",
+     "tip": "Earthwork From Traced Grades (Cut/Fill, Strip)"
+    },
+    {
      "text": "Aggregate and Asphalt Calculator…",
      "keys": "",
      "tip": "Aggregate and Asphalt Calculator"
@@ -1609,6 +1646,16 @@
      "text": "Paint Calculator…",
      "keys": "",
      "tip": "Paint Calculator"
+    },
+    {
+     "text": "Electrical Calculator (Voltage Drop, Wire, Conduit Fill)…",
+     "keys": "",
+     "tip": "Electrical Calculator (Voltage Drop, Wire, Conduit Fill)"
+    },
+    {
+     "text": "Ductwork Calculator…",
+     "keys": "",
+     "tip": "Ductwork Calculator"
     },
     {
      "text": "Date and Time Calculators…",
@@ -1806,19 +1853,31 @@
      "tip": "Export Quantities (CSV)"
     },
     {
-     "text": "Export to Sage 300 Job Cost (CSV)…",
+     "text": "Export to Job Cost (CSV)…",
      "keys": "",
      "tip": "Preview the rows, then save the import file and an undo (reversal) file next to it."
-    },
-    {
-     "text": "Export Budget to Procore (Excel)…",
-     "keys": "",
-     "tip": "Export Budget to Procore (Excel)"
     },
     {
      "text": "Link Quantities to Excel…",
      "keys": "",
      "tip": "Keep an Excel workbook up to date with your quantities."
+    },
+    {
+     "text": "Estimating Link",
+     "keys": "",
+     "tip": "",
+     "menu": [
+      {
+       "text": "Estimating Link…",
+       "keys": "",
+       "tip": "Estimating Link"
+      },
+      {
+       "text": "Find Estimate Line (QS Ref)…",
+       "keys": "",
+       "tip": "Find Estimate Line (QS Ref)"
+      }
+     ]
     },
     {
      "text": "Estimating Tools",
@@ -2131,9 +2190,24 @@
      "tip": "Search & Redact"
     },
     {
+     "text": "Find and Replace Text…",
+     "keys": "Ctrl+H",
+     "tip": "Find and Replace Text"
+    },
+    {
+     "text": "Enhance Scans (Straighten, Clean Up)…",
+     "keys": "",
+     "tip": "Enhance Scans (Straighten, Clean Up)"
+    },
+    {
      "text": "Prepare Form (detect fields)",
      "keys": "",
      "tip": ""
+    },
+    {
+     "text": "Field Calculations…",
+     "keys": "",
+     "tip": "Field Calculations"
     },
     {
      "text": "Clear Form",
@@ -2416,9 +2490,9 @@
      "tip": "Local AI Models"
     },
     {
-     "text": "AI Connection (Local, Claude or Another AI)…",
+     "text": "AI Connection (Local, Cloud AI or Another AI)…",
      "keys": "",
-     "tip": "AI Connection (Local, Claude or Another AI)"
+     "tip": "AI Connection (Local, Cloud AI or Another AI)"
     },
     {
      "text": "RFI / Submittal Log",
@@ -2461,6 +2535,31 @@
      "text": "Bid Invites Send As…",
      "keys": "",
      "tip": "Bid Invites Send As"
+    },
+    {
+     "text": "Track When Bid Invitations Are Opened",
+     "keys": "",
+     "tip": ""
+    },
+    {
+     "text": "GC Portal Link…",
+     "keys": "",
+     "tip": "GC Portal Link"
+    },
+    {
+     "text": "Team Chat (team chat)…",
+     "keys": "",
+     "tip": "Team Chat (team chat)"
+    },
+    {
+     "text": "Post an Update to Team Chat…",
+     "keys": "",
+     "tip": "Post an Update to Team Chat"
+    },
+    {
+     "text": "Model Cloud Link…",
+     "keys": "",
+     "tip": "Model Cloud Link"
     },
     {
      "text": "Scheduler (Gantt)…",
@@ -2543,9 +2642,34 @@
      "tip": "New Punch Item"
     },
     {
+     "text": "Send Punch Items to Subs…",
+     "keys": "",
+     "tip": "Send Punch Items to Subs"
+    },
+    {
+     "text": "Site Walk (360 Photos)…",
+     "keys": "",
+     "tip": "Site Walk (360 Photos)"
+    },
+    {
+     "text": "Add 360 Photo…",
+     "keys": "",
+     "tip": "Add 360 Photo"
+    },
+    {
      "text": "Three-Phase Inspections…",
      "keys": "",
      "tip": "Three-Phase Inspections"
+    },
+    {
+     "text": "Custom Forms (Make, Fill In, PDF)…",
+     "keys": "",
+     "tip": "Custom Forms (Make, Fill In, PDF)"
+    },
+    {
+     "text": "Client Selections (Allowances, Approvals)…",
+     "keys": "",
+     "tip": "Client Selections (Allowances, Approvals)"
     },
     {
      "text": "Code Check…",
@@ -2721,6 +2845,11 @@
      "tip": "Aerial Photo Page"
     },
     {
+     "text": "Aerial Site Takeoff…",
+     "keys": "",
+     "tip": "Aerial Site Takeoff"
+    },
+    {
      "text": "Production by Depth…",
      "keys": "",
      "tip": "Production by Depth"
@@ -2804,6 +2933,31 @@
      "text": "Indirects…",
      "keys": "",
      "tip": "Indirects"
+    },
+    {
+     "text": "Bid Day (Unbalancing & What-If)…",
+     "keys": "",
+     "tip": "Bid Day (Unbalancing & What-If)"
+    },
+    {
+     "text": "Quote Compare (by Vendor)…",
+     "keys": "",
+     "tip": "Quote Compare (by Vendor)"
+    },
+    {
+     "text": "Export E-Bid Prices (the e-bid portal)…",
+     "keys": "",
+     "tip": "Export E-Bid Prices (the e-bid portal)"
+    },
+    {
+     "text": "Export Estimate to CivilBid (Excel)…",
+     "keys": "",
+     "tip": "Export Estimate to CivilBid (Excel)"
+    },
+    {
+     "text": "Import CivilBid Estimate…",
+     "keys": "",
+     "tip": "Import CivilBid Estimate"
     },
     {
      "text": "Bid Versions…",
@@ -3000,6 +3154,26 @@
      "tip": "Dispatch Board"
     },
     {
+     "text": "Dispatch Calendar…",
+     "keys": "",
+     "tip": "Dispatch Calendar"
+    },
+    {
+     "text": "Technician Day…",
+     "keys": "",
+     "tip": "Technician Day"
+    },
+    {
+     "text": "Reminders & Reviews…",
+     "keys": "",
+     "tip": "Reminders & Reviews"
+    },
+    {
+     "text": "Online Booking & Payments…",
+     "keys": "",
+     "tip": "Online Booking & Payments"
+    },
+    {
      "text": "Customer History…",
      "keys": "",
      "tip": "Customer History"
@@ -3013,6 +3187,11 @@
      "text": "Tune-up Planner…",
      "keys": "",
      "tip": "Tune-up Planner"
+    },
+    {
+     "text": "Customer Campaigns…",
+     "keys": "",
+     "tip": "Customer Campaigns"
     },
     {
      "text": "Warranty Registrations…",
@@ -3601,6 +3780,21 @@
      "tip": "Search & Redact"
     },
     {
+     "label": "Find and Replace Text",
+     "action": "Find and Replace Text…",
+     "tip": "Find and Replace Text"
+    },
+    {
+     "label": "Enhance Scans (Straighten, Clean Up)",
+     "action": "Enhance Scans (Straighten, Clean Up)…",
+     "tip": "Enhance Scans (Straighten, Clean Up)"
+    },
+    {
+     "label": "Read This Page",
+     "action": "Read This Page",
+     "tip": "Read This Page"
+    },
+    {
      "label": "Attachments",
      "action": "Attachments…",
      "tip": "Attachments"
@@ -3651,6 +3845,11 @@
      "label": "Add Signature Field",
      "action": "Add Signature Field",
      "tip": "Add Signature Field"
+    },
+    {
+     "label": "Field Calculations",
+     "action": "Field Calculations…",
+     "tip": "Field Calculations"
     },
     {
      "label": "Clear Form",
@@ -4078,6 +4277,11 @@
      "label": "Diameter",
      "action": "Diameter",
      "tip": "Diameter"
+    },
+    {
+     "label": "Multi-Item Takeoff (Trace Once, Several Items)",
+     "action": "Multi-Item Takeoff (Trace Once, Several Items)…",
+     "tip": "Multi-Item Takeoff (Trace Once, Several Items)"
     }
    ],
    "Count": [
@@ -4159,6 +4363,11 @@
      "label": "Aerial Photo",
      "action": "Aerial Photo Page…",
      "tip": "Aerial Photo Page"
+    },
+    {
+     "label": "Site Takeoff",
+     "action": "Aerial Site Takeoff…",
+     "tip": "Aerial Site Takeoff"
     }
    ],
    "Plan Set": [
@@ -4408,6 +4617,11 @@
      "tip": "Earthwork Calculator"
     },
     {
+     "label": "Grades",
+     "action": "Earthwork From Traced Grades (Cut/Fill, Strip)…",
+     "tip": "Earthwork From Traced Grades (Cut/Fill, Strip)"
+    },
+    {
      "label": "Aggregate",
      "action": "Aggregate and Asphalt Calculator…",
      "tip": "Aggregate and Asphalt Calculator"
@@ -4421,6 +4635,16 @@
      "label": "Paint",
      "action": "Paint Calculator…",
      "tip": "Paint Calculator"
+    },
+    {
+     "label": "Electrical",
+     "action": "Electrical Calculator (Voltage Drop, Wire, Conduit Fill)…",
+     "tip": "Electrical Calculator (Voltage Drop, Wire, Conduit Fill)"
+    },
+    {
+     "label": "Ductwork",
+     "action": "Ductwork Calculator…",
+     "tip": "Ductwork Calculator"
     },
     {
      "label": "Dates",
@@ -4582,14 +4806,14 @@
      "tip": "Bid Board"
     },
     {
-     "label": "Sage 300",
-     "action": "Export to Sage 300 Job Cost (CSV)…",
-     "tip": "Export to Sage 300 Job Cost (CSV)\nPreview the rows, then save the import file and an undo (reversal) file next to it."
+     "label": "Job Cost",
+     "action": "Export to Job Cost (CSV)…",
+     "tip": "Export to Job Cost (CSV)\nPreview the rows, then save the import file and an undo (reversal) file next to it."
     },
     {
-     "label": "Procore",
-     "action": "Export Budget to Procore (Excel)…",
-     "tip": "Export Budget to Procore (Excel)"
+     "label": "Job Cost Est",
+     "action": "Estimating Link…",
+     "tip": "Estimating Link"
     }
    ],
    "Civil Takeoff": [
@@ -4612,6 +4836,11 @@
      "label": "Aerial",
      "action": "Aerial Photo Page…",
      "tip": "Aerial Photo Page"
+    },
+    {
+     "label": "Site Takeoff",
+     "action": "Aerial Site Takeoff…",
+     "tip": "Aerial Site Takeoff"
     },
     {
      "label": "CivilBid",
@@ -4998,6 +5227,11 @@
      "label": "Model Quantities",
      "action": "3D Model Quantities (IFC)…",
      "tip": "3D Model Quantities (IFC)"
+    },
+    {
+     "label": "Clashes",
+     "action": "Check Model Clashes (IFC)…",
+     "tip": "Check Model Clashes (IFC)"
     }
    ]
   },
@@ -5044,6 +5278,26 @@
      "label": "Bid Invites",
      "action": "Bid Invites Send As…",
      "tip": "Bid Invites Send As"
+    },
+    {
+     "label": "GC Portal",
+     "action": "GC Portal Link…",
+     "tip": "GC Portal Link"
+    },
+    {
+     "label": "Team Chat",
+     "action": "Team Chat (team chat)…",
+     "tip": "Team Chat (team chat)"
+    },
+    {
+     "label": "Post Update",
+     "action": "Post an Update to Team Chat…",
+     "tip": "Post an Update to Team Chat"
+    },
+    {
+     "label": "Model Cloud",
+     "action": "Model Cloud Link…",
+     "tip": "Model Cloud Link"
     }
    ],
    "Sets": [
@@ -5239,9 +5493,19 @@
      "tip": "Service Work Order"
     },
     {
+     "label": "Calendar",
+     "action": "Dispatch Calendar…",
+     "tip": "Dispatch Calendar"
+    },
+    {
      "label": "Dispatch",
      "action": "Dispatch Board…",
      "tip": "Dispatch Board"
+    },
+    {
+     "label": "Tech Day",
+     "action": "Technician Day…",
+     "tip": "Technician Day"
     },
     {
      "label": "T&&M Tag",
@@ -5252,6 +5516,18 @@
      "label": "History",
      "action": "Customer History…",
      "tip": "Customer History"
+    }
+   ],
+   "Customers": [
+    {
+     "label": "Reminders",
+     "action": "Reminders & Reviews…",
+     "tip": "Reminders & Reviews"
+    },
+    {
+     "label": "Booking && Pay",
+     "action": "Online Booking & Payments…",
+     "tip": "Online Booking & Payments"
     }
    ],
    "Agreements": [
@@ -5269,6 +5545,11 @@
      "label": "Tune-ups",
      "action": "Tune-up Planner…",
      "tip": "Tune-up Planner"
+    },
+    {
+     "label": "Campaigns",
+     "action": "Customer Campaigns…",
+     "tip": "Customer Campaigns"
     },
     {
      "label": "Handover",

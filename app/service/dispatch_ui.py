@@ -49,10 +49,10 @@ class _Lane(QListWidget):
             QTimer.singleShot(0, lambda: self.board.assign_to(wo_id, tech))
 
 
-def _hh2_note():
-    return ("hh2 has no published time import format: this is a CSV with "
-            "the columns set in service_hh2_time_columns - set them up "
-            "once with your hh2 administrator.")
+def _payroll_note():
+    return ("payroll upload has no published time import format: this is a CSV with "
+            "the columns set in service_payroll_time_columns - set them up "
+            "once with your payroll upload administrator.")
 
 
 class DispatchWindow(uiutil.Desk):
@@ -149,12 +149,12 @@ class DispatchWindow(uiutil.Desk):
     def hours_clicked(self, _checked=False, ask=None, start=None, path=None):
         """The week's work-order hours as Back Office time cards (each
         entry goes in once; timecards.py) - or, when the time route
-        setting is hh2, a mapped CSV for hh2 plus its reverse file."""
+        setting is payroll upload, a mapped CSV for payroll upload plus its reverse file."""
         from PySide6.QtWidgets import QMessageBox
         from . import timecards
         since, until = self.week()
-        if timecards.time_route() == "hh2":
-            return self._hours_hh2(since, until, path)
+        if timecards.time_route() == "payroll":
+            return self._hours_payroll(since, until, path)
         snap = timecards.snapshot(workorder.load(self.path), since, until)
         sm = timecards.summary(snap)
         if not sm["cards"]:
@@ -181,25 +181,25 @@ class DispatchWindow(uiutil.Desk):
 
 
 
-    def _hours_hh2(self, since, until, path=None):
+    def _hours_payroll(self, since, until, path=None):
         from PySide6.QtWidgets import QFileDialog
         from . import files, timecards
         orders = workorder.load(self.path)
         if path is None:
             path, _ = QFileDialog.getSaveFileName(
-                self, "Hours for hh2",
-                files.path_for(f"Service hours {since} to {until} for hh2.csv"),
+                self, "Hours for payroll upload",
+                files.path_for(f"Service hours {since} to {until} for payroll upload.csv"),
                 "CSV (*.csv)")
         if not path:
             return None
         try:
-            out = timecards.hh2_csv(orders, path, since, until)
+            out = timecards.payroll_csv(orders, path, since, until)
         except ValueError as e:
             self.msg.setText(str(e))
             return None
         workorder.save(orders, self.path)
         self.msg.setText(f"{out['entries']} entr(ies) written to {out['file']} "
-                         f"(reverse file: {out['reverse']}). " + _hh2_note())
+                         f"(reverse file: {out['reverse']}). " + _payroll_note())
         return out
 
 

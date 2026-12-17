@@ -131,7 +131,7 @@ class SetsPanel(QWidget):
             return None
         try:
             s = sets.load(path)
-        except sets.SetError as e:          # Grok r5 #11: not silent
+        except sets.SetError as e:          # review r5 #11: not silent
             QMessageBox.warning(self, "Open Set", str(e))
             return None
         sets.refresh(s)

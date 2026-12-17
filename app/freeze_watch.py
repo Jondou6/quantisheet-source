@@ -27,6 +27,7 @@ class FreezeWatch(QObject):
         self.seconds = seconds
         self.last = time.monotonic()
         self.freezes = []                 # (when, seconds) - for tests
+        self.stopped = False
         self.timer = QTimer(self)
         self.timer.setInterval(TICK_MS)
         self.timer.timeout.connect(self.tick)
@@ -44,6 +45,8 @@ class FreezeWatch(QObject):
             pass
 
     def _arm(self):
+        if self.stopped:                  # quitting: never re-armed
+            return
         try:
             # re-arming replaces the previous countdown
             faulthandler.dump_traceback_later(self.seconds, repeat=False,
@@ -69,9 +72,28 @@ class FreezeWatch(QObject):
         self._arm()
 
 
+_watchers = []
+
+
 def install(app, file, seconds=FREEZE_SECONDS):
     """Start watching; returns the watcher (kept alive by the app)."""
     if file is None:
         return None
     w = FreezeWatch(file, seconds, parent=app)
+    _watchers.append(w)
     return w.start()
+
+
+def stop_all():
+    """QuantiSheet is quitting: a slow shut-down isn't a frozen window
+    (Dec 16). Stops every watcher and the pending countdown."""
+    for w in _watchers:
+        try:
+            w.stopped = True
+            w.stop()
+        except Exception:                                  # noqa: BLE001
+            pass
+    try:
+        faulthandler.cancel_dump_traceback_later()
+    except Exception:                                      # noqa: BLE001
+        pass

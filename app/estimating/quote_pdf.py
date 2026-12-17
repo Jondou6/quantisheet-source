@@ -114,9 +114,10 @@ def header(w, data, comp):
     valid-until on the right; prepared for / project side by side."""
     top = TOP
     x = LEFT
-    logo = comp.get("logo")
+    from ..safeio import local_file
+    logo = local_file(comp.get("logo"))
     y = top
-    if logo and os.path.isfile(logo):
+    if logo:
         try:
             r = fitz.Rect(LEFT, top, LEFT + 170, top + 60)
             w.page.insert_image(r, filename=logo, keep_proportion=True)

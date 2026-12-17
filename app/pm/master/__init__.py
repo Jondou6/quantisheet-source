@@ -1,7 +1,7 @@
 """Master Schedule (0.13.10, HELD): subcontractor schedule updates for the
 project's one master schedule.
 
-Subs send an update (the Excel template first; MS Project XML and P6 XER
+Subs send an update (the Excel template first; XML schedule and XER
 later, through a NEW read/match/diff path - schedule._merge() and the
 Scheduler's Import button are not used or changed). Each file is checked
 as a whole (rejected with every reason, never partly applied), matched

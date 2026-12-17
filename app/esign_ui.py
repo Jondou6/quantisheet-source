@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog,
                                QSpinBox, QTableWidget, QTableWidgetItem,
                                QVBoxLayout)
 
-from . import esign, icons, mail, settings, theme
+from . import esign, extnames, icons, mail, settings, theme
 
 
 class RequestDialog(QDialog):
@@ -118,8 +118,8 @@ class RequestDialog(QDialog):
         self.days.setSuffix(" days")
         self.provider = QComboBox()
         self.provider.addItem("QuantiSheet relay (no account needed)", "hub")
-        self.provider.addItem("DocuSign (your DocuSign account)",
-                              "docusign")
+        self.provider.addItem("the signature service (your the signature service account)",
+                              "esignsvc")
         f.addRow("Subject", self.title)
         f.addRow("Message", self.msg)
         f.addRow("Expires after", self.days)
@@ -245,9 +245,9 @@ class RequestDialog(QDialog):
             if not self.win.save_file():
                 return
         provider = self.provider.currentData()
-        if provider == "docusign":
-            from . import esign_docusign as ds
-            if not ds.configured() and not docusign_settings(self):
+        if provider == "esignsvc":
+            from . import esign_esignsvc as ds
+            if not ds.configured() and not esignsvc_settings(self):
                 return
         try:
             env = esign.send(self.win._path, signers, self.title.text()
@@ -336,8 +336,8 @@ class TrackerDialog(QDialog):
                        if s.get("status") in ("sent", "viewed")]
             vals = [e["title"], e.get("status", "sent").title(),
                     f"{n_signed} of {len(sg)}", e["created"][:10],
-                    ", ".join(waiting), "DocuSign" if
-                    e["provider"] == "docusign" else "QuantiSheet relay"]
+                    ", ".join(waiting), "the signature service" if
+                    e["provider"] == "esignsvc" else "QuantiSheet relay"]
             for c, val in enumerate(vals):
                 self.table.setItem(i, c, QTableWidgetItem(val))
 
@@ -425,20 +425,20 @@ class TrackerDialog(QDialog):
         self.fill()
 
 
-def docusign_settings(parent):
-    """Ask for the DocuSign account details (kept in Settings)."""
+def esignsvc_settings(parent):
+    """Ask for the signature service account details (kept in Settings)."""
     d = QDialog(parent)
-    d.setWindowTitle("DocuSign")
+    d.setWindowTitle("the signature service")
     f = QFormLayout(d)
-    note = QLabel("From DocuSign Admin > Apps and Keys: the account's base "
+    note = QLabel("From the signature service Admin > Apps and Keys: the account's base "
                   "URI and API account ID, and an access token.")
     note.setWordWrap(True)
     f.addRow(note)
-    base = QLineEdit(settings.get("docusign_base") or
-                     "https://demo.docusign.net/restapi")
-    acct = QLineEdit(settings.get("docusign_account") or "")
+    base = QLineEdit(settings.get("esignsvc_base") or
+                     extnames.ESIGN_SANDBOX)
+    acct = QLineEdit(settings.get("esignsvc_account") or "")
     from . import secretstore
-    tok = QLineEdit(secretstore.get_secret("docusign_token"))
+    tok = QLineEdit(secretstore.get_secret("esignsvc_token"))
     tok.setEchoMode(QLineEdit.Password)
     f.addRow("Base URI", base)
     f.addRow("API account ID", acct)
@@ -452,7 +452,7 @@ def docusign_settings(parent):
     base_url = base.text().strip().rstrip("/")
     if not base_url.endswith("/restapi"):
         base_url += "/restapi"
-    settings.set("docusign_base", base_url)
-    settings.set("docusign_account", acct.text().strip())
-    secretstore.set_secret("docusign_token", tok.text().strip())
+    settings.set("esignsvc_base", base_url)
+    settings.set("esignsvc_account", acct.text().strip())
+    secretstore.set_secret("esignsvc_token", tok.text().strip())
     return True

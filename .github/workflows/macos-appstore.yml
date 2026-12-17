@@ -18,7 +18,7 @@ name: Mac App Store build
 
 on:
   push:
-    branches: [mac-appstore, claude/project-thread-b50zs8]
+    branches: [mac-appstore]   # other branches: start it by hand
     paths-ignore: [".github/asc/**", ".github/workflows/mac-asc.yml"]
   workflow_dispatch:
     inputs:
@@ -119,6 +119,7 @@ jobs:
           sed -i '' "s/^BUILD = .*/BUILD = '${GITHUB_SHA::7}'/" app/build_id.py
           echo "SOURCE_TAG=$TAG" >> "$GITHUB_ENV"
           echo "VERSION=$VER" >> "$GITHUB_ENV"
+          python tools/fetch_voice.py     # Lily, Read Aloud's voice (1.1.68)
           QS_MAC_STORE=1 QS_BUNDLE_VERSION="${GITHUB_RUN_NUMBER}" \
             pyinstaller --clean --noconfirm quantisheet.spec
           plutil -p dist/QuantiSheet.app/Contents/Info.plist

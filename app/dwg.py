@@ -1,6 +1,6 @@
-"""AutoCAD DWG in (Dec 10: Bluebeam, PlanSwift and STACK open DWG).
+"""AutoCAD DWG in (Dec 10: other takeoff programs open DWG).
 
-DWG is Autodesk's own format and nothing in QuantiSheet reads it
+DWG is a CAD program's own format and nothing in QuantiSheet reads it
 directly. A free converter on the computer does: QuantiSheet asks it for
 a DXF copy in a scratch folder and imports that the way it imports any
 DXF (dxf.py), so the drawing comes in with its layers and its true scale.

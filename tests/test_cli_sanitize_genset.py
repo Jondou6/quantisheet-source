@@ -1,4 +1,4 @@
-"""Command line: sanitize with proof, Generate Set (Venice's headless CLI)."""
+"""Command line: sanitize with proof, Generate Set (the review's headless CLI)."""
 import json
 import os
 
@@ -25,12 +25,12 @@ def _dirty(tmp_path):
 
 
 def test_proof_sees_xml_metadata(tmp_path):
-    from app import acrobat2
+    from app import pdfcore2
     d = fitz.open(_dirty(tmp_path))
-    rows = {i: st for st, i, _d in acrobat2.verify_clean(d)}
+    rows = {i: st for st, i, _d in pdfcore2.verify_clean(d)}
     assert rows["XML metadata (document and pages)"] == "FAIL"
-    acrobat2.sanitize(d)
-    rows = {i: st for st, i, _d in acrobat2.verify_clean(d)}
+    pdfcore2.sanitize(d)
+    rows = {i: st for st, i, _d in pdfcore2.verify_clean(d)}
     assert rows["XML metadata (document and pages)"] == "PASS"
 
 
@@ -50,8 +50,8 @@ def test_cli_sanitize_proves_the_saved_file(tmp_path, capsys):
 
 
 def test_cli_sanitize_exit_2_when_not_clean(tmp_path, monkeypatch, capsys):
-    from app import acrobat2
-    monkeypatch.setattr(acrobat2, "sanitize",
+    from app import pdfcore2
+    monkeypatch.setattr(pdfcore2, "sanitize",
                         lambda doc, **k: ["scripts"])        # nothing removed
     rc = cli.main(["--json", "sanitize", _dirty(tmp_path),
                    "--out", str(tmp_path / "c.pdf")])

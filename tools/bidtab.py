@@ -472,16 +472,16 @@ SAMPLE = """Item,Description,Unit,Qty,Bidder,Unit Price
 8,"Catch basin, precast",EA,6,Meridian Excavating,3400.00
 9,"Asphalt paving, 2 in",SF,8500,Meridian Excavating,3.35
 10,"Painted pavement markings",LF,1800,Meridian Excavating,1.05
-1,"Excavation, unclassified",CY,1200,Sage Civil,19.25
-2,"Structural backfill, compacted",CY,800,Sage Civil,27.50
-3,"Reinforced concrete footing",CY,150,Sage Civil,540.00
-4,"Cast-in-place retaining wall, 12 in",SF,2400,Sage Civil,41.00
-5,"Concrete sidewalk, 4 in",SF,3200,Sage Civil,7.80
-6,"Reinforcing steel, in place",LB,18000,Sage Civil,1.24
-7,"Storm sewer, RCP 18 in",LF,640,Sage Civil,61.00
-8,"Catch basin, precast",EA,6,Sage Civil,3650.00
-9,"Asphalt paving, 2 in",SF,8500,Sage Civil,3.60
-10,"Painted pavement markings",LF,1800,Sage Civil,1.15
+1,"Excavation, unclassified",CY,1200,Job Cost Civil,19.25
+2,"Structural backfill, compacted",CY,800,Job Cost Civil,27.50
+3,"Reinforced concrete footing",CY,150,Job Cost Civil,540.00
+4,"Cast-in-place retaining wall, 12 in",SF,2400,Job Cost Civil,41.00
+5,"Concrete sidewalk, 4 in",SF,3200,Job Cost Civil,7.80
+6,"Reinforcing steel, in place",LB,18000,Job Cost Civil,1.24
+7,"Storm sewer, RCP 18 in",LF,640,Job Cost Civil,61.00
+8,"Catch basin, precast",EA,6,Job Cost Civil,3650.00
+9,"Asphalt paving, 2 in",SF,8500,Job Cost Civil,3.60
+10,"Painted pavement markings",LF,1800,Job Cost Civil,1.15
 1,"Excavation, unclassified",CY,1200,Northline Grading,18.00
 2,"Structural backfill, compacted",CY,800,Northline Grading,26.00
 3,"Reinforced concrete footing",CY,150,Northline Grading,515.00

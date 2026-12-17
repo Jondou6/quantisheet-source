@@ -153,7 +153,7 @@ def test_crash_notice_has_report_button(setup, qapp, monkeypatch):
 
 
 def test_crash_checkbox_is_passed_to_the_report(monkeypatch, tmp_path):
-    """Venice #8 (Nov 4): leaving the box off keeps crash reports out."""
+    """review #8 (Nov 4): leaving the box off keeps crash reports out."""
     from app import diagnostics, issue_report
     seen = {}
     real = diagnostics.bundle

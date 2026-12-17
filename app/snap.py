@@ -22,6 +22,7 @@ MAX_SEGMENTS = 250_000       # stop indexing absurdly dense pages
 ENDPOINT, INTERSECTION, MIDPOINT, ONLINE = (
     "Endpoint", "Intersection", "Midpoint", "On line")
 _RANK = {ENDPOINT: 0, INTERSECTION: 0, MIDPOINT: 1, ONLINE: 2}
+ZOOMED_OUT = 10.0     # snap reach in page points past which a view is zoomed out
 
 
 def _xy(p):
@@ -75,7 +76,7 @@ MAX_CELLS = 2_000_000         # grid entries in all: a cap, never a freeze
 def clip_segment(a, b, rect):
     """The part of segment a-b inside rect (x0, y0, x1, y1), or None
     (Liang-Barsky). A drawing with one coordinate at x = 1e8 used to make
-    the grid step across 4 million cells (11 s, 1.2 GB; Grok r5 #3)."""
+    the grid step across 4 million cells (11 s, 1.2 GB; review r5 #3)."""
     x0, y0, x1, y1 = rect
     dx, dy = b[0] - a[0], b[1] - a[1]
     t0, t1 = 0.0, 1.0
@@ -256,13 +257,30 @@ class SnapIndex:
         if not cands:
             return None
 
+        # Zoomed out, the reach covers a lot of paper and a dimension's
+        # tick (a short slash) can be nearer the pointer than the wall's
+        # corner the click was for (chief's buyer test, Dec 16): then an
+        # end on a long line comes before an end of short lines only.
+        far = radius > ZOOMED_OUT
+        need = max(radius, 18.0)
+
+        def short_only(px, py):
+            ends = [s for s in close
+                    if math.hypot(s[0][0] - px, s[0][1] - py) < 0.35
+                    or math.hypot(s[1][0] - px, s[1][1] - py) < 0.35]
+            return bool(ends) and all(
+                math.hypot(b[0] - a[0], b[1] - a[1]) < need for a, b in ends)
+
         def score(c):
             px, py, kind, d = c
+            low = 0
             if kind in (ENDPOINT, INTERSECTION):
                 deg = sum(1 for s in close
                           if _dist_seg(s[0], s[1], px, py) < 0.35)
                 d = d / (1 + 1.5 * (min(max(deg, 1), 5) - 1))
-            return (_RANK[kind], d)
+                if far and kind == ENDPOINT and short_only(px, py):
+                    low = 1
+            return (_RANK[kind], low, d)
 
         best = min(cands, key=score)
         tip = self._arrow_tip(best[0], best[1])

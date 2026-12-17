@@ -139,11 +139,11 @@ def qapp():
 
 
 @pytest.fixture
-def fake_ollama(bo_home):
+def fake_localrt(bo_home):
     """A fake local model server, chosen in Settings like a real one."""
     from quantisheet_backoffice import localai
-    from .ai_fake import FakeOllama
-    f = FakeOllama()
+    from .ai_fake import FakeLocalRuntime
+    f = FakeLocalRuntime()
     localai.configure(url=f.url, model="llama3.2")
     yield f
     f.close()

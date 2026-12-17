@@ -434,8 +434,9 @@ def _service_quote_header(w, comp, title, data):
                    fill=(0.70, 0.42, 0.22))
     comp = comp or {}
     x = R.LEFT
-    logo = str(comp.get("logo") or "")
-    if logo and os.path.isfile(logo):
+    from ..safeio import local_file
+    logo = local_file(comp.get("logo"))
+    if logo:
         try:
             page.insert_image(fitz.Rect(R.LEFT, 8, R.LEFT + 48, 50),
                               filename=logo, keep_proportion=True)
@@ -472,8 +473,9 @@ def _service_quote_line(w, ln):
     w.text(R.LEFT + 330, w.y, qty_text(ln.get("qty"), ln.get("unit") or ""),
            9, color=R.GREY)
     w.text(0, w.y, dmoney.fmt(ln["price"]), 10, align="right")
-    photo = ln.get("photo") or ""
-    if photo and os.path.isfile(photo):
+    from ..safeio import local_file
+    photo = local_file(ln.get("photo"))
+    if photo:
         w.need(110)
         w.y += 6
         try:

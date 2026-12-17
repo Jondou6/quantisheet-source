@@ -849,9 +849,9 @@ def sheet_table(rows):
 
 
 def export_xlsx(rows, path):
-    from . import acrobat
+    from . import pdfcore
     tot, _each = co.table([r for r in rows if r["qty"]])
-    acrobat.write_xlsx(path, [("Totals", tot),
+    pdfcore.write_xlsx(path, [("Totals", tot),
                               ("Every row", sheet_table(rows))])
     return path
 

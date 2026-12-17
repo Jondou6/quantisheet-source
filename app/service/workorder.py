@@ -633,7 +633,7 @@ def terms_text(days=None):
 def invoice_pdf(store, invoice_id, path, comp=None):
     """The customer invoice: bill-to, invoice date, terms and due date,
     charges, a sales tax line and remit-to (Chief's estimator test, Nov 7:
-    the hh2 copy had no due date, terms, remit-to or tax line)."""
+    the payroll upload copy had no due date, terms, remit-to or tax line)."""
     from .pdfdoc import Sheet, company
     inv = next((i for i in store["invoices"] if i["id"] == invoice_id), None)
     if inv is None:

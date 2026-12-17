@@ -9,7 +9,9 @@ One opportunity is one invitation from one GC for one project:
 
 Status: Undecided -> Accepted -> Submitted -> Won / Lost, or Declined.
 Won, Lost, Submitted (pending) and Declined (no bid) show in the
-Estimating Dashboard's hit rate, also by GC.
+Estimating Dashboard's hit rate, also by GC, public / private, state and
+trade. A lost bid keeps why it was lost (lost_reason, lost_note), and any
+bid the notes of the meeting with the decision maker (meeting).
 
 Kept on this PC in the settings folder (bid_board.json). Nothing here
 sends anything; an invitation email is only read (never marked read,
@@ -35,7 +37,22 @@ FIELDS = ("project", "gc", "location", "address", "trade", "due",
           "amount", "status", "plan_links", "source",
           # Nov 19: the competition - is the pre-bid mandatory, how many
           # plan holders, how many bidders expected (or at the opening)
-          "prebid_mandatory", "plan_holders", "bidders")
+          "prebid_mandatory", "plan_holders", "bidders",
+          # Dec 11 (bid-hit ratio): public or private work, and - for a
+          # bid we lost - why, in one word and a note
+          "sector", "lost_reason", "lost_note")
+SECTORS = ("Public", "Private")
+LOST_REASONS = ("Price", "Schedule", "Relationship", "Scope",
+                "Qualifications", "Job cancelled", "Other")
+# Dec 11: the meeting with the person who decides - what isn't in the
+# invitation. (key, the question to ask)
+MEETING = (("with", "Who we met (the decision maker)"),
+           ("date", "When"),
+           ("important", "What part of the job matters most to them?"),
+           ("criteria", "What are they judging the bids on?"),
+           ("bid_list", "Who else is on the bid list?"),
+           ("stand_out", "What would make a bidder stand out?"),
+           ("notes", "Anything else"))
 # the Estimating Dashboard's words for our own result
 RESULT = {"Won": "Won", "Lost": "Lost", "Submitted": "Pending",
           "Declined": "No bid"}
@@ -153,6 +170,21 @@ def clean(o):
         "No" if pm in ("no", "n", "false", "0", "optional") else ""
     if out["status"] not in STATUSES:
         out["status"] = "Undecided"
+    sec = out["sector"].lower()
+    out["sector"] = "Public" if sec.startswith("pub") else \
+        "Private" if sec.startswith("priv") else ""
+    out["lost_reason"] = next((r for r in LOST_REASONS
+                               if r.lower() == out["lost_reason"].lower()),
+                              "")
+    if out["status"] != "Lost":        # a reason belongs to a lost bid
+        out["lost_reason"] = out["lost_note"] = ""
+    if isinstance(o.get("meeting"), dict):
+        m = {k: (parse_day(o["meeting"].get(k)) or _s(o["meeting"].get(k))
+                 if k == "date" else
+                 str(o["meeting"].get(k) or "").strip())
+             for k, _q in MEETING}
+        if any(m.values()):
+            out["meeting"] = m
     if not out["project"]:
         raise BoardError("Give the project a name.")
     for k in ("created", "decided_at"):
@@ -185,6 +217,8 @@ def save(o):
     o = clean(o)
     data = _read()
     items = [x for x in data["items"] if x.get("id") != o["id"]]
+    old_copy = next((dict(x) for x in data["items"]
+                     if x.get("id") == o["id"]), None)
     if len(items) == len(data["items"]):
         o.setdefault("created", _dt.datetime.now().isoformat(
             timespec="seconds"))
@@ -194,6 +228,12 @@ def save(o):
     items.append(o)
     data["items"] = items
     _write(data)
+    try:                    # Team Chat: a bid won or lost (chatpost.py)
+        from . import chatpost
+        if chatpost.active():
+            chatpost.on_bid(old_copy, o)
+    except Exception:                                     # noqa: BLE001
+        pass
     return o
 
 
@@ -203,7 +243,7 @@ def remove(oid):
     _write(data)
 
 
-def set_status(oid, status, amount=None):
+def set_status(oid, status, amount=None, lost_reason=None, lost_note=None):
     if status not in STATUSES:
         raise BoardError(f"Not a status: {status!r}.")
     o = get(oid)
@@ -212,6 +252,10 @@ def set_status(oid, status, amount=None):
     o["status"] = status
     if amount is not None:
         o["amount"] = amount
+    if lost_reason is not None:
+        o["lost_reason"] = lost_reason
+    if lost_note is not None:
+        o["lost_note"] = lost_note
     if status in ("Won", "Lost", "Declined"):
         o["decided_at"] = _dt.date.today().isoformat()
     return save(o)
@@ -490,6 +534,107 @@ def workload(items=None, today=None):
                                               r["estimator"].lower()))
 
 
+def state_of(o):
+    """The two-letter state in the location or the address, or ""."""
+    from . import dashboard
+    return dashboard.state_of(o.get("location"), o.get("address"))
+
+
+BY = (("gc", "GC"), ("sector", "Public / private"), ("trade", "Trade"),
+      ("state", "State"), ("estimator", "Estimator"),
+      ("month", "Bid month"), ("size", "Job size (our bid)"))
+
+
+def _group(o, by):
+    if by == "state":
+        return state_of(o)
+    if by == "month":
+        return o["due"][:7]
+    if by == "size":
+        if not o["amount"]:
+            return ""
+        from . import dashboard
+        return dashboard._band(float(o["amount"]), dashboard.SIZE_BANDS)[1]
+    return _s(o.get(by))
+
+
+def hit_rate(items=None, by="gc"):
+    """The board's own hit rate, grouped (BY): [{"label", "won", "lost",
+    "pending", "declined", "rate", "won_amount"}], then an "All bids"
+    row. The rate is won / (won + lost), the Dashboard's rule."""
+    if by not in dict(BY):
+        raise BoardError(f"Not a way to group: {by!r}.")
+    from decimal import Decimal
+    items = load() if items is None else items
+    groups, order = {}, []
+
+    def row(label):
+        return {"label": label, "won": 0, "lost": 0, "pending": 0,
+                "declined": 0, "won_amount": Decimal("0.00")}
+    total = row("All bids")
+    for o in items:
+        col = {"Won": "won", "Lost": "lost", "Submitted": "pending",
+               "Declined": "declined"}.get(o["status"])
+        if not col:
+            continue
+        label = _group(o, by) or "(not set)"
+        k = label.lower()
+        if k not in groups:
+            groups[k] = row(label)
+            order.append(k)
+        for r in (groups[k], total):
+            r[col] += 1
+            if col == "won" and o["amount"]:
+                r["won_amount"] += Decimal(o["amount"])
+    rows = [groups[k] for k in order]
+    if by == "month":
+        rows.sort(key=lambda r: r["label"])
+    elif by == "size":
+        from . import dashboard
+        bands = [b[1] for b in dashboard.SIZE_BANDS]
+        rows.sort(key=lambda r: bands.index(r["label"])
+                  if r["label"] in bands else 99)
+    else:
+        rows.sort(key=lambda r: (r["label"] == "(not set)",
+                                 -(r["won"] + r["lost"]),
+                                 r["label"].lower()))
+    if rows:
+        rows.append(total)
+    for r in rows:
+        r["rate"] = _rate(r["won"], r["lost"])
+        r["won_amount"] = str(r["won_amount"])
+    return rows
+
+
+def lost_reasons(items=None):
+    """Why we lost: [{"reason", "n", "pct", "amount"}] over the bids
+    marked Lost, most often first; "(no reason given)" last."""
+    from decimal import Decimal
+    by = {}
+    for o in (load() if items is None else items):
+        if o["status"] != "Lost":
+            continue
+        k = o.get("lost_reason") or "(no reason given)"
+        r = by.setdefault(k, {"reason": k, "n": 0, "amount": Decimal("0.00")})
+        r["n"] += 1
+        if o["amount"]:
+            r["amount"] += Decimal(o["amount"])
+    n = sum(r["n"] for r in by.values())
+    rows = sorted(by.values(), key=lambda r: (r["reason"].startswith("("),
+                                              -r["n"], r["reason"]))
+    for r in rows:
+        r["pct"] = round(1000.0 * r["n"] / n) / 10.0
+        r["amount"] = str(r["amount"])
+    return rows
+
+
+def meeting_text(o):
+    """The meeting notes as plain lines (for the proposal writer and the
+    clipboard), "" when there are none."""
+    m = (o or {}).get("meeting") or {}
+    return "\n".join(f"{q} {m[k]}" for k, q in MEETING if m.get(k))
+
+
 # ---------------------------------------------------------------- go/no-go
 GO_KEY = "bid_board_go"
 FACTORS = (("scope", "Scope fits what we do"),
@@ -644,6 +789,9 @@ def dashboard_jobs(items=None):
             continue
         out.append({"key": "bb:" + o["id"], "name": o["project"],
                     "gc": o["gc"], "estimator": o["estimator"],
+                    "sector": o["sector"], "trade": o["trade"],
+                    "state": state_of(o),
+                    "lost_reason": o["lost_reason"],
                     "bid_date": _dt.date.fromisoformat(o["due"])
                     if o["due"] else None,
                     "bid": Decimal(o["amount"]) if o["amount"] else None,

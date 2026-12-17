@@ -1,5 +1,5 @@
 """Auto Walls & Doors: take off a floor plan's walls and doors from its
-linework in one click (what Beam AI and Togal sell as AI takeoff, done
+linework in one click (AI takeoff, done
 here exactly, from the CAD vectors).
 
 Walls
@@ -34,7 +34,7 @@ Doors
   about 90 degrees are counted at the hinge, grouped by width
   ("Door 3'-0\"").
 
-Works best on vector PDFs (exported from CAD/Revit). On a scan the walls
+Works best on vector PDFs (exported from CAD/BIM). On a scan the walls
 are found in the picture instead (raster_segments): solid wall shapes
 are traced and their outlines paired the same way.
 """
@@ -856,7 +856,7 @@ def doors(page, ppu, unit="ft", min_w_ft=2.0, max_w_ft=4.0,
             sweep = abs((a1 - a0 + math.pi) % (2 * math.pi) - math.pi)
             arcs.append([cx, cy, r, sweep,
                          math.atan2(mid[1] - cy, mid[0] - cx)])
-        # Revit and many CAD exports draw a swing as a run of short straight
+        # BIM and many CAD exports draw a swing as a run of short straight
         # lines, not a curve (Aiken A-101/A-102: no door found at all)
         try:
             from .autotakeoff import _arc_fit, _bends, _line_chains

@@ -1,4 +1,4 @@
-"""Civil tab (HCSS-style): crews and production, equipment and labor
+"""Civil tab (the civil estimating vendor-style): crews and production, equipment and labor
 rates, owner's bid schedule, indirects, haul, versions, prevailing wages,
 time cards and production history."""
 import csv

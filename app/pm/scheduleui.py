@@ -264,8 +264,8 @@ class GanttChart(QWidget):
             p.drawText(QRectF(LEFT + 20, HEAD + 10, 600, 60),
                        Qt.TextWordWrap,
                        "No activities yet. Add one with + Activity, or "
-                       "import a schedule from Microsoft Project (XML) or "
-                       "Primavera P6 (XER).")
+                       "import a schedule from XML schedule or "
+                       "XER (XML or XER).")
 
     # ------------------------------------------------------------ mouse
     def _hit(self, pos):
@@ -420,11 +420,11 @@ class GanttPage(QWidget):
                     lambda: self.quality_check())
         m.addAction("Claim Package (PDF)…", lambda: self.claim_package())
         m.addSeparator()
-        m.addAction("Import from Microsoft Project (XML)…",
+        m.addAction("Import XML Schedule…",
                     lambda: self.import_file("xml"))
-        m.addAction("Import from Primavera P6 (XER)…",
+        m.addAction("Import from XER (XML or XER)…",
                     lambda: self.import_file("xer"))
-        m.addAction("Export to Microsoft Project (XML)…", self.export)
+        m.addAction("Export XML Schedule…", self.export)
         m.addSeparator()
         m.addAction("Set Baseline (save today's dates)", self.baseline)
         m.addAction("Holidays…", self.holidays)
@@ -543,15 +543,17 @@ class GanttPage(QWidget):
 
     def import_file(self, kind, path=None):
         if path is None:
-            filt = "Microsoft Project XML (*.xml)" if kind == "xml" else \
-                "Primavera P6 (*.xer)"
+            filt = {"xml": "XML schedule (*.xml);;"
+                           ".mpp schedule (*.mpp)",
+                    "xer": "XER (*.xml *.xer)",
+                    "xer": "XER (*.xer)"}.get(
+                kind, schedule.IMPORT_FILTER)
             path, _ = QFileDialog.getOpenFileName(self, "Import Schedule",
                                                   "", filt)
         if not path:
             return 0
         try:
-            n = (schedule.import_msproject if kind == "xml" else
-                 schedule.import_xer)(self.store, path)
+            n = schedule.import_any(self.store, path)
         except Exception as ex:
             QMessageBox.warning(self, "Import Schedule",
                                 f"Couldn't read that file: {ex}")
@@ -563,10 +565,10 @@ class GanttPage(QWidget):
     def export(self, path=None):
         path = path or self._save_path("Export Schedule",
                                        f"{self.store.name}.xml",
-                                       "Microsoft Project XML (*.xml)")
+                                       "XML schedule (*.xml)")
         if not path:
             return None
-        schedule.export_msproject(self.store, path)
+        schedule.export_xmlsched(self.store, path)
         self.center.toast(f"Exported {os.path.basename(path)}")
         return path
 

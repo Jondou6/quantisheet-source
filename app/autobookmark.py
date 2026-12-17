@@ -75,10 +75,17 @@ def find_links(doc, pages=None):
     rows = sheets.scan(doc, numbers=doc.page_count > 2)
     by_no = {_n(r["number"]): r["page"] for r in rows if r.get("number")}
     own = {r["page"]: _n(r["number"]) for r in rows}
-    words = {i: [tuple(w[:5]) for w in doc[i].get_text("words")] for i in range(doc.page_count)}
+    # each page's words when first needed - the pages searched and the
+    # sheets they point to - not every word of a 1,000-sheet set at once
+    # (Dec 12 audit C-1)
+    import functools
+
+    @functools.lru_cache(maxsize=64)
+    def words(i):
+        return [tuple(w[:5]) for w in doc[i].get_text("words")]
     out = []
     for p in (pages if pages is not None else range(doc.page_count)):
-        ws = words[p]
+        ws = words(p)
         used = set()
         for w in ws:
             t = w[4].upper()
@@ -100,7 +107,7 @@ def find_links(doc, pages=None):
                 continue
             used.add(key)
             if det:
-                spot = _detail_spot(words[dst], det, sn)
+                spot = _detail_spot(words(dst), det, sn)
                 conf = 0.9 if spot and spot[2] else 0.75 if spot else 0.55
                 out.append({"kind": "detail", "src_page": p, "rect": list(rect),
                             "detail": det, "sheet": sn, "dst_page": dst,

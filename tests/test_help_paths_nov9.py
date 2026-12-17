@@ -1,4 +1,4 @@
-"""Every "Tab > Command" the Help Center names is really there (Venice's
+"""Every "Tab > Command" the Help Center names is really there (the review's
 first review, #23: Help said "Estimate > Bid Form Workbook" when the
 command was on another tab). A path is right when the command is on that
 ribbon tab or in the menu of that name."""

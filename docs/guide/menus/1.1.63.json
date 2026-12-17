@@ -1903,14 +1903,14 @@
      "tip": "Export Quantities (CSV)"
     },
     {
-     "text": "Export to Sage 300 Job Cost (CSV)…",
+     "text": "Export to Job Cost (CSV)…",
      "keys": "",
      "tip": "Preview the rows, then save the import file and an undo (reversal) file next to it."
     },
     {
-     "text": "Export Budget to Procore (Excel)…",
+     "text": "Export Budget to GC Portal (Excel)…",
      "keys": "",
-     "tip": "Export Budget to Procore (Excel)"
+     "tip": "Export Budget to GC Portal (Excel)"
     },
     {
      "text": "Link Quantities to Excel…",
@@ -2538,9 +2538,9 @@
      "tip": "Local AI Models"
     },
     {
-     "text": "AI Connection (Local, Claude or Another AI)…",
+     "text": "AI Connection (Local, Cloud AI or Another AI)…",
      "keys": "",
-     "tip": "AI Connection (Local, Claude or Another AI)"
+     "tip": "AI Connection (Local, Cloud AI or Another AI)"
     },
     {
      "text": "RFI / Submittal Log",
@@ -4709,14 +4709,14 @@
      "tip": "Bid Board"
     },
     {
-     "label": "Sage 300",
-     "action": "Export to Sage 300 Job Cost (CSV)…",
-     "tip": "Export to Sage 300 Job Cost (CSV)\nPreview the rows, then save the import file and an undo (reversal) file next to it."
+     "label": "Job Cost",
+     "action": "Export to Job Cost (CSV)…",
+     "tip": "Export to Job Cost (CSV)\nPreview the rows, then save the import file and an undo (reversal) file next to it."
     },
     {
-     "label": "Procore",
-     "action": "Export Budget to Procore (Excel)…",
-     "tip": "Export Budget to Procore (Excel)"
+     "label": "GC Portal",
+     "action": "Export Budget to GC Portal (Excel)…",
+     "tip": "Export Budget to GC Portal (Excel)"
     }
    ],
    "Civil Takeoff": [

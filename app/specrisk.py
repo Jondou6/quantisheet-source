@@ -7,6 +7,8 @@ page and the words it was found in. (Retainage and notice terms are kept
 in Project > Contract Terms and are not repeated here.)"""
 import re
 
+from . import cite
+
 KINDS = {
     "bond": "Bonds",
     "ld": "Liquidated damages",
@@ -110,7 +112,10 @@ def scan_pages(pages, sections=None):
                 seen.add(key)
                 out.append({"kind": kind, "label": KINDS[kind],
                             "value": value, "section": sec, "page": pno,
-                            "quote": _snippet(text, m)})
+                            "quote": _snippet(text, m),
+                            # Dec 15: the whole sentence, cited
+                            "sentence": cite.quote(text, m.start(),
+                                                   m.end())})
     order = list(KINDS)
     return sorted(out, key=lambda r: (order.index(r["kind"]), r["page"]))
 
@@ -122,6 +127,17 @@ def scan(doc, progress=None):
         secs = specs.find_sections(doc)
     except Exception:                                     # noqa: BLE001
         secs = []
+    # Dec 15 (Textile Court): a section with no printed end is cut back
+    # where the next front-end document starts, as Bid Prep does - its
+    # "00 69 00 Contractor's Affidavit" ran on over 110 pages of the
+    # General and Supplementary Conditions. The shortest part names a
+    # page.
+    try:
+        from . import bidprep
+        lines = [specs._page_lines(pg) for pg in doc]
+        secs = bidprep._parts(secs, bidprep._docs(lines, secs, len(pages)))
+    except Exception:                                     # noqa: BLE001
+        pass
     return scan_pages(pages, secs)
 
 

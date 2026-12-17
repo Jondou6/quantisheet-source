@@ -1,5 +1,5 @@
 """Project schedule: critical path, Gantt and lookahead PDFs, and
-MS Project / Primavera P6 exchange.
+the scheduling program / XER exchange.
 
 Activities are records of the "activity" tool. Durations are in workdays
 (Monday to Friday, less the project's holidays: setting "holidays", a
@@ -358,7 +358,7 @@ def compute(store, data_date=None):
         row = dict(a)
         if n == 0 and es[i] > 0 and preds[i]:
             # a milestone after its predecessors falls on the day they
-            # finish (as in Project and P6), not the next morning
+            # finish (as in Project and XER), not the next morning
             es_d = ef_d = cal.date(es[i] - 1)
         else:
             es_d, ef_d = cal.date(es[i]), cal.date(max(es[i], efx[i] - 1))
@@ -701,7 +701,7 @@ def _hours(iso_dur):
     return float(d or 0) * 8 + float(h or 0) + float(mi or 0) / 60
 
 
-def msproject_holidays(root, ns=""):
+def xmlsched_holidays(root, ns=""):
     """The non-working days of a Project XML file's project calendar: its
     Exceptions (Project 2007 and later) or WeekDay entries with DayType 0
     (older files), as ISO dates. Ranges of more than 31 days are skipped
@@ -747,8 +747,8 @@ def msproject_holidays(root, ns=""):
     return sorted(out)
 
 
-def import_msproject(store, path):
-    """Read a Microsoft Project XML file (File > Save As > XML in
+def import_xmlsched(store, path):
+    """Read a XML schedule file (File > Save As > XML in
     Project). Summary tasks become the area of the tasks under them;
     Notes and Baseline 0 start / finish are kept when present. Returns the number of activities added or updated."""
     from .. import safexml                  # threat model T-007
@@ -763,9 +763,9 @@ def import_msproject(store, path):
         return x.text if x is not None and x.text is not None else ""
     tasks = root.find(ns + "Tasks")
     if tasks is None:
-        raise ValueError("This isn't a Microsoft Project XML file.")
+        raise ValueError("This isn't a XML schedule file.")
     if not store.setting("holidays"):       # the calendar's days off
-        hols = msproject_holidays(root, ns)
+        hols = xmlsched_holidays(root, ns)
         if hols:
             store.set_setting("holidays", hols)
     outline = {}
@@ -804,11 +804,11 @@ def import_msproject(store, path):
             "actual_finish": t(task, "ActualFinish")[:10],
             "milestone": t(task, "Milestone") == "1",
             "links": links})
-    return _merge(store, items, "msp")
+    return _merge(store, items, "xmlsched")
 
 
 def import_xer(store, path):
-    """Read a Primavera P6 .xer export (TASK and TASKPRED tables)."""
+    """Read a XER .xer export (TASK and TASKPRED tables)."""
     with open(path, encoding="cp1252", errors="replace") as f:
         lines = f.read().splitlines()
     tables, cur, fields = {}, None, []
@@ -847,7 +847,210 @@ def import_xer(store, path):
             "actual_finish": (tk.get("act_end_date") or "")[:10],
             "milestone": (tk.get("task_type") or "").endswith("Mile"),
             "links": preds.get(tk.get("task_id"), [])})
-    return _merge(store, items, "p6")
+    return _merge(store, items, "xer")
+
+
+# ---- XER XML, the XER file's calendar, and which file is which
+# (Dec 12: XER and the scheduling program schedules into the Gantt
+# scheduler). import_xmlsched / import_xer above are kept as they were
+# (tests/test_r39_characterize.py); these sit beside them.
+
+def _xml_ns(root):
+    return root.tag.split("}")[0] + "}" if root.tag.startswith("{") else ""
+
+
+def import_xerxml(store, path):
+    """Read a XER XML export (File > Export > XER PM XML,
+    the APIBusinessObjects file): activities with their WBS path as the
+    area, durations, starts, actual dates, percent complete, milestones
+    and relationships (type and lag), and the project calendar's
+    holidays. Importing an updated file again updates in place."""
+    from .. import safexml                  # threat model T-007
+    root = safexml.parse(path).getroot()
+    ns = _xml_ns(root)
+    if not root.tag.endswith("APIBusinessObjects"):
+        raise ValueError("This isn't a XER XML file.")
+
+    def t(el, name):
+        x = el.find(ns + name)
+        return x.text.strip() if x is not None and x.text else ""
+    projects = root.findall(ns + "Project")
+    if not projects:
+        raise ValueError("No project in this XER-style XML file.")
+    proj = projects[0]
+    scope = [proj, root]           # relationships may sit at either level
+    wbs = {}
+    for w in proj.iter(ns + "WBS"):
+        wbs[t(w, "ObjectId")] = (t(w, "Name") or t(w, "Code"),
+                                 t(w, "ParentObjectId"))
+
+    def wbs_path(oid):
+        names, seen = [], set()
+        while oid and oid in wbs and oid not in seen:
+            seen.add(oid)
+            name, oid = wbs[oid]
+            if name:
+                names.append(name)
+        return " / ".join(reversed(names))
+    preds = {}
+    for holder in scope:
+        for r in holder.findall(ns + "Relationship"):
+            typ = {"Finish to Start": "FS", "Start to Start": "SS",
+                   "Finish to Finish": "FF", "Start to Finish": "SF"}.get(
+                t(r, "Type"), "FS")
+            preds.setdefault(t(r, "SuccessorActivityObjectId"), []).append({
+                "uid": t(r, "PredecessorActivityObjectId"), "type": typ,
+                "lag": round(_num(t(r, "Lag")) / 8, 1) or ""})
+    items = []
+    for a in proj.findall(ns + "Activity"):
+        oid = t(a, "ObjectId")
+        name = t(a, "Name") or t(a, "Id")
+        if not oid or not name:
+            continue
+        hrs = _num(t(a, "PlannedDuration") or t(a, "AtCompletionDuration")
+                   or t(a, "RemainingDuration"))
+        typ = t(a, "Type")
+        pct = t(a, "PhysicalPercentComplete") or t(a, "PercentComplete") \
+            or t(a, "DurationPercentComplete")
+        pct = _num(pct)
+        if 0 < pct <= 1 and "." in (t(a, "PercentComplete") or ""):
+            pct *= 100              # XER-style XML writes 0.5 for 50%
+        start = (t(a, "ActualStartDate") or t(a, "StartDate") or
+                 t(a, "PlannedStartDate"))[:10]
+        items.append({
+            "uid": oid, "code": t(a, "Id"), "name": name,
+            "area": wbs_path(t(a, "WBSObjectId")),
+            "duration": round(hrs / 8, 1), "start": start,
+            "percent": str(round(pct)),
+            "actual_start": t(a, "ActualStartDate")[:10],
+            "actual_finish": t(a, "ActualFinishDate")[:10],
+            "milestone": "Milestone" in typ,
+            "notes": t(a, "Notes") if a.find(ns + "Notes") is not None
+            else "",
+            "links": preds.get(oid, [])})
+    if not items:
+        raise ValueError("No activities in this XER-style XML file.")
+    if not store.setting("holidays"):
+        hols = xerxml_holidays(root, ns, t(proj, "ActivityDefaultCalendarObjectId"))
+        if hols:
+            store.set_setting("holidays", hols)
+    return _merge(store, items, "xer")
+
+
+def xerxml_holidays(root, ns="", want=""):
+    """Holidays of a XER-style XML file's project calendar (else its default
+    calendar): HolidayOrException days with no working time."""
+    cals = root.findall(ns + "Calendar")
+    if not cals:
+        return []
+    cal = None
+    for c in cals:
+        oid = c.find(ns + "ObjectId")
+        dflt = c.find(ns + "IsDefault")
+        if want and oid is not None and (oid.text or "").strip() == want:
+            cal = c
+            break
+        if cal is None and dflt is not None and \
+                (dflt.text or "").strip().lower() == "true":
+            cal = c
+    cal = cal if cal is not None else cals[0]
+    out = set()
+    for h in cal.iter(ns + "HolidayOrException"):
+        d = h.find(ns + "Date")
+        work = [w for w in h.iter(ns + "WorkTime")
+                if (w.findtext(ns + "Start") or w.findtext(ns + "Finish"))]
+        if d is not None and d.text and not work:
+            day = _d(d.text)
+            if day:
+                out.add(day.isoformat())
+    return sorted(out)
+
+
+def xer_holidays(path):
+    """Holidays of an XER file's calendar - the one most activities use
+    (CALENDAR.clndr_data: "(d|45658)()" is a day with no work)."""
+    try:
+        with open(path, encoding="cp1252", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    tables, cur, fields = {}, None, []
+    for ln in lines:
+        parts = ln.split("\t")
+        if parts[0] == "%T":
+            cur = parts[1] if len(parts) > 1 else None
+            if cur:
+                tables[cur] = []
+        elif parts[0] == "%F":
+            fields = parts[1:]
+        elif parts[0] == "%R" and cur:
+            tables[cur].append(dict(zip(fields, parts[1:])))
+    cals = {c.get("clndr_id"): c for c in tables.get("CALENDAR", [])}
+    if not cals:
+        return []
+    use = {}
+    for tk in tables.get("TASK", []):
+        k = tk.get("clndr_id")
+        use[k] = use.get(k, 0) + 1
+    cid = max(use, key=use.get) if use else None
+    cal = cals.get(cid) or next((c for c in cals.values()
+                                 if c.get("default_flag") == "Y"),
+                                next(iter(cals.values())))
+    data = cal.get("clndr_data") or ""
+    out = set()
+    base = _dt.date(1899, 12, 30)
+    for m in re.finditer(r"\(d\|(\d{5})\)\s*\(\s*\)", data):
+        out.add((base + _dt.timedelta(days=int(m.group(1)))).isoformat())
+    return sorted(out)
+
+
+MPP_HELP = ("That is a scheduling program .mpp file, Project's own format, "
+            "which only the scheduling program can read. In Project, choose "
+            "File > Save As and pick XML Format (*.xml), then import that "
+            "file here - it carries the same tasks, links, dates and "
+            "calendar.")
+
+
+def kind_of(path):
+    """"xmlsched", "xerxml", "xer" or "mpp" for a schedule file (by what is in
+    it, not only its name)."""
+    with open(path, "rb") as f:
+        head = f.read(4096)
+    if head[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" or \
+            str(path).lower().endswith((".mpp", ".mpt")):
+        return "mpp"
+    if head.startswith(b"ERMHDR") or str(path).lower().endswith(".xer"):
+        return "xer"
+    text = head.decode("utf-8", "replace")
+    if "APIBusinessObjects" in text:
+        return "xerxml"
+    return "xmlsched"
+
+
+def import_any(store, path):
+    """Import a schedule file of any kind QuantiSheet reads: an XML
+    schedule, XER XML or XER. An .mpp file is refused with
+    how to save it as XML."""
+    kind = kind_of(path)
+    if kind == "mpp":
+        raise ValueError(MPP_HELP)
+    if kind == "xer":
+        n = import_xer(store, path)
+        if not store.setting("holidays"):
+            hols = xer_holidays(path)
+            if hols:
+                store.set_setting("holidays", hols)
+                update_dates(store)
+        return n
+    if kind == "xerxml":
+        return import_xerxml(store, path)
+    return import_xmlsched(store, path)
+
+
+IMPORT_FILTER = ("Schedules (*.xml *.xer *.mpp);;"
+                 "XML schedule (*.xml);;"
+                 "XER XML (*.xml);;XER (*.xer);;"
+                 ".mpp schedule (*.mpp)")
 
 
 def _merge(store, items, src):
@@ -896,8 +1099,8 @@ def _merge(store, items, src):
     return n
 
 
-def export_msproject(store, path):
-    """Microsoft Project XML (opens in Project; P6 imports it too). Tasks
+def export_xmlsched(store, path):
+    """XML schedule (opens in Project; XER imports it too). Tasks
     in outline order with OutlineLevel / OutlineNumber (the summary rows
     as summary tasks), Notes, Baseline 0 for baselined activities, and
     one project calendar - Monday to Friday, 8-12
@@ -1005,7 +1208,7 @@ def export_msproject(store, path):
         # Baseline 0 (Project's "Baseline"): after PredecessorLink /
         # ExtendedAttribute in the Task sequence; inside it Number comes
         # first, then Interim, Start, Finish, Duration, DurationFormat (the
-        # order as remembered from mspdi_pj12.xsd, not checked against it).
+        # order as remembered from xmlsched_di_pj12.xsd, not checked against it).
         bs, bf = _d(r.get("baseline_start")), _d(r.get("baseline_finish"))
         if bs and bf and bf >= bs:
             days = 0 if r["milestone"] and not summ else \

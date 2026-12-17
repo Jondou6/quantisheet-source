@@ -6,7 +6,14 @@ tags, closeout handover and a dispatch board. They sit on Equipment &
 Service Records and the customer quote. Each tool is its own module and
 window.
 
-Nothing in this package makes a network call. Nothing in this package
+Dec 12 adds the Dispatch Calendar (drag and drop, routes), Technician
+Day (GPS clock-in, checklists), Reminders & Reviews and Online Booking &
+Payments.
+
+Nothing in this package makes a network call except net.py, and that
+only for the opt-in features a person turns on and presses (address
+lookup on OpenStreetMap, the text service texts, the card processor pay links). Nothing in this
+package
 imports Back Office. Company names and logos come from proposal.company()
 at print time.
 

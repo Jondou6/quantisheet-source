@@ -412,6 +412,15 @@ class EstimatingDashboard(QDialog):
         split.addWidget(self.hit_bars)
         split.setSizes([700, 460])
         v.addWidget(split, 1)
+        # Dec 11: why we lost (the reason kept with a lost bid on the
+        # Bid Board, or a project's "lost_reason" setting)
+        self.lost_label = QLabel("")
+        v.addWidget(self.lost_label)
+        self.lost_table = self._table()
+        self.lost_table.setMaximumHeight(170)
+        self.lost_table.itemSelectionChanged.connect(
+            lambda: self._drill_rows(self._picked(self.lost_table)))
+        v.addWidget(self.lost_table)
         self.tabs.addTab(w, "Hit Rate")
 
     def _build_margin_tab(self):
@@ -620,6 +629,15 @@ class EstimatingDashboard(QDialog):
                      g["no_bid"], _p(g["rate"]), _m(g["won_amount"]),
                      _m(g["decided_amount"]), _p(g["dollar_rate"])]
                     for g in rows], rows)
+        lost = self.report.get("lost_reasons") or []
+        self.lost_label.setText(
+            "Why we lost" if lost else
+            "Why we lost: nothing yet. Mark a bid Lost on the Bid Board "
+            "and pick the reason.")
+        self.lost_table.setVisible(bool(lost))
+        self._fill(self.lost_table, ["Reason", "Lost", "Share", "Our bids $"],
+                   [[g["reason"], g["n"], _p(g["pct"]), _m(g["amount"])]
+                    for g in lost], lost)
         self.hit_bars.set_rows([(g["label"], g["rate"], None, None, False)
                                 for g in rows],
                                "Record bid results (Won / Lost) to see the "

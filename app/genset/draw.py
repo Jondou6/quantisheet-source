@@ -87,7 +87,7 @@ def text(page, x, y, s, size=10, bold=False, color=INK, align="left",
 
 def fit(s, size, bold=False, max_w=None, min_size=7):
     """(text, size) that fits max_w points: shrink the type down to
-    min_size, then cut the end with an ellipsis (Venice M-4: a long project
+    min_size, then cut the end with an ellipsis (review M-4: a long project
     name ran off the title block)."""
     s = s or ""
     if not max_w:

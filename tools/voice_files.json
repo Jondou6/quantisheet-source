@@ -1,0 +1,9 @@
+{
+ "_about": "Lily, Read Aloud's own British voice (app/readaloud_lily.py). tools/fetch_voice.py downloads these, each checked against its sha256. The model is Kokoro 82M 1.0 (Apache-2.0, https://huggingface.co/hexgrad/Kokoro-82M) in its 8-bit ONNX form from the kokoro-onnx project's release (MIT); Lily's own numbers (voice bf_lily, 510 x 1 x 256 float32) are app/data/voice/lily.npy in the repository.",
+ "model": {
+  "name": "kokoro-v1.0.int8.onnx",
+  "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx",
+  "sha256": "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb",
+  "bytes": 92361271
+ }
+}

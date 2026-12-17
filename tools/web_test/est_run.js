@@ -93,7 +93,13 @@ const srv = http.createServer((q, r) => {
   const tot = await page.textContent('#qsEst .tot');
   const msg2 = await page.textContent('#qsEst .msg');
   say(/Price saved/.test(msg2) && tot.replace(/[^0-9.]/g, '') === '125.00', 'a unit cost prices the walls: total ' + tot + ' (' + msg2 + ')');
-  // exports
+  // exports. With no company saved, Proposal opens Create Proposal at Your
+  // Company instead of downloading (buyer test, Dec 16); then it downloads
+  await page.click('#qsEst [data-x=proposal]');
+  const askedCo = await page.waitForSelector('#qsCalc[data-dialog=proposal]', { timeout: 60000 }).then(() => true, () => false);
+  say(askedCo, 'Proposal with no company saved opens Create Proposal first');
+  await page.evaluate(() => { const c = document.getElementById('qsCalc'); if (c) c.remove(); });
+  await page.evaluate(() => window.QSPy.call('company_set', { company: { name: 'Made-up Builders' } }));
   for (const [k, suffix] of [['estimate', ' - Estimate.xlsx'], ['assemblies', ' - Assemblies.xlsx'], ['proposal', ' - Proposal.pdf']]) {
     const dl = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('#qsEst [data-x=' + k + ']')])
       .then((x) => x[0]).catch(() => null);
@@ -105,7 +111,7 @@ const srv = http.createServer((q, r) => {
   await page.fill('#qsEst .add [name=qty]', '2');
   await page.fill('#qsEst .add [name=unit]', 'ea');
   await page.fill('#qsEst .add [name=cost]', '450');
-  say(!(await page.$('#qsEst [data-x=heavybid]')), 'no HeavyBid export on the web (desktop only, Jon Dec 2)');
+  say(!(await page.$('#qsEst [data-x=civilest]')), 'no Civil Estimating export on the web (desktop only, Jon Dec 2)');
   await page.click('#qsEst [data-x=addline]');
   await page.waitForFunction(() => /Line added|didn.t work/.test(document.querySelector('#qsEst .msg').textContent), null, { timeout: 60000 }).catch(() => {});
   const tot3 = await page.textContent('#qsEst .tot');

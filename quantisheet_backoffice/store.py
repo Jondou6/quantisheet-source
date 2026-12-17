@@ -149,7 +149,7 @@ TABLES = {
     # P1-18..P1-21 ledger
     "accounts": "number TEXT UNIQUE, name TEXT, type TEXT, subtype TEXT,"
                 " parent_id INTEGER, active INTEGER DEFAULT 1,"
-                " qb_name TEXT, sage_gl TEXT, description TEXT,"
+                " qb_name TEXT, jobcost_gl TEXT, description TEXT,"
                 " system INTEGER DEFAULT 0",
     "posting_defaults": "key TEXT UNIQUE, account_id INTEGER",
     "cost_code_accounts": "cost_code TEXT UNIQUE, account_id INTEGER",
@@ -402,7 +402,34 @@ class DB:
         self.after_insert = None
         self._create()
 
+    def _rename_legacy(self):
+        """Tables, columns and values a company file made before Dec 12
+        has under other programs' names, renamed in place (the old names
+        are in extnames.py)."""
+        from . import extnames
+        tables = {r[0] for r in self.conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'")}
+
+        def cols(t):
+            return {r[1] for r in self.conn.execute(f"PRAGMA table_info({t})")}
+        for old, new in extnames.LEGACY_DB_TABLES.items():
+            if old in tables and new not in tables:
+                self.conn.execute(f"ALTER TABLE {old} RENAME TO {new}")
+                tables.add(new)
+        for (t, old), new in extnames.LEGACY_DB_COLUMNS.items():
+            if t in tables and old in cols(t) and new not in cols(t):
+                self.conn.execute(
+                    f"ALTER TABLE {t} RENAME COLUMN {old} TO {new}")
+        for (t, c, old), new in extnames.LEGACY_DB_VALUES.items():
+            if t in tables and c in cols(t):
+                try:
+                    self.conn.execute(f"UPDATE {t} SET {c} = ? WHERE {c} = ?",
+                                      (new, old))
+                except sqlite3.DatabaseError:    # a locked (posted) row
+                    pass
+
     def _create(self):
+        self._rename_legacy()
         for name, cols in TABLES.items():
             self.conn.execute(f"CREATE TABLE IF NOT EXISTS {name} ({STD}, {cols})")
         for name, cols in ADDED_COLUMNS.items():

@@ -7,6 +7,7 @@ import json
 import os
 
 from app import help_111, helpcenter
+from rival_names import NAMES
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -65,8 +66,8 @@ def test_stated_topics_are_on_a_page():
 
 
 def test_new_help_names_no_competing_products():
-    banned = ("Bluebeam", "Adobe", "PlanSwift", "On-Screen Takeoff",
-              "Excel", "AutoCAD", "DocuSign")
+    banned = (*NAMES, "the template program",
+              "Excel", "AutoCAD", "the signature service")
     for rel in ("app/help_111.py",):
         text = open(os.path.join(ROOT, rel), encoding="utf-8").read()
         for word in banned:

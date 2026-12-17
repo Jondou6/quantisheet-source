@@ -1,6 +1,5 @@
-"""Things other programs can read: the PDF-standard scale (Acrobat,
-Bluebeam), aerial-page markups for Google Earth / GIS, and the clean-up
-proof's script checks. Ideas from Venice's Oct 19 review."""
+"""Things other programs can read: the PDF-standard scale, aerial-page markups for Google Earth / GIS, and the clean-up
+proof's script checks. Ideas from the Oct 19 review."""
 import io
 import json
 import math
@@ -9,7 +8,7 @@ import os
 import fitz
 import pytest
 
-from app import acrobat2, aerial, annotate, geoexport, pdfmeasure
+from app import pdfcore2, aerial, annotate, geoexport, pdfmeasure
 
 
 def test_scale_is_written_the_standard_way_too():
@@ -82,10 +81,10 @@ def test_clean_up_proof_checks_page_scripts_and_xfa():
     p = d.new_page()
     p.insert_text((72, 72), "SHEET A-101")
     d.xref_set_key(p.xref, "AA", "<</O<</S/JavaScript/JS(app.alert(1))>>>>")
-    rows = {i: st for st, i, _d in acrobat2.verify_clean(d)}
+    rows = {i: st for st, i, _d in pdfcore2.verify_clean(d)}
     assert rows["Scripts (JavaScript, open/close actions)"] == "FAIL"
-    acrobat2.sanitize(d)              # page scripts go in the normal pass
-    rows = {i: st for st, i, _d in acrobat2.verify_clean(d)}
+    pdfcore2.sanitize(d)              # page scripts go in the normal pass
+    rows = {i: st for st, i, _d in pdfcore2.verify_clean(d)}
     assert rows["Scripts (JavaScript, open/close actions)"] == "PASS"
     assert rows["XFA form data (can hold scripts)"] == "PASS"
 
@@ -94,7 +93,7 @@ def test_job_data_is_not_reported_as_an_attachment():
     d = fitz.open()
     d.new_page()
     annotate.apply_op(d, annotate.new_op("set_scale", 0, ppu=18.0))
-    acrobat2.sanitize(d)
-    rows = {i: st for st, i, _d in acrobat2.verify_clean(d)}
+    pdfcore2.sanitize(d)
+    rows = {i: st for st, i, _d in pdfcore2.verify_clean(d)}
     assert rows["Attached files"] == "PASS"
     assert annotate.read_scales(d)[0]["ppu"] == 18.0     # scale kept

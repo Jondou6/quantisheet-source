@@ -204,11 +204,11 @@ def test_recurring_vendor_same_amount_is_not_a_duplicate(office):
 
 def test_prn_refusal_says_how_to_print_to_pdf(tmp_path):
     import pytest
-    from quantisheet_backoffice.r111 import sagejc
+    from quantisheet_backoffice.r111 import jcreport
     p = tmp_path / "report.PRN"
     p.write_text("x")
-    with pytest.raises(sagejc.SageError, match="Print to PDF"):
-        sagejc.read_pdf(str(p))
+    with pytest.raises(jcreport.JobCostReportError, match="Print to PDF"):
+        jcreport.read_pdf(str(p))
 
 
 def test_retire_old_keys_after_a_rotation(office, tmp_path, qapp):

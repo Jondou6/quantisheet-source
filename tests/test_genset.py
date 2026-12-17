@@ -16,7 +16,7 @@ try:
 except Exception:                                             # noqa: BLE001
     HAVE_MODULOR = False
 # without Modulor the set tests FAIL, so a green suite always means the
-# set was really built (Grok M11); set QUANTISHEET_ALLOW_NO_MODULOR=1 to skip
+# set was really built (review M11); set QUANTISHEET_ALLOW_NO_MODULOR=1 to skip
 needs_modulor = pytest.mark.skipif(
     not HAVE_MODULOR and os.environ.get("QUANTISHEET_ALLOW_NO_MODULOR") == "1",
     reason="Modulor not installed (allowed by QUANTISHEET_ALLOW_NO_MODULOR)")
@@ -103,7 +103,7 @@ def test_dialog_values_and_default_name(qapp):
     d.close()
 
 
-# ---- Venice review of 0.12.14 -------------------------------------------
+# ---- review of 0.12.14 -------------------------------------------
 def test_8000_sf_commercial_fits_inside_120_by_80():          # M-3
     for text in ("8000 sf office, new", "8000 sf retail store, new"):
         p = _plan(text)
@@ -175,7 +175,7 @@ def test_long_names_stay_inside_the_title_block(tmp_path):     # M-4, M-5
     assert not os.path.exists(out[:-4] + ".genset.json.tmp")
 
 
-# ---- Grok review of 0.12.14 -------------------------------------------
+# ---- review of 0.12.14 -------------------------------------------
 def test_dialog_leaves_type_to_the_brief(qapp):                    # S1
     from app.genset import build
     from app.genset_ui import GenerateSetDialog
@@ -283,11 +283,11 @@ def test_cli_refusal_is_a_message_not_a_traceback(tmp_path, capsys):  # N7
     assert rc == 2 and "8,000 SF" in capsys.readouterr().err
 
 
-# ---- Venice review of 0.12.15 -------------------------------------------
+# ---- review of 0.12.15 -------------------------------------------
 @pytest.mark.parametrize("ratio", [None, 1.0, 1.3, 2.2, 3.0])
 @pytest.mark.parametrize("sf", [400, 500, 624, 1200, 3000])
 def test_any_shape_keeps_a_bedroom_bath_windows_and_no_gaps(sf, ratio):
-    """Venice M1 (a square 400 SF house lost its bed and bath), M2 (a
+    """review M1 (a square 400 SF house lost its bed and bath), M2 (a
     narrow bedroom got no window) and M3 (an empty row left a gap)."""
     p = layout.make_plan({"building_type": "single_family", "gross_sf": sf,
                           "beds": 1, "baths": 1, "ratio": ratio})
@@ -336,7 +336,7 @@ def test_self_check_is_on_the_cover(tmp_path):
 
 @needs_modulor
 def test_the_plan_is_saved_for_cad_too(tmp_path):
-    """Venice, Oct 19: a DXF of the floor plan beside the set."""
+    """review, Oct 19: a DXF of the floor plan beside the set."""
     import ezdxf
     from app import genset_ui
     out = str(tmp_path / "cad.pdf")
@@ -345,12 +345,12 @@ def test_the_plan_is_saved_for_cad_too(tmp_path):
     assert res["dxf"] and os.path.isfile(res["dxf"])
     doc = ezdxf.readfile(res["dxf"])
     assert doc.header["$INSUNITS"] == 2                  # feet
-    msp = doc.modelspace()
+    xmlsched = doc.modelspace()
     side = json.load(open(res["sidecar"]))
     doors = sum(o["kind"] == "door" for o in side["openings"])
-    assert len(msp.query('ARC[layer=="A-DOOR"]')) == doors
-    assert len(msp.query('LWPOLYLINE[layer=="A-WALL"]')) >= 1
-    names = {e.dxf.text for e in msp.query('TEXT[layer=="A-AREA-IDEN"]')}
+    assert len(xmlsched.query('ARC[layer=="A-DOOR"]')) == doors
+    assert len(xmlsched.query('LWPOLYLINE[layer=="A-WALL"]')) >= 1
+    names = {e.dxf.text for e in xmlsched.query('TEXT[layer=="A-AREA-IDEN"]')}
     assert {r["name"] for r in side["rooms"]} <= names
     assert not any("m2" in t or "m²" in t for t in names)
 
@@ -734,7 +734,7 @@ def test_porch_and_deck_set(tmp_path):
     doc.close()
 
 
-# ---- Fable review (Oct 19) ---------------------------------------------
+# ---- review (Oct 19) ---------------------------------------------
 def test_review_setbacks_need_a_unit_or_a_comma():                   # M4
     f = brief.parse("1800 sf house, setbacks per zoning, back 2 bedrooms "
                     "front 1 bedroom, 2 bath", use_ai=False)
@@ -988,7 +988,7 @@ def test_deep_house_keeps_deck_back_door_and_lit_rooms():
 
 
 def test_venice_review_fixes():
-    """0.12.24, verified findings from the Venice review."""
+    """0.12.24, verified findings from the review."""
     from app.genset import audit, build, layout, model, outdoor, quantities
     # S1: three garage walls are 2 x width + depth
     for cars in (1, 2, 3):

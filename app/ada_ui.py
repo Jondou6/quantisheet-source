@@ -481,7 +481,7 @@ class CheckerTab(QWidget):
                 if self.apply is not None:
                     # an op: undoable, and shared in live collaboration
                     # only an explicit False is a refusal; a hook that
-                    # returns nothing isn't (Venice, Nov 9 - N10). The
+                    # returns nothing isn't (review, Nov 9 - N10). The
                     # summary is rebuilt above on every run, so the line
                     # appears once, never piling up.
                     if self.apply(p) is False:

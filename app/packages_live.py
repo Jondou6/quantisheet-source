@@ -2,11 +2,14 @@
 developer keys, Package Tracker shows each package's status, latest scan
 and delivery date in the list - no web page needed.
 
-Keys live only on this computer, in the data folder (carrier_keys.json,
-never in the repository). A carrier with no key keeps working as before:
-Track opens its own page. Lookups only happen when someone clicks Check
-Status, never in the background; nothing but the tracking number is sent,
-straight to that carrier.
+Keys live only on this computer, encrypted like the other saved keys
+(secretstore: Windows DPAPI, the Mac Keychain or the Linux Secret
+Service; Dec 12 audit S-3). An older version's plain carrier_keys.json in
+the data folder is moved in there and deleted the first time it is read.
+A carrier with no key keeps working as before: Track opens its own page.
+Lookups only happen when someone clicks Check Status, never in the
+background; nothing but the tracking number is sent, straight to that
+carrier.
 
 Carriers and what they need (Package Tracker > Carrier Keys):
   UPS   client_id, client_secret            (Tracking API, OAuth)
@@ -49,24 +52,55 @@ def keys_path():
     return os.path.join(settings.DIR, "carrier_keys.json")
 
 
-def load_keys():
+SECRET = "carrier_keys"
+
+
+def _old_file_keys():
+    """An older version's plain carrier_keys.json, or None."""
     try:
         with open(keys_path(), encoding="utf-8") as f:
             d = json.load(f)
         return d if isinstance(d, dict) else {}
+    except FileNotFoundError:
+        return None
     except (OSError, ValueError):
         return {}
 
 
+def _drop_old_file():
+    try:
+        os.remove(keys_path())            # never left as plain text
+    except FileNotFoundError:
+        pass
+    except OSError:
+        from . import safeio
+        safeio.make_private(keys_path())
+
+
+def load_keys():
+    from . import secretstore
+    old = _old_file_keys()
+    if old:
+        save_keys(old)                    # into secretstore, file deleted
+    elif old is not None:
+        _drop_old_file()                  # empty or unreadable: just go
+    raw = secretstore.get_secret(SECRET)
+    try:
+        d = json.loads(raw) if raw else {}
+    except ValueError:
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
 def save_keys(keys):
-    from . import safeio
+    from . import secretstore
     clean = {}
     for c, fields in FIELDS.items():
         k = {f: str((keys.get(c) or {}).get(f, "")).strip() for f in fields}
         if all(k.values()):
             clean[c] = k
-    os.makedirs(os.path.dirname(keys_path()), exist_ok=True)
-    safeio.atomic_write(keys_path(), json.dumps(clean, indent=1))
+    secretstore.set_secret(SECRET, json.dumps(clean) if clean else "")
+    _drop_old_file()
     _tokens.clear()
     return clean
 

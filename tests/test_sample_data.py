@@ -8,6 +8,7 @@ import re
 import pymupdf
 
 from cryptography.fernet import Fernet
+from rival_names import PATTERN  # noqa: E402
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -19,7 +20,6 @@ EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 MONEY = re.compile(r"^[\d,]+\.\d{2}-?\*?$")
 JOB_NO = re.compile(r"^\d{2}-[A-Z]-\d{3}$")
 CODE = re.compile(r"\b\d{2}-\d{3}\b")
-BANNED = ("rsmeans", "bluebeam", "planswift", "xactimate", "accubid")
 
 
 def _read(name):
@@ -180,7 +180,4 @@ def test_samples_have_no_real_looking_contact_data():
         assert match.group(0).startswith("555-01"), match.group(0)
     for match in EMAIL.finditer(text):
         assert match.group(0).endswith("@example.com"), match.group(0)
-    low = text.lower()
-    for word in BANNED:
-        assert word not in low
-    assert re.search(r"\bsage\b", low) is None
+    assert PATTERN.search(text) is None, PATTERN.search(text)

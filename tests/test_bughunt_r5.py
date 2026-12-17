@@ -1,4 +1,4 @@
-"""Grok's bug hunt round 5 (Oct 18): each fix with its acceptance check."""
+"""Bug hunt round 5 (Oct 18): each fix with its acceptance check."""
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

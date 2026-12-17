@@ -1,9 +1,9 @@
 """Password protection and splitting for QuantiSheet on the web (Dec 8,
-the Acrobat gap plan, item 2): the desktop's own Password Protect
-(acrobat.save_protected: AES-256, an open password, a permissions
+the PDF tools plan, item 2): the desktop's own Password Protect
+(pdfcore.save_protected: AES-256, an open password, a permissions
 password, allow printing / copying / editing), Remove Security, Split
 Document (every N pages, at each top-level bookmark, or by page ranges)
-and Extract (acrobat2.split, page_ops.extract_pages), run in the browser
+and Extract (pdfcore2.split, page_ops.extract_pages), run in the browser
 by web-protect.js through web-py.js. Same code as the desktop, nothing
 uploaded.
 
@@ -20,12 +20,22 @@ permissions (owner) password. Splitting a protected file needs Remove
 Security first, so a part is never quietly saved without a password the
 original had.
 
+The one exception (Dec 10, the owner's decision): a PDF that opens
+without a password but whose owner restricted changes. The web editor
+can't write edits into it, so the edits go into a new, unlocked
+marked-up copy (unlock_marked_copy) after the page asks; the file
+itself is never changed. A PDF that needs a password to open is never
+saved unlocked this way.
+
     security_info {path, password?}       is it protected, how, what is
                                           allowed; its pages and top-level
                                           bookmarks
     protect      {path, out, open_password, owner_password, allow_print,
                   allow_copy, allow_edit, password?}
     unprotect    {path, out, password}
+    unlock_marked_copy {path, out}         an owner-restricted PDF (no
+                                          password to open), unlocked, for
+                                          the editor's marked-up copy
     split_parts  {path, out_dir, every? | by_bookmarks? | ranges?, base,
                   zip_path?}                    one PDF per part (and a .zip)
     extract_part {path, out, pages}        the pages, in one PDF
@@ -39,7 +49,7 @@ import zipfile
 
 import fitz
 
-from . import acrobat, acrobat2, page_ops, safeio
+from . import pdfcore, pdfcore2, page_ops, safeio
 
 # the permission bits (PDF 32000-1, table 22; PyMuPDF's names)
 _PRINT = getattr(fitz, "PDF_PERM_PRINT", 1 << 2)
@@ -154,7 +164,7 @@ def protect(path, out, open_password="", owner_password="", allow_print=True,
         if rights not in ("none", "owner"):
             raise ValueError(NEED_OWNER)
         pages = doc.page_count
-        acrobat.save_protected(doc, out, open_password=open_password,
+        pdfcore.save_protected(doc, out, open_password=open_password,
                                owner_password=owner_password,
                                allow_print=bool(allow_print),
                                allow_copy=bool(allow_copy),
@@ -176,7 +186,7 @@ def unprotect(path, out, password=""):
         if rights != "owner":
             raise ValueError(NEED_OWNER)
         pages = doc.page_count
-        acrobat.save_unprotected(doc, out)
+        pdfcore.save_unprotected(doc, out)
     finally:
         doc.close()
     d = fitz.open(out)
@@ -193,6 +203,41 @@ def unprotect(path, out, password=""):
         raise ValueError("The unlocked copy didn't check out, so it wasn't "
                          "saved.")
     return {"out": out, "pages": pages}
+
+
+def unlock_marked_copy(path, out):
+    """The bytes the web editor writes a marked-up copy from: `path`
+    without its owner's restrictions. Only for a PDF anyone can open
+    (no open password): one that needs a password is refused, so a
+    confidential file is never saved without its password."""
+    doc = fitz.open(path)
+    try:
+        if doc.needs_pass:
+            raise ValueError(
+                "This PDF needs a password to open, so a marked-up copy "
+                "without the password isn't made. Use Password & Split > "
+                "Remove Security with its permissions password first.")
+        if not safeio.is_encrypted(doc):
+            raise ValueError("This PDF isn't protected.")
+        pages = doc.page_count
+        allowed = _allowed(doc.permissions)
+        pdfcore.save_unprotected(doc, out)
+    finally:
+        doc.close()
+    d = fitz.open(out)
+    try:
+        ok = not safeio.is_encrypted(d) and not d.needs_pass and \
+            d.page_count == pages
+    finally:
+        d.close()
+    if not ok:
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+        raise ValueError("The unlocked copy didn't check out, so it wasn't "
+                         "saved.")
+    return {"out": out, "pages": pages, "allowed": allowed}
 
 
 def parse_pages(text, n):
@@ -254,7 +299,7 @@ def split_parts(path, out_dir, every=None, by_bookmarks=False, ranges=None,
         given = parse_pages(ranges, n) if ranges is not None else None
         for f in os.listdir(out_dir) if os.path.isdir(out_dir) else ():
             os.remove(os.path.join(out_dir, f))    # last time's parts
-        paths = acrobat2.split(doc, out_dir, every=every,
+        paths = pdfcore2.split(doc, out_dir, every=every,
                                by_bookmarks=bool(by_bookmarks),
                                base=base or "document", ranges=given)
         # the ranges again, as split made them, for the screen and the check
@@ -371,5 +416,6 @@ def extract_picked(path, out, picks):
 
 
 CALLS = {"security_info": security_info, "protect": protect,
-         "unprotect": unprotect, "split_parts": split_parts,
+         "unprotect": unprotect, "unlock_marked_copy": unlock_marked_copy,
+         "split_parts": split_parts,
          "extract_part": extract_part, "extract_picked": extract_picked}

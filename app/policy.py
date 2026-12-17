@@ -21,6 +21,8 @@ import os
 import threading
 from urllib.parse import urlparse
 
+from . import extnames
+
 log = logging.getLogger(__name__)
 KEY = r"SOFTWARE\Policies\QuantiSheet"
 
@@ -40,9 +42,10 @@ SETTINGS = {
                         "C:\\ProgramData\\QuantiSheet\\relay\\"
                         "relay-token.txt)"),
     "DisableAI": (bool, "Turn off the local AI features"),
-    "AIHost": (str, "Ollama address (default http://localhost:11434)"),
+    "AIHost": (str, "Local AI runtime address (default "
+                     "http://localhost:11434)"),
     "DisableCloudAI": (bool, "No online AI service with a user's own "
-                             "key - Claude or any other (Review > AI "
+                             "key - Cloud AI or any other (Review > AI "
                              "Connection): the AI features stay on the "
                              "local model"),
     "OfflineMode": (bool, "No internet use at all (every item below)"),
@@ -50,8 +53,17 @@ SETTINGS = {
                             "layers (USGS, Census, FEMA, USFWS)"),
     "DisableWeather": (bool, "No weather for daily logs (Open-Meteo)"),
     "DisableRateLookup": (bool, "No labor-rate downloads (BLS)"),
-    "DisableDocuSign": (bool, "No DocuSign signature requests"),
+    "DisableSignatureService": (bool, "No signature-service requests"),
     "DisableDropbox": (bool, "No Dropbox open and save (dropbox.com)"),
+    "DisableGCPortal": (bool, "No GC Portal Link (sending RFIs, pay "
+                             "applications and bids into GC Portal) and "
+                             "no GC Portal Sign-In and Sync"),
+    "DisableTeamChat": (bool, "No Team Chat (posting job updates to a "
+                              "team chat "
+                              "channel)"),
+    "DisableModelCloud": (bool, "No Model Cloud Link (sending RFIs, "
+                                   "submittal packages, pay applications "
+                                   "and bids into Model Cloud)"),
     "DisableUpdateCheck": (bool, "No daily update check: the team copy's "
                                  "check for a newer version, and the "
                                  "Microsoft Store copy's reminder when the "
@@ -59,9 +71,10 @@ SETTINGS = {
     "DisablePackageStatus": (bool, "No live package status from the "
                                    "carriers (Package Tracker > Check "
                                    "Status)"),
-    "DisableErrorReports": (bool, "No automatic error reports (team copy; "
-                                  "Help > Send Error Reports "
-                                  "Automatically)"),
+    "DisableErrorReports": (bool, "No automatic error reports (Help > "
+                                  "Send Error Reports Automatically)"),
+    "DisableUsageStats": (bool, "No anonymous usage statistics (Help > "
+                                "Share Anonymous Usage Statistics)"),
     "DontAddPrinter": (bool, "Don't add the \"QuantiSheet\" printer "
                              "automatically when QuantiSheet starts (IT adds "
                              "it with the setup, or not at all)"),
@@ -82,8 +95,6 @@ SETTINGS = {
                                  "save"),
     "DisableQuantiLink": (bool, "No Send with QuantiLink (the office's "
                                 "QuantiLink file-sharing server)"),
-    "DisableProcore": (bool, "No live Procore link (Project Center > "
-                             "Procore Sign-In and Sync)"),
     "DisableAccountingLinks": (bool, "No live accounting and supplier "
                                      "links (Project Center > Accounting "
                                      "Link; Estimating Tools > Live "
@@ -132,7 +143,7 @@ NETWORK = {
     # Live Collaboration > Share with people outside the office: only when
     # someone clicks it (collab/invite.py); off with OfflineMode
     "review": (None, ["review.quantisheet.com"]),
-    "docusign": ("DisableDocuSign", ["*.docusign.net"]),
+    "esignsvc": ("DisableSignatureService", extnames.ESIGN_HOSTS),
     "dropbox": ("DisableDropbox", ["www.dropbox.com", "api.dropboxapi.com",
                                    "content.dropboxapi.com"]),
     # only after the company sets its own app ID and a user signs in and
@@ -141,34 +152,38 @@ NETWORK = {
         "login.microsoftonline.com", "graph.microsoft.com",
         "*.sharepoint.com", "*.1drv.com", "accounts.google.com",
         "oauth2.googleapis.com", "www.googleapis.com"]),
+    # GC Portal Link: only after a user signs in, only when they click Send
+    # (gcportal.py ENVS); GC Portal Sign-In and Sync reads RFIs and
+    # Submittals with the same sign-in, writes nothing (gcportal_live.py)
+    "gcportal": ("DisableGCPortal", extnames.GC_PORTAL_HOSTS),
+    # Team Chat (chatpost.py): only after a user pastes a channel's
+    # incoming webhook, and only the updates that channel asked for
+    "teamchat": ("DisableTeamChat", extnames.CHAT_HOSTS),
+    # Model Cloud Link: only after a user signs in, only when they click
+    # Send (mcloud.py; the upload goes to the Model Cloud's file storage on AWS)
+    "mcloud": ("DisableModelCloud", extnames.MODEL_CLOUD_HOSTS),
     # Send with QuantiLink: only the office's own server, only when
     # someone clicks Send (quantilink.py)
     "quantilink": ("DisableQuantiLink", ["the QuantiLink server "
                                          "(QuantiLinkURL)"]),
-    # only after a user types their company's own Procore app keys and
-    # signs in; reads RFIs and Submittals, writes nothing (procore_api.py)
-    "procore": ("DisableProcore", ["login.procore.com", "api.procore.com",
-                                   "login-sandbox.procore.com",
-                                   "sandbox.procore.com"]),
     # only after a user types their company's own keys or sign-in for
     # that service; reads job costs, item costs and supplier prices,
-    # writes nothing (acct_qbo.py, acct_acumatica.py, supplier_abc.py).
-    # Reading Sage 300 CRE on the PC (acct_sage300.py) uses no internet.
-    "accounting": ("DisableAccountingLinks", [
-        "appcenter.intuit.com", "oauth.platform.intuit.com",
-        "quickbooks.api.intuit.com", "sandbox-quickbooks.api.intuit.com",
+    # writes nothing (acct_books.py, acct_xero.py, acct_acumatica.py,
+    # supplier_abc.py). A Gusto payroll report is a file (acct_gusto.py).
+    # Reading the job cost program on the PC (acct_jobcost.py) uses no
+    # internet.
+    "accounting": ("DisableAccountingLinks", extnames.BOOKS_HOSTS + [
+        "login.xero.com", "identity.xero.com", "api.xero.com",
         "auth.partners.abcsupply.com", "partners.abcsupply.com",
         "sandbox.auth.partners.abcsupply.com", "partners-sb.abcsupply.com",
         "the company's own Acumatica site"]),
     "ai": ("DisableAI", ["localhost:11434 (or AIHost)"]),
-    # only when a user turns on Claude or another AI service with their
+    # only when a user turns on Cloud AI or another AI service with their
     # own key (off by default; app/ai/cloud.py, app/ai/compat.py). An AI
     # program on the PC itself (localhost) counts as "ai", not this.
-    "cloudai": ("DisableCloudAI", ["api.anthropic.com",
-                                   "the AI service the user picks, e.g. "
-                                   "api.x.ai, api.openai.com, "
-                                   "generativelanguage.googleapis.com, "
-                                   "openrouter.ai"]),
+    "cloudai": ("DisableCloudAI", [extnames.CLOUD_AI_HOST,
+                                   "the AI service the user picks, e.g. " +
+                                   ", ".join(extnames.preset_hosts())]),
     # Package Tracker > Check Status (packages_live.HOSTS), only with a
     # carrier's keys and only when someone clicks it
     "packages": ("DisablePackageStatus", ["onlinetools.ups.com",
@@ -177,9 +192,15 @@ NETWORK = {
     # team copy only (updatecheck.py; must equal its MANIFEST_HOSTS |
     # DOWNLOAD_HOSTS - tests/test_updatecheck.py)
     "update": ("DisableUpdateCheck", [_update_host()]),
-    # team copy only, and only when a tester turned it on
-    # (errorreports.py REPORT_HOST - tests/test_errorreports.py)
-    "errorreports": ("DisableErrorReports", ["reports.quantisheet.com"]),
+    # only once the person left it on (the first-start notice or the Help
+    # menu): Sentry from every installed copy, and the team copy's own
+    # receiver (errorreports.py REPORT_HOST, SENTRY_HOST -
+    # tests/test_errorreports.py)
+    "errorreports": ("DisableErrorReports", [
+        "reports.quantisheet.com", "o4512614465404928.ingest.us.sentry.io"]),
+    # only once the person left it on: command names and versions, no
+    # files or words (usagestats.py POSTHOG_HOST)
+    "usagestats": ("DisableUsageStats", ["us.i.posthog.com"]),
 }
 
 _cache = None
@@ -215,7 +236,7 @@ def _from_registry():
 # settings that unlock something for the user: only Group Policy (the
 # registry, which users can't write) may set them - never policy.json,
 # which a user could create on a PC where IT hasn't made the folder
-# (Fable review S1)
+# (review S1)
 REGISTRY_ONLY = {"LicenseKey", "AcceptAgreement", "SkipEmailSignIn"}
 
 
@@ -358,6 +379,9 @@ def _load():
                      k)
             continue
         raw.setdefault(k, v)
+    for old, new in extnames.LEGACY_POLICIES.items():   # pre-Dec 12 names
+        if old in raw:
+            raw.setdefault(new, raw.pop(old))
     out = {}
     for k, v in raw.items():
         if k in SETTINGS:
@@ -403,7 +427,7 @@ def masked():
     out = {}
     for k, v in all_set().items():
         if k in ("LicenseKey", "RelayToken", "QuantiLinkKey") and v:
-            out[k] = "(set)"          # nothing of it (Venice review S5)
+            out[k] = "(set)"          # nothing of it (review S5)
         else:
             out[k] = v
     return out

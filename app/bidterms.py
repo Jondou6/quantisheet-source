@@ -11,6 +11,8 @@ with the page it was found on so it can be checked:
 """
 import re
 
+from . import cite
+
 # Project Spec Analysis (Nov 20, Jon): his nine questions first, in his
 # order, then the other bid terms
 ANALYSIS = (("project_name", "1. Project name"),
@@ -119,10 +121,26 @@ _WAGE = re.compile(r"\b(prevailing\s+wage\w*|davis[\s-]+bacon|wage\s+"
 _LD = re.compile(r"\bliquidated\s+damages\b", re.I)
 _PREBID = re.compile(r"\b(mandatory|non[\s-]*mandatory|optional)\b[^.;]{0,30}?"
                      r"\bpre[\s-]*(?:bid|proposal)\b", re.I)
+_PREBID_NONE = re.compile(
+    r"\bpre[\s-]*(?:bid|proposal)\s+(?:conference|meeting)s?\b[^.;]{0,40}?"
+    r"\b(?:will|shall)\s+not\s+be\s+(?:conducted|held|scheduled)\b|"
+    r"\bno\s+pre[\s-]*(?:bid|proposal)\s+(?:conference|meeting)s?\b|"
+    r"\b(?:will|shall)\s+be\s+no\s+pre[\s-]*(?:bid|proposal)\b", re.I)
 _GOAL = re.compile(r"\b(DBE|MBE|WBE|SBE|SLBE|M/WBE|MWBE|DBE/MBE|HUB)\b"
                    r"[^.;]{0,100}?" + _PCT, re.I)
 _RET = re.compile(r"\b(?:retain(?:age|ed|ing)?|retention)\b[^.;]{0,100}?" +
                   _PCT, re.I)
+_RET_PAY = re.compile(r"\bpay(?:ment|ments|able|s|ing)?\b|\bpaid\b|"
+                      r"\bwithh[eo]ld|\bprogress\b|\bearned\b|"
+                      r"\bapplications?\b|\bcontract\s+(?:sum|price|amount)"
+                      r"\b|\bretainage\b|\bestimates?\b|\binvoices?\b",
+                      re.I)
+_RET_NOT = re.compile(r"\bretaining\s+walls?\b|\bdensity\b|\bcompact\w*|"
+                      r"\bproctor\b|\bmoisture\b|\bsoils?\b|\bsieve\b|"
+                      r"\bpassing\b|\baggregate\b|\bstrength\b", re.I)
+_BLANK = re.compile(r"\[\s*(?:day|date|time|insert|location|place|name|"
+                    r"address|amount|number|month|year|enter)\b[^\]]{0,40}\]",
+                    re.I)
 _TIME = re.compile(r"\b(?:substantial(?:ly)?\s+complet\w*|final(?:ly)?\s+"
                    r"complet\w*|complete[ds]?|contract\s+time)\b[^.;]{0,100}?\(?\b(\d{2,4})\)?\s*(?:\(\d+\)\s*)?"
                    r"(?:consecutive\s+)?(?:calendar|working)\s+days\b", re.I)
@@ -156,10 +174,20 @@ def find(doc, pages=None, extra=False):
             continue
 
         def put(key, value, m):
+            if key in found:
+                return False
+            sent = cite.quote(t, m.start(), m.end())
+            if _BLANK.search(sent):
+                return False      # the template's own blank ("held on
+                                  # [day, date] at [time]"): another
+                                  # page may state it (chief, Dec 15)
             if key not in found:
                 found[key] = {"key": key, "label": LABEL[key],
                               "value": value, "page": p,
-                              "text": _snip(t, m)}
+                              "text": _snip(t, m),
+                              # Dec 15: the whole sentence, cited
+                              "sentence": cite.quote(t, m.start(),
+                                                     m.end())}
         for rx in _BOND:
             m = rx.search(t)
             if m:
@@ -178,7 +206,17 @@ def find(doc, pages=None, extra=False):
         m = _LD.search(t)
         if m:
             put("liquidated", "stated - read the terms", m)
-        m = _PREBID.search(t)
+        # "A pre-bid conference will not be conducted": the book's
+        # choice. EJCDC prints every option (4.02 non-mandatory, 4.03
+        # mandatory) and the one chosen wins over the ones left in
+        # (chief, Textile Court p7 / p13)
+        m = _PREBID_NONE.search(t)
+        if m and not str(found.get("prebid", {}).get("value", "")
+                         ).startswith("none"):
+            old = found.pop("prebid", None)
+            if put("prebid", "none (not held)", m) is False and old:
+                found["prebid"] = old
+        m = None if "prebid" in found else _PREBID.search(t)
         if m:
             kind = re.sub(r"[\s-]+", "-", m.group(1).lower())
             d = _DATE.search(t, m.end(), m.end() + 160)
@@ -250,9 +288,15 @@ def find(doc, pages=None, extra=False):
         m = _GOAL.search(t)
         if m:
             put("goals", f"{m.group(1).upper()} {float(m.group(2)):g}%", m)
-        m = _RET.search(t)
-        if m:
-            put("retainage", f"{float(m.group(1)):g}%", m)
+        for m in _RET.finditer(t):
+            s0, e0 = cite.sentence(t, m.start(), m.end())
+            sent = t[s0:e0]
+            # money held back from payments - never "compacted to 95
+            # percent of the maximum dry density" behind a retaining wall
+            # (chief, Textile Court p241, Dec 15)
+            if _RET_PAY.search(sent) and not _RET_NOT.search(sent):
+                put("retainage", f"{float(m.group(1)):g}%", m)
+                break
         m = _TIME.search(t)
         if m:
             put("contract_time", f"{int(m.group(1))} days", m)

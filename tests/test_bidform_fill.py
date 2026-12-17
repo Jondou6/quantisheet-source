@@ -339,13 +339,13 @@ def test_ai_only_when_the_lines_dont_line_up(tmp_path):
     assert asked == []
 
 
-class _FakeOllama(BaseHTTPRequestHandler):
-    """A stand-in for the local AI on this computer (Ollama's own API)."""
+class _FakeLocalRuntime(BaseHTTPRequestHandler):
+    """A stand-in for the local AI on this computer (the local AI runtime's own API)."""
     seen = []
 
     def do_POST(self):                                    # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        _FakeOllama.seen.append(body)
+        _FakeLocalRuntime.seen.append(body)
         reply = {"response": json.dumps({"pairs": [[f"S{k}", f"F{k}"] for k
                                                    in range(len(ITEMS))]})}
         data = json.dumps(reply).encode()
@@ -361,25 +361,25 @@ class _FakeOllama(BaseHTTPRequestHandler):
 
 def test_through_the_local_ai_connection(tmp_path, monkeypatch):
     """The real local-AI path (app/ai/review.py: this computer only, no
-    proxy) to an Ollama-shaped server on localhost."""
+    proxy) to an local AI runtime-shaped server on localhost."""
     from app.ai import cloud, review
-    srv = HTTPServer(("127.0.0.1", 0), _FakeOllama)
+    srv = HTTPServer(("127.0.0.1", 0), _FakeLocalRuntime)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         monkeypatch.setattr(review, "HOST",
                             f"http://127.0.0.1:{srv.server_port}")
         monkeypatch.setattr(cloud, "enabled", lambda: False)
-        monkeypatch.setattr(review._ollama, "__defaults__",
+        monkeypatch.setattr(review._localrt, "__defaults__",
                             (review.MODEL, review.HOST, False))
         words = [(n, "Line " + chr(75 + k) + " work", q, u, p)
                  for k, (n, _d, q, u, p) in enumerate(ITEMS)]
         pdf = make_form(tmp_path / "f.pdf", items=words)
         sheet = make_sheet(tmp_path / "b.xlsx", extra=[
             ("B-08", "Bond Premium", 1, "LS", 9000)])
-        _FakeOllama.seen.clear()
+        _FakeLocalRuntime.seen.clear()
         res = BF.run(pdf, sheet, str(tmp_path / "o.pdf"), ai=BF.local_ai())
-        assert len(_FakeOllama.seen) == 1
-        assert _FakeOllama.seen[0]["format"] == "json"
+        assert len(_FakeLocalRuntime.seen) == 1
+        assert _FakeLocalRuntime.seen[0]["format"] == "json"
         assert res["check"]["total_pdf"] == TOTAL
     finally:
         srv.shutdown()
@@ -491,7 +491,7 @@ def test_ai_box_says_where_the_text_goes(monkeypatch):
     assert BF.ai_words() == ("Local AI", "Nothing leaves this PC.")
     monkeypatch.setattr(cloud, "enabled", lambda: True)
     name, note = BF.ai_words()
-    assert name == "Claude" and "over the internet" in note
+    assert name == "Cloud AI" and "over the internet" in note
 
 
 def test_parse_pages():
@@ -524,9 +524,9 @@ def test_web_calls(tmp_path):
 
 
 def test_ai_helper_goes_to_the_picked_ai_not_the_local_one(monkeypatch):
-    # Chief, Dec 7 (read from the code): with Claude picked, does the bid
+    # Chief, Dec 7 (read from the code): with Cloud AI picked, does the bid
     # form's AI helper still call the local AI? It goes through
-    # review._ollama, which hands the prompt to the picked AI.
+    # review._localrt, which hands the prompt to the picked AI.
     from app.ai import cloud, review
     sent = []
     monkeypatch.setattr(cloud, "enabled", lambda: True)

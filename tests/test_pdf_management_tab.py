@@ -7,6 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from app import quickaccess as QA                              # noqa: E402
 from test_gui import win, qapp                                 # noqa: E402,F401
+from rival_names import LOWER
 
 TAB = "PDF Management"
 
@@ -75,7 +76,7 @@ def test_every_pdf_tool_has_a_button(win):
 def test_no_other_product_named_on_the_tab(win):
     text = " ".join(_actions(win)).lower() + " " + " ".join(
         win.ribbon.pages[TAB].groups).lower() + " " + TAB.lower()
-    for word in ("adobe", "acrobat", "bluebeam"):
+    for word in LOWER:
         assert word not in text
 
 

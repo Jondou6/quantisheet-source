@@ -1,10 +1,10 @@
 // QuantiSheet on the web - the iPad layout (700 to 1199 px wide, or up
 // to 1366 px on a touch screen: an iPad upright or on its side).
 //
-// Laid out the way Adobe Acrobat lays out an iPad, with QuantiSheet's own
+// Laid out for an iPad, with QuantiSheet's own
 // tools, names and takeoff workflow:
-//   * one row along the top: the thumbnails button where Acrobat has its
-//     home button, then the website's tools as plain words, in the
+//   * one row along the top: the thumbnails button on the left,
+//     then the website's tools as plain words, in the
 //     website's order (Open, Edit, Save PDF, Fill & Sign, Takeoff,
 //     Estimate, Service, Bid Tools); search, save and the >> menu small
 //     at the right
@@ -30,7 +30,7 @@
   // the top row's words, in the website's toolbar order
   const MENUS = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
                  "qsWebEstimate", "qsWebService", "qsWebBid"];
-  const SHAPES = ["rect", "ellipse", "line", "arrow"];
+  const SHAPES = ["rect", "ellipse", "line", "arrow", "cloud", "callout", "note"];
   // PDF.js's own tools that the rail carries (its Text is QuantiSheet's)
   const PDFJS = [["editorInkButton", "Draw", 15, "editorInkParamsToolbar", "Draw with a finger"],
                  ["editorHighlightButton", "Highlight", 9, "editorHighlightParamsToolbar",
@@ -69,7 +69,7 @@
       // (not the >> menu's rows: at 44 px wide their names were cut to
       // "Pri", "Pre Mo"... on Roger's iPad, Dec 7)
       T + "#toolbarContainer .toolbarButton:not(.labeled){height:44px!important;width:44px;min-width:44px}" +
-      // the words: plain text, no boxes (as Acrobat's Edit, Export, Fill & Sign)
+      // the words: plain text, no boxes (Edit, Export, Fill & Sign)
       T + "#toolbarViewerRight>button{height:44px!important;padding:0 10px!important;margin:0!important;" +
       "border:0!important;border-radius:8px!important;background:transparent!important;" +
       "color:#1d2b29!important;font:500 16px system-ui,-apple-system,sans-serif!important;" +
@@ -151,6 +151,7 @@
       T + "#qsTabOpts .qsShapes button{height:44px!important;width:52px;padding:0!important;" +
       "border:1px solid #9fb3b0!important;border-radius:8px!important;background:#fff!important;" +
       "color:#1d2b29!important;font:20px system-ui,sans-serif!important}" +
+      T + "#qsTabOpts .qsShapes button[data-edit=cloud]," + T + "#qsTabOpts .qsShapes button[data-edit=callout]," + T + "#qsTabOpts .qsShapes button[data-edit=note]{width:auto;min-width:52px;padding:0 9px!important;font-size:15px!important}" +
       T + "#qsTabOpts .qsShapes button.on{background:#0e6a60!important;color:#fff!important;border-color:#0e6a60!important}" +
       T + "#qsTabOpts select," + T + "#qsTabOpts input{height:44px!important;font-size:16px!important;box-sizing:border-box}" +
       T + "#qsTabOpts input[type=number]{width:72px!important}" +
@@ -209,6 +210,9 @@
       TOUCH + "#editorStampAddImage{min-height:44px}" +
       // ---- the takeoff column, on the right as on the website
       "html body.qsTablet #qsTakeoffPanel:not(.qsLow){top:var(--qsTabTop,52px)!important}" +
+      // Fill & Sign's bar sits under the top row: the column starts below
+      // it, not under it (chief's buyer test, Dec 16)
+      "html body.qsTablet.qsSigning #qsTakeoffPanel:not(.qsLow){top:var(--qsSignB,104px)!important}" +
       T + "#qsTakeoffPanel button{min-height:44px!important;min-width:44px;font-size:15px!important;" +
       "padding:0 12px!important;margin:3px 4px 3px 0!important;box-sizing:border-box}" +
       T + "#qsTakeoffPanel select," + T + "#qsTakeoffPanel input:not([type=checkbox]):not([type=radio])" +
@@ -296,7 +300,7 @@
     for (const id of ["qsEditDelete", "qsEditUndo", "qsEditRedo", "qsEditJob", "qsEditPages", "qsEditFindRedact"]) label(document.getElementById(id), ICON[id]);
     if (!document.getElementById("qsTabShapes")) {
       const at = rail.querySelector(".qsSep");
-      const sh = el("button", "qsTabShapes", "Shapes", "Rectangle, ellipse, line, arrow", shapes);
+      const sh = el("button", "qsTabShapes", "Shapes", "Rectangle, ellipse, line, arrow, cloud, callout, note", shapes);
       label(sh, ICON.shapes);
       rail.insertBefore(sh, at);
       made.push(sh);

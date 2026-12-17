@@ -1,21 +1,21 @@
-"""A schedule printed to PDF -> neutral rows (Jon's examples: Primavera P6
-layouts and MS Project Gantt printouts).
+"""A schedule printed to PDF -> neutral rows (Jon's examples: XER
+layouts and the scheduling program Gantt printouts).
 
 Subs often send their update as a PDF printout only. Read-only, our own
 code: the activity table is read from the page's words by its column
 headings, never from the Gantt bars.
 
-P6 layout   Activity ID | Activity Name | Original Duration | Remaining
+XER layout   Activity ID | Activity Name | Original Duration | Remaining
             Duration | Start | Finish  ("16-Jun-25 A" = actual, "*" =
             constraint; "Data Date: 09-Dec-25" in the footer)
 MSP layout  ID | Task Name | Duration ("10 days") | Start | Finish
             ("Mon 6/2/25"); no actual dates or status date in a printout
 
-Rows without an activity ID (P6 WBS bands) and MS Project summary tasks
+Rows without an activity ID (XER WBS bands) and the scheduling program summary tasks
 (the next row is indented further) are skipped. Percent complete isn't
 printed: it is worked out from the original and remaining durations and
 said so in a warning. Matching: the activity ID as a task code / activity
-number; unmatched rows map once ("p6:<ID>" / "msp:id<ID>")."""
+number; unmatched rows map once ("xer:<ID>" / "xmlsched:id<ID>")."""
 import datetime as _dt
 import os
 import re
@@ -25,7 +25,7 @@ from . import common
 _MONTHS = {m: i for i, m in enumerate(
     ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
      "nov", "dec"), 1)}
-_P6_DATE = re.compile(r"^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})(\*)?$")
+_XER_DATE = re.compile(r"^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})(\*)?$")
 _MSP_DATE = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{2,4})$")
 _DAYNAME = re.compile(r"^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$", re.I)
 _DATA_DATE = re.compile(r"Data\s+Date:?\s*(\d{1,2}-[A-Za-z]{3}-\d{2,4})",
@@ -39,8 +39,8 @@ def _year(y):
     return y + 2000 if y < 100 else y
 
 
-def p6_date(text):
-    m = _P6_DATE.match(text or "")
+def xer_date(text):
+    m = _XER_DATE.match(text or "")
     if not m or m.group(2).lower() not in _MONTHS:
         return None
     try:
@@ -50,7 +50,7 @@ def p6_date(text):
         return None
 
 
-def msp_date(text):
+def xmlsched_date(text):
     m = _MSP_DATE.match(text or "")
     if not m:
         return None
@@ -112,7 +112,7 @@ def _header(lines):
             elif t == "finish" and "finish" not in x:
                 x["finish"] = ws[i][0]
         if {"id", "name", "orig", "start", "finish"} <= set(x):
-            return ("p6" if "rem" in x else "msp"), x, _y
+            return ("xer" if "rem" in x else "xmlsched"), x, _y
     return None, {}, None
 
 
@@ -136,7 +136,7 @@ def read_pages(pages_words):
         for _y, ws in lines:
             m = _DATA_DATE.search(" ".join(str(w[4]) for w in ws))
             if m and out["data_date"] is None:
-                out["data_date"] = p6_date(m.group(1))
+                out["data_date"] = xer_date(m.group(1))
         layout, cols, hy = _header(lines)
         if layout is None:
             continue
@@ -162,7 +162,7 @@ def read_pages(pages_words):
                 toks = [str(w[4]) for w in cells.get(c, [])]
                 d, act = None, False
                 for t in toks:
-                    d = d or (p6_date(t) if layout == "p6" else msp_date(t))
+                    d = d or (xer_date(t) if layout == "xer" else xmlsched_date(t))
                     if t == "A":
                         act = True
                 dates[c] = (d, act)
@@ -177,7 +177,7 @@ def read_pages(pages_words):
                 out["title"] = name
             orig = " ".join(str(w[4]) for w in cells.get("orig", []))
             rem = " ".join(str(w[4]) for w in cells.get("rem", []))
-            # an activity has its ID alone in the ID column; a P6 WBS
+            # an activity has its ID alone in the ID column; a XER WBS
             # band ("00100 - Owner Supplied Materials") fills it with text
             rid = ids[0] if len(ids) == 1 and _ID.match(ids[0]) else None
             row = {"id": rid, "name": name, "orig": _num(orig),
@@ -202,14 +202,14 @@ def read_pages(pages_words):
 
 
 def activities(parsed):
-    """The rows that are activities: an ID, and (MS Project) not a summary
+    """The rows that are activities: an ID, and (the scheduling program) not a summary
     task - the row after it is indented further."""
     rows = parsed["rows"]
     keep = []
     for i, r in enumerate(rows):
         if not r["id"]:
-            continue                             # P6 WBS band
-        if parsed["layout"] == "msp" and i + 1 < len(rows):
+            continue                             # XER WBS band
+        if parsed["layout"] == "xmlsched" and i + 1 < len(rows):
             nx = rows[i + 1]
             if r["indent"] is not None and nx["indent"] is not None and \
                     nx["indent"] > r["indent"] + 3 and nx["page"] == r["page"]:
@@ -257,7 +257,7 @@ def read(store, path, company, now=None):
                                         "in this PDF (no Activity ID / Task "
                                         "Name, Start and Finish headings). "
                                         "A scanned printout can't be read - "
-                                        "ask for an MS Project XML, P6 XER or "
+                                        "ask for an XML schedule, XER or "
                                         "the update template."))
         return out
     acts = activities(parsed)
@@ -271,7 +271,7 @@ def read(store, path, company, now=None):
         return out
     status = parsed["data_date"].isoformat() if parsed["data_date"] else ""
     dd = common.data_date(store, status, out, now)
-    pre = "p6:" if parsed["layout"] == "p6" else "msp:id"
+    pre = "xer:" if parsed["layout"] == "xer" else "xmlsched:id"
     est = 0
     items = []
     for k, r in enumerate(acts, 1):
@@ -286,7 +286,7 @@ def read(store, path, company, now=None):
             v["percent"] = max(0, min(99, round(
                 (r["orig"] - r["rem"]) / r["orig"] * 100)))
             est += 1
-        elif parsed["layout"] == "p6" and r["orig"] is not None:
+        elif parsed["layout"] == "xer" and r["orig"] is not None:
             v["percent"] = 0
         items.append({"ref": f"{pre}{r['id']}",
                       "ids": [("task code", r["id"])], "ext": None,
@@ -297,9 +297,9 @@ def read(store, path, company, now=None):
             "file", f"A PDF printout has no % complete: for {est} started "
             "activit(y/ies) it is worked out from the original and "
             "remaining durations - check it."))
-    if parsed["layout"] == "msp":
+    if parsed["layout"] == "xmlsched":
         out["warnings"].append(common.err(
-            "file", "An MS Project printout shows no actual dates or % "
+            "file", "An scheduling program printout shows no actual dates or % "
             "complete; only durations and dates were read."))
     out["warnings"].append(common.err(
         "file", "Read from a PDF printout: logic links aren't printed, so "

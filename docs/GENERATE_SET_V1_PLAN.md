@@ -1,5 +1,5 @@
 ---
-title: "QuantiSheet — Generate Set v1 Build Plan (for Claude)"
+title: "QuantiSheet — Generate Set v1 Build Plan (for Cloud AI)"
 subtitle: "Brief or sketch → coordinated starter CD set (PDF). Jon, Oct 19 2026. Target: QuantiSheet 0.12.11. Modulor is the v1 drafting kernel."
 ---
 
@@ -7,18 +7,18 @@ subtitle: "Brief or sketch → coordinated starter CD set (PDF). Jon, Oct 19 202
 
 Build **File › Generate Set…** as a new `app/genset/` package that turns a brief and/or one sketch into a JSON building plan. **Modulor** (`github.com/bcllcc/modulor`, MIT, v1.0.0rc3) is the **v1 drafting kernel**: it builds the 3D model and exports DXF/SVG for the floor plan and elevations. PyMuPDF composites those drawings onto ARCH D sheets, draws the title block, schedules, notes, cover, disclaimer, and — because Modulor has no vertical section op — the building section sheet from plan JSON. The app opens the finished PDF in the viewer with page scales already set.
 
-I ran the Modulor spike on the box (Oct 19 2026). It works for a 20×40 ft room (DXF → QuantiSheet `dxf.to_pdf` cleanly). The three gaps (m² labels, no vertical section, bare elevation outlines) are **v1 workarounds Claude must implement**, not reasons to skip Modulor. Jon locked Modulor in for v1 on Oct 19. Estimated effort for Claude is **about 28–32 hours** of focused work in 10 steps (0–9). Step 0 is a hard gate: install Modulor on Windows, re-run the spike, confirm the win_amd64 manifold3d wheel. If Modulor fails on Windows, **STOP and report** — do not silently switch to a full PyMuPDF fallback.
+I ran the Modulor spike on the box (Oct 19 2026). It works for a 20×40 ft room (DXF → QuantiSheet `dxf.to_pdf` cleanly). The three gaps (m² labels, no vertical section, bare elevation outlines) are **v1 workarounds Cloud AI must implement**, not reasons to skip Modulor. Jon locked Modulor in for v1 on Oct 19. Estimated effort for Cloud AI is **about 28–32 hours** of focused work in 10 steps (0–9). Step 0 is a hard gate: install Modulor on Windows, re-run the spike, confirm the win_amd64 manifold3d wheel. If Modulor fails on Windows, **STOP and report** — do not silently switch to a full PyMuPDF fallback.
 
 > **Liability rule that applies to everything below:** every sheet, the PDF metadata and the dialog say **FOR REVIEW — NOT FOR SEALING**. There is no stamp or seal feature. The LLM never places geometry.
 
 # Facts (verified on the box, Oct 19 2026, 11:00 AM EDT)
 
-- **Codebase.** QuantiSheet source under `/workspace/r7/src` (box mirror). Live Windows install is separate — Claude builds against Jon's Windows tree and ships as **0.12.11**. `app/main_window.py` is 5,111 lines, and the File menu is built in `_build_menus()` (line 372).
+- **Codebase.** QuantiSheet source under `/workspace/r7/src` (box mirror). Live Windows install is separate — Cloud AI builds against Jon's Windows tree and ships as **0.12.11**. `app/main_window.py` is 5,111 lines, and the File menu is built in `_build_menus()` (line 372).
 - **Opening files.** `MainWindow.open_path(path)` (line 2482) opens a PDF into a tab.
 - **Existing pattern to copy.** `new_from_form(self, choice=None)` (line 4708) shows how to build an action that tests can drive without a dialog, by injecting `choice`.
 - **All Tools.** `app/simple_menu.py` builds All Tools from every registered QAction (`MainWindow.command(name)`). A new File-menu action shows up in All Tools automatically. Adding it to a `TREE` group is optional.
-- **Ollama.** `app/ai/review.py` has `_ollama(prompt, model, host, json_mode)`.
-  - Model is `QUANTISHEET_OLLAMA_MODEL`, default `llama3.2`. Host is `QUANTISHEET_OLLAMA_HOST`, default `localhost:11434`.
+- **the local AI runtime.** `app/ai/review.py` has `_localrt(prompt, model, host, json_mode)`.
+  - Model is `QUANTISHEET_AI_MODEL`, default `llama3.2`. Host is `QUANTISHEET_AI_HOST`, default `localhost:11434`.
   - Default timeout is 900 s. Failures raise `AIError`.
   - It has no quick health check, and llama3.2 is text-only (no vision).
 - **Background work.** `app/bg.py` has `run(fn, on_done, on_error, owner)` for work off the GUI thread.
@@ -48,20 +48,20 @@ I ran the Modulor spike on the box (Oct 19 2026). It works for a 20×40 ft room 
 - **Building types.** "Single-family" means a single-story house (no garage in v1). "Small commercial" means a one-story box with a flat roof and parapet, occupancy B or M.
 - **Occupancy.** The occupancy group is printed as a label only. Nothing is checked against code.
 - **Sketch input.** The sketch only gives the footprint outline and proportions, plus room names if they are typed or legible as PDF text. A hand-drawn interior layout is not traced in v1.
-- **Viewing.** Jon will review the output in QuantiSheet and in Acrobat. Plain vector PDF is enough; no layers are needed beyond optional OCGs.
+- **Viewing.** Jon will review the output in QuantiSheet and in another PDF reader. Plain vector PDF is enough; no layers are needed beyond optional OCGs.
 
 # Recommendations
 
 - **Kernel decision (locked).** **Modulor is the v1 drafting kernel.** It produces the 3D model and exports DXF/SVG for A-101 (floor plan) and A-201 (elevations). PyMuPDF still composites sheets, titles, schedules, cover, notes, and disclaimer text.
   - Keep a **thin PyMuPDF fallback only** for: (1) the vertical section sheet A-301 (Modulor has no vertical section op), and (2) schedules / cover / notes sheets (tables and text — no geometry engine needed).
   - Do **not** silently replace Modulor with a full PyMuPDF geometry kernel if Windows install fails. Step 0 STOP-and-report is mandatory.
-- **Modulor gaps → required v1 workarounds (Claude implements these):**
+- **Modulor gaps → required v1 workarounds (Cloud AI implements these):**
   1. **Room labels print m² on feet drawings.** Strip or suppress Modulor area labels in the exported DXF/SVG. Print US ft² room tags from plan JSON ourselves via `draw.room_tag()`.
   2. **No vertical section.** Draw A-301 with PyMuPDF from plan JSON: transverse cut at mid-length (same section logic as the old PyMuPDF plan). Put this in `kernel_section.py` or in `sheets.py` / `views.section()`.
   3. **Elevations as bare outline.** After Modulor `project`, overlay door/window openings from plan JSON onto the elevation SVG/DXF (sill/head, width, wall `along`) before compositing onto the ARCH D sheet.
 - **Single source of truth.** One building-plan JSON feeds every sheet **and** the Modulor op list. Plan, elevations, section and schedules all read from it, so they can't disagree. That is the coordination.
 - **Division of labor.** The LLM does two jobs only: brief → JSON fields, and project-specific note text. Every number on a drawing comes from code (layout + Modulor + our overlays).
-- **Graceful degradation.** Ollama down, an unreadable sketch, or an SF mismatch never blocks output. Each one degrades to form fields or defaults and adds a line to a **Warnings** box on the cover sheet. Modulor itself is **not** optional in v1.
+- **Graceful degradation.** the local AI runtime down, an unreadable sketch, or an SF mismatch never blocks output. Each one degrades to form fields or defaults and adds a line to a **Warnings** box on the cover sheet. Modulor itself is **not** optional in v1.
 
 ## Elon's build order, applied
 
@@ -83,7 +83,7 @@ I ran the Modulor spike on the box (Oct 19 2026). It works for a 20×40 ft room 
    - The section is a transverse cut at mid-length (PyMuPDF).
 4. **Speed up.**
    - Use a pure function `build_set(plan, out_path)` with no Qt, tested with pytest in under 5 s (Modulor export included).
-   - Add a CLI entry, `python -m app.genset brief.txt out.pdf`, so Claude can iterate without the GUI.
+   - Add a CLI entry, `python -m app.genset brief.txt out.pdf`, so Cloud AI can iterate without the GUI.
 5. **Automate.**
    - Only after the set looks right: a pytest that builds 3 sample briefs, plus a self-check that runs QuantiSheet's own `autowalls`/`autotakeoff` on A-101 and compares the result to the JSON.
 
@@ -181,7 +181,7 @@ Geometry, schedules, notes, **and the Modulor op list** all read this one object
 |----------|----|--------------------|
 | `app/genset/__init__.py` | new | Version, `DISCLAIMER` constant, `build_set` re-export |
 | `app/genset/model.py` | new | Dataclasses `Plan/Wall/Room/Opening`, `to_json/from_json`, `validate()`, `PlanError` |
-| `app/genset/brief.py` | new | `ai_up(timeout=2)` (GET `/api/tags`); `parse(text, form) -> dict` via `review._ollama(json_mode=True)` plus a regex fallback; form fields always win |
+| `app/genset/brief.py` | new | `ai_up(timeout=2)` (GET `/api/tags`); `parse(text, form) -> dict` via `review._localrt(json_mode=True)` plus a regex fallback; form fields always win |
 | `app/genset/sketch.py` | new | `footprint_from(path, page=0) -> (w_ratio, d_ratio, room_names)`: OpenCV largest closed contour; PDF text via `autotakeoff.room_labels` |
 | `app/genset/program.py` | new | Default programs by type and SF; `reconcile(program, net_sf)` scales areas and returns warnings |
 | `app/genset/layout.py` | new | Footprint sizing, squarified treemap → room rects (1 ft snap), interior walls from shared edges, doors and windows by rule |
@@ -192,7 +192,7 @@ Geometry, schedules, notes, **and the Modulor op list** all read this one object
 | `app/genset/titleblock.py` | new | `titleblock(page, plan, sheet_no, title, scale_label)` plus watermark |
 | `app/genset/views.py` | new | Orchestrates plan_view (Modulor), elevation(face) (Modulor + overlay), section() (PyMuPDF) |
 | `app/genset/schedules.py` | new | Row builders for rooms, doors and windows (pure data), plus table rendering through `draw.table` |
-| `app/genset/notes.py` | new | Template general notes; `project_notes(plan)` via Ollama with template fallback |
+| `app/genset/notes.py` | new | Template general notes; `project_notes(plan)` via the local AI runtime with template fallback |
 | `app/genset/build.py` | new | `build_set(plan, out_path) -> summary`: call Modulor kernel, composite 7 pages, `set_scale` per page or viewport, metadata, `safeio.atomic_save`; also saves `<out>.genset.json` beside the PDF |
 | `app/genset/__main__.py` | new | CLI: `python -m app.genset --brief "..." [--sketch f] out.pdf` |
 | `app/genset_ui.py` | new | `GenerateSetDialog` (QDialog), described in Step 7 |
@@ -204,7 +204,7 @@ Geometry, schedules, notes, **and the Modulor op list** all read this one object
 | `BACKLOG.md` | change | Modulor Windows spike result (Step 0), workarounds, later-phase list |
 | `tests/test_genset_*.py` | new | Described in the Test plan section |
 
-# Steps for Claude (numbered, with acceptance tests)
+# Steps for Cloud AI (numbered, with acceptance tests)
 
 Work in Jon's Windows QuantiSheet source (ship as **0.12.11**). The box mirror at `/workspace/r7/src` is for reference only — do not treat the box as the live install. Run `pytest -q tests/test_genset_*.py` after every step.
 
@@ -254,17 +254,17 @@ Work in Jon's Windows QuantiSheet source (ship as **0.12.11**). The box mirror a
 - `plan_view` / `elevation` call Modulor + adapters; `section` calls `kernel_section`.
 - Schedule rows are generated only from `plan`. Doors are grouped by mark, and windows by type with counts.
 - `notes.py` holds about 15 template general notes. The first note is: "These drawings are a computer-generated starting point FOR REVIEW — NOT FOR SEALING. A licensed design professional must verify all information."
-- Project notes come from Ollama, with prompt = plan summary JSON and the instruction "≤8 short notes, no code citations, no dimensions". If `ai_up()` is False or `AIError` is raised, use template project notes and set `from_ai=false`.
+- Project notes come from the local AI runtime, with prompt = plan summary JSON and the instruction "≤8 short notes, no code citations, no dimensions". If `ai_up()` is False or `AIError` is raised, use template project notes and set `from_ai=false`.
 *Accept:*
 - The room schedule total SF equals the sum of `rooms[].area`.
 - The door schedule count equals the number of door openings.
-- With `QUANTISHEET_OLLAMA_HOST=http://127.0.0.1:9`, notes still come back in under 3 s.
+- With `QUANTISHEET_AI_HOST=http://127.0.0.1:9`, notes still come back in under 3 s.
 - A window's x on the S elevation equals its `along` (±0.01 ft) after overlay.
 
 **Step 6 — `brief.py`, `sketch.py`, `build.py`, `__main__.py` (3 h).**
 - **`brief.parse`.**
   1. Regex pass for SF, beds/baths, new/existing, occupancy letters, and the words "retail/office/house".
-  2. If `ai_up()`, call `_ollama(json_mode=True)` with a fixed schema prompt. The LLM may fill *only* `project.*` and `program` (room list with names, types and target SF).
+  2. If `ai_up()`, call `_localrt(json_mode=True)` with a fixed schema prompt. The LLM may fill *only* `project.*` and `program` (room list with names, types and target SF).
   3. Clamp and validate. Form fields override both.
 - **`sketch.footprint_from`.**
   - Inputs: PNG/JPG, or a PDF page rendered at 150 dpi.
@@ -278,7 +278,7 @@ Work in Jon's Windows QuantiSheet source (ship as **0.12.11**). The box mirror a
   - Writes `<out>.genset.json` next to the PDF (includes `source.kernel`).
 - **CLI.** `python -m app.genset --brief "1600 sf 3 bed 2 bath ranch new" /tmp/g.pdf`.
 *Accept:*
-- The CLI makes a 7-page PDF in under 5 s without Ollama (Modulor included).
+- The CLI makes a 7-page PDF in under 5 s without the local AI runtime (Modulor included).
 - Every page's text contains the disclaimer.
 - Page 3 has a scale op recorded (read it back through annotate, the way `test_dxf` does).
 - A blank white PNG as sketch still builds, using the brief proportions, with a warning on G-001.
@@ -310,9 +310,9 @@ Work in Jon's Windows QuantiSheet source (ship as **0.12.11**). The box mirror a
 
 # Modulor spike checklist (Step 0)
 
-Already run on the Linux box (evidence below). Claude **repeats it on Windows Python 3.12 and in the PyInstaller build**. Decision is already **go Modulor for v1**; Step 0 only confirms Windows + bundle.
+Already run on the Linux box (evidence below). Cloud AI **repeats it on Windows Python 3.12 and in the PyInstaller build**. Decision is already **go Modulor for v1**; Step 0 only confirms Windows + bundle.
 
-- [x] `pip install modulor` (or `pip install git+https://github.com/bcllcc/modulor`). Pulls numpy + manifold3d; a win_amd64 cp312 wheel exists. *(box: pass; Windows: Claude)*
+- [x] `pip install modulor` (or `pip install git+https://github.com/bcllcc/modulor`). Pulls numpy + manifold3d; a win_amd64 cp312 wheel exists. *(box: pass; Windows: Cloud AI)*
 - [x] `modulor ops` lists 77 ops. *(box)*
 - [x] A 20×40 ft room, run with `modulor run m.json s.json`:
   `[{"op":"set_units","units":"ft"}, {"op":"add_wall","path":[[0,0],[40,0],[40,20],[0,20],[0,0]],"thickness":0.5,"height":9}, {"op":"add_room","name":"OFFICE","points":[[0,0],[40,0],[40,20],[0,20]]}, {"op":"export","path":"plan.dxf"}, {"op":"export","path":"plan.svg"}]`
@@ -322,7 +322,7 @@ Already run on the Linux box (evidence below). Claude **repeats it on Windows Py
 - [ ] **KNOWN GAP — workaround:** the room label says "74.3 m2" in a ft document → strip/override; print US ft² from plan JSON.
 - [ ] **KNOWN GAP — workaround:** no vertical section op (`slice` is horizontal only) → PyMuPDF A-301 from plan JSON.
 - [ ] **KNOWN GAP — workaround:** `project` axis y returns only an outline region; openings don't appear → overlay openings from plan JSON.
-- [ ] Windows: `import modulor` inside the frozen exe (PyInstaller hidden imports for manifold3d). *Claude tests in Step 0 / Step 9.*
+- [ ] Windows: `import modulor` inside the frozen exe (PyInstaller hidden imports for manifold3d). *Cloud AI tests in Step 0 / Step 9.*
 - [ ] Maturity note: rc3, a single maintainer, 0 stars — accepted for v1 with workarounds; revisit IFC polish in Phase 2.
 - **Decision (Jon, Oct 19 2026):** v1 **depends on Modulor**. Workarounds above are required. If Windows install fails, STOP and report — do not silently switch to full PyMuPDF.
 
@@ -330,8 +330,8 @@ Already run on the Linux box (evidence below). Claude **repeats it on Windows Py
 
 | Failure | Detection | Behavior (never blocks output unless noted) |
 |--------|----------|--------------|
-| Ollama down, not installed, or model missing | `ai_up()` 2 s GET `/api/tags`; `AIError` | Regex + form fields only. Template notes. UI says "AI: off". G-001 Warnings: "AI unavailable — brief parsed from form fields." |
-| Ollama slow | 60 s cap per genset call (wrap `_ollama` in a thread with a timeout; don't change the global 900 s) | Same as down |
+| the local AI runtime down, not installed, or model missing | `ai_up()` 2 s GET `/api/tags`; `AIError` | Regex + form fields only. Template notes. UI says "AI: off". G-001 Warnings: "AI unavailable — brief parsed from form fields." |
+| the local AI runtime slow | 60 s cap per genset call (wrap `_localrt` in a thread with a timeout; don't change the global 900 s) | Same as down |
 | LLM returns bad JSON, or a value out of range | `json.loads`, schema clamp (SF 400–8000; rooms ≤ 20; type in enum) | Drop the bad fields, keep the rest, add a warning |
 | Sketch unreadable (blank, photo, no closed outline) | No 4-point contour ≥ 15% of area | Use the brief or default aspect ratio. Warning: "Sketch not readable — footprint from SF." |
 | Sketch is a multi-page PDF | Page spin in the dialog | Use the chosen page; default 0 |
@@ -342,7 +342,7 @@ Already run on the Linux box (evidence below). Claude **repeats it on Windows Py
 | Room unreachable after layout | BFS in `layout` | Add a door on the longest shared edge and a warning |
 | Modulor not installed / import fails | `import modulor` at build start | **Block** with clear message: "Generate Set requires Modulor. See BACKLOG.md Step 0." Never fall back to full PyMuPDF geometry. |
 | Modulor export / project fails mid-build | Exception from kernel | **Block**; show error; leave no half-written PDF (`safeio`) |
-| Output path locked (open in Acrobat) | `safeio.atomic_save` raises | Message box; nothing is half-written |
+| Output path locked (open in another program) | `safeio.atomic_save` raises | Message box; nothing is half-written |
 
 # Test plan
 
@@ -362,12 +362,12 @@ Already run on the Linux box (evidence below). Claude **repeats it on Windows Py
   - The sheet numbers G-001…A-602 are present.
   - The scale op is on pages 3–5.
   - The sidecar JSON exists with `kernel: modulor`.
-  - It runs with Ollama pointed at a dead port and finishes in under 8 s total.
+  - It runs with the local AI runtime pointed at a dead port and finishes in under 8 s total.
   - Self-check: the door count from `autowalls.doors` matches.
 - **`tests/test_genset_ui.py`** (one GUI smoke, offscreen). The menu action exists; `generate_set(request, out)` opens a 7-page tab; the dialog shows the disclaimer.
-- No golden-PDF checksums. No live-Ollama test in CI. Mark one test `@pytest.mark.ollama` to run by hand.
+- No golden-PDF checksums. No live-the local AI runtime test in CI. Mark one test `@pytest.mark.localrt` to run by hand.
 
-# Rough effort (Claude hours)
+# Rough effort (Cloud AI hours)
 
 | Step | Hours |
 |---|---|
@@ -401,4 +401,4 @@ No stamp or seal feature in any phase without a separate legal review.
 2. **Disclaimer.** Exact text **FOR REVIEW — NOT FOR SEALING** on every sheet, metadata, and dialog.
 3. **v1 limits.** One story, rectangle only, 400–8,000 SF, ARCH D only, US units, no garage, sketch = footprint outline only (no interior tracing).
 4. **Firm name.** Stay `[FIRM NAME]` placeholder.
-5. **Release.** Ships as **QuantiSheet 0.12.11**. Claude builds in the Windows source tree; nothing lands in the live install until Jon runs the new installer.
+5. **Release.** Ships as **QuantiSheet 0.12.11**. Cloud AI builds in the Windows source tree; nothing lands in the live install until Jon runs the new installer.

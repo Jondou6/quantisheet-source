@@ -1,4 +1,4 @@
-"""Stamps that count up by themselves (Dec 10: PDF-XChange 11.1 has them):
+"""Stamps that count up by themselves (Dec 10: other PDF programs have them):
 {number} and {letter} in a word stamp go 1, 2, 3 and A, B, C each time the
 stamp is placed. Made-up stamps and blank pages only."""
 import datetime

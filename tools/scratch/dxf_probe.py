@@ -8,11 +8,11 @@ SRC = os.path.join(ROOT, ".run", "dxf_trial", "src")
 p = os.path.join(SRC, "gdsestimating__api-cw750-details.dxf")
 d = ezdxf.readfile(p)
 print("units", d.header.get("$INSUNITS"), "ext", d.header.get("$EXTMIN"), d.header.get("$EXTMAX"))
-msp = d.modelspace()
-types = collections.Counter(e.dxftype() for e in msp)
+xmlsched = d.modelspace()
+types = collections.Counter(e.dxftype() for e in xmlsched)
 print(types)
 far = []
-for e in msp:
+for e in xmlsched:
     try:
         b = bbox.extents([e])
         if b.has_data:
@@ -24,9 +24,9 @@ print("n", len(far), "x range", xs[:3], xs[-3:], "y range", ys[:3], ys[-3:])
 for f in sorted(far, key=lambda f: -abs(f[1]))[:6]:
     print("outlier?", f)
 hs = []
-for e in msp.query("TEXT MTEXT"):
+for e in xmlsched.query("TEXT MTEXT"):
     hs.append(e.dxf.get("height", e.dxf.get("char_height", 0)))
-for e in msp.query("INSERT"):
+for e in xmlsched.query("INSERT"):
     blk = d.blocks.get(e.dxf.name)
     print("insert", e.dxf.name, e.dxf.insert, "scale", e.dxf.xscale, "layer", e.dxf.layer, collections.Counter(x.dxftype() for x in blk)) if blk else None
 print("text heights", sorted(hs)[:5], sorted(hs)[-5:], len(hs))

@@ -104,7 +104,7 @@ def install():
 def new_book_name(name):
     """A cost book name saved before the rename -> today's ("PDF Studio
     Starter 2026" -> "QuantiSheet Starter 2026", also inside derived names
-    like "RSMeans + ...")."""
+    like "cost guide + ...")."""
     if isinstance(name, str) and STARTER_OLD in name:
         return name.replace(STARTER_OLD, STARTER)
     return name

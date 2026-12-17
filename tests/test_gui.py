@@ -579,7 +579,7 @@ def test_stamp_and_crop_tools(win, monkeypatch):
 
 
 def test_redact_dialog_and_exports(win, tmp_path):
-    from app.acrobat_dialogs import RedactDialog
+    from app.pdfcore_dialogs import RedactDialog
     dlg = RedactDialog(win._view.doc, win)
     dlg.text.setText("fire rating")
     assert len(dlg.hits) == 6
@@ -702,7 +702,8 @@ def test_switching_tools_keeps_a_drawn_shape(win):
 
 def test_tool_switch_keeps_only_real_drawn_shapes(win):
     """Chief review Q3: switching tools keeps a half-drawn area or line
-    only - never a cut-out, too few points, or a shape Escape cleared."""
+    only - never a cut-out or too few points. Escape (Dec 16, as in other
+    takeoff programs) finishes the shape once; the tool switch doesn't add it again."""
     import fitz as _f
     v = win._view
     before = len(list(v.pg.annots()))
@@ -719,8 +720,9 @@ def test_tool_switch_keeps_only_real_drawn_shapes(win):
     from PySide6.QtCore import QEvent
     v.keyPressEvent(QKeyEvent(QEvent.KeyPress, Qt.Key_Escape,
                               Qt.NoModifier))
+    assert not v._pts
     v.set_tool("add_line")
-    assert len(list(v.pg.annots())) == before
+    assert len(list(v.pg.annots())) == before + 1
 
 
 def test_snapshot_feedback_and_png(win, tmp_path, qapp):

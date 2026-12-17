@@ -1,5 +1,5 @@
 """Jon's Master Schedule answers (Oct 28): Q2 3rd Thursday, Q3/Q5 a
-Dropbox inbox, Q4 owners by CSI code, Q6 MS Project / P6 always reviewed,
+Dropbox inbox, Q4 owners by CSI code, Q6 the scheduling program / XER always reviewed,
 Q7 the project manager approves, Q8 subs can't change logic. Made-up job
 and a fake Dropbox - nothing goes over the network."""
 import datetime as dt
@@ -14,7 +14,7 @@ from app.pm.master import (apply, cycle, drafts, dropbox_inbox,  # noqa: E402
 from app.pm.master.formats import excel                          # noqa: E402
 from app.pm.store import ProjectStore                            # noqa: E402
 from r39_master_fixtures import (ACME, BEST, act, fill,          # noqa: E402
-                                 make_store, msp_xml)
+                                 make_store, xmlsched_xml)
 
 
 @pytest.fixture
@@ -126,9 +126,9 @@ def test_q7_inbox_checked_only_by_the_pm(s, tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------- Q6
-def test_q6_msp_file_always_reviewed(s, tmp_path):
+def test_q6_xmlsched_file_always_reviewed(s, tmp_path):
     model.set_config(s, cycle={"nth": 1})
-    p = msp_xml(tmp_path / "a.xml", [
+    p = xmlsched_xml(tmp_path / "a.xml", [
         {"uid": 1, "name": "Rough-in electrical", "hours": 40, "pct": 60,
          "astart": "2026-11-04", "text30": "A0002"},
         {"uid": 2, "name": "Trim electrical", "hours": 24,

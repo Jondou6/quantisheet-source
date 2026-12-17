@@ -33,7 +33,7 @@ gives it. All the numbers are settings (STEPS).
 # mailbox, with a no-login plans link and one-click bid intent.
 #
 # Builds on what's already there (pm/actions.bid_invite, mail.py, the relay's
-# private bid links). It adds what the PreconSuite-style invite has and ours
+# private bid links). It adds what a standard bid invitation has and ours
 # lacks:
 # * "Hi Steve," first-name greeting (or "Hi <Company> team,"), your
 #   signature, subject "ITB: <Project> - <Package> - Bids due <date>".
@@ -45,8 +45,8 @@ gives it. All the numbers are settings (STEPS).
 #   address in place and resend.
 #
 # NOTHING IS SENT. Messages go to a DryRunOutbox (.eml files + log.jsonl)
-# for review. Wiring a live sender is left to Claude, behind an explicit
-# setting (see TO-CLAUDE-v18.md).
+# for review. Wiring a live sender is left for later, behind an explicit
+# setting (see the v18 developer notes).
 
 import datetime
 import email.message
@@ -168,8 +168,10 @@ def sender_with_defaults(sender=None):
     return s
 
 
-def build_invite(pkg, bidder, project, sender, link="", sheets=None):
-    """{from, reply_to, to, subject, text, html} for one bidder."""
+def build_invite(pkg, bidder, project, sender, link="", sheets=None,
+                 pixel=""):
+    """{from, reply_to, to, subject, text, html} for one bidder. `pixel`:
+    the open-tracking image's address (pixel_url), or "" for none."""
     sender = sender_with_defaults(sender)
     fn = first_name(bidder.get("contact"))
     hi = f"Hi {fn}," if fn else f"Hi {bidder.get('company') or 'there'} team,"
@@ -219,6 +221,11 @@ def build_invite(pkg, bidder, project, sender, link="", sheets=None):
               "", "Not your trade? Reply and we'll update our list."]
     text = "\n".join(lines)
     body = _invite_html(project, pkg, due, link, sender)
+    if pixel and link:
+        body = body.replace(
+            "</body>", f'<img src="{_html.escape(pixel)}" width="1" '
+            'height="1" alt="" style="display:block;border:0;width:1px;'
+            'height:1px"></body>')
     frm = email.utils.formataddr((sender.get("name") or "",
                                   sender.get("email") or ""))
     return {"from": frm, "reply_to": sender.get("email") or "",
@@ -240,7 +247,7 @@ def _btn(href, label, bg, width, fg="#ffffff"):
 
 
 def _invite_html(project, pkg, due, link, sender):
-    """PreconSuite-style invite: centered logo, INVITATION TO BID, project,
+    """Standard bid invitation: centered logo, INVITATION TO BID, project,
     location, due date, divider, grey box with Yes/No/Unsure and a wide
     View Files button. Email-safe: tables + inline styles; URLs only in
     href/src."""
@@ -456,9 +463,17 @@ def stage(b):
 
 
 def pixel_url(base, token):
-    """1x1 image to put at the end of the invite. Needs a /bid.gif route on
-    the relay that calls record(..., "opened") - see TO-CLAUDE-v19.md."""
-    return f"{base.rstrip('/')}/bid.gif?t={token}"
+    """1x1 image at the end of the invite: your own hub (relay) marks the
+    bidder "opened" when their mail program loads it (Dec 11). Only on a
+    project shared through your hub, and the "Track when invitations are
+    opened" setting turns it off."""
+    return f"{base.rstrip('/')}/hub/open/{token}.gif"
+
+
+def track_opens():
+    """The "Track when invitations are opened" setting (on by default)."""
+    from . import settings
+    return bool(settings.get("bid_track_opens", True))
 
 
 def _bidder(pkg, token):

@@ -42,7 +42,7 @@ has not been loaded into any Outlook: adding it to Outlook is Jon's step
    https://aka.ms/olksideload).
 3. Open an email that has a PDF attached and click **QuantiSheet proof**
    on the ribbon, then **Run the test**.
-4. Copy the text it shows back to Claude.
+4. Copy the text it shows back to the developer.
 5. Remove the add-in again (same page, the three dots on its row).
 
 Run it once in classic Outlook and, if there is one, once in the new

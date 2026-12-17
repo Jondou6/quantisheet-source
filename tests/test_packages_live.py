@@ -11,9 +11,20 @@ from app import packages, packages_live as PL
 @pytest.fixture
 def cfg(tmp_path, monkeypatch):
     from app import settings
+    from app import secretstore
     monkeypatch.setattr(settings, "DIR", str(tmp_path))
+    store = {}
+    monkeypatch.setattr(secretstore, "set_secret",
+                        lambda k, v: store.__setitem__(k, v))
+    monkeypatch.setattr(secretstore, "get_secret",
+                        lambda k: store.get(k, ""))
     PL._tokens.clear()
     return tmp_path
+
+
+def _stored():
+    from app import secretstore
+    return secretstore.get_secret(PL.SECRET)
 
 
 def fake(routes):
@@ -37,8 +48,21 @@ def test_keys_saved_only_when_complete(cfg):
     k = PL.load_keys()
     assert "UPS" not in k and k["DHL"] == {"api_key": "k1"}
     assert PL.has_keys("DHL") and not PL.has_keys("FedEx")
-    assert os.path.isfile(os.path.join(str(cfg), "carrier_keys.json"))
+    # Dec 12 audit S-3: in the encrypted key store, no plain file
+    assert not os.path.exists(os.path.join(str(cfg), "carrier_keys.json"))
+    assert json.loads(_stored()) == {"DHL": {"api_key": "k1"}}
     assert PL.status("FedEx", "123456789012") is None        # no keys
+
+
+def test_old_plain_key_file_moves_into_the_key_store(cfg):
+    old = os.path.join(str(cfg), "carrier_keys.json")
+    with open(old, "w", encoding="utf-8") as f:
+        json.dump({"DHL": {"api_key": "k9"}}, f)
+    assert PL.load_keys() == {"DHL": {"api_key": "k9"}}
+    assert not os.path.exists(old)
+    assert json.loads(_stored()) == {"DHL": {"api_key": "k9"}}
+    PL.save_keys({})
+    assert PL.load_keys() == {} and _stored() == ""
 
 
 def test_each_carrier(cfg):

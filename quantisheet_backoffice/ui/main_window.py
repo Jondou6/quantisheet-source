@@ -409,7 +409,7 @@ class SettingsPage(Page):
             error(self, e)
 
     def find_models(self):
-        """Ask the LOCAL Ollama which models are installed (button only)."""
+        """Ask the LOCAL the local AI runtime which models are installed (button only)."""
         from .. import localai
         try:
             names = localai.Client(url=self.ai_url.text().strip(),

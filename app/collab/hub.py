@@ -37,7 +37,9 @@ MAX_FILE = 2 * 1024 * 1024 * 1024
 FIELD_KINDS = ("signature", "initials", "date", "name", "text", "checkbox")
 SIGNER_OPS = ("sign.open", "sign.submit", "sign.decline", "bid.open",
               "bid.respond")
-OPEN_OPS = SIGNER_OPS + ("proj.open",)
+# a sub's punch link (punch.html, Dec 12): the token is the key
+PUNCH_OPS = ("pk.open", "pk.seen", "pk.respond")
+OPEN_OPS = SIGNER_OPS + ("proj.open",) + PUNCH_OPS
 # what a phone (project password, no relay token) may do
 PHONE_OPS = ("proj.files", "proj.get_chunk", "proj.activity", "rec.changes",
              "rec.put", "att.put", "att.get")
@@ -75,6 +77,11 @@ ESTIMATOR_COLLS = ("bidpkg", "budget", "event", "rfi", "issue", "meeting",
 
 class HubError(Exception):
     pass
+
+
+# a 1x1 transparent GIF: the invitation's "was it opened" image
+PIXEL_GIF = base64.b64decode(
+    "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 
 
 def now_iso():
@@ -534,26 +541,8 @@ class Hub:
             raise HubError("Only a project admin can manage logins.")
         if role == "viewer":
             raise HubError("You have view-only access to this project.")
-        # a sub submits its pay app; only the GC's PM or accountant
-        # approves, rejects or bills it (P1 sub pay apps)
-        if coll == "subpay" and role != "accountant" and (
-                (rec or {}).get("status") in SUBPAY_REVIEWED or
-                (cur or {}).get("status") in SUBPAY_REVIEWED):
-            raise HubError("Only the PM or accountant can review a sub pay "
-                           "app.")
-        if role == "accountant":
-            if coll not in MONEY_COLLS:
-                raise HubError(f"Accountants can change money records "
-                               f"only, not {coll}.")
-            return
-        if role == "super":
-            if coll in MONEY_COLLS:
-                raise HubError("Superintendents can't change pay apps or "
-                               "other money records.")
-            if coll not in SUPER_COLLS:
-                raise HubError(f"Superintendents can't change {coll} "
-                               "records.")
-            return
+        # what each role may change in a record is _can_write's job (it
+        # knows the collection); here only the staff-only operations
         if op in STAFF_OPS and role == "sub":
             raise HubError("Your role can't do that on this project.")
 
@@ -1287,6 +1276,49 @@ class Hub:
         self._activity(slug, user, action, f"{rec.get('_no', '')} "
                                            f"{rec.get('title', '')}")
 
+    # ---- planroom tracking (Dec 11): when the email was
+    # opened (a 1x1 image in the invite) and which files each bidder took
+    # from their no-login link, first time only, on the bidder's row
+    def _seen_text(self, row, rec):
+        docs = [f for f in rec.get("documents") or [] if isinstance(f, dict)]
+        got = row.get("downloads") or []
+        bits = []
+        if row.get("opened"):
+            bits.append("opened " + str(row["opened"])[:10])
+        if row.get("viewed"):
+            bits.append("link " + str(row["viewed"])[:10])
+        if docs:
+            bits.append(f"{len(got)} of {len(docs)} files")
+        return "; ".join(bits)
+
+    def _bid_opened(self, token):
+        """The invitation email was opened (its image was loaded)."""
+        inv, data, rec = self._invite(token)
+        if inv.get("opened"):
+            return
+        inv["opened"] = now_iso()
+        self._save(self._p("invites", inv["token"] + ".json"), inv)
+        row = self._bidder_row(rec, inv)
+        row.setdefault("opened", inv["opened"])
+        row["seen"] = self._seen_text(row, rec)
+        self._touch(inv["project"], "bidpkg", data, rec, inv["company"],
+                    "opened the invitation")
+
+    def _bid_downloaded(self, inv, data, rec, sha):
+        row = self._bidder_row(rec, inv)
+        got = row.setdefault("downloads", [])
+        if any(isinstance(d, dict) and d.get("sha256") == sha for d in got):
+            return
+        name = next((f.get("name") for f in rec.get("documents") or []
+                     if isinstance(f, dict) and f.get("sha256") == sha), "")
+        got.append({"sha256": sha, "name": _text(name, 200),
+                    "at": now_iso()})
+        if not row.get("viewed"):
+            row["viewed"] = now_iso()
+        row["seen"] = self._seen_text(row, rec)
+        self._touch(inv["project"], "bidpkg", data, rec, inv["company"],
+                    f"downloaded {_text(name, 80) or 'a file'}")
+
     def op_bid_open(self, a, ctx):
         inv, data, rec = self._invite(a.get("token"))
         row = self._bidder_row(rec, inv)
@@ -1296,6 +1328,7 @@ class Hub:
             if row.get("status") in (None, "", "Invited"):
                 row["status"] = "Viewed"
             row["viewed"] = inv["viewed"]
+            row["seen"] = self._seen_text(row, rec)
             self._touch(inv["project"], "bidpkg", data, rec,
                         inv["company"], "viewed bid package")
         meta = self._load(self._p("projects", inv["project"], "meta.json"),
@@ -1498,6 +1531,193 @@ class Hub:
                     f"opened {n} sealed bid(s)")
         return {"opened": n, "at": rec["unsealed"]}
 
+    # ============================================================ punch
+    # Punch links (Dec 12): the GC's QuantiSheet posts one
+    # sub's open punch items (plan snippet, photos, voice notes) and gets
+    # a private no-login link, /punch.html?t=<token>. The sub's page marks
+    # Done with a note and photos; the hub keeps when the link was first
+    # and last opened and when each item was looked at (the read
+    # receipts), and the GC's QuantiSheet reads them back with pk.status.
+    PK_MAX_ITEMS = 300
+    PK_MAX_MEDIA = 8 * 1024 * 1024
+    PK_MAX_TOTAL = 64 * 1024 * 1024
+    PK_MAX_REPLY_PHOTOS = 6
+
+    def _pk_dir(self, token):
+        token = str(token or "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
+            raise HubError("This punch list link is not valid.")
+        return self._p("punch", token)
+
+    def _pk(self, token):
+        d = self._pk_dir(token)
+        meta = self._load(os.path.join(d, "packet.json"))
+        if meta is None or meta.get("withdrawn"):
+            raise HubError("This punch list link is not valid.")
+        return d, meta
+
+    def _pk_media(self, d, data, limit=None):
+        raw = _unb64(data, limit or self.PK_MAX_MEDIA)
+        sha = hashlib.sha256(raw).hexdigest()
+        p = os.path.join(d, "m", sha)
+        if not os.path.exists(p):
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as f:
+                f.write(raw)
+        return sha, len(raw)
+
+    def op_pk_post(self, a, ctx):
+        """Office side (relay token): one sub's punch items -> a link."""
+        rows = a.get("items") or []
+        if not isinstance(rows, list) or not rows:
+            raise HubError("No punch items to send.")
+        if len(rows) > self.PK_MAX_ITEMS:
+            raise HubError("Too many punch items for one link.")
+        tok = secrets.token_urlsafe(18)
+        d = self._pk_dir(tok)
+        total, items = 0, []
+        for r in rows:
+            if not isinstance(r, dict) or not r.get("id"):
+                continue
+            it = {k: _text(r.get(k), 2000 if k == "description" else 120)
+                  for k in ("id", "description", "location", "trade", "due",
+                            "priority", "status", "sheet")}
+            it["plan"] = ""
+            if r.get("plan"):
+                it["plan"], n = self._pk_media(d, r["plan"])
+                total += n
+            it["photos"] = []
+            for ph in (r.get("photos") or [])[:24]:
+                sha, n = self._pk_media(d, ph)
+                it["photos"].append(sha)
+                total += n
+            it["voice"] = []
+            for v in (r.get("voice") or [])[:8]:
+                if not isinstance(v, dict):
+                    continue
+                sha, n = self._pk_media(d, v.get("data"))
+                it["voice"].append({"sha": sha,
+                                    "mime": _text(v.get("mime"), 40),
+                                    "secs": v.get("secs") or 0,
+                                    "text": _text(v.get("text"), 2000)})
+                total += n
+            if total > self.PK_MAX_TOTAL:
+                raise HubError("Those punch items carry too many photos "
+                               "and voice notes for one link.")
+            items.append(it)
+        meta = {"token": tok, "sub": _text(a.get("sub"), 120),
+                "gc": _text(a.get("gc"), 120),
+                "gc_email": _text(a.get("gc_email"), 200),
+                "project": _text(a.get("project"), 200),
+                "created": now_iso(), "items": items, "opened": None,
+                "last": None, "opens": 0, "viewed": {}, "responses": {}}
+        self._save(os.path.join(d, "packet.json"), meta)
+        return {"token": tok, "link": f"/punch.html?t={tok}",
+                "items": len(items)}
+
+    def op_pk_open(self, a, ctx):
+        """The sub opened their link: their items (media by sha)."""
+        d, meta = self._pk(a.get("token"))
+        t = now_iso()
+        meta["opened"] = meta.get("opened") or t
+        meta["last"] = t
+        meta["opens"] = int(meta.get("opens") or 0) + 1
+        self._save(os.path.join(d, "packet.json"), meta)
+        return {k: meta.get(k) for k in ("sub", "gc", "gc_email", "project",
+                                         "items", "responses")}
+
+    def op_pk_seen(self, a, ctx):
+        d, meta = self._pk(a.get("token"))
+        pid = str(a.get("item") or "")
+        if pid not in {it["id"] for it in meta["items"]}:
+            raise HubError("No such punch item.")
+        if not meta["viewed"].get(pid):
+            meta["viewed"][pid] = now_iso()
+            self._save(os.path.join(d, "packet.json"), meta)
+        return {"ok": True}
+
+    def op_pk_respond(self, a, ctx):
+        """The sub's answer on one item: done or not, a note, photos."""
+        d, meta = self._pk(a.get("token"))
+        pid = str(a.get("item") or "")
+        if pid not in {it["id"] for it in meta["items"]}:
+            raise HubError("No such punch item.")
+        old = meta["responses"].get(pid) or {}
+        shas = list(old.get("photos") or [])
+        for ph in (a.get("photos") or [])[:self.PK_MAX_REPLY_PHOTOS]:
+            if len(shas) >= self.PK_MAX_REPLY_PHOTOS:
+                break
+            raw = _unb64(ph, MAX_IMAGE)
+            if raw[:3] != b"\xff\xd8\xff" and raw[:4] != b"\x89PNG":
+                raise HubError("Photos must be JPEG or PNG.")
+            sha, _n = self._pk_media(d, ph, MAX_IMAGE)
+            if sha not in shas:
+                shas.append(sha)
+        meta["responses"][pid] = {"done": bool(a.get("done")),
+                                  "note": _text(a.get("note"), 4000),
+                                  "photos": shas, "at": now_iso()}
+        meta["viewed"].setdefault(pid, now_iso())
+        self._save(os.path.join(d, "packet.json"), meta)
+        return meta["responses"][pid]
+
+    def op_pk_status(self, a, ctx):
+        """Office side: read receipts and answers for the given links."""
+        out = []
+        for tok in (a.get("tokens") or [])[:500]:
+            try:
+                _d, meta = self._pk(tok)
+            except HubError:
+                continue
+            out.append({k: meta.get(k) for k in (
+                "token", "sub", "opened", "last", "opens", "viewed",
+                "responses")})
+        return {"packets": out}
+
+    def op_pk_media(self, a, ctx):
+        """Office side: a reply photo's bytes."""
+        d, _meta = self._pk(a.get("token"))
+        sha = str(a.get("sha") or "")
+        if not re.fullmatch(r"[0-9a-f]{64}", sha):
+            raise HubError("Bad photo id.")
+        p = os.path.join(d, "m", sha)
+        if not os.path.isfile(p):
+            raise HubError("Photo not found.")
+        with open(p, "rb") as f:
+            return {"data": _b64(f.read())}
+
+    def op_pk_withdraw(self, a, ctx):
+        d, meta = self._pk(a.get("token"))
+        meta["withdrawn"] = now_iso()
+        self._save(os.path.join(d, "packet.json"), meta)
+        return {"ok": True}
+
+    def _pk_get(self, token, sha):
+        """A packet's own media for its page (plan snippets, photos,
+        voice notes, the sub's own reply photos)."""
+        d, meta = self._pk(token)
+        mine = set()
+        for it in meta["items"]:
+            mine.add(it.get("plan"))
+            mine.update(it.get("photos") or [])
+            mine.update(v.get("sha") for v in it.get("voice") or [])
+        for r in (meta.get("responses") or {}).values():
+            mine.update(r.get("photos") or [])
+        if sha not in mine:
+            return 403, "text/plain", b"forbidden"
+        p = os.path.join(d, "m", sha)
+        if not os.path.isfile(p):
+            return 404, "text/plain", b"not found"
+        with open(p, "rb") as f:
+            body = f.read()
+        ctype = ("image/jpeg" if body[:2] == b"\xff\xd8" else
+                 "image/png" if body[:4] == b"\x89PNG" else
+                 "audio/webm" if body[:4] == b"\x1a\x45\xdf\xa3" else
+                 "audio/ogg" if body[:4] == b"OggS" else
+                 "audio/wav" if body[:4] == b"RIFF" else
+                 "audio/mp4" if body[4:8] == b"ftyp" else
+                 "application/octet-stream")
+        return 200, ctype, body
+
     # ============================================================== GET
     def get(self, path, headers=None):
         """(status, content type, body) for GET /hub/...
@@ -1529,6 +1749,20 @@ class Hub:
                         return 404, "text/plain", b"not found"
                     with open(p, "rb") as f:
                         return 200, "image/png", f.read()
+                m = re.fullmatch(r"/hub/open/([A-Za-z0-9_-]{16,64})\.gif",
+                                 path)
+                if m:
+                    # always the same image: a wrong or withdrawn link
+                    # learns nothing from the answer
+                    try:
+                        self._bid_opened(m.group(1))
+                    except HubError:
+                        pass
+                    return 200, "image/gif", PIXEL_GIF
+                m = re.fullmatch(r"/hub/pk/([A-Za-z0-9_-]{16,64})/"
+                                 r"([0-9a-f]{64})", path)
+                if m:
+                    return self._pk_get(m.group(1), m.group(2))
                 m = re.fullmatch(r"/hub/bid/([A-Za-z0-9_-]{16,64})/"
                                  r"([0-9a-f]{64})", path)
                 if m:
@@ -1543,6 +1777,7 @@ class Hub:
                         return 404, "text/plain", b"not found"
                     with open(p, "rb") as f:
                         body = f.read()
+                    self._bid_downloaded(inv, _d, rec, m.group(2))
                     return 200, ("application/pdf" if body[:4] == b"%PDF"
                                  else "application/octet-stream"), body
                 m = re.fullmatch(r"/hub/att/([^/]+)/([0-9a-f]{64})", path)

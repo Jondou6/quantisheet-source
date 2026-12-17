@@ -171,12 +171,12 @@ def test_half_up_for_quantities():
     assert half_up(0.1 + 0.2, 1) == 0.3
 
 
-# ---- Venice's review of the follow-up packet (Nov 9) ----------------------------
+# ---- review of the follow-up packet (Nov 9) ----------------------------
 
 def test_reduce_never_saves_a_protected_caller(tmp_path, monkeypatch):
     """F1/F7: when the protected copy can't be opened, nothing is written
     and the open document isn't saved or changed."""
-    from app import acrobat, safeio
+    from app import pdfcore, safeio
     from test_review_fixes_nov7 import _image_pdf, _image_size
     d0 = fitz.open(_image_pdf(str(tmp_path / "plain.pdf")))
     p = str(tmp_path / "locked.pdf")
@@ -194,7 +194,7 @@ def test_reduce_never_saves_a_protected_caller(tmp_path, monkeypatch):
     monkeypatch.setattr(fitz, "open", picky)
     out = str(tmp_path / "out.pdf")
     with pytest.raises(safeio.UnprotectedCopyError):
-        acrobat.reduce_size(d, out, original=os.path.getsize(p))
+        pdfcore.reduce_size(d, out, original=os.path.getsize(p))
     monkeypatch.undo()
     assert not os.path.exists(out)
     assert not d.is_dirty and _image_size(d) == before
@@ -203,7 +203,7 @@ def test_reduce_never_saves_a_protected_caller(tmp_path, monkeypatch):
 
 def test_reduce_with_an_open_password_needs_it(tmp_path):
     """F2: a file with an open password is reduced only with it."""
-    from app import acrobat, safeio
+    from app import pdfcore, safeio
     from test_review_fixes_nov7 import _image_pdf
     d0 = fitz.open(_image_pdf(str(tmp_path / "plain.pdf")))
     p = str(tmp_path / "locked.pdf")
@@ -213,9 +213,9 @@ def test_reduce_with_an_open_password_needs_it(tmp_path):
     d = fitz.open(p)
     assert d.authenticate("user-x")
     with pytest.raises(safeio.UnprotectedCopyError):
-        acrobat.reduce_size(d, str(tmp_path / "a.pdf"), original=10 ** 9)
+        pdfcore.reduce_size(d, str(tmp_path / "a.pdf"), original=10 ** 9)
     out = str(tmp_path / "b.pdf")
-    acrobat.reduce_size(d, out, original=10 ** 9, password="user-x")
+    pdfcore.reduce_size(d, out, original=10 ** 9, password="user-x")
     with fitz.open(out) as r:
         assert r.needs_pass                         # still protected
     d.close()
@@ -227,16 +227,16 @@ def test_model_list_host_argument_is_respected(monkeypatch):
     from app import policy
     from app.ai import models, models_ui
     monkeypatch.setattr(policy, "get", lambda k, *a:
-                        "http://ai-box.example.test/ollama"
+                        "http://ai-box.example.test/ai"
                         if k == "AIHost" else None)
-    assert models.it_host() == "http://ai-box.example.test/ollama"
+    assert models.it_host() == "http://ai-box.example.test/ai"
     with pytest.raises(models.NotLocalError):
         models.list_installed("http://other.example.test:11434")
     monkeypatch.setattr(policy, "get", lambda k, *a:
                         "http://user@bad.example.test" if k == "AIHost"
                         else None)
     assert models_ui._it_host() == ""
-    with pytest.raises(models.OllamaError):
+    with pytest.raises(models.LocalRuntimeError):
         models_ui._host()
 
 
@@ -328,7 +328,7 @@ def test_cancel_ends_a_waiting_model_request():
         def go():
             t0 = time.monotonic()
             try:
-                review.run_cancellable(tok, review._ollama, "hello",
+                review.run_cancellable(tok, review._localrt, "hello",
                                        host=f"http://127.0.0.1:"
                                        f"{srv.server_port}")
             except review.AIError as e:
@@ -353,7 +353,7 @@ def test_bad_part_limit_setting_doesnt_stop_the_app(monkeypatch):
     assert dialogs._part_limit() == 120.0
 
 
-# ---- Venice's third pass (Nov 9) -------------------------------------------------
+# ---- the review's third pass (Nov 9) -------------------------------------------------
 
 def _slow_server(handler_sleep=5, tls=None, received=None):
     import http.server
@@ -399,7 +399,7 @@ def _run_and_cancel(host, after=0.5, received=None):
     def go():
         t0 = time.monotonic()
         try:
-            review.run_cancellable(tok, review._ollama, "hello", host=host)
+            review.run_cancellable(tok, review._localrt, "hello", host=host)
         except BaseException as e:            # any type shows in the test
             got["type"] = type(e).__name__
             got["e"] = str(e)
@@ -505,7 +505,7 @@ def test_cancel_twice_and_after_a_finished_request():
     try:
         tok = review.Cancel()
         out = review.run_cancellable(
-            tok, review._ollama, "hello",
+            tok, review._localrt, "hello",
             host=f"http://127.0.0.1:{srv.server_port}")
         assert out == "late"
         assert tok._socks == []            # forgotten when it finished
@@ -550,7 +550,7 @@ def test_list_installed_with_a_bad_policy_host(monkeypatch):
     monkeypatch.setattr(policy, "get", lambda k, *a:
                         "http://user@bad.example.test" if k == "AIHost"
                         else None)
-    with pytest.raises(models.OllamaError):
+    with pytest.raises(models.LocalRuntimeError):
         models.list_installed("http://127.0.0.1:11434")
 
 
@@ -558,13 +558,13 @@ def test_policy_host_origin_matches(monkeypatch):
     from app import policy
     from app.ai import models
     monkeypatch.setattr(policy, "get", lambda k, *a:
-                        "http://ai-box.example.test/ollama"
+                        "http://ai-box.example.test/ai"
                         if k == "AIHost" else None)
     seen = []
     monkeypatch.setattr(models, "_get", lambda url, t=None, **k:
                         seen.append(url) or b'{"models": []}')
     models.list_installed("http://ai-box.example.test")
-    assert seen and seen[0].startswith("http://ai-box.example.test/ollama")
+    assert seen and seen[0].startswith("http://ai-box.example.test/ai")
     assert models._origin("http://ai-box.example.test:80/x") == \
         models._origin("http://AI-BOX.example.test")
     assert models._origin("https://ai-box.example.test") != \
@@ -578,7 +578,7 @@ def test_review_has_no_atomic_groups():
     assert "(?>" not in inspect.getsource(review)
 
 
-# ---- Venice's fourth pass (Nov 9) ------------------------------------------------
+# ---- the review's fourth pass (Nov 9) ------------------------------------------------
 
 def test_cancel_ignores_a_tls_socket_already_closed(tmp_path):
     """P4-2: the reader closed it first - ValueError, swallowed."""
@@ -614,7 +614,7 @@ def test_reduce_reports_a_failed_copy_as_itself(tmp_path, monkeypatch,
     """P4-5 / N8: disk full writing the copy is an OSError, not "couldn't
     be copied"; the temp file is removed."""
     import tempfile
-    from app import acrobat, safeio
+    from app import pdfcore, safeio
     from test_review_fixes_nov7 import _image_pdf
     p = _image_pdf(str(tmp_path / "plain.pdf"))
     if protected:
@@ -641,7 +641,7 @@ def test_reduce_reports_a_failed_copy_as_itself(tmp_path, monkeypatch,
         raise OSError(28, "No space left on device")
     monkeypatch.setattr(type(d), "save", full)
     with pytest.raises(OSError) as e:
-        acrobat.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
+        pdfcore.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
     assert not isinstance(e.value, safeio.UnprotectedCopyError)
     assert e.value.errno == 28
     monkeypatch.undo()
@@ -713,7 +713,7 @@ def test_store_removes_its_temp_file_when_the_write_fails(tmp_path,
     assert not [n for n in os.listdir(folder) if n.endswith(".tmp")]
 
 
-# ---- Venice's fifth pass (Nov 9) -------------------------------------------------
+# ---- the review's fifth pass (Nov 9) -------------------------------------------------
 
 def test_connection_close_after_cancel_doesnt_raise():
     """F5-4: the _Closing catch is load-bearing - a connection whose TLS
@@ -764,7 +764,7 @@ def test_cancelled_before_the_handshake_spends_none(monkeypatch):
 
 def test_policy_mismatch_vs_mistyped_policy(monkeypatch):
     """F5-2: a valid policy and some other host is NotLocalError; a
-    mistyped policy is OllamaError."""
+    mistyped policy is LocalRuntimeError."""
     from app import policy
     from app.ai import models
     monkeypatch.setattr(policy, "get", lambda k, *a:
@@ -774,7 +774,7 @@ def test_policy_mismatch_vs_mistyped_policy(monkeypatch):
         models.list_installed("http://elsewhere.example.test")
     monkeypatch.setattr(policy, "get", lambda k, *a:
                         "not a url" if k == "AIHost" else None)
-    with pytest.raises(models.OllamaError):
+    with pytest.raises(models.LocalRuntimeError):
         models.list_installed("http://127.0.0.1:11434")
 
 

@@ -57,6 +57,26 @@ def screen_family(doc, page, font_name):
         if _loaded_fonts[key]:
             return (_loaded_fonts[key], "psorig",
                     font_name.split("+")[-1])
+        # Dec 11: not embedded in full - the same font installed here, or
+        # one with the same letter widths, is what the edit is written in
+        # (annotate._matched_font), so the editor shows that one
+        mkey = ("match", font_name)
+        if mkey not in _loaded_fonts:
+            fam = None
+            try:
+                from . import fontmatch
+                path, _how = fontmatch.match(font_name)
+                if path:
+                    fid = QFontDatabase.addApplicationFont(path)
+                    fams = QFontDatabase.applicationFontFamilies(fid) \
+                        if fid >= 0 else []
+                    fam = fams[0] if fams else None
+            except Exception:                             # noqa: BLE001
+                log.debug("font match", exc_info=True)
+            _loaded_fonts[mkey] = fam
+        if _loaded_fonts[mkey]:
+            return (_loaded_fonts[mkey], "psorig",
+                    font_name.split("+")[-1])
     if any(k in f for k in annotate._MONO):
         return "Courier New", "monospace", "Courier"
     if any(k in f for k in annotate._SERIF):
@@ -150,7 +170,8 @@ class _FormatBar(QFrame):
         # on the window's view of the page, not on the page: it stays put
         # at the top while the page scrolls, and never covers the lines
         # next to the text being edited (Dec 4)
-        super().__init__(ctl.view.parentWidget() or ctl.view)
+        from .pagestrip import window_host
+        super().__init__(window_host(ctl.view))
         self.ctl = ctl
         self.setObjectName("EditBar")
         t = theme.tokens()
@@ -287,7 +308,8 @@ class EditController(QObject):
     def _show_done(self):
         """A "Done Editing" button pinned to the top-right of the visible
         area, so there's always a way back to normal selecting."""
-        host = self.view.parentWidget() or self.view
+        from .pagestrip import window_host
+        host = window_host(self.view)
         if self.done_btn is None:
             b = QPushButton("\u2713  Done Editing  (Esc)", host)
             b.setObjectName("DoneEditing")

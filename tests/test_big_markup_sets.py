@@ -1,5 +1,4 @@
-"""Nov 3: a 99-sheet set with 31,580 markups froze QuantiSheet on open
-(Acrobat opened it at once). Opening runs each panel once, sharing one
+"""Nov 3: a 99-sheet set with 31,580 markups froze QuantiSheet on open. Opening runs each panel once, sharing one
 scan; a set with that many markups lists one page at a time and counts
 unpriced markups only when asked; measurement scans skip markups that
 can't be measurements without building their .info."""

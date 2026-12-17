@@ -6,12 +6,14 @@ import openpyxl
 import pytest
 from xml.etree import ElementTree as ET
 
+from app import extnames
 from app.pm.schedacc.engine import compile_schedule
 from app.pm.schedacc.export_pdf import export_pdf
 from app.pm.schedacc.export_xlsx import export_xlsx
-from app.pm.schedacc.export_xml import export_mspdi, export_pmxml
+from app.pm.schedacc.export_xml import export_xmlsched_di, export_pmxml
+from rival_names import PATTERN
 
-PM = "http://xmlns.oracle.com/Primavera/P6/V25.12/API/BusinessObjects"
+PM = extnames.XER_XML_NS
 MSP = "http://schemas.microsoft.com/project"
 
 
@@ -48,13 +50,13 @@ def test_pdf_has_narrative_table_and_bars(tmp_path):
     # A drawn bar is a filled path, not just text.
     assert any(page.get_drawings() for page in pdf)
     low = text.lower()
-    assert "primavera" not in low and "microsoft project" not in low
+    assert not PATTERN.search(low)
 
 
-def test_pmxml_and_mspdi_parse(tmp_path):
+def test_pmxml_and_xmlsched_di_parse(tmp_path):
     doc = _doc()
     px = export_pmxml(doc, str(tmp_path / "schedule.xml"))
-    mx = export_mspdi(doc, str(tmp_path / "schedule.msp.xml"))
+    mx = export_xmlsched_di(doc, str(tmp_path / "schedule.xmlsched.xml"))
     proot = ET.parse(px).getroot()
     assert proot.tag == f"{{{PM}}}APIBusinessObjects"
     acts = proot.findall(f".//{{{PM}}}Activity")
@@ -79,7 +81,7 @@ def test_pmxml_and_mspdi_parse(tmp_path):
     assert mroot.find(f".//{{{MSP}}}PredecessorLink") is not None
     # Losses stay off the file the user opens.
     xml = open(mx, encoding="utf-8").read().lower()
-    assert "primavera" not in xml
+    assert not PATTERN.search(xml)
     assert doc["export_losses"] == [] or all(
         "saved as" in line or "was not written" in line
         for line in doc["export_losses"])

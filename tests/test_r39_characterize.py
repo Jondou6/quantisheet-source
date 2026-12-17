@@ -1,6 +1,6 @@
 """r39 characterization (golden) tests, written BEFORE any master-schedule
 code: they pin 0.13.9's existing schedule import path - _merge(),
-import_msproject(), import_xer(), set_baseline() with no lock, and the
+import_xmlsched(), import_xer(), set_baseline() with no lock, and the
 Scheduler's Import button - so the new Master Schedule module can be
 proven not to change them. Golden files were generated on the pristine
 0.13.9 tree (R39_WRITE_GOLDEN=1) and are only compared afterwards."""
@@ -117,23 +117,23 @@ def _seed(s):
                                "start": "2026-11-02"})
 
 
-def test_import_msproject_golden(tmp_path, monkeypatch):
+def test_import_xmlsched_golden(tmp_path, monkeypatch):
     s = _store(tmp_path, monkeypatch)
     _seed(s)
     x, _e = _files(tmp_path)
-    n = schedule.import_msproject(s, x)
-    _golden("msp_first", {"n": n, "state": _state(s)})
+    n = schedule.import_xmlsched(s, x)
+    _golden("xmlsched_first", {"n": n, "state": _state(s)})
     # the same file again updates in place (keyed by _ext)
-    n2 = schedule.import_msproject(s, x)
-    _golden("msp_again", {"n": n2, "state": _state(s)})
+    n2 = schedule.import_xmlsched(s, x)
+    _golden("xmlsched_again", {"n": n2, "state": _state(s)})
 
 
-def test_import_msproject_keeps_existing_holidays(tmp_path, monkeypatch):
+def test_import_xmlsched_keeps_existing_holidays(tmp_path, monkeypatch):
     s = _store(tmp_path, monkeypatch)
     s.set_setting("holidays", ["2026-12-25"])
     x, _e = _files(tmp_path)
-    schedule.import_msproject(s, x)
-    _golden("msp_holidays_kept", _state(s))
+    schedule.import_xmlsched(s, x)
+    _golden("xmlsched_holidays_kept", _state(s))
 
 
 def test_import_xer_golden(tmp_path, monkeypatch):
@@ -154,10 +154,10 @@ def test_merge_overwrites_and_keys_on_submitter_ids(tmp_path, monkeypatch):
              {"uid": "2", "name": "Cure", "duration": 2.5,
               "start": "2026-11-05", "notes": "n",
               "links": [{"uid": "1", "type": "FS", "lag": 1}]}]
-    schedule._merge(s, items, "msp")
+    schedule._merge(s, items, "xmlsched")
     items[0]["duration"] = 9
-    schedule._merge(s, items, "msp")
-    schedule._merge(s, items, "p6")                  # other source: dupes
+    schedule._merge(s, items, "xmlsched")
+    schedule._merge(s, items, "xer")                  # other source: dupes
     _golden("merge_direct", _state(s))
 
 
@@ -165,21 +165,21 @@ def test_set_baseline_unlocked_golden(tmp_path, monkeypatch):
     s = _store(tmp_path, monkeypatch)
     _seed(s)
     x, _e = _files(tmp_path)
-    schedule.import_msproject(s, x)
+    schedule.import_xmlsched(s, x)
     n = schedule.set_baseline(s)
     n2 = schedule.set_baseline(s)          # nothing moved: 0 the second time
     _golden("set_baseline", {"n": n, "n2": n2, "state": _state(s)})
 
 
 def test_importer_sources_unchanged():
-    """_merge, import_msproject, import_xer and the Scheduler's
+    """_merge, import_xmlsched, import_xer and the Scheduler's
     import_file are byte-identical to 0.13.9 (source hash)."""
     from app.pm import scheduler
     got = {}
     for name, fn in (("_merge", schedule._merge),
-                     ("import_msproject", schedule.import_msproject),
+                     ("import_xmlsched", schedule.import_xmlsched),
                      ("import_xer", schedule.import_xer),
-                     ("msproject_holidays", schedule.msproject_holidays),
+                     ("xmlsched_holidays", schedule.xmlsched_holidays),
                      ("Scheduler.import_file",
                       scheduler.Scheduler.import_file)):
         got[name] = hashlib.sha256(

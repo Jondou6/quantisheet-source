@@ -1,4 +1,4 @@
-"""Screen readers and keyboard-only use (Venice #18-#21, Nov 4).
+"""Screen readers and keyboard-only use (review #18-#21, Nov 4).
 
 - name_widgets(root): every control a screen reader lands on gets a name.
   Icon-only buttons take their tool tip; a field in a form takes its

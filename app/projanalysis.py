@@ -455,7 +455,7 @@ def ai_prompt(source):
 
 
 def ai_summary(doc, rows, ask=None):
-    """A short scope summary from the local AI (Ollama on this PC -
+    """A short scope summary from the local AI (the local AI runtime on this PC -
     nothing leaves the PC). `ask(prompt) -> text` for tests."""
     from .ai import review
     prompt = ai_prompt(ai_source(doc, rows))

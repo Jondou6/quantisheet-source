@@ -53,7 +53,10 @@ def test_long_count_name_does_not_widen_the_window(qapp, win):
     v.count_group = "Door hardware " + "x" * 210
     win.layouts.fill_strip("count", v)
     qapp.processEvents()
-    assert win.minimumSizeHint().width() < normal + 250
+    # cut short: the 224-character name would add well over 1,500 px.
+    # Fonts differ (Windows measured +312, Linux less), so only a
+    # window that really grows with the name fails (chief, Dec 15)
+    assert win.minimumSizeHint().width() < normal + 500
     from PySide6.QtWidgets import QLabel
     hints = [w for w in win.findChildren(QLabel)
              if w.objectName() == "StripHint" and "Counting" in w.text()]

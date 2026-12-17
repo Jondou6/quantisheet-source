@@ -36,7 +36,7 @@ class CostSummaryPage(QWidget):
         t.setObjectName("pcH1")
         h.addWidget(t)
         h.addStretch()
-        for label, icon, fn in (("Export for Sage 300…", "csv", self._sage),
+        for label, icon, fn in (("Export for Job Cost…", "csv", self._jobcost),
                                 ("Save as PDF…", "print", self._pdf),
                                 ("Refresh", "sync", self.refresh)):
             b = QPushButton(label)
@@ -143,14 +143,14 @@ class CostSummaryPage(QWidget):
         cost_summary_pdf(self.store, path)
         self.center.toast(f"Saved {os.path.basename(path)}")
 
-    def _sage(self):
+    def _jobcost(self):
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export for Sage 300", os.path.join(
-                self.store.folder, "Sage 300 budget and commitments.csv"),
+            self, "Export for Job Cost", os.path.join(
+                self.store.folder, "Job Cost budget and commitments.csv"),
             "CSV (*.csv)")
         if path:
-            cost.sage_csv(self.store, path)
-            self.center.toast("Exported. In Sage 300 CRE use Job Cost > "
+            cost.jobcost_csv(self.store, path)
+            self.center.toast("Exported. In Job Cost (CRE) use Job Cost > "
                               "Import, and map the columns once.")
 
 

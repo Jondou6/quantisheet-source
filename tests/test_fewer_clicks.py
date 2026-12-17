@@ -245,6 +245,10 @@ def test_welcome_dialog_picks_a_role(win):
 def test_quick_bar_shows_pins_in_every_layout(win):
     w, _ = win
     qb = w.quick_bar
+    # off by default since Dec 16 (more room for the drawing): one click
+    # in View > Screen Space brings it back
+    assert qb.isHidden()
+    w.screen_space.quick_action.setChecked(True)
     assert qb.names()[:4] == ["Calibrate (Set Scale)", "Length", "Area",
                               "Count"]
     assert "Compare" in qb.names()
@@ -375,12 +379,29 @@ def test_number_keys_pick_tool_chest_tools(win, qapp):
     w.apply_scale_preset(name, ppu, unit, all_pages=True)   # no calibrate
     tools = QA.chest_tools(w)
     assert tools
+    # the key goes to the drawing: a text box that happens to hold focus
+    # when the window comes up (Windows gives it one at times) would take
+    # the digit as text, which is right but isn't this test (chief: flaky)
+    from PySide6.QtWidgets import QApplication
+    fw = QApplication.focusWidget()
+    if fw is not None:
+        fw.clearFocus()
+    if w._view is not None:
+        w._view.setFocus()
+    qapp.processEvents()
+    w._digit_seq = None
     got = w._number_key(1)
     assert got is tools[0]
     assert w._view.tool == tools[0]["tool"]
     w._digit_seq = None        # (Dec 5: a digit right after is a number)
     assert w._number_key(99) is None
-    first = w.chest.tree.topLevelItem(0).child(0).text(0)
+    # the first group of the chest (a "Recent" group, there when an
+    # earlier test used a tool, comes before it and has no keys)
+    from PySide6.QtCore import Qt
+    tree = w.chest.tree
+    group = next(tree.topLevelItem(i) for i in range(tree.topLevelItemCount())
+                 if tree.topLevelItem(i).data(0, Qt.UserRole + 1))
+    first = group.child(0).text(0)
     assert first.startswith("1  ")
 
 
@@ -672,7 +693,8 @@ def test_service_tab_has_the_service_desk(win):
                  "T&M Tag", "Build-to-Service Handover", "Dispatch Board",
                  "Customer History", "Agreement Visit Calendar",
                  "Maintenance Checklist", "Good / Better / Best Quotes",
-                 "Tune-up Planner", "Warranty Registrations",
+                 "Tune-up Planner", "Customer Campaigns",
+                 "Warranty Registrations",
                  "Changeout Proposal", "Load Report"):
         a = w.command(name)
         assert a is not None, name
@@ -703,8 +725,8 @@ def test_tooltips_say_what_a_command_does(win):
     assert not missing, missing                 # every tip names a command
     a = w.command("Tags vs Schedule Check")
     assert "not in the" in a.toolTip() and a.statusTip()
-    sage = w.command("Export to Sage 300 Job Cost (CSV)")
-    assert "reversal" in sage.toolTip()
+    jobcost = w.command("Export to Job Cost (CSV)")
+    assert "reversal" in jobcost.toolTip()
 
 
 # ---- reviews 1 + 2 (Nov 4): placement ------------------------------------------

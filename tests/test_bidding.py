@@ -1,4 +1,4 @@
-"""Bid management (PreconSuite-style): bid packages from trades, bid forms
+"""Bid management: bid packages from trades, bid forms
 priced online, addenda with acknowledgment, invitations, leveling from the
 forms, and the bid calendar."""
 import base64

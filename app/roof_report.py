@@ -1,14 +1,13 @@
 """Read the measurements out of a roof measurement report the user already
-has (an EagleView report or a similar PDF / text report).
+has (a PDF or text roof report).
 
 Nothing is downloaded and nothing is sent anywhere: the user picks a file
 on their own computer and this reads its text. Only the roof numbers are
 kept (area, pitch and the edge lengths); addresses, names and anything
 else in the report are ignored.
 
-EagleView is a trademark of EagleView Technologies, Inc. QuantiSheet is
-not affiliated with or endorsed by EagleView; it only reads the text of a
-report the user supplies.
+QuantiSheet is not affiliated with the makers of these reports; it only
+reads the text of a report the user supplies.
 """
 import os
 import re
@@ -18,8 +17,6 @@ from .dmoney import half_up as _hu
 MAX_TEXT_BYTES = 50 * 1024 * 1024
 MAX_PAGES = 200
 
-TRADEMARK_NOTE = ("EagleView is a trademark of EagleView Technologies, Inc.; "
-                  "QuantiSheet is not affiliated.")
 GENERIC_NOTE = ("QuantiSheet is not affiliated with the maker of this "
                 "report; it only reads the numbers in it.")
 PASSWORD_NOTE = ("This PDF is password-protected; open it, save an "
@@ -94,8 +91,7 @@ def _first_value(field, p, text):
 
 def parse(text):
     """{field: value} for every roof number found in `text`, plus
-    'missing': [fields not found] and 'eagleview': whether the text names
-    EagleView. Lengths in feet (inches added when the report gives
+    'missing': [fields not found]. Lengths in feet (inches added when the report gives
     "ft ... in"), area in sq ft (squares x 100), pitch in inches per 12.
     A negative number, or inches over 11, counts as not found."""
     text = (text or "").replace("†", "").replace("‡", "")
@@ -108,7 +104,6 @@ def parse(text):
                 out[field] = v
                 break
     out["missing"] = [f for f in _LABELS if f not in out]
-    out["eagleview"] = bool(re.search(r"eagle\s*view", text, re.I))
     return out
 
 

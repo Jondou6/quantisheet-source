@@ -138,4 +138,4 @@ def test_service_job_stands_without_a_building():
     assert new["health_score"] >= HEALTH_FLOOR
     assert "swppp" not in {a.get("cls") for a in doc["activities"]}
     assert any(a.get("cls") == "service_repair" for a in doc["activities"])
-    assert "Primavera" not in doc["narrative"]
+    assert "XER" not in doc["narrative"]

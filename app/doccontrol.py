@@ -9,7 +9,7 @@ inside the job PDF.
   and who has acknowledged them (a bid without an acknowledged addendum
   can be thrown out).
 
-(Built on the Venice AI draft.)
+(Built on an outside draft.)
 """
 import datetime as _dt
 import json
@@ -215,7 +215,7 @@ def register_pdf(doc, path, project=""):
 
 
 def register_xlsx(doc, path):
-    from . import acrobat
+    from . import pdfcore
     rows = [["Sheet", "Title", "Discipline", "Page", "Current rev",
              "Rev date", "Description", "All revisions"]]
     for r in register(doc):
@@ -223,7 +223,7 @@ def register_xlsx(doc, path):
                      "" if r["page"] is None else r["page"] + 1, r["rev"],
                      r["rev_date"], r["rev_desc"],
                      "; ".join(f"{x['rev']} {x['date']}" for x in r["revs"])])
-    acrobat.write_xlsx(path, [("Drawing Register", rows)])
+    pdfcore.write_xlsx(path, [("Drawing Register", rows)])
     return path
 
 

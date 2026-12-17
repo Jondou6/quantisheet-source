@@ -142,6 +142,23 @@ def parse(subject="", sender_name="", sender_addr="", text="", source=""):
              "notes": (f"From {sender_name or sender_addr}"
                        if sender_name or sender_addr else ""),
              "source": os.path.basename(source) if source else "pasted text"}
+    # Bid Network's invitations (Dec 12): the GC is in "<GC> via
+    # Bid Network", the project in "invited you to bid on ...", and
+    # the opportunity link goes first
+    from . import bcimport
+    bc = bcimport.email_hints(subject, sender_name, sender_addr, text)
+    if bc:
+        if bc.get("gc") and (not _field(text, [r"general\s+contractor",
+                                               r"gc"]) or not gc):
+            draft["gc"] = bc["gc"][:120]
+        if bc.get("project") and not _field(
+                text, [r"project(?:\s+name)?", r"job(?:\s+name)?"]):
+            draft["project"] = bc["project"][:200]
+        if bc.get("link"):
+            rest = [u for u in links if not bcimport._LINK_RE.match(u)]
+            draft["plan_links"] = "\n".join([bc["link"]] + rest[:9])
+        draft["notes"] = ("Bid Network invitation. " +
+                          draft["notes"]).strip()
     found = [k for k in ("project", "gc", "due", "due_time", "job_walk",
                          "rfi_due", "address", "trade", "plan_links")
              if draft[k]]

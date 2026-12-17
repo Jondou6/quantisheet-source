@@ -29,7 +29,7 @@
 6. What's New PDF in `release\` (made before the zip), named
    `QuantiSheet <v> - Whats New.pdf` - zip_release.py looks for that name.
    The zip is `QuantiSheet <v> for the team.zip`.
-7. Review packets for Grok / Venice: no passwords, contacts, keys, emails
+7. Review packets for outside reviewers: no passwords, contacts, keys, emails
    or company details; never the real email domain; no sign-in code.
 
 ## Linux (AppImage, .deb, snap)

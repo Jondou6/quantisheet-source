@@ -1,10 +1,10 @@
 """Make Searchable (OCR) for QuantiSheet on the web, iPad and iPhone (Dec 8,
-the Acrobat gap plan, item 5).
+the PDF tools plan, item 5).
 
 The words are read on the device by Tesseract (tesseract.js 7, Apache-2.0,
 bundled with the web build - nothing is fetched from anywhere else and
 nothing is uploaded); this module does the PDF side with the desktop's own
-OCR code (app/acrobat.py): which pages need reading (page_has_text), the
+OCR code (app/pdfcore.py): which pages need reading (page_has_text), the
 300 / 200 dpi choice (ocr_dpi), the 2000-pixel tiles (TILE_PX,
 TILE_OVERLAP), the confidence and noise filter (OCR_MIN_CONF, _plausible),
 the words the text layer already has (_new_words) and the printed lines
@@ -38,7 +38,7 @@ import os
 
 import fitz
 
-from . import acrobat, safeio
+from . import pdfcore, safeio
 
 TILE_DIR = "/job/ocr"
 MARK = "QSOCR"                       # page key and marked-content tag
@@ -120,7 +120,7 @@ def page_kind(doc, page):
        blank  nothing on it to read"""
     if is_marked(doc, page):
         return "ocr"
-    if acrobat.page_has_text(page):
+    if pdfcore.page_has_text(page):
         try:
             words = len(page.get_text("words"))
         except Exception:                                  # noqa: BLE001
@@ -163,13 +163,13 @@ def _doc():
 
 def ocr_tiles(page):
     """Draw page `page` (as it is shown, rotation and all) in tiles, the
-    desktop's sizes (acrobat._draw_tiles), as PNG files for Tesseract."""
+    desktop's sizes (pdfcore._draw_tiles), as PNG files for Tesseract."""
     doc = _doc()
     pg = doc[int(page)]
-    dpi = acrobat.ocr_dpi(pg)
+    dpi = pdfcore.ocr_dpi(pg)
     zoom = dpi / 72.0
-    tile = acrobat.TILE_PX / zoom
-    ov = acrobat.TILE_OVERLAP / zoom
+    tile = pdfcore.TILE_PX / zoom
+    ov = pdfcore.TILE_OVERLAP / zoom
     R = pg.rect
     m = fitz.Matrix(zoom, zoom)
     os.makedirs(TILE_DIR, exist_ok=True)
@@ -211,7 +211,7 @@ def ocr_tiles(page):
 
 def tsv_words(text):
     """[(x0, y0, x1, y1, text, conf)] from Tesseract's TSV (the columns
-    the desktop reads in acrobat._tess_tile)."""
+    the desktop reads in pdfcore._tess_tile)."""
     words = []
     for line in (text or "").splitlines()[1:]:
         cols = line.split("\t")
@@ -224,19 +224,6 @@ def tsv_words(text):
             continue
         words.append((left, top, left + w, top + h, cols[11].strip(), conf))
     return words
-
-
-def _reading_order(lines):
-    """Printed lines top to bottom, left to right along a row, so the text
-    reads in order when copied or extracted (ocr_lines gives them left to
-    right across the whole page)."""
-    rows = []
-    for r, t in sorted(lines, key=lambda x: x[0].y1):
-        if rows and abs(r.y1 - rows[-1][0]) <= 0.5 * max(r.height, 1):
-            rows[-1][1].append((r, t))
-        else:
-            rows.append([r.y1, [(r, t)]])
-    return [x for _y, row in rows for x in sorted(row, key=lambda x: x[0].x0)]
 
 
 def _junk(words, confs):
@@ -254,32 +241,11 @@ def _junk(words, confs):
 
 
 def _write(page, words):
-    """Write [(Rect as shown, text)] as invisible text, a printed line at a
-    time (acrobat.ocr_lines), sized to cover each line as acrobat.add_words
-    does - but placed in the page's own coordinates, turned with the page,
-    so a sheet with /Rotate 90 gets its words where they are shown and
-    reading along their line. Returns how many lines were written."""
-    rot = page.rotation
-    der = page.derotation_matrix
-    font = fitz.Font("helv")
-    shape = page.new_shape()
-    n = 0
-    for r, text in _reading_order(acrobat.ocr_lines(words)):
-        text = "".join(ch if ord(ch) < 256 else "?" for ch in text)
-        if not text.strip() or r.height <= 0:
-            continue
-        size = r.height * 0.85
-        width = font.text_length(text, fontsize=size)
-        if width > 0:
-            size = max(r.height * 0.5, min(r.height * 1.2,
-                                           size * r.width / width))
-        pt = fitz.Point(r.x0, r.y1 - r.height * 0.2) * der
-        try:
-            shape.insert_text(pt, text, fontsize=size, fontname="helv",
-                              render_mode=3, rotate=rot)
-            n += 1
-        except Exception:                                  # noqa: BLE001
-            continue
+    """Write [(Rect as shown, text)] as invisible text, each word on its
+    own box (pdfcore.text_layer_shape, the desktop's own writer: one size
+    per printed line, each word stretched to its width, turned with the
+    page). Returns how many lines were written."""
+    shape, n = pdfcore.text_layer_shape(page, words)
     if not n:
         return 0
     doc = page.parent
@@ -318,10 +284,10 @@ def ocr_add(page, tsv):
             c = fitz.Point((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
             if not core.contains(c):              # the overlap: keep once
                 continue
-            if conf < acrobat.OCR_MIN_CONF:
+            if conf < pdfcore.OCR_MIN_CONF:
                 low += 1
                 continue
-            if not acrobat._plausible(word):
+            if not pdfcore._plausible(word):
                 noise += 1
                 continue
             found.append((r, word))
@@ -333,7 +299,7 @@ def ocr_add(page, tsv):
     # (each word's place in `found` goes through in place of its text)
     unrot = [(fitz.Rect(r * der).normalize(), k)
              for k, (r, _t) in enumerate(found)]
-    keep = sorted(k for _r, k in acrobat._new_words(pg, unrot))
+    keep = sorted(k for _r, k in pdfcore._new_words(pg, unrot))
     kept = [found[k] for k in keep]
     kconf = [confs[k] for k in keep]
     # a few words read with low confidence are what OCR makes of

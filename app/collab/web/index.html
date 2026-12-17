@@ -49,6 +49,14 @@
   #overlay { position: absolute; left: 0; top: 0; }
   #overlay.draw { touch-action: none; cursor: crosshair; }
   #empty { color: var(--muted); text-align: center; margin-top: 30vh; padding: 0 24px; }
+  /* who's measuring what (Dec 12, multi-estimator takeoff) */
+  #team { display: none; padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 13px; }
+  #team.open { display: block; }
+  #team ul { margin: 0 0 8px; padding-left: 18px; }
+  #team .row { display: flex; gap: 6px; }
+  #team .row input { flex: 1; }
+  #claimMsg { color: #ffb066; min-height: 1.2em; margin-top: 4px; }
+  #sheetClaim { font-size: 12px; color: #ffb066; padding: 0 10px; }
   #who { display: none; }
   #who .go { width: 100%; margin-top: 16px; background: var(--accent); border-color: var(--accent); color: #fff; }
   #who .skip { width: 100%; margin-top: 8px; background: none; border: 0; color: var(--muted); }
@@ -94,8 +102,19 @@
     <button data-tool="add_highlight">Highlight</button>
     <button data-tool="add_rect">Box</button>
     <button data-tool="add_note">Note</button>
+    <button id="teamBtn" aria-label="Who's measuring what">Team</button>
   </div>
   <div id="status"><span class="dot"></span><span id="statusText">connecting…</span><button id="meBtn" hidden></button></div>
+  <div id="sheetClaim"></div>
+  <div id="team">
+    <ul id="teamList"></ul>
+    <div class="row">
+      <input id="trade" placeholder="Trade (e.g. Drywall) - blank for the whole sheet" autocapitalize="words">
+      <button id="claimBtn">Claim this sheet</button>
+      <button id="releaseBtn">Release</button>
+    </div>
+    <div id="claimMsg"></div>
+  </div>
   <div id="viewer">
     <div id="empty">Waiting for the host to send the document…</div>
     <div id="stack" hidden><canvas id="pdf"></canvas><canvas id="overlay"></canvas></div>
@@ -206,12 +225,15 @@ const S = {
   haveSnapshot: false, forceNext: false, skipSnapshotOps: false,
   pdf: null, pageNo: 1, zoom: 1, page: null, viewport: null,
   tool: "", drag: null, cursors: new Map(), peers: 0,
+  // locks and sheet claims, the same rules as app/collab/locks.py
+  locks: new Map(), people: new Map(), stamp: 0, trade: "",
   // Dec 10: who is in the review. Everyone announces a name ("who") each
   // time the number of people changes, so the list drops who left.
   names: new Map(),          // client id -> "Name (Company)"
   me: { name: store.get("quantisheet.name", ""), company: store.get("quantisheet.company", "") },
 };
-const clip = (t, n) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
+
+const LEASE = 90000, HEARTBEAT = 30000;
 function displayName(w) {
   const name = clip(w && w.name, 60), company = clip(w && w.company, 60);
   return name && company ? `${name} (${company})` : (name || company);
@@ -273,6 +295,7 @@ function connect() {
     sendWho();
     if (S.ops.size) sendEvent("ops", { ops: [...S.ops.values()] });
     if (!S.haveSnapshot) sendEvent("request_snapshot");
+    heartbeat(); presence();
   };
   let heard = false;      // the server said something: it's really there
   ws.onmessage = ev => {
@@ -336,6 +359,7 @@ function onMessage(m) {
       if (S.peers > prev && prev) {
         if (S.ops.size) sendEvent("ops", { ops: [...S.ops.values()] });
         if (!S.haveSnapshot) sendEvent("request_snapshot");
+        heartbeat(); presence();
       }
       return;
     }
@@ -363,7 +387,134 @@ function onMessage(m) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Who's measuring what: markup locks and sheet claims (Dec 12)
+// ---------------------------------------------------------------------------
+const clip = (v, n = 80) => String(v ?? "").split(/\s+/).filter(Boolean).join(" ").slice(0, n);
+function myName() {
+  let n = store.get("quantisheet.name", "");
+  if (!n) {
+    n = clip(prompt("Your name (shown to the others next to what you claim):") || "");
+    if (n) store.set("quantisheet.name", n);
+  }
+  return n || "Phone";
+}
+function sheetKey(page, trade) {
+  const t = clip(trade).toLowerCase();
+  return t ? `sheet:${page}:${t}` : `sheet:${page}`;
+}
+function cleanLock(e) {
+  if (!e || typeof e !== "object") return null;
+  if (typeof e.key !== "string" || !/^(markup|sheet):/.test(e.key)) return null;
+  if (typeof e.holder !== "string" || !e.holder || e.holder.length > 64) return null;
+  const stamp = Math.max(0, parseInt(e.stamp, 10) || 0);
+  const page = Number.isInteger(e.page) && e.page >= 0 ? e.page : null;
+  const rect = Array.isArray(e.rect) && e.rect.length === 4 && e.rect.every(Number.isFinite) ? e.rect : null;
+  return { key: e.key.slice(0, 200), holder: e.holder, name: clip(e.name) || "Someone",
+           stamp, page, rect, what: clip(e.what), seen: Date.now() };
+}
+function takeLock(raw) {
+  const e = cleanLock(raw);
+  if (!e || e.holder === S.clientId) return;
+  S.stamp = Math.max(S.stamp, e.stamp) + 1;
+  const cur = S.locks.get(e.key);
+  if (!cur || cur.holder === e.holder) { S.locks.set(e.key, e); return; }
+  if (e.stamp < cur.stamp || (e.stamp === cur.stamp && e.holder < cur.holder)) {
+    if (cur.holder === S.clientId) $("claimMsg").textContent = `${e.name} got there first: ${claimText(e)}`;
+    S.locks.set(e.key, e);
+  }
+}
+function liveLock(e) { return e && (e.holder === S.clientId || Date.now() - e.seen <= LEASE); }
+function claimText(e) {
+  const sheet = e.page != null ? `page ${e.page + 1}` : "a sheet";
+  return `${e.name} - ${e.what || "everything"} on ${sheet}`;
+}
+function mine() { return [...S.locks.values()].filter(e => e.holder === S.clientId); }
+function heartbeat() {
+  const now = Date.now();
+  const entries = mine().map(e => { e.seen = now; const { seen, ...w } = e; return w; });
+  if (entries.length) sendEvent("locks", { entries, holder: S.clientId });
+}
+function presence() {
+  sendEvent("presence", { holder: S.clientId, name: store.get("quantisheet.name", "") || "Phone",
+                          page: S.pageNo - 1, trade: S.trade });
+}
+function onLockEvent(name, p) {
+  if (name === "lock") takeLock(p);
+  else if (name === "locks" && Array.isArray(p.entries)) p.entries.slice(0, 5000).forEach(takeLock);
+  else if (name === "unlock" && Array.isArray(p.keys) && p.holder !== S.clientId) {
+    for (const k of p.keys) { const c = S.locks.get(k); if (c && c.holder === p.holder) S.locks.delete(k); }
+  } else if (name === "presence" && typeof p.holder === "string" && p.holder && p.holder !== S.clientId && p.holder.length <= 64) {
+    S.people.set(p.holder, { name: clip(p.name) || "Someone", page: Number.isInteger(p.page) ? p.page : null,
+                             trade: clip(p.trade), seen: Date.now() });
+  } else if (name === "bye" && typeof p.holder === "string") {
+    for (const [k, e] of S.locks) if (e.holder === p.holder) S.locks.delete(k);
+    S.people.delete(p.holder);
+  }
+  showTeam(); drawOverlay();
+}
+function expireLocks() {
+  const now = Date.now();
+  for (const [k, e] of S.locks) if (e.holder !== S.clientId && now - e.seen > LEASE) S.locks.delete(k);
+  for (const [h, p] of S.people) if (now - p.seen > 75000) S.people.delete(h);
+}
+function showTeam() {
+  expireLocks();
+  const rows = new Map();
+  rows.set(S.clientId, { name: (store.get("quantisheet.name", "") || "You") + " (you)", page: S.pageNo - 1, claims: [], markups: 0 });
+  for (const [h, p] of S.people) rows.set(h, { name: p.name, page: p.page, claims: [], markups: 0 });
+  for (const e of S.locks.values()) {
+    if (!rows.has(e.holder)) rows.set(e.holder, { name: e.name, page: null, claims: [], markups: 0 });
+    const r = rows.get(e.holder);
+    if (e.key.startsWith("markup:")) r.markups++; else r.claims.push(e);
+  }
+  const ul = $("teamList"); ul.textContent = "";
+  for (const r of rows.values()) {
+    const li = document.createElement("li");
+    const bits = [r.name];
+    if (r.page != null) bits.push(`on page ${r.page + 1}`);
+    if (r.claims.length) bits.push("claimed: " + r.claims.map(e => `${e.what || "everything"} on page ${e.page + 1}`).join("; "));
+    if (r.markups) bits.push(`editing ${r.markups} markup(s)`);
+    li.textContent = bits.join(" - ");
+    ul.appendChild(li);
+  }
+  $("teamBtn").textContent = `Team (${rows.size})`;
+  const here = [...S.locks.values()].filter(e => e.key.startsWith("sheet:") && e.page === S.pageNo - 1 && e.holder !== S.clientId && liveLock(e));
+  $("sheetClaim").textContent = here.length ? "Claimed: " + here.map(claimText).join("; ") : "";
+}
+$("teamBtn").onclick = () => { $("team").classList.toggle("open"); showTeam(); };
+$("claimBtn").onclick = () => {
+  const page = S.pageNo - 1, trade = clip($("trade").value);
+  for (const k of [sheetKey(page, trade), sheetKey(page, "")]) {
+    const e = S.locks.get(k);
+    if (e && e.holder !== S.clientId && liveLock(e)) { $("claimMsg").textContent = "Already claimed: " + claimText(e); return; }
+  }
+  const name = myName();
+  S.stamp += 1;
+  const e = { key: sheetKey(page, trade), holder: S.clientId, name, stamp: S.stamp, page, rect: null, what: trade, seen: Date.now() };
+  S.locks.set(e.key, e); S.trade = trade;
+  const { seen, ...w } = e;
+  sendEvent("lock", w); presence();
+  $("claimMsg").textContent = "Claimed - everyone sees it.";
+  showTeam();
+};
+$("releaseBtn").onclick = () => {
+  const keys = mine().map(e => e.key);
+  keys.forEach(k => S.locks.delete(k));
+  if (keys.length) sendEvent("unlock", { keys, holder: S.clientId });
+  S.trade = ""; presence();
+  $("claimMsg").textContent = keys.length ? "Released." : "You haven't claimed anything.";
+  showTeam();
+};
+setInterval(() => { if (S.ws) { heartbeat(); presence(); showTeam(); } }, HEARTBEAT);
+window.addEventListener("pagehide", () => {
+  const keys = mine().map(e => e.key);
+  if (keys.length) sendEvent("unlock", { keys, holder: S.clientId });
+  sendEvent("bye", { holder: S.clientId });
+});
+
 function onEvent(name, p, from) {
+  if (["lock", "unlock", "locks", "presence", "bye"].includes(name)) return onLockEvent(name, p);
   if (name === "who") {
     if (from && from !== S.clientId && S.names.size < 200) {
       S.names.set(from, displayName(p) || "Guest");
@@ -440,6 +591,7 @@ async function renderPage() {
   $("prev").disabled = S.pageNo <= 1;
   $("next").disabled = S.pageNo >= S.pdf.numPages;
   drawOverlay();
+  presence(); showTeam();
 }
 
 // Our ops use page coordinates with the origin at the top-left of the
@@ -483,6 +635,17 @@ function drawOverlay() {
     const { x0, y0, x1, y1 } = S.drag;
     ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
     ctx.setLineDash([]);
+  }
+  // markups someone has selected on a PC: locked while they edit them
+  for (const e of S.locks.values()) {
+    if (e.holder === S.clientId || e.page !== pageIdx || !e.rect || !liveLock(e) || !e.key.startsWith("markup:")) continue;
+    const [x, y, w, h] = screenRect(e.rect);
+    ctx.setLineDash([5, 3]); ctx.strokeStyle = "#e67800"; ctx.lineWidth = 2;
+    ctx.strokeRect(x - 3, y - 3, w + 6, h + 6); ctx.setLineDash([]);
+    ctx.font = "11px sans-serif";
+    const tag = "\u{1F512} " + e.name, tw = ctx.measureText(tag).width + 8;
+    ctx.fillStyle = "#e67800"; ctx.fillRect(x - 3, y - 19, tw, 15);
+    ctx.fillStyle = "#fff"; ctx.fillText(tag, x + 1, y - 8);
   }
   const scale = S.viewport.scale;
   for (const [, c] of S.cursors) {

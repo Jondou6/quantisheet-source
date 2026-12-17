@@ -1,5 +1,5 @@
 """Changes an AI makes to a job from a typed request (Dec 10, 2026: the
-competitor review's gap 2 - Bluebeam Max, STACK IQ and Kreo's Caddie
+competitor review's gap 2 - other takeoff programs' AI assistants
 take a typed request and name sheets, draw measurements or edit markups;
 QuantiSheet's AI could only read).
 
@@ -8,13 +8,13 @@ One engine, three ways in:
   * Review > Ask AI to Make Changes (app/aichange_ui.py): the AI picked in
     AI Connection plans the changes, the person ticks the ones to keep;
   * the AI connection (app/mcp_server.py, started with --allow-changes):
-    Claude or another assistant calls make_changes / undo_change;
+    a desktop AI assistant calls make_changes / undo_change;
   * the web version (app/webapi_ai.py with web_app/web-ai.js).
 
 The AI never touches the PDF itself. It writes a list of ACTIONS in a
 small vocabulary (below); resolve() checks each one against the document
 and turns it into the same marks a person's tools make, so an AI markup
-is an ordinary markup: it has an author ("AI (Claude)"), it shows in the
+is an ordinary markup: it has an author ("AI (Assistant)"), it shows in the
 Markups list, and a measurement it draws is dashed with the AI badge and
 stays out of every total until a person accepts it (the rule AI Takeoff
 already follows).
@@ -708,7 +708,7 @@ def _resolve_one(doc, a, by, scales=None):
 
 
 def by_line(name=""):
-    """The author on an AI markup: "AI (Claude)"."""
+    """The author on an AI markup: "AI (Assistant)"."""
     n = " ".join(str(name or "").split())[:40]
     return f"AI ({n})" if n and n.lower() != "ai" else "AI"
 

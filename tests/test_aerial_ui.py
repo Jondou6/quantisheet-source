@@ -236,7 +236,7 @@ def test_preview_then_move_onto_the_site(qapp, win, monkeypatch):
 
 def test_arrows_wider_closer_and_ok_download_nothing_more(qapp, win,
                                                           monkeypatch):
-    """Venice A1/A2: one Preview, then moving, zooming and OK make no new
+    """review A1/A2: one Preview, then moving, zooming and OK make no new
     USGS photo requests while the box stays in the photo."""
     import time
     calls = []
@@ -265,7 +265,7 @@ def test_arrows_wider_closer_and_ok_download_nothing_more(qapp, win,
 
 
 def test_a_late_answer_never_replaces_a_newer_one(qapp, win, monkeypatch):
-    """Venice A3: two downloads out at once, answering in the wrong
+    """review A3: two downloads out at once, answering in the wrong
     order - only the newest one's photo is kept."""
     from app import bg
     calls = []
@@ -295,7 +295,7 @@ def test_a_late_answer_never_replaces_a_newer_one(qapp, win, monkeypatch):
 
 
 def test_preview_zooms_with_the_wheel_and_drags(qapp, win, monkeypatch):
-    """Venice A4: the preview zooms and pans without downloading."""
+    """review A4: the preview zooms and pans without downloading."""
     from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QWheelEvent
     calls = []
@@ -352,7 +352,7 @@ def test_ok_puts_the_page_after_the_current_sheet(qapp, win, monkeypatch,
 
 
 def test_photo_cache_on_disk(monkeypatch):
-    """Venice A7: the same view again comes from the disk cache."""
+    """review A7: the same view again comes from the disk cache."""
     calls = []
     monkeypatch.setattr(aerial, "_get", _fake(calls))
     src = aerial.NAIPSource(width_ft=1000)
@@ -385,7 +385,7 @@ def test_dialog_fits_on_the_screen(qapp, win):
 
 
 def test_site_layers_go_on_as_switchable_pdf_layers(qapp, win, monkeypatch):
-    """Venice, Oct 19: flood zones, wetlands and contours over the photo,
+    """review, Oct 19: flood zones, wetlands and contours over the photo,
     each its own PDF layer, lined up with the photo."""
     calls = []
     monkeypatch.setattr(aerial, "_get", _fake(calls))

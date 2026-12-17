@@ -37,7 +37,7 @@
    with how it was found, ready for Check Takeoff.
 3. Summary (summary_text): what was found, sheet by sheet and in total,
    and what needs a person - sheets without a usable scale, rooms not
-   found, odd scales. With the local AI model (Ollama) running, it also
+   found, odd scales. With the local AI model (the local AI runtime) running, it also
    writes a short scope narrative.
 """
 import logging
@@ -229,13 +229,13 @@ def ocr_needed(doc, pages=None):
     """Scanned sheets with no text layer (Nov 17): AI Takeoff makes them
     searchable before reading the set, so their sheet numbers, scales and
     room names can be read. [page]"""
-    from . import acrobat
+    from . import pdfcore
     out = []
     for i in (range(doc.page_count) if pages is None else pages):
         try:
             page = doc[i]
-            if (raster_only(page) and not acrobat.page_has_text(page)) \
-                    or acrobat.sparse_text(page):
+            if (raster_only(page) and not pdfcore.page_has_text(page)) \
+                    or pdfcore.sparse_text(page):
                 # Nov 19: also a vector sheet whose callouts and scales are
                 # drawn as outlines (only its title block is typed)
                 out.append(i)
@@ -1581,7 +1581,9 @@ def _silt_fence(doc, rows, res):
             def grey(c):
                 return bool(c) and max(c) - min(c) < 0.05 and \
                     0.15 < max(c) < 0.85
-            gs = [g for g in gs if not grey(g.get("color"))] or gs
+            # chief's audit (Dec 11): when every chain is grey the fence
+            # is all existing - none of it is priced as new fence
+            gs = [g for g in gs if not grey(g.get("color"))]
             if gs:
                 g = max(gs, key=lambda g: g["markers"])
                 L = g["length_ft"]
@@ -4641,7 +4643,7 @@ def narrative(rows, res):
         f"Sheets: {sheets}\n\nQuantities: {t}\n\nProblems: "
         f"{res['problems'][:15]}")
     try:
-        return review._ollama(prompt).strip()
+        return review._localrt(prompt).strip()
     except Exception as e:
         log.info("no AI narrative: %s", e)
         return ""

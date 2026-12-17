@@ -1,6 +1,6 @@
 """r38 G2.2: approved per diem goes out in the accounting exports as its own
 file type (CSV / Excel), batch-numbered like the others: never twice, and a
-voided batch frees the lines again. IIF / Sage are refused for it. The time
+voided batch frees the lines again. IIF / Job Cost are refused for it. The time
 export's columns are unchanged (per diem is not time). File exports only."""
 import csv
 import os
@@ -61,13 +61,13 @@ def test_r38_perdiem_xlsx(office, job, tmp_path):
     assert ws.max_row == 2
 
 
-def test_r38_perdiem_iif_and_sage_refused(office, job, tmp_path):
+def test_r38_perdiem_iif_and_jobcost_refused(office, job, tmp_path):
     with pytest.raises(exports.ExportError, match="IIF"):
         exports.preview(office, "perdiem", "2026-10-19", "2026-10-25", "iif")
     wid = timeentry.add_worker(office, "M. Chen", "LAB")
     _approved(office, job, wid, "2026-10-20", "10")
-    with pytest.raises(exports.ExportError, match="Sage"):
-        exports.export(office, "perdiem", "2026-10-19", "2026-10-25", "sage",
+    with pytest.raises(exports.ExportError, match="Job Cost"):
+        exports.export(office, "perdiem", "2026-10-19", "2026-10-25", "jobcost",
                        folder=str(tmp_path))
 
 

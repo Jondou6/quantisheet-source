@@ -14,7 +14,7 @@ What it installs (per machine, 64-bit, needs admin):
     the default, in C:\\Windows\\PolicyDefinitions);
   * C:\\ProgramData\\QuantiSheet locked to SYSTEM /
     Administrators (users read only) - IT's policy.json lives there
-    (Fable review S1);
+    (review S1);
   * "Open with" for PDF files (OPENWITH=1, the default);
   * the "QuantiSheet" printer (PRINTER=0 leaves it out; on by default
     from 1.1.55 - Jon, Dec 1);

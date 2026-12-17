@@ -1,7 +1,7 @@
 """A support zip written on this computer. Nothing in this module uploads.
 
 Help already builds a different zip (app/diagnostics.py). This one is the
-bundle Claude asked to wire up: the log, the version, what the installer
+bundle asked for: the log, the version, what the installer
 left, the settings, and the newest crash record.
 
 Public functions

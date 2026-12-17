@@ -474,7 +474,7 @@ def place(doc, pno, rect, stamp, author=None, **blanks):
 
 def standard():
     """The 14 standard stamps as library-like entries."""
-    from .acrobat import STAMPS
+    from .pdfcore import STAMPS
     return [{"id": f"std-{n}", "name": name, "kind": "standard",
              "standard": n} for name, n in STAMPS]
 

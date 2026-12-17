@@ -18,8 +18,9 @@ Formulas can use the measurement (Length, Area, Perimeter, Count,
 Segments, Cutouts, Gross_Area; Area is net of cutouts and Perimeter
 includes the openings' edges), the assembly's properties, and the results of parts above them
 (spaces become underscores: "Drywall Sheets" -> Drywall_Sheets). Functions:
-ceil, floor, round, roundup(x, step), min, max, abs, sqrt and
-"a if condition else b". Names are not case-sensitive.
+ceil, floor, round, roundup(x, step), min, max, abs, sqrt, sqr (square),
+hypot, trunc, "a if condition else b", and "and", "or", "not" in a
+condition. Names are not case-sensitive.
 
 Each part has a unit cost (material) and labor hours per unit. Quantities
 are worked out per measurement and then added up, so a wall run gets its
@@ -55,7 +56,8 @@ def _roundup(x, step=1):
 
 FUNCS = {"ceil": math.ceil, "floor": math.floor, "round": round,
          "roundup": _roundup, "min": min, "max": max, "abs": abs,
-         "sqrt": math.sqrt}
+         "sqrt": math.sqrt, "sqr": lambda x: x * x, "hypot": math.hypot,
+         "trunc": math.trunc}
 def _div(op):
     """Division that says so when the divisor is zero (a spacing or size
     left at 0) instead of quietly pricing the part at 0 (review 3b B9).
@@ -160,6 +162,15 @@ def evaluate(formula, names):
                 and type(n.ops[0]) in _CMP:
             return 1 if _CMP[type(n.ops[0])](ev(n.left),
                                              ev(n.comparators[0])) else 0
+        if isinstance(n, ast.BoolOp):
+            # "a and b" / "a or b" (imported the template program conditions, trade
+            # packs): 1 or 0, evaluated left to right like Python
+            vals = n.values
+            if isinstance(n.op, ast.And):
+                return 1 if all(ev(v) for v in vals) else 0
+            return 1 if any(ev(v) for v in vals) else 0
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not):
+            return 0 if ev(n.operand) else 1
         if isinstance(n, ast.IfExp):
             return ev(n.body) if ev(n.test) else ev(n.orelse)
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) \
@@ -890,7 +901,7 @@ def reprice(doc, book, region=None, as_of=None):
 
 def export_xlsx(doc, path, page=None):
     """Excel workbook: a summary by assembly and every part."""
-    from . import acrobat
+    from . import pdfcore
     rows, totals, errors = rollup(doc, page)
     summary = [["CSI", "Trade", "Assembly", "Takeoff Qty", "Unit", "Items",
                 "Material $", "Labor Hrs", "Labor $", "Crew Days", "Total $"]]
@@ -920,11 +931,21 @@ def export_xlsx(doc, path, page=None):
                   f"{_costbook_shown(totals['costbook'])}"
                   f" ({totals.get('region') or 'national'})"
                   if totals["costbook"] else "")]]
+    try:
+        from . import proposal
+        bid = proposal.bid_buildup(doc, page)
+    except Exception:                                     # noqa: BLE001
+        log.exception("bid build-up for the Excel export")
+        bid = []
+    if bid:
+        summary += [[], ["", "", "Bid"]] + [
+            ["", "", label, "", "", "", "", "", "", "", amt]
+            for label, amt in bid]
     sheets = [("Estimate Summary", summary), ("Parts", detail)]
     if errors:
         sheets.append(("Problems", [["Formula problems"]] +
                        [[e] for e in errors]))
-    acrobat.write_xlsx(path, sheets)
+    pdfcore.write_xlsx(path, sheets)
     return path
 
 

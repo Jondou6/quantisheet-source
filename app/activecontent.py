@@ -1,4 +1,4 @@
-"""What a PDF carries that could act on its own (review 2, Nov 4 - Venice
+"""What a PDF carries that could act on its own (review 2, Nov 4 - review
 #1): JavaScript, open/close actions, launch actions and XFA forms.
 
 QuantiSheet runs no script when a PDF opens. Since Nov 17 (Jon: forms

@@ -6,7 +6,7 @@ slice is tried once more. Durations in the answer are notes, not numbers
 the schedule will use.
 
 The request goes through the program's existing local path
-(``app.ai.review._ollama``), which only talks to localhost unless an
+(``app.ai.review._localrt``), which only talks to localhost unless an
 administrator has set a host. Tests pass ``ask`` and never open a socket.
 """
 import json

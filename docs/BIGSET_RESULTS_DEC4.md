@@ -4,8 +4,7 @@
 (80 MB, about 4,000 line segments, hatching, door swings and 60 room tags per
 sheet). Measured in a 4-core Linux cloud machine with the offscreen Qt
 platform, so the times are for comparing before and after, not a Windows PC.
-These are not real drawings, and Bluebeam and Acrobat were not timed on the
-same file.
+These are not real drawings.
 
 | Step | Before | After |
 | --- | --- | --- |
@@ -33,5 +32,5 @@ sheet.
   documents in the background and shows the first match as soon as it's found.
   A text cache would make repeat searches faster, but it would need to know
   when a page's text was edited, so it is left for later.
-- **Next:** time Bluebeam and Acrobat on the same file on Jon's PC with
-  `tools/perf_gate.py`, then publish the side-by-side numbers.
+- **Next:** time the same file on Jon's PC with
+  `tools/perf_gate.py`.

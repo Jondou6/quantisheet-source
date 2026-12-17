@@ -54,8 +54,8 @@ RestartApplications=no
 Name: "desktopicon"; Description: "Put a QuantiSheet shortcut on the Desktop"; GroupDescription: "Shortcuts:"
 Name: "openwith"; Description: "Add QuantiSheet to ""Open with"" for PDF files"; GroupDescription: "Shortcuts:"
 Name: "shellverbs"; Description: "Add QuantiSheet actions to the right-click menu (combine, reduce size, convert to PDF)"; GroupDescription: "Shortcuts:"
-Name: "ocr"; Description: "Install Tesseract OCR (makes scanned drawings searchable)"; GroupDescription: "Optional extras (downloaded during setup):"; Flags: unchecked
-Name: "ai"; Description: "Install local AI - Ollama and its model, about 2 GB (AI review, RFI finder)"; GroupDescription: "Optional extras (downloaded during setup):"; Flags: unchecked
+Name: "ocr"; Description: "Also install the Tesseract OCR program (OCR is built in; QuantiSheet uses this instead when it is there)"; GroupDescription: "Optional extras (downloaded during setup):"; Flags: unchecked
+Name: "ai"; Description: "Install local AI - the AI runtime and its model, about 2 GB (AI review, RFI finder)"; GroupDescription: "Optional extras (downloaded during setup):"; Flags: unchecked
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*DEEP_DIVE*,*DEEP-DIVE*,FOR_CLAUDE_*,*XACTIMATE*,*SAGESURE*,*EAGLEVIEW*,*.esx,*_BRIEF.md,*_BRIEF.pdf"
@@ -71,7 +71,7 @@ Name: "{autodesktop}\QuantiSheet"; Filename: "{app}\QuantiSheet.exe"; IconFilena
 ; ProgID QuantiSheet.pdf is this setup's own: the server setup and the MSI
 ; use QuantiSheet.Server.pdf, so uninstalling one leaves the other's entry.
 ; FriendlyAppName is the name the Open-with list shows
-; quantisheet://open?path=... links from the browser add-on "Open in QuantiSheet" (app/weblink.py): only ever a PDF already on this computer
+; quantisheet://open?path=... links from the browser add-on "Open in QuantiSheet" (app/weblink.py): only ever a PDF already on this computer; quantisheet://item?... from Team Chat buttons (a job, item and file name, looked up in the recent projects)
 Root: HKA; Subkey: "Software\Classes\quantisheet"; ValueType: string; ValueName: ""; ValueData: "URL:QuantiSheet"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\quantisheet"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKA; Subkey: "Software\Classes\quantisheet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\QuantiSheet.exe,0"

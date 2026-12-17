@@ -420,3 +420,90 @@ def open_files_box(caption, start_dir="", types=("pdf", "zip", "eml", "msg")):
     paths = [os.path.abspath(str(u.path())) for u in urls]
     remember(paths)
     return paths
+
+
+# ---- the window's hooks (kept here so main_window.py stays small) ---------
+def open_pdfs_box():
+    """File > Open in the sandboxed copy: the Mac's own Open box (Dec 13).
+    None elsewhere, or if it failed (the caller then uses Qt's)."""
+    if not in_sandbox() or os.environ.get("QUANTISHEET_SMOKE"):
+        return None
+    try:
+        from . import settings
+        paths = open_files_box("Open PDF", settings.last_dir())
+        if paths:
+            settings.set("last_dir", os.path.dirname(paths[0]))
+        return paths
+    except Exception:                                     # noqa: BLE001
+        log.warning("Mac Open box", exc_info=True)
+        return None
+
+
+def reach(win, path):
+    """Before the window opens `path` in the sandboxed copy: take the
+    access macOS handed over back from Qt, or ask with the Mac's Open box
+    (Apple review, Dec 13). None to go on opening `path`; otherwise the
+    result open_path should return."""
+    try:
+        if not (in_sandbox() and os.path.isfile(path)) or \
+                borrow_qt_access(path):
+            return None
+        got = ask_access([path])
+        if not got:
+            return win._open_failed(
+                path, PermissionError(1, "macOS did not hand this file to "
+                                      "QuantiSheet", path), "mac_access")
+        if os.path.realpath(got[0]) != os.path.realpath(path):
+            return any([win.open_path(p) for p in got])
+        from PySide6.QtCore import QTimer
+        for extra in got[1:]:
+            QTimer.singleShot(0, lambda p=extra: win.open_path(p))
+    except Exception:                                     # noqa: BLE001
+        log.debug("sandbox access check", exc_info=True)
+    return None
+
+
+def no_relay(win):
+    """Tools > Start Relay in the store copy, which may not accept
+    incoming connections (Apple review, Dec 15, 2.4.5): say so. True
+    when it is the store copy."""
+    if not is_store_build():
+        return False
+    from PySide6.QtWidgets import QMessageBox
+    QMessageBox.information(
+        win, "Relay", "Hosting a relay on this Mac isn't part of the Mac "
+        "App Store version of QuantiSheet, which may not accept incoming "
+        "connections. The direct-download Mac version has it. Live "
+        "Collaboration through QuantiSheet's review server works here.")
+    return True
+
+
+def hook_window(cls):
+    """Wrap the window's File > Open, open_path and Start Relay with the
+    hooks above. They do nothing outside the Mac App Store copy."""
+    if getattr(cls, "_macstore_hooked", False):
+        return
+    open_file, open_path, start_relay = (cls.open_file, cls.open_path,
+                                         cls.start_relay)
+
+    def open_file_(self):
+        paths = open_pdfs_box()
+        if paths is None:
+            return open_file(self)
+        for p in paths:
+            self.open_path(p)
+
+    def open_path_(self, path, *a, **k):
+        got = reach(self, path)
+        return got if got is not None else open_path(self, path, *a, **k)
+
+    def start_relay_(self, *a, **k):
+        if not no_relay(self):
+            return start_relay(self, *a, **k)
+
+    for name, fn, orig in (("open_file", open_file_, open_file),
+                           ("open_path", open_path_, open_path),
+                           ("start_relay", start_relay_, start_relay)):
+        fn.__name__, fn.__doc__ = name, orig.__doc__
+        setattr(cls, name, fn)
+    cls._macstore_hooked = True

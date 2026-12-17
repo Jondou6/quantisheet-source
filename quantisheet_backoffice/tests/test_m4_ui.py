@@ -77,12 +77,12 @@ def _bank(office):
     return b
 
 
-def test_ask_runs_off_thread_and_cancel(qapp, office, job, fake_ollama,
+def test_ask_runs_off_thread_and_cancel(qapp, office, job, fake_localrt,
                                         errs):
     office.set_company(accounting_mode="full")
     w, NAV = _win(office)
     pg = w.show_page(NAV.index("Assistant"))
-    fake_ollama.reply = router({"p&l": {"tool": "pl",
+    fake_localrt.reply = router({"p&l": {"tool": "pl",
                                         "period": "this quarter"}})
     pg.q.setText("Pull this quarter's P&L")
     pg.ask_btn.click()
@@ -93,7 +93,7 @@ def test_ask_runs_off_thread_and_cancel(qapp, office, job, fake_ollama,
     def slow(body):
         time.sleep(3)
         return {"tool": "pl"}
-    fake_ollama.reply = slow
+    fake_localrt.reply = slow
     from PySide6.QtCore import QTimer
     QTimer.singleShot(200, pg.cancel_btn.click)
     t0 = time.monotonic()
@@ -106,10 +106,10 @@ def test_ask_runs_off_thread_and_cancel(qapp, office, job, fake_ollama,
 
 
 def test_bank_buttons_badge_accept_bulk_undo_and_log(qapp, office, job,
-                                                     fake_ollama, errs):
+                                                     fake_localrt, errs):
     office.set_company(accounting_mode="full")
     b = _bank(office)
-    fake_ollama.reply = lambda body: (
+    fake_localrt.reply = lambda body: (
         {"account": "6010", "confidence": 0.9, "reason": "utility"}
         if "POWER" in body["messages"][1]["content"] else
         {"account": "6090", "confidence": 0.5, "reason": "overhead"})
@@ -147,9 +147,9 @@ def test_bank_buttons_badge_accept_bulk_undo_and_log(qapp, office, job,
 
 
 def test_apply_and_undo_buttons_for_an_assistant_action(qapp, office, job,
-                                                        fake_ollama, errs):
+                                                        fake_localrt, errs):
     office.set_company(accounting_mode="full")
-    fake_ollama.reply = router({"rule": {"tool": "add_rule",
+    fake_localrt.reply = router({"rule": {"tool": "add_rule",
                                          "text": "EXAMPLE FUEL",
                                          "account": "6040"}})
     w, NAV = _win(office)
@@ -198,11 +198,11 @@ def test_reconciliation_buttons_ready_to_finish_then_finish(qapp, office,
 
 
 def test_settings_ai_test_connection_threshold_and_runtime(qapp, office,
-                                                           fake_ollama,
+                                                           fake_localrt,
                                                            errs):
     w, NAV = _win(office)
     st = w.show_page(NAV.index("Settings"))
-    assert st.ai_url.text() == fake_ollama.url
+    assert st.ai_url.text() == fake_localrt.url
     st.ai_test.click()
     assert st.ai_test_result.text().startswith(
         "Connected: llama3.2:latest 0123456789ab")
@@ -212,7 +212,7 @@ def test_settings_ai_test_connection_threshold_and_runtime(qapp, office,
     st.ai_api.setCurrentIndex(1)
     st.save_btn.click()
     cfg = localai.config()
-    assert cfg["threshold"] == "0.90" and cfg["api"] == "openai"
+    assert cfg["threshold"] == "0.90" and cfg["api"] == "chatcompat"
     st.ai_threshold.setText("2")
     st.save_btn.click()
     assert errs and localai.config()["threshold"] == "0.90"
@@ -223,7 +223,7 @@ def test_sync_confirm_and_apply_buttons(qapp, office, errs):
     office.act_as("ap@bo.test")
     vid = ap.add_vendor(office, "Example Framing")
     office.act_as("ctl@bo.test")
-    erpsync.import_file(office, "Vista", "vendors", text=(
+    erpsync.import_file(office, "ERP B", "vendors", text=(
         "Vendor ID,Vendor Name\nV100,Example Framing LLC\n"
         "V300,Example Roofing Inc.\nV400,=BAD()\n"))
     w, NAV = _win(office)

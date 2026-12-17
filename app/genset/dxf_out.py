@@ -1,5 +1,5 @@
 """The generated floor plan as an AutoCAD DXF (feet), so an architect can
-pick it up in CAD instead of retyping it (Venice, Oct 19: "the generator
+pick it up in CAD instead of retyping it (review, Oct 19: "the generator
 becomes a starting point rather than a dead end").
 
 Layers follow the US National CAD Standard names:
@@ -42,7 +42,7 @@ def write(plan, model, path):
     doc.header["$MEASUREMENT"] = 0                      # imperial
     for name, color in LAYERS.items():
         doc.layers.add(name, color=color)
-    msp = doc.modelspace()
+    xmlsched = doc.modelspace()
     from .model import levels
     models = model if isinstance(model, (list, tuple)) else [model]
     W = plan["footprint"]["width"]
@@ -50,14 +50,14 @@ def write(plan, model, path):
         # level 2 sits beside level 1, 30 ft to the east
         dx = i * (W + 30.0)
         if len(models) > 1:
-            msp.add_text(f"LEVEL {i + 1}", height=1.5,
+            xmlsched.add_text(f"LEVEL {i + 1}", height=1.5,
                          dxfattribs={"layer": "A-ANNO-NOTE"}
                          ).set_placement((dx, plan["footprint"]["depth"]
                                           + 4))
         # walls: Modulor's outlines, exactly what the PDF plan shows
         for poly in mi.plan_outline():
             if len(poly) >= 3:
-                msp.add_lwpolyline([(x + dx, y) for x, y in poly], close=True,
+                xmlsched.add_lwpolyline([(x + dx, y) for x, y in poly], close=True,
                                    dxfattribs={"layer": "A-WALL"})
         for o in lp["openings"]:
             w = _wall(lp, o["wall"])
@@ -70,23 +70,23 @@ def write(plan, model, path):
                 hy = cy - uy * half + ny * t * into
                 r = o["width"]
                 tip = (hx + nx * r * into, hy + ny * r * into)
-                msp.add_line((hx, hy), tip, dxfattribs={"layer": "A-DOOR"})
+                xmlsched.add_line((hx, hy), tip, dxfattribs={"layer": "A-DOOR"})
                 a0 = math.degrees(math.atan2(ny * into, nx * into))
                 a1 = math.degrees(math.atan2(uy, ux))
                 d = (a1 - a0 + 180) % 360 - 180
                 start, end = (a0, a1) if d > 0 else (a1, a0)
-                msp.add_arc((hx, hy), r, start, end,
+                xmlsched.add_arc((hx, hy), r, start, end,
                             dxfattribs={"layer": "A-DOOR"})
             elif o["kind"] == "overhead":        # dashed, as the garage's
                 ox, oy = nx * (t + 1.5), ny * (t + 1.5)
-                msp.add_line((cx - ux * half + ox, cy - uy * half + oy),
+                xmlsched.add_line((cx - ux * half + ox, cy - uy * half + oy),
                              (cx + ux * half + ox, cy + uy * half + oy),
                              dxfattribs={"layer": "A-DOOR",
                                          "linetype": "DASHED"})
             else:
                 for k in (-1.0, 0.0, 1.0):
                     ox, oy = nx * t * k, ny * t * k
-                    msp.add_line((cx - ux * half + ox, cy - uy * half + oy),
+                    xmlsched.add_line((cx - ux * half + ox, cy - uy * half + oy),
                                  (cx + ux * half + ox, cy + uy * half + oy),
                                  dxfattribs={"layer": "A-GLAZ"})
         for r in lp["rooms"]:
@@ -95,7 +95,7 @@ def write(plan, model, path):
             h = 0.6 if min(x1 - x0, y1 - y0) >= 8 else 0.4
             for k, txt in enumerate((r["name"], r["number"],
                                      f"{r['area']:,.0f} SF")):
-                msp.add_text(txt, height=h if k == 0 else h * 0.8,
+                xmlsched.add_text(txt, height=h if k == 0 else h * 0.8,
                              dxfattribs={"layer": "A-AREA-IDEN"}
                              ).set_placement((mx, my + h * (1.2 - 1.4 * k)),
                                              align=TextEntityAlignment.MIDDLE_CENTER)
@@ -103,14 +103,14 @@ def write(plan, model, path):
     if g:                       # the garage's own walls and overhead doors
         from .garage import walls as gwalls
         for x0, y0, x1, y1 in gwalls(g):
-            msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+            xmlsched.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
                                close=True, dxfattribs={"layer": "A-WALL"})
         for a, b in g["overhead"]:
-            msp.add_line((a, g["rect"][1] + 1.5), (b, g["rect"][1] + 1.5),
+            xmlsched.add_line((a, g["rect"][1] + 1.5), (b, g["rect"][1] + 1.5),
                          dxfattribs={"layer": "A-DOOR",
                                      "linetype": "DASHED"})
         gx0, gy0, gx1, gy1 = g["rect"]
-        msp.add_text(g["name"], height=0.6,
+        xmlsched.add_text(g["name"], height=0.6,
                      dxfattribs={"layer": "A-AREA-IDEN"}).set_placement(
             ((gx0 + gx1) / 2, (gy0 + gy1) / 2),
             align=TextEntityAlignment.MIDDLE_CENTER)
@@ -118,10 +118,10 @@ def write(plan, model, path):
         it = plan.get(key)
         if it:
             x0, y0, x1, y1 = it["rect"]
-            msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+            xmlsched.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
                                close=True,
                                dxfattribs={"layer": "A-FLOR-OTLN"})
-            msp.add_text(it["name"], height=0.5,
+            xmlsched.add_text(it["name"], height=0.5,
                          dxfattribs={"layer": "A-AREA-IDEN"}
                          ).set_placement(((x0 + x1) / 2, (y0 + y1) / 2),
                                          align=TextEntityAlignment.MIDDLE_CENTER)
@@ -129,20 +129,20 @@ def write(plan, model, path):
     if s:                       # property line and setbacks (assumed or not)
         x0, y0 = s["lot_x0"], s["lot_y0"]
         x1, y1 = x0 + s["lot_w"], y0 + s["lot_d"]
-        msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+        xmlsched.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
                            close=True, dxfattribs={"layer": "C-PROP"})
         sb = s["setbacks"]
         ex0, ey0 = x0 + sb["side"], y0 + sb["front"]
         ex1, ey1 = x1 - sb["side"], y1 - sb["rear"]
         if ex1 > ex0 and ey1 > ey0:
-            msp.add_lwpolyline([(ex0, ey0), (ex1, ey0), (ex1, ey1),
+            xmlsched.add_lwpolyline([(ex0, ey0), (ex1, ey0), (ex1, ey1),
                                 (ex0, ey1)], close=True,
                                dxfattribs={"layer": "C-PROP-SBCK",
                                            "linetype": "DASHED"})
-    msp.add_text(DISCLAIMER, height=1.0,
+    xmlsched.add_text(DISCLAIMER, height=1.0,
                  dxfattribs={"layer": "A-ANNO-NOTE"}).set_placement(
         (0, -6))
-    msp.add_text(f"{plan['project'].get('name') or ''} - generated by "
+    xmlsched.add_text(f"{plan['project'].get('name') or ''} - generated by "
                  "QuantiSheet; verify everything", height=0.6,
                  dxfattribs={"layer": "A-ANNO-NOTE"}).set_placement((0, -8))
     doc.saveas(path)

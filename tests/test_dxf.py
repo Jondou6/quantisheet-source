@@ -19,18 +19,18 @@ def _cad(path):
     d.layers.add("WALLS", color=1)
     d.layers.add("NOTES", color=5)
     d.layers.add("HIDDEN", color=2).off()
-    msp = d.modelspace()
-    msp.add_lwpolyline([(0, 0), (480, 0), (480, 240), (0, 240)], close=True,
+    xmlsched = d.modelspace()
+    xmlsched.add_lwpolyline([(0, 0), (480, 0), (480, 240), (0, 240)], close=True,
                        dxfattribs={"layer": "WALLS"})
-    msp.add_line((0, 120), (200, 120), dxfattribs={"layer": "WALLS"})
-    msp.add_circle((300, 120), 24, dxfattribs={"layer": "WALLS"})
-    msp.add_text("ROOM 101", height=12,
+    xmlsched.add_line((0, 120), (200, 120), dxfattribs={"layer": "WALLS"})
+    xmlsched.add_circle((300, 120), 24, dxfattribs={"layer": "WALLS"})
+    xmlsched.add_text("ROOM 101", height=12,
                  dxfattribs={"layer": "NOTES"}).set_placement((40, 60))
-    msp.add_line((10, 10), (50, 50), dxfattribs={"layer": "HIDDEN"})
+    xmlsched.add_line((10, 10), (50, 50), dxfattribs={"layer": "HIDDEN"})
     blk = d.blocks.new("DOOR")
     blk.add_line((0, 0), (36, 0))
     blk.add_arc((0, 0), 36, 0, 90)
-    msp.add_blockref("DOOR", (100, 0), dxfattribs={"layer": "WALLS"})
+    xmlsched.add_blockref("DOOR", (100, 0), dxfattribs={"layer": "WALLS"})
     d.saveas(path)
 
 
@@ -112,13 +112,13 @@ def test_export_page_to_dxf_in_real_units(tmp_path):
     assert info["units"] == "ft" and info["entities"] >= 3
     x = ezdxf.readfile(out)
     assert x.header["$INSUNITS"] == 2
-    msp = x.modelspace()
-    lines = msp.query("LINE[layer=='PDF-Drawing']")
+    xmlsched = x.modelspace()
+    lines = xmlsched.query("LINE[layer=='PDF-Drawing']")
     assert any(abs(e.dxf.end.x - e.dxf.start.x - 480 / 18) < 1e-6
                for e in lines)
-    texts = [e.dxf.text for e in msp.query("TEXT")]
+    texts = [e.dxf.text for e in xmlsched.query("TEXT")]
     assert "LOBBY" in texts
-    wall = msp.query("LWPOLYLINE[layer=='Takeoff-Wall A']")
+    wall = xmlsched.query("LWPOLYLINE[layer=='Takeoff-Wall A']")
     assert len(wall) == 1
     pts = list(wall[0].get_points("xy"))
     assert pts[1][0] - pts[0][0] == pytest.approx(25)

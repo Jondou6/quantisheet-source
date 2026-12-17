@@ -192,8 +192,16 @@ class AutoSaver(QObject):
                     drop_recovery(v, tab.path)
                     n += 1
                     continue
-                write_recovery(v, tab.path, getattr(tab, "title", "") or
-                               os.path.basename(tab.path or "Untitled"))
+                name = getattr(tab, "title", "") or \
+                    os.path.basename(tab.path or "Untitled")
+                if write_recovery(v, tab.path, name) is None:
+                    # a password-protected PDF is never copied out
+                    # unprotected, so nothing was kept: say so instead of
+                    # counting it as saved (Dec 12 audit B-6)
+                    self.problem = f"{name} is password-protected, so " \
+                        "AutoSave can't keep a copy of it. Save it " \
+                        "yourself (Ctrl+S)."
+                    continue
                 n += 1
             except Exception as e:
                 log.warning("autosave of %s failed: %s", tab.path, e)

@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from app import assemblies, bidbuild, money, proposal       # noqa: E402
 from test_gui import win, qapp                              # noqa: E402,F401
-from test_planswift import _job                             # noqa: E402
+from test_assembly_jobs import _job                             # noqa: E402
 from test_proposal import COMP                              # noqa: E402
 
 TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(

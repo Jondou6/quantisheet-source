@@ -1,10 +1,10 @@
-"""Primavera P6 .xer export -> neutral rows (design 3.3-3.4).
+"""XER .xer export -> neutral rows (design 3.3-3.4).
 
 A NEW read-only path: never calls the Scheduler's import_xer / _merge.
 Master ID: the activity code named by setting "xer_code" (default
 "QuantiSheet ID"), then the task code as an activity number (a name
 mismatch is warned), then an activity made by an earlier Scheduler
-import (_ext "p6:<task_id>"). Unmatched rows map once by "p6:<task
+import (_ext "xer:<task_id>"). Unmatched rows map once by "xer:<task
 code>"."""
 import os
 import re
@@ -24,7 +24,7 @@ _EXC = re.compile(r"\(d\|(\d{5})\)\s*\(\s*\)")
 
 
 def calendar_days_off(clndr_data):
-    """The non-work exception days of a P6 calendar (clndr_data): each
+    """The non-work exception days of a XER calendar (clndr_data): each
     is '(d|<Excel serial day>)()' with no work periods under it."""
     import datetime as dt
     out = set()
@@ -41,7 +41,7 @@ def calendar_days_off(clndr_data):
 
 def _compare_holidays(store, tables, dd, out):
     """The sub's default calendar's days off against the master's
-    holidays (warned, never changed) - as the MS Project reader does."""
+    holidays (warned, never changed) - as the scheduling program reader does."""
     from ... import schedule
     cals = tables.get("CALENDAR") or []
     cal = next((c for c in cals if c.get("default_flag") == "Y"),
@@ -59,7 +59,7 @@ def _compare_holidays(store, tables, dd, out):
     missing = sorted(d for d in master - file_hol if lo <= d <= hi)
     if extra or missing:
         out["warnings"].append(common.err(
-            "calendar", "The sub's P6 calendar differs from the master's "
+            "calendar", "The sub's XER calendar differs from the master's "
             "(the master calendar is used; nothing is changed)." +
             (" Sub's days off not in the master: " + ", ".join(extra) +
              "." if extra else "") +
@@ -75,7 +75,7 @@ def read(store, path, company, now=None):
         return out
     lines = data.decode("cp1252", errors="replace").splitlines()
     if not lines or not lines[0].startswith("ERMHDR"):
-        out["errors"].append(common.err(name, "This isn't a Primavera P6 "
+        out["errors"].append(common.err(name, "This isn't a XER "
                                         "XER export (no ERMHDR line)."))
         return out
     tables, cur, fields = {}, None, []
@@ -147,8 +147,8 @@ def read(store, path, company, now=None):
         if code_of.get(tk.get("task_id")):
             ids.append(("activity code", code_of[tk.get("task_id")]))
         ids.append(("task code", code))
-        items.append({"ref": f"p6:{code}", "ids": ids,
-                      "ext": f"p6:{tk.get('task_id')}", "name": nm,
+        items.append({"ref": f"xer:{code}", "ids": ids,
+                      "ext": f"xer:{tk.get('task_id')}", "name": nm,
                       "where": where, "values": v, "row": k,
                       "link_key": f"p6id:{tk.get('task_id')}",
                       "links": preds.get(tk.get("task_id"), [])})

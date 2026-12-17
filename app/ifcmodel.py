@@ -11,9 +11,13 @@ building elements by kind and type with the quantities the model carries:
 
 Quantities come from the model's quantity sets (Qto_...BaseQuantities or
 any IfcElementQuantity), converted to feet, square feet and cubic yards.
-A model exported without quantity sets still gives counts by type; the
-window says so. Nothing is worked out from the geometry, so a number shown
-is the number the model's author exported.
+An element without quantity sets (or lacking a kind) gets its quantities
+from its shape (Dec 12, ifcgeom.py): extrusions exactly, closed meshes by
+their volume and faces, openings taken out of extruded walls and slabs as
+the quantity sets' "Net" values are. Each row says how many of its
+elements were worked out from the shape ("shape"), and "approx" when a
+cut solid was taken whole. A shape this can't read (curved surfaces)
+leaves the element's count only, and the window says so.
 """
 import os
 import re
@@ -403,11 +407,32 @@ def load(path):
     with open(path, "rb") as f:
         raw = f.read()
     if raw[:2] == b"PK":
-        raise IfcError("This is a zipped IFC (.ifczip) - unzip it first.")
+        raw = _unzip(raw)
     text = raw.decode("utf-8", "replace")
     if "ISO-10303-21" not in text[:200]:
         raise IfcError("This isn't an IFC file in text (STEP) form.")
     return text
+
+
+def _unzip(raw):
+    """An .ifczip: the first .ifc inside (Dec 12; it was "unzip it
+    first")."""
+    import io
+    import zipfile
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        raise IfcError("This zipped IFC (.ifczip) can't be opened.")
+    names = [n for n in z.namelist() if n.lower().endswith(".ifc")]
+    if not names:
+        if any(n.lower().endswith(".ifcxml") for n in z.namelist()):
+            raise IfcError("This zip holds an ifcXML model; export the "
+                           "model as IFC (STEP text) instead.")
+        raise IfcError("There's no .ifc model in this zip file.")
+    info = z.getinfo(names[0])
+    if info.file_size > 600 * 1024 * 1024:
+        raise IfcError("That model is over 600 MB - export a smaller part.")
+    return z.read(names[0])
 
 
 def read(path, text=None):
@@ -417,6 +442,8 @@ def read(path, text=None):
     units = _units(ents)
     ft, sf, cf = units[1], units[2], units[3]
     qty, types, storeys = _quantities(ents), _types(ents), _storeys(ents)
+    from . import ifcgeom
+    holes = ifcgeom.voids(ents)
     groups = OrderedDict()
     for eid in sorted(ents):
         t, a = ents[eid]
@@ -433,7 +460,8 @@ def read(path, text=None):
                                "storey": st, "count": 0,
                                "length": Decimal(0), "area": Decimal(0),
                                "volume": Decimal(0), "csi": csi,
-                               "has_qty": False, "names": []}
+                               "has_qty": False, "names": [],
+                               "shape": 0, "approx": False, "no_qty": 0}
         g["count"] += 1
         nm = _str(a[2] if len(a) > 2 else "")
         if nm and len(g["names"]) < 5:
@@ -457,7 +485,40 @@ def read(path, text=None):
             g["area"] += ar * sf
         if vo is not None:
             g["volume"] += vo * cf / CF_PER_CY
+        # what the quantity sets leave out, from the element's shape
+        want_len = cat not in NO_LENGTH and ln is None
+        if want_len or ar is None or vo is None:
+            try:
+                geo = ifcgeom.element(ents, eid, cat, holes.get(eid, ()))
+            except (ArithmeticError, TypeError, ValueError, IndexError,
+                    KeyError):
+                geo = None
+            used = False
+            if geo:
+                if want_len and geo["length"]:
+                    g["length"] += _D(geo["length"]) * ft
+                    used = True
+                if ar is None and geo["area"]:
+                    g["area"] += _D(geo["area"]) * ft * ft
+                    used = True
+                if vo is None and geo["volume"]:
+                    g["volume"] += _D(geo["volume"]) * ft ** 3 / CF_PER_CY
+                    used = True
+            if t in ("IFCDOOR", "IFCWINDOW") and ar is None and len(a) > 9:
+                h, w = _num(a[8]), _num(a[9])
+                if h and w:
+                    g["area"] += h * w * ft * ft
+                    used = True
+            if used:
+                g["shape"] += 1
+                g["approx"] = g["approx"] or bool(geo and geo["approx"])
+            elif not q:
+                g["no_qty"] += 1
     return list(groups.values())
+
+
+def _D(x):
+    return Decimal(repr(float(x)))
 
 
 def summary(path, text=None, rows=None):
@@ -467,6 +528,9 @@ def summary(path, text=None, rows=None):
     return {"schema": _schema(text), "units": _length_scale(ents)[1],
             "elements": sum(r["count"] for r in rows),
             "with_qty": sum(r["count"] for r in rows if r["has_qty"]),
+            "from_shape": sum(r.get("shape", 0) for r in rows),
+            "count_only": sum(r.get("no_qty", 0) for r in rows),
+            "approx": sum(r["count"] for r in rows if r.get("approx")),
             "project": next((_str(a[2]) for t, a in ents.values()
                              if t == "IFCPROJECT" and len(a) > 2), "")}
 
@@ -494,6 +558,36 @@ def estimate_rows(rows):
     return out
 
 
+SOURCE = "3D Model"
+
+
+def add_to_estimate(doc, rows, model_path=""):
+    """Rows as estimate lines on the job (estimate_lines). A line added
+    from a model before (same description and unit) gets the new quantity
+    and keeps its price. Returns (added, updated)."""
+    from . import estimate_lines as el
+    from .dmoney import half_up
+
+    def key(d):
+        return " ".join(str(d).split()).casefold()
+    old = {key(ln["desc"]): ln for ln in el.read(doc)
+           if ln.get("source") == SOURCE}
+    note = "From the model " + os.path.basename(model_path or "")
+    new, updated = [], 0
+    for desc, q, unit, code in estimate_rows(rows):
+        q = half_up(q, 2)
+        k = key(desc)
+        if k in old and old[k].get("unit") == unit:
+            el.update(doc, old[k]["id"], qty=str(q), note=note)
+            updated += 1
+        else:
+            new.append(el.new_line(desc=desc, qty=q, unit=unit, code=code,
+                                   source=SOURCE, note=note))
+    if new:
+        el.add(doc, new)
+    return len(new), updated
+
+
 def to_csv(rows, path):
     import csv
     from .dmoney import half_up
@@ -506,3 +600,114 @@ def to_csv(rows, path):
                         r["count"], half_up(r["length"], 2),
                         half_up(r["area"], 2), half_up(r["volume"], 2)])
     return path
+
+
+# ------------------------------------------- the model against the drawings
+# words in a 2D takeoff group's name that mean a model category (Dec 12:
+# 2D and 3D takeoff together - the model's quantity beside the
+# drawings' for the same thing, so a missed area or a model that isn't
+# finished shows up before bid day)
+MATCH_WORDS = OrderedDict([
+    ("Footings", ("footing", "ftg", "pier", "grade beam")),
+    ("Piles", ("pile", "caisson")),
+    ("Slabs and floors", ("slab", "sog", "floor deck", "topping", "concrete floor",
+                          "elevated deck")),
+    ("Curtain walls", ("curtain wall", "storefront")),
+    ("Walls", ("wall", "partition", "drywall", "gyp", "cmu", "stud")),
+    ("Columns", ("column",)),
+    ("Beams", ("beam", "girder", "joist", "lintel")),
+    ("Roofs", ("roof",)),
+    ("Doors", ("door",)),
+    ("Windows", ("window", "glazing")),
+    ("Stairs", ("stair",)),
+    ("Railings", ("rail", "guard")),
+    ("Coverings (ceilings, flooring, cladding)",
+     ("ceiling", "act", "carpet", "vct", "lvt", "tile", "flooring",
+      "siding", "cladding", "panel")),
+    ("Rooms and spaces", ("room", "space", "area of")),
+    ("Plumbing fixtures", ("toilet", "lav", "sink", "urinal", "wc",
+                           "water closet", "plumbing fixture",
+                           "drinking fountain", "shower")),
+    ("Light fixtures", ("light", "luminaire", "fixture type")),
+    ("Pipe", ("pipe", "piping")),
+    ("Duct", ("duct",)),
+])
+_UNIT_OF = {"length": "lf", "area": "sf", "count": "ea", "volume": "cy"}
+
+
+def _group_unit(g):
+    """A 2D takeoff group's quantity as (lf | sf | ea | cy, factor)."""
+    u = str(g.get("unit") or "").strip().lower().replace("²", "2") \
+        .replace("³", "3").replace(" ", "").replace(".", "")
+    t = str(g.get("type") or "").lower()
+    table = {"ft": ("lf", 1), "lf": ("lf", 1), "feet": ("lf", 1),
+             "in": ("lf", Decimal(1) / 12), "m": ("lf", M_TO_FT),
+             "sf": ("sf", 1), "sqft": ("sf", 1), "ft2": ("sf", 1),
+             "sy": ("sf", 9), "sqyd": ("sf", 9), "m2": ("sf", M_TO_FT ** 2),
+             "sqm": ("sf", M_TO_FT ** 2),
+             "cy": ("cy", 1), "yd3": ("cy", 1), "cf": ("cy", Decimal(1) / 27),
+             "ft3": ("cy", Decimal(1) / 27),
+             "m3": ("cy", M_TO_FT ** 3 / 27),
+             "ea": ("ea", 1), "each": ("ea", 1), "ct": ("ea", 1),
+             "count": ("ea", 1)}
+    if u in table:
+        return table[u]
+    for k in ("length", "area", "count", "volume"):
+        if k in t:
+            return _UNIT_OF[k], 1
+    return None, 1
+
+
+def category_of(name, code=""):
+    """The model category a 2D takeoff group's name (or CSI code) is
+    about, or None."""
+    n = " ".join(str(name or "").lower().replace("-", " ")
+                 .replace("_", " ").split())
+    for cat, words in MATCH_WORDS.items():
+        if any(re.search(r"\b" + re.escape(w) + r"(?:e?s)?\b", n)
+               for w in words):
+            return cat
+    return None
+
+
+def compare(rows, groups, tolerance=10):
+    """The model's quantities beside the drawings' (the open job's 2D
+    takeoff groups, estimate.lines): one row per model category and unit,
+    [{"category", "unit", "model", "drawings", "groups": [names],
+    "diff_pct" (None: one side has nothing), "status": "match" |
+    "check" | "model only" | "drawings only"}]. A group is matched by its
+    name's words (MATCH_WORDS); its unit must be the model row's unit."""
+    model = OrderedDict()
+    for desc, q, unit, _code in estimate_rows(rows):
+        cat = desc.split(" - ", 1)[0]
+        model[(cat, unit)] = model.get((cat, unit), Decimal(0)) + Decimal(q)
+    drawn = OrderedDict()
+    for g in groups or []:
+        cat = category_of(g.get("name"), g.get("code"))
+        unit, k = _group_unit(g)
+        if cat is None or unit is None:
+            continue
+        try:
+            q = Decimal(str(g.get("quantity") or 0)) * Decimal(str(k))
+        except ArithmeticError:
+            continue
+        d = drawn.setdefault((cat, unit), {"q": Decimal(0), "names": []})
+        d["q"] += q
+        if g.get("name") and g["name"] not in d["names"]:
+            d["names"].append(g["name"])
+    out = []
+    keys = list(model) + [k for k in drawn if k not in model]
+    for cat, unit in keys:
+        m = model.get((cat, unit))
+        d = drawn.get((cat, unit))
+        dq = d["q"] if d else None
+        if m and dq:
+            pct = (dq - m) / m * 100
+            status = "match" if abs(pct) <= tolerance else "check"
+        else:
+            pct = None
+            status = "model only" if m else "drawings only"
+        out.append({"category": cat, "unit": unit, "model": m,
+                    "drawings": dq, "groups": d["names"] if d else [],
+                    "diff_pct": pct, "status": status})
+    return out

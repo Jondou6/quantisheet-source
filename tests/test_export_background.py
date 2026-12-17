@@ -20,14 +20,14 @@ def _wait(pred, timeout=30.0):
 
 
 def test_excel_export_does_not_block_the_window(win, monkeypatch, tmp_path):
-    from app import acrobat
+    from app import pdfcore
     out = str(tmp_path / "slow.xlsx")
 
     def slow(doc, path):
         time.sleep(1.5)
         open(path, "wb").write(b"x")
         return 1
-    monkeypatch.setattr(acrobat, "export_excel", slow)
+    monkeypatch.setattr(pdfcore, "export_excel", slow)
     monkeypatch.setattr(win, "_ask_save", lambda *a, **k: out)
     t = time.monotonic()
     assert win.export_as("xlsx") == out

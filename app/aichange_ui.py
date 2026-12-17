@@ -199,7 +199,7 @@ class AskDialog(QDialog):
         from .ai import review
         self.say.setText(f"<i>Asking {review.ai_name()}…</i>")
         planner = self.planner or (
-            lambda pr: review._ollama(pr, json_mode=True))
+            lambda pr: review._localrt(pr, json_mode=True))
 
         def ok(text):
             self.plan_btn.setEnabled(True)

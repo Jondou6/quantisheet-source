@@ -13,7 +13,7 @@ sys.path.insert(0, ROOT)
 
 def main(a):
     import fitz
-    from app import acrobat, aitakeoff as ait, autoscale
+    from app import pdfcore, aitakeoff as ait, autoscale
     path = sorted(glob.glob(os.path.join(ROOT, a[0])))[0]
     doc = fitz.open(path)
     pages = None
@@ -23,7 +23,7 @@ def main(a):
     t = time.time()
     need = [p for p in ait.ocr_needed(doc) if pages is None or p in pages]
     print("OCR needed:", [p + 1 for p in need])
-    n = acrobat.make_searchable(doc, need)
+    n = pdfcore.make_searchable(doc, need)
     print(f"OCR'd {n} sheet(s) in {time.time() - t:.0f}s")
     import re
     for p in (pages or [])[:9]:

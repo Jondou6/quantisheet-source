@@ -306,7 +306,7 @@ class ExchangeMixin:
     def export_external(self, path=None, ask=True):
         """Save a copy for subs, owners and other outsiders with the
         estimate, prices, margins and audit trail left out."""
-        from . import acrobat2, jobdata
+        from . import pdfcore2, jobdata
         if not self._view:
             return None
         if path is None:
@@ -327,13 +327,13 @@ class ExchangeMixin:
         prot = getattr(self._view, "protection", None)
         try:
             try:
-                removed = acrobat2.external_issue(
+                removed = pdfcore2.external_issue(
                     self._view.doc, path, prot.open_pw if prot else None)
             except safeio.UnprotectedCopyError as e:
                 if not confirm_unprotected_copy(self, "External Issue",
                                                 str(e)):
                     return None
-                removed = acrobat2.external_issue(
+                removed = pdfcore2.external_issue(
                     self._view.doc, path, allow_unprotected=True)
         except Exception as ex:
             QMessageBox.warning(self, "External Issue",
@@ -364,12 +364,12 @@ class ExchangeMixin:
                 return None
         return export_pdfa(self, path)
 
-    def export_heavybid(self, folder=None, soil=None, result=None,
+    def export_civilest(self, folder=None, soil=None, result=None,
                         ask=True):
-        """Civil > Export to HeavyBid (Excel): biditems, activities and
+        """Civil > Export to Civil Estimating (Excel): biditems, activities and
         resources from the civil takeoff (pipe by depth band, structures,
         trench excavation / bedding / backfill / haul), one single-sheet
-        workbook each, in HeavyBid's import order (Chief's v22)."""
+        workbook each, in the civil estimating program's import order (Chief's v22)."""
         from . import civil_export, civiltakeoff, heavy
         v = self._view
         if v is None:
@@ -387,9 +387,9 @@ class ExchangeMixin:
                     "again.")
                 return None
             if ask:
-                return self._heavybid_in_background(v, None, scales,
+                return self._civilest_in_background(v, None, scales,
                                                     folder, soil)
-            pages = self._heavybid_pages(v.doc, scales)
+            pages = self._civilest_pages(v.doc, scales)
             if not pages:
                 QMessageBox.information(
                     self, "Export to CivilBid",
@@ -418,7 +418,7 @@ class ExchangeMixin:
             if not folder:
                 return None
         try:
-            out = civil_export.heavybid_export(folder, result, soil)
+            out = civil_export.civilest_export(folder, result, soil)
         except ValueError as e:
             if ask and QMessageBox.question(
                     self, "Export to CivilBid",
@@ -426,14 +426,14 @@ class ExchangeMixin:
                     "biditem, or a resource with no activity). Export "
                     "anyway?") != QMessageBox.Yes:
                 return None
-            out = civil_export.heavybid_export(folder, result, soil,
+            out = civil_export.civilest_export(folder, result, soil,
                                                force=True)
         files = [os.path.basename(out[k]) for k in
                  ("biditems", "activities", "resources") if out.get(k)]
         if ask:
             QMessageBox.information(
                 self, "Export to CivilBid",
-                f"Wrote {', '.join(files)} to {folder}.\n\nIn HeavyBid "
+                f"Wrote {', '.join(files)} to {folder}.\n\nIn Civil Estimating "
                 "(Menu > Exchange > Excel, Import):\n"
                 "1. Back up the estimate first, and try a scratch estimate "
                 "before a live one.\n"
@@ -516,35 +516,35 @@ class ExchangeMixin:
             self.quantities.refresh()
             self.quantities._export_dialog()
 
-    def export_sage(self, path=None, job=None):
-        """Coded assembly lines as a Sage 300 CRE Job Cost budget import
+    def export_jobcost(self, path=None, job=None):
+        """Coded assembly lines as a Job Cost (CRE) Job Cost budget import
         (Job, Extra, Cost Code, Category, Description, Units, UM, Amount).
         Lines without a cost code or category are listed, not exported."""
-        from . import assembly_codes as ac, costlayer_ui, sage_export
+        from . import assembly_codes as ac, costlayer_ui, jobcost_export
         if not self._view:
             return None
         lib = costlayer_ui.load_library(self, quiet=True) or {}
         lines, unbound = ac.priced_lines(self._view.doc, lib)
         from . import estimate_lines            # Estimate panel lines too
-        lines = list(lines) + estimate_lines.sage_lines(self._view.doc)
+        lines = list(lines) + estimate_lines.jobcost_lines(self._view.doc)
         if job is None:
-            job, ok = QInputDialog.getText(self, "Sage 300 Job Cost",
-                                           "Sage job number:")
+            job, ok = QInputDialog.getText(self, "Job Cost",
+                                           "Job Cost job number:")
             if not ok:
                 return None
-        rows, problems = sage_export.job_cost_rows(lines, job=job)
+        rows, problems = jobcost_export.job_cost_rows(lines, job=job)
         if not rows:
             QMessageBox.information(
-                self, "Sage 300 Job Cost",
+                self, "Job Cost",
                 "Nothing to export: bind your takeoff to coded assemblies "
                 "first (Civil > CivilBid-Coded Assemblies)."
                 + (f"\n\n{len(unbound)} takeoff group(s) aren't bound yet."
                    if unbound else ""))
             return None
         if not path:
-            pv = sage_export.preview(rows, problems)
+            pv = jobcost_export.preview(rows, problems)
             if QMessageBox.question(
-                    self, "Export to Sage 300",
+                    self, "Export to Job Cost",
                     f"{pv['lines']} budget line(s) for job "
                     f"{', '.join(pv['jobs']) or '(none)'}, totalling "
                     f"${_c2(pv['total']):,.2f}." +
@@ -553,15 +553,15 @@ class ExchangeMixin:
                     "\n\nWrite the import file?") != QMessageBox.Yes:
                 return None
             path, _ = QFileDialog.getSaveFileName(
-                self, "Export to Sage 300", "sage-job-cost.csv",
+                self, "Export to Job Cost", "job-cost.csv",
                 "CSV (*.csv)")
             if not path:
                 return None
-        sage_export.export_csv(path, rows)
+        jobcost_export.export_csv(path, rows)
         # a file that backs the import out again, kept beside it
         rev = os.path.splitext(path)[0] + " (reversal).csv"
         try:
-            sage_export.export_csv(rev, sage_export.reversal(rows))
+            jobcost_export.export_csv(rev, jobcost_export.reversal(rows))
         except OSError:
             rev = ""
         msg = f"{len(rows)} budget line(s) written to {os.path.basename(path)}."
@@ -575,7 +575,7 @@ class ExchangeMixin:
                 skipped.append(f"{len(unbound)} takeoff group(s) not bound "
                                "to an assembly")
             msg += "\n\nLeft out:\n" + "\n".join(skipped)
-        QMessageBox.information(self, "Sage 300 Job Cost", msg)
+        QMessageBox.information(self, "Job Cost", msg)
         return path
 
     def export_geo(self, kind="kml", path=None):
@@ -702,7 +702,7 @@ class ExchangeMixin:
         return "added" if self.add_printer(confirm=False) else "declined"
 
     def export_as(self, fmt):
-        from . import acrobat
+        from . import pdfcore
         if not self._view:
             return None
         doc = self._view.doc
@@ -725,25 +725,25 @@ class ExchangeMixin:
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             if fmt in ("png", "jpg"):
-                out = acrobat.export_images(doc, folder, fmt, dpi=150)
+                out = pdfcore.export_images(doc, folder, fmt, dpi=150)
                 msg = f"Saved {len(out)} images"
             elif fmt == "docx":
-                out = acrobat.export_word(doc, path)
+                out = pdfcore.export_word(doc, path)
                 msg = "Exported to Word (text and tables; layout simplified)"
             elif fmt == "pptx":
-                from . import acrobat2
-                out = acrobat2.export_powerpoint(doc, path)
+                from . import pdfcore2
+                out = pdfcore2.export_powerpoint(doc, path)
                 msg = "Exported to PowerPoint (one slide per page)"
             elif fmt == "html":
-                from . import acrobat2
-                out = acrobat2.export_html(doc, path)
+                from . import pdfcore2
+                out = pdfcore2.export_html(doc, path)
                 msg = "Exported web page"
             elif fmt == "xlsx":
-                n = acrobat.export_excel(doc, path)
+                n = pdfcore.export_excel(doc, path)
                 out = path
                 msg = f"Exported {n} sheet(s) to Excel"
             else:
-                out = acrobat.export_text(doc, path)
+                out = pdfcore.export_text(doc, path)
                 msg = "Exported text"
         except Exception as ex:
             QApplication.restoreOverrideCursor()

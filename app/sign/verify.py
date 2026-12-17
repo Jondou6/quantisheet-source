@@ -58,7 +58,7 @@ def verify_document(src, online=False):
 
 
 def _cert_facts(st):
-    """Venice #4 (Nov 4): when the certificate was valid, whether the
+    """review #4 (Nov 4): when the certificate was valid, whether the
     signature carries a trusted timestamp, and whether it holds the data
     to check it years from now (long-term validation)."""
     out = {}

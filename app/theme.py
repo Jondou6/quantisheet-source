@@ -297,19 +297,34 @@ QMenu::item:selected {{ background: {t['accent_soft']}; color: {t['text']}; }}
 QMenu::item:disabled {{ color: {t['faint']}; }}
 QMenu::separator {{ height: 1px; background: {t['border']}; margin: 5px 8px; }}
 
-/* scroll bars: slim, rounded */
-QScrollBar:vertical {{ background: transparent; width: 11px; margin: 2px; }}
-QScrollBar:horizontal {{ background: transparent; height: 11px; margin: 2px; }}
-QScrollBar::handle {{ background: {t['border2']}; border-radius: 4px;
+/* scroll bars: thin and rounded, no arrows (Dec 16); over the drawing
+   they float with no gutter and fade out (pagestrip.OverlayBar) */
+QScrollBar:vertical {{ background: transparent; width: 8px; margin: 1px; }}
+QScrollBar:horizontal {{ background: transparent; height: 8px; margin: 1px; }}
+QScrollBar::handle {{ background: {t['border2']}; border-radius: 3px;
     min-height: 28px; min-width: 28px; }}
 QScrollBar::handle:hover {{ background: {t['faint']}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+#OverlayBar {{ background: transparent; margin: 0; border: none; }}
+#OverlayBar:vertical {{ width: 7px; }}
+#OverlayBar:horizontal {{ height: 7px; }}
+#OverlayBar::handle {{ background: rgba(100, 116, 139, 150);
+    border-radius: 3px; min-height: 36px; min-width: 36px; }}
+#OverlayBar:hover {{ background: rgba(100, 116, 139, 36); border-radius: 5px; }}
+#OverlayBar::handle:hover, #OverlayBar::handle:pressed {{
+    background: rgba(71, 85, 105, 210); border-radius: 5px; }}
+
+/* the slim panel tabs on the left edge (roomy.SideTabs) */
+#side_tabs {{ background: {t['surface']}; border: none;
+    border-right: 1px solid {t['border']}; padding: 6px 0px; spacing: 2px; }}
 
 /* status bar */
 QStatusBar {{ background: {t['surface']}; border-top: 1px solid {t['border']};
     color: {t['muted']}; }}
 QStatusBar::item {{ border: none; }}
+QStatusBar QToolButton, QStatusBar QLabel, QStatusBar QLineEdit {{
+    max-height: 22px; padding-top: 0; padding-bottom: 0; }}
 #StatusChip {{ color: {t['muted']}; padding: 0 8px; }}
 #StatusChipAccent {{ color: {t['accent_text']}; padding: 0 8px; font-weight: 600; }}
 
@@ -395,7 +410,7 @@ QToolButton:checked {{ background: {t['accent_soft']}; }}
 
 def _font():
     f = QFont()
-    for fam in ("Segoe UI Variable Text", "Segoe UI", "Inter",
+    for fam in ("Segoe UI Variable Text", "Segoe UI", "SF Pro Text", "Inter",
                 "Helvetica Neue", "Arial"):
         f.setFamily(fam)
         if f.exactMatch() or fam == "Arial":
@@ -415,7 +430,7 @@ def apply(app=None, m=None, save=False):
     _current.update(name=n, tokens=t)
     if app is None:
         return n
-    # Venice #20 (Nov 4): Windows High Contrast on - leave Windows' own
+    # review #20 (Nov 4): Windows High Contrast on - leave Windows' own
     # colours and borders alone (our palette and style sheet would hide
     # them). The setting high_contrast = "off" ignores it.
     try:

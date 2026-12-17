@@ -11,7 +11,7 @@ quantities are integer ten-thousandths (qty_q4). Every rounding goes
 through cents.div_round_half_up.
 
 No ESX import or export (Jon, Oct 20, 2026). Do not read or write
-Xactimate files.
+another claims program's files.
 """
 __version__ = "0.2.2"
 INTERFACE_VERSION = 1

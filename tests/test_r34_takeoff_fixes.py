@@ -331,7 +331,7 @@ def test_civil_leader_label_takes_the_pen_its_twin_labels_name():
 
 
 # ---- Aiken #3: a word beside the table between two header lines --------------------
-def _acc_schedule(stray=True):
+def _mcloud_schedule(stray=True):
     d = fitz.open()
     pg = d.new_page(width=1728, height=1152)
     put = lambda x, y, t, fs=9: pg.insert_text((x, y), t, fontsize=fs)
@@ -358,7 +358,7 @@ def _acc_schedule(stray=True):
 @pytest.mark.parametrize("stray", [False, True])
 def test_accessory_schedule_reads_with_a_stray_word_beside_its_header(stray):
     from app import schedules as sch
-    _d, pg, keys = _acc_schedule(stray)
+    _d, pg, keys = _mcloud_schedule(stray)
     ts = [t for t in sch.read_page(pg) if "ACCESSORY" in t["title"]]
     assert ts, "table not found"
     t = ts[0]

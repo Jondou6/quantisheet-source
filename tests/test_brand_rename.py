@@ -115,7 +115,7 @@ def test_starter_book_renamed_in_a_price_database(tmp_path):
     con.executescript(pricedb.DDL)
     old = "PDF Studio Starter 2026"
     con.execute("INSERT INTO books (name) VALUES (?)", (old,))
-    con.execute("INSERT INTO books (name) VALUES (?)", ("RSMeans + " + old,))
+    con.execute("INSERT INTO books (name) VALUES (?)", ("cost guide + " + old,))
     con.execute("INSERT INTO items (book, code) VALUES (?, 'A')", (old,))
     con.execute("INSERT INTO rates (book, region, trade) VALUES (?, 'SC', "
                 "'carp')", (old,))
@@ -124,7 +124,7 @@ def test_starter_book_renamed_in_a_price_database(tmp_path):
     assert oldnames.convert_price_db(con) is True
     names = {r[0] for r in con.execute("SELECT name FROM books")}
     assert names == {"QuantiSheet Starter 2026",
-                     "RSMeans + QuantiSheet Starter 2026"}
+                     "cost guide + QuantiSheet Starter 2026"}
     assert con.execute("SELECT book FROM items").fetchone()[0] == \
         "QuantiSheet Starter 2026"
     marks = json.loads(con.execute(

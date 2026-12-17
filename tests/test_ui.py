@@ -99,7 +99,7 @@ def test_menu_commands_ignore_the_checked_flag(qapp, win):
 def test_prepare_form_on_a_drawing_is_quick_and_finds_no_walls():
     import time
     import fitz
-    from app import acrobat
+    from app import pdfcore
     d = fitz.open()
     p = d.new_page(width=2592, height=1728)
     sh = p.new_shape()
@@ -109,5 +109,5 @@ def test_prepare_form_on_a_drawing_is_quick_and_finds_no_walls():
     sh.finish(color=(0, 0, 0), width=1)
     sh.commit()
     t = time.perf_counter()
-    assert acrobat.detect_fields(d) == []
+    assert pdfcore.detect_fields(d) == []
     assert time.perf_counter() - t < 3

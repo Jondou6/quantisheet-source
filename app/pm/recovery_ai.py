@@ -1,6 +1,6 @@
 """AI helper for the recovery schedule (Oct 21).
 
-A small agent loop around the local model (Ollama - the schedule never
+A small agent loop around the local model (the local AI runtime - the schedule never
 leaves the computer):
 
   1. brief(): the job's standing - target, forecast, workdays behind, the
@@ -255,7 +255,7 @@ def run(store, plan, limits="", ask=None, rounds=ROUNDS, progress=None,
     result. `cancel()` -> True stops before the next round."""
     if ask is None:
         from ..ai import review
-        ask = lambda p: review._ollama(p, json_mode=True)    # noqa: E731
+        ask = lambda p: review._localrt(p, json_mode=True)    # noqa: E731
     trial = dict(plan, steps=list(plan.get("steps") or []))
     proposals, held, rejected, log, summary = [], [], [], [], ""
     feedback, error, failed = "", "", 0
@@ -271,7 +271,7 @@ def run(store, plan, limits="", ask=None, rounds=ROUNDS, progress=None,
         try:
             raw = ask(prompt)
         except Exception as e:                     # noqa: BLE001
-            # AIError (Ollama down, HTTP 500 ...) or anything else: keep
+            # AIError (the local AI runtime down, HTTP 500 ...) or anything else: keep
             # the steps from the rounds before
             error, failed = str(e) or e.__class__.__name__, n
             log.append(f"AI stopped at round {n}: {error}")

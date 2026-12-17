@@ -97,8 +97,24 @@ def clean(data):
             continue
         if m["type"] == "count":
             pts = pts[:1]
-        out["marks"].append({"page": m["page"], "type": m["type"],
-                             "pts": pts, "group": _text(m.get("group"), 60)})
+        mark = {"page": m["page"], "type": m["type"],
+                "pts": pts, "group": _text(m.get("group"), 60)}
+        own = m.get("sc")               # the scale it was taken at (Dec 16)
+        if isinstance(own, dict) and m["type"] != "count":
+            ppu, unit = _num(own.get("ppu")), own.get("unit")
+            if ppu is not None and 1e-4 < ppu < 1e6 and unit in UNITS:
+                mark["sc"] = {"ppu": ppu, "unit": unit}
+                py = _num(own.get("ppu_y"))
+                if py is not None and 1e-4 < py < 1e6 and \
+                        abs(py - ppu) > 1e-9 * ppu:
+                    mark["sc"]["ppu_y"] = py
+                    mark["sc"]["y_axis"] = "x" if own.get("y_axis") == "x" \
+                        else "y"
+        c = m.get("color")              # a Tool Chest tool's (Dec 11)
+        if isinstance(c, list) and len(c) == 3 and all(
+                _num(x) is not None and 0 <= x <= 1 for x in c):
+            mark["color"] = [float(x) for x in c]
+        out["marks"].append(mark)
     return out
 
 
@@ -183,13 +199,16 @@ def build(doc, data):
             counts[key] += 1
             marks.append((pno, "add_count", {
                 "pt": [ppts[0].x, ppts[0].y], "n": counts[key],
-                "color": color_for("count", group),
+                "color": m.get("color") or color_for("count", group),
                 "measure": {"type": "count", "value": 1, "unit": "ea",
                             "group": group, "method": METHOD}}))
             continue
         # the scale set in the browser for this page, else the one the
         # drawing already carries; none -> not measured (never guessed)
-        sc = scales.get(pno) or annotate.scale_at(
+        # its own scale (a web measurement keeps the one it was taken
+        # at, Dec 16), else the page's set in the browser, else the one
+        # the drawing already carries
+        sc = m.get("sc") or scales.get(pno) or annotate.scale_at(
             doc, pno, [(q.x, q.y) for q in ppts])
         if not sc or not sc.get("ppu"):
             skipped += 1
@@ -210,12 +229,13 @@ def build(doc, data):
         label = measure_extra.label_text(m["type"], value, unit_text, group,
                                          {}, takeoff.fmt)
         payload = {"pts": [[q.x, q.y] for q in ppts],
-                   "color": color_for(m["type"], group), "label": label,
+                   "color": m.get("color") or color_for(m["type"], group),
+                   "label": label,
                    "measure": {"type": m["type"], "value": round(value, 4),
                                "unit": unit_text, "group": group,
                                "method": METHOD}}
         if kind == "add_polygon":
-            payload["fill"] = color_for("area", group)
+            payload["fill"] = m.get("color") or color_for("area", group)
         marks.append((pno, kind, payload))
     return marks, skipped
 
@@ -277,7 +297,7 @@ def cutouts(doc, data):
         page = doc[pno]
         mat = page.transformation_matrix
         ppts = [fitz.Point(x, y) * mat for x, y in m["pts"]]
-        sc = own.get(pno) or annotate.scale_at(
+        sc = m.get("sc") or own.get(pno) or annotate.scale_at(
             doc, pno, [(q.x, q.y) for q in ppts])
         cx = sum(q.x for q in ppts) / len(ppts)
         cy = sum(q.y for q in ppts) / len(ppts)

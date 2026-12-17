@@ -236,7 +236,7 @@ def plan_view(doc, page, plan, model, title="Floor Plan", overall=True,
                  < 1e-6 for x in (r["rect"][0], r["rect"][2])})
     ys = sorted({round(y, 3) for r in plan["rooms"] if abs(r["rect"][0] - t)
                  < 1e-6 for y in (r["rect"][1], r["rect"][3])})
-    # strings run to the outside face of the exterior walls (Grok N4), so
+    # strings run to the outside face of the exterior walls (review N4), so
     # a takeoff of the outline agrees with the printed overall size
     o = t                                   # half the exterior wall
     xs = [-o] + [x for x in xs if t < x < W - t] + [W + o]
@@ -247,7 +247,7 @@ def plan_view(doc, page, plan, model, title="Floor Plan", overall=True,
     if overall:
         draw.dim(page, v.p(W + o, -o), v.p(-o, -o),
                  fmt_ftin(W + 2 * o) + " O/S", off=-80 - extra)
-    # west strings clear a garage on the west (Venice review M8)
+    # west strings clear a garage on the west (review M8)
     wx = ((g["width"] + g["overhang"]) * ppf + 10) if g and \
         g["side"] == "W" else 0
     for a, b in zip(ys, ys[1:]):
@@ -496,7 +496,7 @@ def elevations(doc, page, plan, model, faces=None):
                                      (span, top), (0, top)]],
                           fill=(0.93, 0.93, 0.94), width=0.9)
         # the corner returns: the face runs to the outside of the walls at
-        # either end (Grok N4: elevations were 6" short of the plan)
+        # either end (review N4: elevations were 6" short of the plan)
         o = 0.25
         wid = FACE_WALL[face]
         prev_plate = None

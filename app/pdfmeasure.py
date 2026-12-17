@@ -4,7 +4,7 @@ and other PDF tools measure our scaled sheets in real units too.
 
 QuantiSheet's own copy (the job-data file read by annotate.read_scales) stays
 the one QuantiSheet reads; this is the copy other programs read. Idea from
-Venice's review (Oct 19); written here to the spec - Venice's version had the
+an outside review (Oct 19); written here to the spec - the review's version had the
 ratio as a number pair instead of a text string plus NumberFormat arrays."""
 import logging
 

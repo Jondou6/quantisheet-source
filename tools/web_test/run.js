@@ -103,7 +103,7 @@ const say = (ok, what) => console.log((ok ? 'ok   ' : 'FAIL ') + what);
   // CSV
   let [dl] = await Promise.all([page.waitForEvent('download'), page.tap('#qsWebCsv')]);
   let text = fs.readFileSync(await dl.path(), 'utf8');
-  say(dl.suggestedFilename() === 'Made-up Clinic A-101 - quantities.csv' && /"Wall","length","1[56]\.\d\d","ft","1"/.test(text),
+  say(dl.suggestedFilename() === 'Made-up Clinic A-101 - quantities.csv' && /^"Sheet","Item"/.test(text) && /"[^"]*","Wall","length","1[56]\.\d\d","ft","1"/.test(text),
       'Quantities (CSV): ' + dl.suggestedFilename() + ' ' + JSON.stringify(text.split('\r\n')[1]));
   say(!/\$|price|cost/i.test(text), 'the CSV holds quantities only');
   // the file for QuantiSheet
@@ -112,10 +112,16 @@ const say = (ok, what) => console.log((ok ? 'ok   ' : 'FAIL ') + what);
   say(dl.suggestedFilename() === 'Made-up Clinic A-101.pdf.qsweb.json' && marks.v === 1 && marks.marks.length === 1 &&
       marks.marks[0].type === 'length' && marks.scales.length === 1, 'Save for QuantiSheet: ' + dl.suggestedFilename());
   fs.writeFileSync(WORK + '/marks.json', JSON.stringify(marks));
-  // kept per file: open it again after a reload, the length is back
+  // kept per file: open it again after a reload, the browser asks
+  // first (Dec 16), and Bring back puts the length back
   await page.reload();
   await page.waitForSelector('#qsWelcome', { timeout: 20000 });
   await page.setInputFiles('#fileInput', PLAN);
+  await page.waitForSelector('#qsKeptYes', { timeout: 15000 })
+    .then(() => say(true, 'reopened: asks before bringing the kept takeoff back'),
+          () => say(false, 'reopened: asks before bringing the kept takeoff back'));
+  say(await page.evaluate(() => window.QSTakeoff.count()) === 0, 'nothing comes back before the answer');
+  await page.tap('#qsKeptYes');
   await page.waitForFunction(() => window.QSTakeoff && window.QSTakeoff.count() === 1, null, { timeout: 15000 })
     .then(() => say(true, 'the takeoff is kept for that file after a reload'),
           () => say(false, 'the takeoff is kept for that file after a reload'));

@@ -1,7 +1,7 @@
 """Added lines in the Estimate panel (typed quantity, cost book, linked to
 a takeoff group) with CSI code, cost type and the Mat / Lab / Eqp / Sub
 split; saved in the PDF; fed to the proposal, the Excel and CSV exports,
-Sage and the bid build-up. Made-up data only."""
+Job Cost and the bid build-up. Made-up data only."""
 import os
 from decimal import Decimal
 
@@ -11,7 +11,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from app import (assemblies, estimate, estimate_lines as EL,     # noqa: E402
-                 proposal, sage_export, settings)
+                 proposal, jobcost_export, settings)
 from estimate_helpers import area, blank_doc, markup_count       # noqa: E402
 from test_gui import ANSWERS, win, qapp                          # noqa: E402,F401
 
@@ -175,9 +175,9 @@ def test_rollup_proposal_and_bid_buildup_include_added_lines():
     assert sum(ln["price"] for ln in pr["lines"]) == pytest.approx(1512.0)
 
 
-def test_sage_and_csv_exports_include_added_lines(tmp_path):
+def test_jobcost_and_csv_exports_include_added_lines(tmp_path):
     d = _priced_job()
-    rows, problems = sage_export.job_cost_rows(EL.sage_lines(d), job="T-1")
+    rows, problems = jobcost_export.job_cost_rows(EL.jobcost_lines(d), job="T-1")
     got = {(r["Cost Code"], r["Category"]): r["Amount"] for r in rows}
     assert got == {("01-4126", "S"): Decimal("1250.00"),
                    ("03-5300", "M"): Decimal("120.00"),

@@ -502,7 +502,7 @@ def link_contents(w, pages):
 
 # ------------------------------------------------- the command reference
 # other companies' product names never appear in the guide (Jon, Nov 23):
-# only open source we use (Tesseract, Ollama) and the platform (Windows)
+# only open source we use (Tesseract, the local AI runtime) and the platform (Windows)
 PRODUCT_WORDS = [
     (r"\s*\(for Excel\)", " (for a spreadsheet)"),
     (r"Link Quantities to Excel", "Link Quantities to a Spreadsheet"),
@@ -510,18 +510,18 @@ PRODUCT_WORDS = [
     (r"PowerPoint", "Slides"), (r"\s*\(Excel\)", " (.xlsx)"),
     (r"\bExcel\b", "spreadsheet"), (r"AutoCAD\s+", ""),
     (r"Google Earth \(KML,", "KML ("), (r"Google Earth\s*", ""),
-    (r"Sage 300 Job Cost", "Job Cost"),
-    (r"^Sage 300$", "Job Cost Export"), (r"\bSage( 300)?\b", "accounting"),
+    (r"Job Cost", "Job Cost"),
+    (r"^Job Cost$", "Job Cost Export"),
     (r"CivilBid[- ]Coded", "Cost-Coded"), (r"CivilBid codes", "cost codes"),
     (r"^CivilBid Library$", "Coded Library"),
     (r"Export to CivilBid", "Export to Civil Estimating"),
     (r"^CivilBid$", "Civil Export"),
-    (r"CivilBid|HeavyBid", "civil estimating"),
-    (r"Microsoft Project|MS Project", "XML schedule"),
-    (r"Primavera\s*P6|\bP6\b", "XER"), (r"\bOutlook\b", "email"),
-    (r"QuickBooks", "accounting"), (r"\bhh2\b", "payroll"),
+    (r"CivilBid|Civil Estimating", "civil estimating"),
+    (r"the scheduling program|the scheduling program", "XML schedule"),
+    (r"XER\s*XER|\bP6\b", "XER"), (r"\bOutlook\b", "email"),
+    (r"Accounting", "accounting"), (r"\bhh2\b", "payroll"),
     (r"FedEx, UPS, USPS,? (?:and|&) DHL", "parcel carriers"),
-    (r"YouTube", "video"), (r"Dropbox", "Cloud Storage"), (r"Bluebeam|Acrobat|Adobe", ""),
+    (r"YouTube", "video"), (r"Dropbox", "Cloud Storage"),
 ]
 
 

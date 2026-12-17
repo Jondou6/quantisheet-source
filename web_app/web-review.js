@@ -56,8 +56,15 @@
 
   // bytes + ops -> { bytes, added: [ids], skipped: [ids], already: [ids] }
   async function addMarkups(L, bytes, ops) {
-    const doc = await L.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
-    if (doc.isEncrypted) throw new Error("This PDF is protected, so markups can't be written into it. Remove Security first (Password & Split).");
+    let doc = await L.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+    if (doc.isEncrypted) {
+      // locked by its owner: the markups go into an unlocked copy, once
+      // the user says yes (web-edit.js asks); else as before
+      if (!(window.QSEdit && window.QSEdit.unlocked)) {
+        throw new Error("This PDF is protected, so markups can't be written into it. Remove Security first (Password & Split).");
+      }
+      doc = await L.PDFDocument.load(await window.QSEdit.unlocked(bytes, "markups"), { updateMetadata: false });
+    }
     const ctx = doc.context, N = L.PDFName.of.bind(L.PDFName);
     const text = (t) => L.PDFHexString.fromText(String(t == null ? "" : t));
     const pages = doc.getPages();

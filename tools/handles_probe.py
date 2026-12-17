@@ -83,9 +83,9 @@ def main(argv):
     t = time.time()
     heavy.civil_pages(v.doc)
     report(f"after civil_pages ({time.time() - t:.0f}s)")
-    from app import acrobat2
+    from app import pdfcore2
     try:
-        acrobat2.external_issue(v.doc, os.path.join(TMP, "ext.pdf"))
+        pdfcore2.external_issue(v.doc, os.path.join(TMP, "ext.pdf"))
         report("after External Issue")
     except Exception as e:
         report(f"External Issue FAILED: {e}")

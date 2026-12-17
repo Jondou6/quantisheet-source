@@ -1,5 +1,5 @@
 """QuantiSheet 1.2 phase 3 (Nov 5): the phone ticket round trip (fields
-kept, as Acrobat Reader saves; flattened, as a phone's built-in viewer
+kept, as a desktop PDF reader saves; flattened, as a phone's built-in viewer
 may save), maintenance checklists with readings, the customer
 leave-behind report and the plumbing certificates. Made-up data only."""
 import fitz

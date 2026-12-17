@@ -84,7 +84,7 @@ def find_iscc():
 
 
 def stamp_tester(app_dir, version):
-    """Sign the in-house build as a tester build (Venice review S4): the
+    """Sign the in-house build as a tester build (review S4): the
     installed program checks this signature, so a public copy can't be
     turned into a tester one by adding or deleting files. Needs the
     license signing key (tools/beta_keys.py)."""
@@ -122,7 +122,7 @@ def public_copy(app_dir):
     if data is None:
         found = glob.glob(os.path.join(pub, "**", "app", "data",
                                        "beta_pubkey.txt"), recursive=True)
-        if not found:                     # Venice review M4: say so
+        if not found:                     # review M4: say so
             shutil.rmtree(pub, ignore_errors=True)
             raise RuntimeError("the public copy has no app\\data folder - "
                                "can't mark it public")
@@ -141,7 +141,7 @@ def public_copy(app_dir):
                            ", ".join(bad[:5]))
     ship_check.require_clean(pub, "the public build")    # review #21
     ship_check.require_no_local_only(pub, "the public build")
-    found = deep_scan(pub)                # Venice: look inside the files too
+    found = deep_scan(pub)                # review: look inside the files too
     if found:
         raise RuntimeError("public build failed the deep scan: " +
                            "; ".join(found[:8]))
@@ -474,8 +474,8 @@ def run(skip_program=False, program_only=False):
                                "they would ship in the installer: " +
                                ", ".join(os.path.relpath(f, ROOT)
                                          for f in private[:5]))
-        # research briefs, reviews, notes for Claude, private/ and any
-        # Xactimate / SageSure / EagleView material never ship (review
+        # research briefs, reviews, developer notes, private/ and any
+        # claims-program / roof-report material never ship (review
         # 0.12.35 #21): check what the spec packages before building...
         ship_check.require_clean(packaged_sources(), "the program folder")
         ship_check.require_no_local_only(os.path.join(ROOT, "app", "data"),
@@ -497,6 +497,17 @@ def run(skip_program=False, program_only=False):
             sh([sys.executable, "-m", "pip", "install", "-q",
                 "pyinstaller>=6.3,<7"])
             log("2/5 PyInstaller ready")
+            # Lily, Read Aloud's own voice (Dec 11): her model is kept out
+            # of git. A build without it still works (the computer's voice
+            # reads), so a failed download is said, not fatal.
+            try:
+                import fetch_voice
+                fetch_voice.main([])
+                log("   Lily's voice model is in app/data/voice")
+            except (Exception, SystemExit) as e:          # noqa: BLE001
+                log("   !!! Lily's voice model was NOT fetched (", e,
+                    ") - this build reads aloud with the computer's "
+                    "own voice")
             stamp_build(bid)
             try:
                 sh([sys.executable, "-m", "PyInstaller", "--clean",

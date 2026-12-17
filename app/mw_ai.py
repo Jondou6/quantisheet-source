@@ -123,7 +123,7 @@ class AiCommandsMixin:
         return models_ui.open_dialog(self, show=show, fetch=fetch)
 
     def ai_connection(self, show=True, tester=None):
-        """Review > AI Connection: the local AI (default), Claude
+        """Review > AI Connection: the local AI (default), Cloud AI
         (app/ai/cloud.py) or another AI service (app/ai/compat.py), each
         with the user's own key."""
         from .ai import cloud_ui

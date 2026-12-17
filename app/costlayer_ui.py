@@ -1,8 +1,8 @@
 """Menus and dialogs for Chief's cost layer (v28 assembly_codes, v29
 cost_rollup, v30 change_report).
 
-Civil > HeavyBid-Coded Assemblies:
-    Assembly Library (HeavyBid codes)...  load a CSV/XLSX library, export
+Civil > Cost-Coded Assemblies:
+    Assembly Library (Civil Estimating codes)...  load a CSV/XLSX library, export
                                           the blank template or the example
     Bind Takeoff Group to Assembly...     the user picks group + assembly
     Insert Assembly Line...               code + typed quantity

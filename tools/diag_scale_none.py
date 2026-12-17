@@ -26,11 +26,11 @@ PATS = {
 
 def main(a):
     import fitz
-    from app import acrobat, aitakeoff as ait, autoscale
+    from app import pdfcore, aitakeoff as ait, autoscale
     doc = fitz.open(sorted(glob.glob(os.path.join(ROOT, a[0])))[0])
     need = set(ait.ocr_needed(doc))
     if need:
-        acrobat.make_searchable(doc, sorted(need), vertical=True)
+        pdfcore.make_searchable(doc, sorted(need), vertical=True)
     rows = autoscale.detect(doc, use_ocr=True)
     for r in rows:
         if r["status"] != "none":

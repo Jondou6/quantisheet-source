@@ -23,7 +23,7 @@ class Ctx:
 
     def __init__(self, store, ask=None, notify=None, mail=True,
                  ask_text=None, open_file=None, pick_file=None,
-                 takeoff_doc=None, level=None):
+                 takeoff_doc=None, level=None, show_on_drawing=None):
         self.store = store
         self.ask = ask or (lambda title, options: options[0])
         self.ask_text = ask_text or (lambda title, default="": default)
@@ -36,6 +36,10 @@ class Ctx:
         self.takeoff_doc = takeoff_doc or (lambda: None)
         # level(bids, title, plugs=, on_plugs=): show bid leveling
         self.level = level or (lambda bids, title="", **kw: None)
+        # show_on_drawing(path, page, markup ref): open the PDF at an
+        # RFI's pin (an RFI made on a drawing, app/rfilink.py)
+        self.show_on_drawing = show_on_drawing or \
+            (lambda path, page, ref: self.open_file(path))
 
     def emails(self, *who):
         out = []
@@ -117,6 +121,24 @@ def rfi_close(ctx, r):
              [r.get("to")] + list(r.get("cc") or []),
              body=f"{r.get('_no')} is answered:\n\n{r.get('answer', '')}")
     return r
+
+
+def rfi_show(ctx, r):
+    """Show on Drawing: the PDF the RFI was made on, at its pin."""
+    from .. import rfilink
+    found = rfilink.find_item(ctx.store, r)
+    if not found:
+        ctx.notify("The drawing this RFI was made on isn't in the job "
+                   "folder any more.")
+        return None
+    ctx.show_on_drawing(*found)
+    return None
+
+
+def _on_drawing(r):
+    link = r.get("pdf_rfi")
+    return isinstance(link, dict) and bool(link.get("file")) and \
+        not link.get("gone")
 
 
 def reopen(ctx, r):
@@ -664,8 +686,11 @@ def bid_invite(ctx, r):
         if not to or not mail.valid(to.split(";")[0].strip()):
             continue
         link = links.get(b.get("token"))
+        pixel = ""
+        if link and invite_boost.track_opens():
+            pixel = invite_boost.pixel_url(_bid_link(ctx, ""), b["token"])
         m = invite_boost.build_invite(r, dict(b, email=to), project, sender,
-                                      link or "", sheets)
+                                      link or "", sheets, pixel=pixel)
         body = m["text"]
         if not link:
             body += "\n\nThe bid documents are attached."
@@ -1286,12 +1311,246 @@ def st(*names):
     return lambda r: r.get("status") in names
 
 
+# ------------------------------------------------------------- GC Portal
+def _gcportal_project(ctx):
+    """The GC Portal project this project sends to, asked the first time."""
+    from .. import gcportal
+    pid, name = gcportal.project_link(ctx.store)
+    if pid:
+        return pid, name
+    ps = gcportal.projects()
+    if not ps:
+        ctx.notify("Your GC Portal company has no projects you can see.")
+        return None, ""
+    labels = [(f"{p['number']} - " if p["number"] else "") + p["name"]
+              for p in ps]
+    pick = ctx.ask("Send to which GC Portal project?", labels)
+    if not pick:
+        return None, ""
+    p = ps[labels.index(pick)]
+    gcportal.set_project_link(ctx.store, p["id"], p["name"])
+    return p["id"], p["name"]
+
+
+def _gcportal(ctx, r, key):
+    from .. import policy, gcportal
+    if not gcportal.signed_in() or not gcportal.company()[0]:
+        ctx.notify("Sign in to GC Portal and pick the company first "
+                   "(Project > GC Portal Link).")
+        return None
+    try:
+        pid, pname = _gcportal_project(ctx)
+        if not pid:
+            return None
+        if key == "rfi":
+            mgrs = gcportal.rfi_managers(pid)
+            if not mgrs:
+                ctx.notify(f"{pname} has no one who may manage RFIs for "
+                           "your account.")
+                return None
+            if len(mgrs) == 1:
+                mid = mgrs[0][0]
+            else:
+                pick = ctx.ask("RFI manager in GC Portal",
+                               [m[1] for m in mgrs])
+                if not pick:
+                    return None
+                mid = next(m[0] for m in mgrs if m[1] == pick)
+            from .report import temp_pdf
+            files = [temp_pdf(ctx.store, "rfi", r)]
+            for a in r.get("attachments") or []:
+                try:
+                    files.append(ctx.store.attachment_path(a))
+                except Exception:                       # noqa: BLE001
+                    logging.getLogger(__name__).debug("ignored error",
+                                                      exc_info=True)
+            got = gcportal.send_rfi(pid, r, mid, files)
+            r["gcportal_id"] = got["id"]
+            r["gcportal_no"] = got["number"]
+            r["gcportal_link"] = got["link"]
+            ctx.notify(f"Sent to GC Portal ({pname}) as RFI "
+                       f"#{got['number'] or got['id']}.")
+            return r
+        path = _pa_pdf(ctx, r)
+        got = gcportal.send_document(pid, path, "payapp")
+        r["gcportal_file"] = got["name"]
+        r["gcportal_sent"] = _today()
+        ctx.notify(f"Put {got['name']} in {pname}'s Documents, in "
+                   f"{got['folder']}.")
+        return r
+    except (gcportal.GCPortalError, policy.Blocked) as e:
+        ctx.notify(str(e))
+        return None
+
+
+def rfi_gcportal(ctx, r):
+    return _gcportal(ctx, r, "rfi")
+
+
+def pa_gcportal(ctx, r):
+    return _gcportal(ctx, r, "payapp")
+
+
+def _gcportal_on():
+    from .. import gcportal
+    return bool(gcportal.client_id())
+
+
+# ------------------------------------------------------------- Team Chat
+def _chat_on(r):
+    try:
+        from .. import chatpost
+        return bool(r.get("_id")) and chatpost.active()
+    except Exception:                                     # noqa: BLE001
+        return False
+
+
+CHAT_EVENT = {"rfi": lambda r: "rfi_answered" if r.get("answer") or
+              r.get("status") == "Closed" else "rfi_new",
+              "submittal": lambda r: "submittal_returned" if r.get(
+                  "status") in ("Approved", "Approved as Noted",
+                                "Revise and Resubmit", "Rejected")
+              else "submittal_sent",
+              "punch": lambda r: {"Ready for Review": "punch_ready",
+                                  "Closed": "punch_closed"}.get(
+                  r.get("status"), "punch_new"),
+              "daily": lambda r: "daily",
+              "event": lambda r: "change_decided" if r.get("status") in (
+                  "Approved", "Rejected") else "change_new"}
+
+
+def chat_post(ctx, r):
+    """Post to Team Chat: this record's card, to a channel picked here
+    (every channel, not only the ones that take this kind of update)."""
+    from .. import chatpost
+    c = chatpost.config()
+    chans = [ch for ch in c["channels"]
+             if chatpost.for_job(ch, ctx.store.name)] or c["channels"]
+    if not chans:
+        ctx.notify("Set up a channel first: Project > Team Chat.")
+        return None
+    labels = [f"{ch['name']} ({chatpost.KINDS[ch['kind']]})" for ch in chans]
+    pick = labels[0] if len(labels) == 1 else \
+        ctx.ask("Post to which channel?", labels)
+    if not pick:
+        return None
+    ch = chans[labels.index(pick)]
+    coll = r.get("_coll") or ""
+    ev = CHAT_EVENT.get(coll, lambda _r: "update")(r)
+    m = chatpost.record_card(ev, ctx.store.name, coll, r, c)
+    res = chatpost.post(ch, m, c, wait=True)
+    if res.get("failed"):
+        ctx.notify("Not posted: " + "; ".join(res["failed"][:2]))
+    elif res.get("waiting"):
+        ctx.notify("No connection: it goes to " + ch["name"] +
+                   " when the connection is back.")
+    else:
+        ctx.notify(f"Posted to {ch['name']}.")
+    return None
+
+
+# ------------------------------------------------------- Model Cloud
+def _mcloud_project(ctx):
+    """The Model Cloud project this project sends to, asked the first
+    time."""
+    from .. import mcloud
+    pid, name = mcloud.project_link(ctx.store)
+    if pid:
+        return pid, name
+    ps = mcloud.projects()
+    if not ps:
+        ctx.notify("Your Model Cloud account has no projects you can "
+                   "see.")
+        return None, ""
+    pick = ctx.ask("Send to which Model Cloud project?",
+                   [p["name"] for p in ps])
+    if not pick:
+        return None, ""
+    p = next(p for p in ps if p["name"] == pick)
+    mcloud.set_project_link(ctx.store, p["id"], p["name"])
+    return p["id"], p["name"]
+
+
+def _mcloud(ctx, r, key):
+    """Send to Model Cloud (Dec 12, Jon): an RFI as an RFI with its PDF
+    and files in the project's Files; a submittal's package or a pay
+    application's PDF into the project's Files."""
+    from .. import mcloud, policy
+    if not mcloud.signed_in() or not mcloud.hub()[0]:
+        ctx.notify("Sign in to Model Cloud and pick the account first "
+                   "(Project > Model Cloud Link).")
+        return None
+    try:
+        pid, pname = _mcloud_project(ctx)
+        if not pid:
+            return None
+        if key == "rfi":
+            from .report import temp_pdf
+            files = [temp_pdf(ctx.store, "rfi", r)]
+            for a in r.get("attachments") or []:
+                try:
+                    files.append(ctx.store.attachment_path(a))
+                except Exception:                       # noqa: BLE001
+                    logging.getLogger(__name__).debug("ignored error",
+                                                      exc_info=True)
+            got = mcloud.send_rfi(pid, r, files)
+            r["mcloud_id"] = got["id"]
+            r["mcloud_no"] = got["number"]
+            r["mcloud_link"] = got["link"]
+            draft = str(got.get("status") or "").lower() == "draft"
+            ctx.notify(f"Sent to Model Cloud ({pname}) as RFI "
+                       f"{got['number'] or got['id']}" + (
+                           " as a draft: your role there only makes "
+                           "drafts, so submit it in Model Cloud."
+                           if draft else ".") +
+                       f" Its files are in Files > Project Files > "
+                       f"{mcloud.FOLDERS['rfi']}.")
+            return r
+        if key == "submittal":
+            from . import submittals
+            path = submittals.package_pdf(ctx.store, r)
+            r = submittals.attach_package(ctx.store, r, path)
+        else:
+            path = _pa_pdf(ctx, r)
+        got = mcloud.send_document(pid, path, key)
+        r["mcloud_file"] = got["name"]
+        r["mcloud_sent"] = _today()
+        ctx.notify(f"Put {got['name']} in {pname}'s Files, in Project "
+                   f"Files > {got['folder']}.")
+        return r
+    except (mcloud.ModelCloudError, policy.Blocked) as e:
+        ctx.notify(str(e))
+        return None
+
+
+def rfi_acc(ctx, r):
+    return _mcloud(ctx, r, "rfi")
+
+
+def sub_acc(ctx, r):
+    return _mcloud(ctx, r, "submittal")
+
+
+def pa_acc(ctx, r):
+    return _mcloud(ctx, r, "payapp")
+
+
+def _mcloud_on():
+    from .. import mcloud
+    return bool(mcloud.client_id())
+
+
 ACTIONS = {
     "rfi": [("Send RFI", "mail", st("Draft"), rfi_send),
+            ("Show on Drawing", "import", _on_drawing, rfi_show),
             ("Close with Response", "close",
              lambda r: r.get("status") == "Open" and bool(r.get("answer")),
              rfi_close),
-            ("Reopen", "undo", st("Closed"), reopen)],
+            ("Reopen", "undo", st("Closed"), reopen),
+            ("Send to GC Portal", "sync", lambda r: _gcportal_on() and
+             not r.get("gcportal_id"), rfi_gcportal),
+            ("Send to Model Cloud", "sync", lambda r: _mcloud_on() and
+             not r.get("mcloud_id"), rfi_acc)],
     "submittal": [
         ("Send for Review", "mail",
          st("Draft", "Not Submitted", "Submitted"), sub_send),
@@ -1299,7 +1558,9 @@ ACTIONS = {
         ("Resubmit as Next Revision", "redo",
          st("Revise and Resubmit", "Rejected"), sub_resubmit),
         ("Make Submittal Package (PDF)", "print",
-         lambda r: bool(r.get("_id")), sub_package)],
+         lambda r: bool(r.get("_id")), sub_package),
+        ("Send to Model Cloud", "sync",
+         lambda r: _mcloud_on() and bool(r.get("_id")), sub_acc)],
     "punch": [("Send to Assignee", "mail", st("Draft", "Initiated"),
                punch_assign),
               ("Ready for Review", "inbox",
@@ -1317,7 +1578,9 @@ ACTIONS = {
                      obs_reject)],
     "issue": [("Email Responsible", "mail", st("Open"), issue_email),
               ("Close", "close", st("Open"), close),
-              ("Reopen", "undo", st("Closed"), reopen)],
+              ("Reopen", "undo", st("Closed"), reopen),
+            ("Send to GC Portal", "sync", lambda r: _gcportal_on() and
+             not r.get("gcportal_id"), rfi_gcportal)],
     "transmittal": [("Send", "mail", st("Draft"), tr_send),
                     ("Mark Acknowledged", "close", st("Sent"), tr_ack)],
     "meeting": [("Topics to Issues", "flag", lambda r: True, meet_issues),
@@ -1356,7 +1619,11 @@ ACTIONS = {
                 bool(r.get("lines")), pa_submit),
                ("Mark Certified", "close", st("Submitted"), pa_certify),
                ("Record Payment", "dollar", st("Submitted", "Certified"),
-                pa_paid)],
+                pa_paid),
+               ("Send to GC Portal", "sync", lambda r: _gcportal_on() and
+                bool(r.get("lines")), pa_gcportal),
+               ("Send to Model Cloud", "sync", lambda r: _mcloud_on() and
+                bool(r.get("lines")), pa_acc)],
     "bidpkg": [("Send Invitations", "mail",
                 lambda r: r.get("status") in ("Draft", "Open") and any(
                     not b.get("token") and not b.get("invited")
@@ -1415,3 +1682,9 @@ def run(ctx, key, rec, label):
                 return out
             return ctx.store.save_record(key, out)
     raise KeyError(label)
+
+
+# Dec 12: Post to Team Chat on the records Team Chat knows
+for _k in CHAT_EVENT:
+    ACTIONS.setdefault(_k, []).append(
+        ("Post to Team Chat", "chat", _chat_on, chat_post))

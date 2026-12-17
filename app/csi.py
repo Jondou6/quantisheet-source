@@ -1,5 +1,5 @@
 """CSI MasterFormat divisions, Uniformat II and a keyword classifier.
-(From the Venice AI draft; the code reader was fixed.)
+(From an outside draft; the code reader was fixed.)
 
 A cost code is how a GC's accounting system, its buyout packages and its
 schedule of values agree on what a line item is.  Anything that produces a

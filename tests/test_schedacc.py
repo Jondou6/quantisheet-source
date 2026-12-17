@@ -249,7 +249,7 @@ def test_no_ai_path_covers_divisions_and_does_not_call_the_model():
     assert all(a.get("duration_kind") in ("computed", "estimated", "")
                for a in doc["activities"])
     assert "999" not in " ".join(a.get("basis") or "" for a in doc["activities"])
-    assert "Primavera" not in doc["narrative"] and "P6" not in doc["narrative"]
+    assert "XER" not in doc["narrative"] and "XER" not in doc["narrative"]
 
 
 def test_short_contract_is_not_called_finished_until_float_is_acknowledged():

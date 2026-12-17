@@ -1,5 +1,5 @@
-"""Project schedule: critical path, Gantt/lookahead PDFs, MS Project and
-P6 exchange, and the Gantt page."""
+"""Project schedule: critical path, Gantt/lookahead PDFs, the scheduling program and
+XER exchange, and the Gantt page."""
 import datetime as dt
 import os
 
@@ -112,16 +112,16 @@ def test_baseline_pdfs_and_exchange(tmp_path, monkeypatch):
     schedule.lookahead_pdf(s, str(tmp_path / "la.pdf"),
                            start=dt.date(2026, 11, 16))
     assert "Lookahead" in fitz.open(str(tmp_path / "la.pdf"))[0].get_text()
-    # MS Project round trip
-    xml = schedule.export_msproject(s, str(tmp_path / "s.xml"))
+    # the scheduling program round trip
+    xml = schedule.export_xmlsched(s, str(tmp_path / "s.xml"))
     s2 = ProjectStore(str(tmp_path / "job2"))
-    assert schedule.import_msproject(s2, xml) == 7
+    assert schedule.import_xmlsched(s2, xml) == 7
     c2 = schedule.compute(s2)
     assert [(r["name"], r["es"], r["ef"]) for r in c2["rows"]
             if r["name"] != "Slab"] == \
         [(r["name"], r["es"], r["ef"]) for r in cpm["rows"]
          if r["name"] != "Slab"]
-    assert schedule.import_msproject(s2, xml) == 7      # updates in place
+    assert schedule.import_xmlsched(s2, xml) == 7      # updates in place
     assert len(s2.list("activity")) == 7
     # every task has its outline level; one calendar, the holidays as its
     # exceptions - and the importer reads them back (review 0.12.35 T14)
@@ -139,8 +139,8 @@ def test_baseline_pdfs_and_exchange(tmp_path, monkeypatch):
     assert [e.find(ns + "TimePeriod").find(ns + "FromDate").text[:10]
             for e in ex] == ["2026-11-26"]
     assert s2.setting("holidays") == ["2026-11-26"]
-    # Primavera P6
-    xer = tmp_path / "p6.xer"
+    # XER
+    xer = tmp_path / "xer.xer"
     xer.write_text("ERMHDR\t19.12\n%T\tPROJWBS\n%F\twbs_id\twbs_name\n"
                    "%R\t1\tSitework\n%T\tTASK\n%F\ttask_id\ttask_code\t"
                    "task_name\twbs_id\ttarget_drtn_hr_cnt\t"
@@ -253,9 +253,9 @@ def test_cached_ignores_update_log(tmp_path, monkeypatch):
     assert len(calls) == 3
 
 
-def test_msproject_xml_element_order(tmp_path, monkeypatch):
+def test_xmlsched_xml_element_order(tmp_path, monkeypatch):
     """Project and Task children follow the MSPDI schema's xs:sequence
-    (as remembered from mspdi_pj12.xsd - not validated against the file)."""
+    (as remembered from xmlsched_di_pj12.xsd - not validated against the file)."""
     import xml.etree.ElementTree as ET
     s = _store(tmp_path, monkeypatch)
     a = s.find("activity", name="Survey")[0]
@@ -263,7 +263,7 @@ def test_msproject_xml_element_order(tmp_path, monkeypatch):
              percent=50)
     s.save_record("activity", a)
     schedule.set_baseline(s)
-    xml = schedule.export_msproject(s, str(tmp_path / "o.xml"))
+    xml = schedule.export_xmlsched(s, str(tmp_path / "o.xml"))
     ns = "{http://schemas.microsoft.com/project}"
     root = ET.parse(xml).getroot()
 
@@ -317,7 +317,7 @@ def test_msproject_xml_element_order(tmp_path, monkeypatch):
                    "WorkingTimes"])
 
 
-def test_msproject_baselines_and_notes_round_trip(tmp_path, monkeypatch):
+def test_xmlsched_baselines_and_notes_round_trip(tmp_path, monkeypatch):
     """Review 0.12.38 #7: after Set Baseline the export wrote no Baseline
     elements, and the import dropped Notes. Made-up 4-activity job, one
     holiday inside the pour (11/12) so the baseline duration counts
@@ -339,7 +339,7 @@ def test_msproject_baselines_and_notes_round_trip(tmp_path, monkeypatch):
     dig["notes"] = "Made-up note: rock at 4 ft, see RFI 3"
     s.save_record("activity", dig)
     cpm = schedule.compute(s)
-    xml = schedule.export_msproject(s, str(tmp_path / "b.xml"))
+    xml = schedule.export_xmlsched(s, str(tmp_path / "b.xml"))
     ns = "{http://schemas.microsoft.com/project}"
     root = ET.parse(xml).getroot()
     got = {}
@@ -363,7 +363,7 @@ def test_msproject_baselines_and_notes_round_trip(tmp_path, monkeypatch):
     assert all(g["Number"] == "0" for g in got.values())
     # re-import keeps the note and the baselines
     s2 = ProjectStore(str(tmp_path / "job2"))
-    assert schedule.import_msproject(s2, xml) == 4
+    assert schedule.import_xmlsched(s2, xml) == 4
     by = {a["name"]: a for a in s2.list("activity")}
     assert by["Dig"]["notes"] == "Made-up note: rock at 4 ft, see RFI 3"
     assert not by["Pour"].get("notes")
@@ -376,5 +376,5 @@ def test_msproject_baselines_and_notes_round_trip(tmp_path, monkeypatch):
         for n in t.findall(ns + "Notes"):
             t.remove(n)
     ET.ElementTree(root).write(str(tmp_path / "c.xml"))
-    schedule.import_msproject(s2, str(tmp_path / "c.xml"))
+    schedule.import_xmlsched(s2, str(tmp_path / "c.xml"))
     assert s2.find("activity", name="Dig")[0]["notes"].startswith("Made-up")

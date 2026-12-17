@@ -224,7 +224,7 @@ def default_budget():
 
 class _Step(tuple):
     """One undo step: (kind, a, b, size), plus the name it's undone by
-    (Venice #17, Nov 4: "Undo Bulk Edit (412 items)")."""
+    (review #17, Nov 4: "Undo Bulk Edit (412 items)")."""
     label = None
 
 
@@ -267,6 +267,17 @@ class History:
         if self.stack[self.pos][0] == "full" and \
                 self.stack[self.pos][1] == data:
             return                                  # nothing changed
+        self._push(_step("full", data, None, len(data), label))
+
+    def squash(self, since, label=None):
+        """The steps after step `since` become one full step named `label`
+        (New RFI Here: the pin and its RFI come off with one Undo)."""
+        if self.pos <= since or since < 0:
+            return
+        data = self._source()
+        self.stack = self.stack[:since + 1]
+        self.pos = since
+        self._after = None
         self._push(_step("full", data, None, len(data), label))
 
     def begin_pages(self, doc, pages):

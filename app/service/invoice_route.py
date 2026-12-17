@@ -3,11 +3,11 @@
 - "backoffice" (default): QuantiSheet Back Office, through the one-way
   interface v1 snapshot (its additive service_invoices section). Back
   Office posts each invoice once; a reversal goes in as its own entry.
-- "sage": the Sage AR invoice CSV (sage_ar.py), plus its reverse file.
-- "hh2": an upload folder for hh2 - each invoice as its own PDF (hh2's
+- "jobcost": the Job Cost AR invoice CSV (acct_ar.py), plus its reverse file.
+- "payroll": an upload folder for the payroll upload - each invoice as its own PDF (the upload
   published intake is uploading invoice documents: AP > Document Flow >
   Document Acceptance) and a manifest CSV whose columns the client sets
-  once (service_hh2_invoice_columns), plus a reverse manifest. hh2
+  once (service_payroll_invoice_columns), plus a reverse manifest. payroll upload
   publishes no data import format for invoices; nothing here guesses one.
 
 Every route uses the same checks: an invoice whose lines don't add up to
@@ -20,23 +20,23 @@ import datetime as dt
 import os
 
 from .. import dmoney
-from . import files, sage_ar
+from . import files, acct_ar
 
 ROUTES = {"backoffice": "QuantiSheet Back Office",
-          "sage": "Sage (AR invoice CSV)",
-          "hh2": "hh2 (upload folder)"}
-SENT = {"backoffice": "bo_sent", "sage": "sage_sent", "hh2": "hh2_sent"}
+          "jobcost": "Job Cost (AR invoice CSV)",
+          "payroll": "payroll upload (upload folder)"}
+SENT = {"backoffice": "bo_sent", "jobcost": "jobcost_sent", "payroll": "payroll_sent"}
 # Amount is what the customer owes; the discount, sales tax and card fee
 # are columns of their own, never mixed into the work (Nov 7)
-HH2_COLUMNS = ["Invoice", "Date", "Customer", "Job", "Work Order",
+PAYROLL_COLUMNS = ["Invoice", "Date", "Customer", "Job", "Work Order",
                "Subtotal", "Member Discount", "Sales Tax", "Card Fee",
                "Amount", "File"]
-HH2_FIELDS = {"Invoice": "number", "Date": "date", "Customer": "customer",
+PAYROLL_FIELDS = {"Invoice": "number", "Date": "date", "Customer": "customer",
               "Job": "site", "Work Order": "work_order_number",
               "Subtotal": "subtotal", "Member Discount": "discount",
               "Sales Tax": "tax", "Card Fee": "card_fee",
               "Amount": "total", "File": "file"}
-HH2_MONEY = ("Subtotal", "Member Discount", "Sales Tax", "Card Fee",
+PAYROLL_MONEY = ("Subtotal", "Member Discount", "Sales Tax", "Card Fee",
              "Amount")
 
 
@@ -53,7 +53,7 @@ def route():
 def set_route(r):
     from .. import settings
     if r not in ROUTES:
-        raise RouteError("Pick Back Office, Sage or hh2.")
+        raise RouteError("Pick Back Office, Job Cost or payroll upload.")
     settings.set("service_invoice_route", r)
 
 
@@ -64,8 +64,8 @@ def pending(store, r, again=False):
 
 def check(store, invoices):
     """(good invoices, held [(number, why)]) - the same holds for every
-    route (sage_ar.rows)."""
-    rws, held = sage_ar.rows(store, invoices)
+    route (acct_ar.rows)."""
+    rws, held = acct_ar.rows(store, invoices)
     ok = {r["_id"] for r in rws}
     return [i for i in invoices if i["id"] in ok], held
 
@@ -163,29 +163,29 @@ def reverse_backoffice(store, invoice_id, why, start=None):
     return snap
 
 
-# ---- hh2 upload folder -----------------------------------------------------
+# ---- payroll upload upload folder -----------------------------------------------------
 
-def hh2_columns():
+def payroll_columns():
     from .. import settings
-    cols = settings.get("service_hh2_invoice_columns") or HH2_COLUMNS
-    cols = [c for c in cols if c in HH2_FIELDS]
-    return cols or list(HH2_COLUMNS)
+    cols = settings.get("service_payroll_invoice_columns") or PAYROLL_COLUMNS
+    cols = [c for c in cols if c in PAYROLL_FIELDS]
+    return cols or list(PAYROLL_COLUMNS)
 
 
-def export_hh2(store, folder, invoices=None, again=False, comp=None,
+def export_payroll(store, folder, invoices=None, again=False, comp=None,
                now=None):
     """Write each invoice's PDF and a manifest (and its reverse) into
-    `folder` for uploading to hh2. Marks them sent."""
+    `folder` for uploading to payroll upload. Marks them sent."""
     from . import workorder
-    invoices = pending(store, "hh2", again) if invoices is None else invoices
-    if not again and any(i.get("hh2_sent") for i in invoices):
-        raise RouteError("Already in an hh2 folder: " + ", ".join(
-            i["number"] for i in invoices if i.get("hh2_sent")))
+    invoices = pending(store, "payroll", again) if invoices is None else invoices
+    if not again and any(i.get("payroll_sent") for i in invoices):
+        raise RouteError("Already in an payroll upload folder: " + ", ".join(
+            i["number"] for i in invoices if i.get("payroll_sent")))
     good, held = check(store, invoices)
     if not good:
         raise RouteError("Nothing to send: " + ("; ".join(
             f"{n}: {w}" for n, w in held) or "every invoice has gone to "
-            "hh2."))
+            "payroll upload."))
     os.makedirs(folder, exist_ok=True)
     rows = []
     for i in good:
@@ -193,10 +193,10 @@ def export_hh2(store, folder, invoices=None, again=False, comp=None,
         workorder.invoice_pdf(store, i["id"], os.path.join(folder, name),
                               comp=comp)
         rows.append(dict(i, file=name))
-    cols = hh2_columns()
+    cols = payroll_columns()
     stamp = (now or dt.datetime.now()).strftime("%Y-%m-%d %H%M")
-    man = os.path.join(folder, f"hh2 invoices {stamp}.csv")
-    rev = os.path.join(folder, f"hh2 invoices {stamp} (reverse).csv")
+    man = os.path.join(folder, f"payroll upload invoices {stamp}.csv")
+    rev = os.path.join(folder, f"payroll upload invoices {stamp} (reverse).csv")
     for path, sign in ((man, 1), (rev, -1)):
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f, lineterminator="\r\n")
@@ -204,32 +204,32 @@ def export_hh2(store, folder, invoices=None, again=False, comp=None,
             for r in rows:
                 out = []
                 for c in cols:
-                    v = r.get(HH2_FIELDS[c], "")
+                    v = r.get(PAYROLL_FIELDS[c], "")
                     if c == "Subtotal" and v in (None, ""):
                         v = r.get("total", "")       # made before Nov 7
-                    if c in HH2_MONEY:
+                    if c in PAYROLL_MONEY:
                         v = dmoney.text(dmoney.cents(dmoney.D(v or 0)) * sign)
                         if c == "Member Discount" and v.startswith("-"):
                             v = v[1:]
                         elif c == "Member Discount" and v != "0.00":
                             v = "-" + v
-                    out.append(sage_ar._clean(v))
+                    out.append(acct_ar._clean(v))
                 w.writerow(out)
-    _mark(good, "hh2", {"folder": folder}, now=now)
+    _mark(good, "payroll", {"folder": folder}, now=now)
     return {"folder": folder, "manifest": man, "reverse": rev,
             "sent": [i["number"] for i in good], "held": held}
 
 
 def send(store, r=None, target=None, again=False, start=None, comp=None):
     """One call for the window: the route in settings unless given.
-    target is the CSV path (Sage) or folder (hh2); Back Office needs none."""
+    target is the CSV path (Job Cost) or folder (payroll upload); Back Office needs none."""
     r = r or route()
     if r == "backoffice":
         return send_backoffice(store, again=again, start=start)
     if not target:
         raise RouteError("Pick where to save the file.")
-    if r == "sage":
-        out = sage_ar.export(store, target, again=again)
+    if r == "jobcost":
+        out = acct_ar.export(store, target, again=again)
         return {"file": out["file"], "reverse": out["reverse"],
                 "sent": [], "held": out["preview"]["held"]}
-    return export_hh2(store, target, again=again, comp=comp)
+    return export_payroll(store, target, again=again, comp=comp)

@@ -98,6 +98,15 @@ def new_sheet(package, scope, bidders):
                      **{k: [str(x) for x in b[k]] for k in
                         ("exclusions", "inclusions") if b.get(k)},
                      # ... and where each value is in the quote file
+                     # Dec 16: what the quote priced that no scope line
+                     # matched, and the total it states (a lump sum)
+                     **({"other": [{"desc": str(o.get("desc", ""))[:200],
+                                    "amount": str(o.get("amount", ""))}
+                                   for o in b["other"]
+                                   if isinstance(o, dict)]}
+                        if b.get("other") else {}),
+                     **({"stated_total": str(b["stated_total"])}
+                        if b.get("stated_total") not in (None, "") else {}),
                      **({"file": str(b["file"]),
                          "src": dict(b.get("src") or {}),
                          "ex_src": list(b.get("ex_src") or [])}

@@ -165,7 +165,7 @@ def set_actuals(job_id, actuals, source="import"):
 
 
 def read_actuals_csv(path):
-    """A job-cost report (QuickBooks / Sage / Excel saved as CSV): needs a
+    """A job-cost report (Accounting / Job Cost / Excel saved as CSV): needs a
     cost code column and an amount column; quantity, unit and description
     are used when present."""
     def pick(head, *names):

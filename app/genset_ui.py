@@ -146,7 +146,7 @@ class GenerateSetDialog(QDialog):
             self.sketch.setText(p)
 
     def values(self):
-        # only an explicit pick overrides the brief (Grok S1: the
+        # only an explicit pick overrides the brief (review S1: the
         # defaults used to turn every retail brief into a house)
         form = {"building_type": self.kind.currentData(),
                 "work": self.work.currentData(),
@@ -165,7 +165,7 @@ class GenerateSetDialog(QDialog):
 
     def _accept(self):
         v = self.values()
-        if 0 < self.sf.value() < 400:            # Venice N7: not silently
+        if 0 < self.sf.value() < 400:            # review N7: not silently
             self.ai.setText("Gross area starts at 400 SF (or leave it at "
                             "\"from the brief\").")
             return

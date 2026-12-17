@@ -9,8 +9,8 @@ score it against a human takeoff workbook (sheet Mapping).
 The plan-set folder and the drawing, spec and workbook file names are
 not stored in this repository. Pass them with --src, --drawings, --spec
 and --xlsx, or set the environment variables QS_<SET>_SRC,
-QS_<SET>_DRAWINGS, QS_<SET>_SPEC and QS_<SET>_XLSX (SET is AIKEN or
-COLLETON), or the settings keys <set>_src, <set>_drawings, <set>_spec
+QS_<SET>_DRAWINGS, QS_<SET>_SPEC and QS_<SET>_XLSX (SET is AIKEN,
+COLLETON or RALEIGH), or the settings keys <set>_src, <set>_drawings, <set>_spec
 and <set>_xlsx. If a value the run needs is unset, the harness skips
 and says which ones.
 
@@ -55,8 +55,17 @@ Outputs in --out (default %LOCALAPPDATA%\\QuantiSheetWork\\aiken\\out):
   run_log.txt     progress with times
   meta.json       times, counts, versions
 
+Raleigh (Fire Station No. 15) has no reviewer's Mapping sheet: its human
+takeoff is the estimate workbook itself (its map says "layout": "estimate").
+Each quantity row of the sheets the map names is one human item: reference,
+description (under its section heading), quantity before waste and unit,
+read from those columns only. The rate and cost columns to their right are
+never read, and lump-sum rows are left out (nothing to measure).
+
 Rules: the owner's drawings and takeoff are never modified or bundled.
-Never reads anything under "04. Planswift Takeoff" (prices). No network.
+Nothing under "04. Planswift Takeoff" is read (it holds prices), except an
+estimate workbook named on purpose (--xlsx / QS_<SET>_XLSX) for a set whose
+map has the estimate layout, and then only its quantity columns. No network.
 """
 import argparse
 import csv
@@ -79,6 +88,7 @@ FORBIDDEN = re.compile(r"planswift", re.I)
 MAPS = {
     "aiken": os.path.join(ROOT, "tools", "aiken_map.json"),
     "colleton": os.path.join(ROOT, "tools", "colleton_map.json"),
+    "raleigh": os.path.join(ROOT, "tools", "raleigh_map.json"),
 }
 SET = "aiken"
 DEFAULT_SRC = ""
@@ -183,7 +193,11 @@ def work_dir():
     return os.path.join(base, "QuantiSheetWork", SET)
 
 
-def guard(path):
+def guard(path, quantities_only=False):
+    """Refuse a path in a Planswift folder (prices), unless it is the estimate
+    workbook read for its quantity columns only (read_estimate)."""
+    if quantities_only:
+        return path
     if FORBIDDEN.search(os.path.abspath(path)):
         sys.exit(f"refusing to read {path}: Planswift folders hold prices")
     return path
@@ -429,6 +443,91 @@ def read_mapping(xlsx):
                     "mapped": bool(g and g != "(unmapped)")})
     wb.close()
     return out
+
+
+# The estimate layout: a header row with these names (case and spacing
+# ignored); only these columns are read, so rates and costs never are.
+EST_COLS = {"ref": "REF", "desc": "DESCRIPTION", "qty": "QUANTITY",
+            "unit": "UNIT"}
+SECTION = re.compile(r"^\s*(\d{2})\.\s+\S")      # "03. CONCRETE"
+NOT_MEASURED = {"LS", "ALLOW", "ALLOWANCE", ""}
+
+
+def _norm(h):
+    return re.sub(r"\s+", " ", str(h or "")).strip().upper()
+
+
+def read_estimate(xlsx, sheets):
+    """Human items from an estimate workbook's quantity columns:
+    [{row, div, desc, qty, unit, group, mapped}] like read_mapping. `row` is
+    the sheet's short name and the Excel row (NFS214), the default group
+    R<row>. Only the columns up to QUANTITY W/ WASTAGE are loaded."""
+    guard(xlsx, quantities_only=True)
+    import openpyxl
+    wb = openpyxl.load_workbook(xlsx, read_only=True, data_only=True)
+    out = []
+    try:
+        for name in sheets:
+            if name not in wb.sheetnames:
+                sys.exit(f"estimate workbook has no sheet {name!r}; "
+                         f"it has {', '.join(wb.sheetnames)}")
+            ws = wb[name]
+            short = "".join(w[0] for w in re.findall(r"[A-Za-z0-9]+", name)
+                            ).upper()
+            ix, width, div, sub = None, 7, "", ""
+            for n, r in enumerate(ws.iter_rows(max_col=width,
+                                               values_only=True), start=1):
+                cells = list(r) + [None] * (width - len(r))
+                if ix is None:
+                    heads = [_norm(c) for c in cells]
+                    if "DESCRIPTION" in heads and "QUANTITY" in heads:
+                        ix = {k: heads.index(v) for k, v in EST_COLS.items()
+                              if v in heads}
+                    continue
+                texts = [str(c).strip() for c in cells
+                         if isinstance(c, str) and c.strip()]
+                sec = next((SECTION.match(t) for t in texts
+                            if SECTION.match(t)), None)
+                if sec:
+                    div, sub = sec.group(1), ""
+                    continue
+                desc = str(cells[ix["desc"]] or "").strip()
+                q = cells[ix["qty"]]
+                unit = str(cells[ix["unit"]] or "").strip().upper() \
+                    if "unit" in ix else ""
+                if desc and q is None and not unit:
+                    sub = desc                           # "Site Demolition"
+                    continue
+                try:
+                    q = float(q)
+                except (TypeError, ValueError):
+                    continue
+                if not desc or unit in NOT_MEASURED:
+                    continue
+                ref = str(cells[ix["ref"]] or "").strip() if "ref" in ix \
+                    else ""
+                row = f"{short}{n}"
+                out.append({"row": row, "div": div,
+                            "desc": (f"{sub} - " if sub else "") + desc +
+                                    (f" [{ref}]" if ref else ""),
+                            "qty": q, "unit": unit, "group": f"R{row}",
+                            "mapped": False})
+            if ix is None:
+                sys.exit(f"sheet {name!r} has no DESCRIPTION / QUANTITY "
+                         f"header row")
+    finally:
+        wb.close()
+    return out
+
+
+def read_human(xlsx, mp):
+    """The human takeoff: the reviewer's Mapping sheet, or (a map with
+    "layout": "estimate") the estimate workbook's quantity columns."""
+    m = mp[0]
+    if m.get("layout") == "estimate":
+        return read_estimate(xlsx, m.get("sheets") or [])
+    guard(xlsx)
+    return read_mapping(xlsx)
 
 
 # ------------------------------------------------------------- scoring
@@ -778,9 +877,8 @@ def main(argv=None):
         print(skip_message(SET, missing))
         return 0
     os.makedirs(out_dir, exist_ok=True)
-    guard(xlsx)
     mp = load_map(args.map)
-    human = read_mapping(xlsx)
+    human = read_human(xlsx, mp)
     rows, res_meta, totals, sub = None, None, None, None
     lines_csv = os.path.join(out_dir, "ai_lines.csv")
     if args.score_only:

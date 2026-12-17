@@ -6,7 +6,7 @@ states, shortcuts and tooltips stay in step everywhere.
 import re
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import (QAction, QActionGroup, QColor, QFont, QKeySequence,
+from PySide6.QtGui import (QAction, QActionGroup, QColor, QFont, QFontMetrics, QKeySequence,
                            QLinearGradient, QPainter, QPen)
 from PySide6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel,
@@ -24,6 +24,84 @@ def clean(text):
 
 
 # ---- ribbon --------------------------------------------------------------------
+# Dec 16 (Jon via chief): more room for the drawing. Dec 17 (Jon: "I like
+# all the buttons before ... bring the ribbon up, not as big but still
+# legible"): the default is the compact ribbon - the same green tiles and
+# labels as before, smaller tiles, no group captions (a group's name is
+# its tooltip), a little over half the old height. View > Screen Space >
+# Ribbon also has Slim (one row, labels beside simple icons) and Large
+# Tiles (the full-size ribbon). Setting ribbon_style: compact (default),
+# slim or tiles.
+SLIM_H = 30                 # a slim button's height
+SLIM_ICON = 18
+COMPACT_TILE = 28           # a compact tile (34 at full size)
+RIBBON_STYLES = (("compact", "Compact Tiles"),
+                 ("slim", "Slim (Labels Beside Icons)"),
+                 ("tiles", "Large Tiles"))
+
+
+def style():
+    s = settings.get("ribbon_style", "compact")
+    return s if s in ("compact", "slim", "tiles") else "compact"
+
+
+def slim():
+    return style() == "slim"
+
+
+def compact():
+    return style() == "compact"
+
+
+def set_slim(win, on):
+    """Slim on, or back to the compact tiles."""
+    set_style(win, "slim" if on else "compact")
+    return bool(on)
+
+
+def set_style(win, name):
+    """Switch every ribbon in the window to compact, slim or tiles."""
+    settings.set("ribbon_style", name)
+    on = slim()
+    for g in win.findChildren(RibbonGroup):
+        g.apply_style()
+    for b in win.findChildren(RibbonButton):
+        b._metrics = None
+        b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon if on
+                             else Qt.ToolButtonTextUnderIcon)
+        b._apply_label_weight()
+        b._apply_metrics()
+        b.update()
+    for r in win.findChildren(Ribbon):
+        r.apply_style()
+    _relayout(win)
+    return bool(on)
+
+
+def _relayout(win):
+    """Make the window take the ribbon's new height now. Dec 17 (chief's
+    check on Windows): with no PDF open the toggle changed the setting but
+    the ribbon kept its old height until something else (a PDF opening)
+    laid the window out again - the ribbon's tool bar kept its old size."""
+    for r in win.findChildren(Ribbon):
+        w = r
+        while w is not None and w is not win:
+            lay = w.layout()
+            if lay is not None:
+                lay.invalidate()
+                lay.activate()
+            w.updateGeometry()
+            w = w.parentWidget()
+    bar = getattr(win, "_ribbon_bar", None)
+    if bar is not None:
+        bar.setMinimumHeight(0)
+        bar.adjustSize()
+    lay = win.layout()
+    if lay is not None:
+        lay.invalidate()
+        lay.activate()
+    win.update()
+
 # One tile colour: a solid teal-green square, lighter at the top, white
 # glyph. The fill does not change between light and dark mode. Labels sit
 # on the frosted panel (CAPTION_INK / DISABLED_INK).
@@ -223,7 +301,8 @@ class RibbonButton(QToolButton):
         self.setAttribute(Qt.WA_Hover, True)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAutoRaise(True)
-        self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.setToolButtonStyle(Qt.ToolButtonTextBesideIcon if slim()
+                                else Qt.ToolButtonTextUnderIcon)
         self.setDefaultAction(action)
         self.setText(self._label)
         tip = action.toolTip() or self._label.replace("&&", "&")
@@ -237,7 +316,7 @@ class RibbonButton(QToolButton):
 
     def _apply_label_weight(self):
         f = self.font()
-        f.setWeight(QFont.DemiBold)
+        f.setWeight(QFont.Normal if slim() else QFont.DemiBold)
         self.setFont(f)
 
     def set_family(self, name):
@@ -285,10 +364,15 @@ class RibbonButton(QToolButton):
 
     def _layout_width(self):
         """Standard tile column, grown only until the label fits in two
-        lines (nothing is cut with an ellipsis)."""
+        lines (nothing is cut with an ellipsis). Slim: icon, label beside
+        it on one line."""
         self.ensurePolished()
         fm = self.fontMetrics()
         text = self._plain()
+        if slim():
+            arrow = 12 if self.menu() is not None else 0
+            return 8 + SLIM_ICON + 6 + fm.horizontalAdvance(text) + 10 + \
+                arrow
         pad = 10
         w = self.STD_W
         limit = max(w, fm.horizontalAdvance(text) + pad)
@@ -305,6 +389,8 @@ class RibbonButton(QToolButton):
     def wrapped_lines(self):
         """The one or two lines actually drawn."""
         self.ensurePolished()
+        if slim():
+            return [self._plain()]
         fm = self.fontMetrics()
         inner = max(8, self.width() - 10)
         lines = self._break(self._plain(), inner, fm)
@@ -320,13 +406,19 @@ class RibbonButton(QToolButton):
         every button in a row shares this baseline."""
         self.ensurePolished()
         fm = self.fontMetrics()
+        if slim():
+            return (self.height() - fm.height()) // 2 + fm.ascent()
         lh = fm.height()
         top = self.height() - 2 - lh * 2
         return top + lh + fm.ascent()
 
     def box_height(self):
         fm = self.fontMetrics()
+        if slim():
+            return max(SLIM_H, fm.height() + 10)
         label = fm.height() * 2 + 2
+        if compact():
+            return 3 + COMPACT_TILE + 2 + label
         return max(74, 4 + self.TILE + 3 + label)
 
     def _apply_metrics(self):
@@ -334,7 +426,8 @@ class RibbonButton(QToolButton):
         # a theme change sends each button several style events; measure
         # again only when the font or the label changed (torture test,
         # Nov 10: 18,000 re-measures per theme change)
-        key = (self.font().key(), self._plain(), self.logicalDpiY())
+        key = (self.font().key(), self._plain(), self.logicalDpiY(),
+               slim(), self.menu() is not None)
         got = getattr(self, "_metrics", None)
         if got and got[0] == key:
             h, w = got[1], got[2]          # sizes put back, not measured
@@ -415,16 +508,56 @@ class RibbonButton(QToolButton):
         p.drawLine(rect.left() + 6, rect.top() + 2,
                    rect.right() - 6, rect.top() + 2)
 
+    def _paint_slim(self, p):
+        """A line icon and its label on one row; a soft rounded highlight
+        on hover, press and when on."""
+        from . import theme
+        disabled, hover, pressed, focus, checked = self._states()
+        r = self.rect().adjusted(1, 1, -1, -1)
+        accent = QColor(theme.color("accent"))
+        if hover or pressed or checked:
+            fill = QColor(accent)
+            fill.setAlpha(48 if pressed else 34 if checked else 20)
+            p.setPen(Qt.NoPen)
+            p.setBrush(fill)
+            p.drawRoundedRect(r, 6, 6)
+        if focus:
+            p.setPen(QPen(accent, 1.5))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(r, 6, 6)
+        text_c = _ink(DISABLED_INK) if disabled else theme.color("text")
+        icon_c = _ink(DISABLED_INK) if disabled else QColor(
+            theme.color("accent_text"))  # light enough on dark too
+        side = SLIM_ICON
+        pm = icons.pixmap(self._icon_name(), side, icon_c.name(),
+                          icon_c.name(), 1.7)
+        y = (self.height() - side) // 2
+        p.drawPixmap(8, y, pm)
+        p.setPen(text_c)
+        x = 8 + side + 6
+        p.drawText(QRect(x, 0, self.width() - x, self.height()),
+                   Qt.AlignLeft | Qt.AlignVCenter, self._plain())
+        if self.menu() is not None:
+            p.setPen(Qt.NoPen)
+            p.setBrush(text_c)
+            cx, cy = self.width() - 9, self.height() // 2
+            p.drawPolygon([QPoint(cx - 3, cy - 1), QPoint(cx + 3, cy - 1),
+                           QPoint(cx, cy + 2)])
+
     def paintEvent(self, _ev):
         from . import theme
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        if slim():
+            self._paint_slim(p)
+            p.end()
+            return
         disabled, hover, pressed, focus, checked = self._states()
         dark = theme.is_dark()
         base, ink, stroke = self._colors(disabled, hover, pressed, checked)
-        tile = self.TILE
+        tile = COMPACT_TILE if compact() else self.TILE
         x = max(0, (self.width() - tile) // 2)
-        y = 4
+        y = 3 if compact() else 4
         if hover and not pressed:
             y -= 1
         rect = QRect(x, y, tile, tile)
@@ -445,7 +578,7 @@ class RibbonButton(QToolButton):
             p.setBrush(Qt.NoBrush)
             outer = rect.adjusted(-4, -4, 4, 4)
             p.drawRoundedRect(outer, radius + 3, radius + 3)
-        side = max(12, tile - 14)
+        side = max(12, tile - (10 if compact() else 14))
         pm = icons.pixmap(self._icon_name(), side, ink.name(), gaccent,
                           stroke)
         p.drawPixmap(rect.x() + (rect.width() - side) // 2,
@@ -487,6 +620,7 @@ class RibbonGroup(QWidget):
         self.family = "tools"
         self._title = title
         v = QVBoxLayout(self)
+        self._v = v
         v.setContentsMargins(8, 6, 8, 4)
         v.setSpacing(1)
         self.row = QHBoxLayout()
@@ -499,6 +633,19 @@ class RibbonGroup(QWidget):
         v.addWidget(self.caption)
         self.buttons = []
         self.refresh_caption()
+        self.apply_style()
+
+    def apply_style(self):
+        """Slim: no panel, no caption (its name is the tooltip), a soft
+        divider after the group. Tiles: the frosted panel and caption."""
+        on = slim()
+        small = compact()
+        self._v.setContentsMargins(*((2, 3, 8, 3) if on else
+                                     (5, 3, 5, 3) if small else (8, 6, 8, 4)))
+        self.row.setSpacing(1 if on else 2 if small else 4)
+        self.caption.setVisible(not on and not small)
+        self.setToolTip(self._title if on or small else "")
+        self.update()
 
     def set_family(self, name):
         self.family = name if name in FAMILIES else "tools"
@@ -516,6 +663,14 @@ class RibbonGroup(QWidget):
         from . import theme
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        if slim():
+            c = QColor(theme.color("text"))
+            c.setAlpha(38)
+            p.setPen(QPen(c, 1))
+            x = self.width() - 4
+            p.drawLine(x, 8, x, self.height() - 8)
+            p.end()
+            return
         rect = self.rect().adjusted(1, 1, -2, -2)
         if theme.is_dark():
             fill = QColor(255, 255, 255, 18)
@@ -582,8 +737,9 @@ class RibbonPage(QScrollArea):
         inner = QWidget()
         inner.setObjectName("RibbonBody")
         self.lay = QHBoxLayout(inner)
-        self.lay.setContentsMargins(8, 4, 8, 2)
-        self.lay.setSpacing(8)
+        self.lay.setContentsMargins(*((4, 0, 8, 0) if slim() else
+                                      (8, 4, 8, 2)))
+        self.lay.setSpacing(4 if slim() else 8)
         self.lay.addStretch(1)
         self.setWidget(inner)
         self.groups = {}
@@ -661,6 +817,11 @@ class RibbonPage(QScrollArea):
             ev.accept()
             return
         super().wheelEvent(ev)
+
+    def apply_style(self):
+        self.lay.setContentsMargins(*((4, 0, 8, 0) if slim() else
+                                      (8, 4, 8, 2)))
+        self.lay.setSpacing(4 if slim() else 8)
 
     def arrange_groups(self, order):
         """Put the groups in this order, left to right (groups not named
@@ -790,6 +951,16 @@ class Ribbon(QWidget):
             self.theme_actions[key] = a
         self.theme_button.setMenu(m)
         self.head.addWidget(self.theme_button)
+        # Dec 17 (Jon): one click between the tiles and the slim row, at
+        # the right end of the bar
+        self.size_button = QToolButton()
+        self.size_button.setObjectName("IconButton")
+        self.size_button.setCheckable(True)
+        self.size_button.setIconSize(QSize(18, 18))
+        self.size_button.setIcon(icons.icon("list"))
+        self.size_button.setAccessibleName("Slim ribbon")
+        self.size_button.clicked.connect(self._toggle_size)
+        self.head.addWidget(self.size_button)
         self.collapse = QToolButton()
         self.collapse.setObjectName("IconButton")
         self.collapse.setToolTip("Collapse or expand the ribbon "
@@ -800,12 +971,48 @@ class Ribbon(QWidget):
         self.head.addWidget(self.collapse)
         v.addWidget(head)
         self.stack = QStackedWidget()
-        self.stack.setFixedHeight(self.HEIGHT + SCROLL_H)
+        self._v = v
         v.addWidget(self.stack)
         self.pages = {}
         self.collapsed = False
+        self.apply_style()
         self.retint()
         theme.hub.changed.connect(self.retint)
+
+    def _toggle_size(self, on):
+        win = self.window()
+        ss = getattr(win, "screen_space", None)
+        name = "slim" if on else "compact"
+        if ss is not None and hasattr(ss, "set_ribbon"):
+            ss.set_ribbon(name)
+        else:
+            set_style(win, name)
+
+    def sync_size_button(self):
+        on = slim()
+        self.size_button.setChecked(on)
+        self.size_button.setToolTip(
+            "Back to the tiles" if on else
+            "Slim ribbon: one row, names beside the icons")
+
+    def body_height(self):
+        """The command area's height: one slim row, or the tile row."""
+        if slim():
+            return SLIM_H + 6 + 6 + SCROLL_H
+        if compact():
+            fm = QFontMetrics(self.font())
+            box = 3 + COMPACT_TILE + 2 + fm.height() * 2 + 2
+            return box + 6 + 6 + SCROLL_H
+        return self.HEIGHT + SCROLL_H
+
+    def apply_style(self):
+        self.sync_size_button()
+        self.stack.setFixedHeight(self.body_height())
+        self._v.setContentsMargins(*((8, 3, 8, 0) if slim() or compact()
+                                     else (8, 6, 8, 0)))
+        self._v.setSpacing(2 if slim() or compact() else 4)
+        for p in self.pages.values():
+            p.apply_style()
 
     def retint(self, *_):
         self.theme_button.setIcon(icons.icon("moon" if theme.is_dark()

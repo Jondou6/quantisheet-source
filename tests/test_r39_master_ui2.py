@@ -1,4 +1,4 @@
-"""Master Schedule window: MS Project / P6 files, Map rows…, Edit and
+"""Master Schedule window: the scheduling program / XER files, Map rows…, Edit and
 approve…, cycle panel and combined impact."""
 import os
 
@@ -7,7 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from app.pm.master import apply, model                          # noqa: E402
 from app.pm.master.formats import excel                         # noqa: E402
 from r39_master_fixtures import (ACME, BEST, CYCLE, act, fill,  # noqa: E402
-                                 make_store, msp_xml)
+                                 make_store, xmlsched_xml)
 from test_pm import qapp_pm                                     # noqa: E402,F401
 
 
@@ -20,13 +20,13 @@ def _window(s):
 
 def _store(tmp_path, monkeypatch):
     s = make_store(tmp_path, monkeypatch)
-    model.set_config(s, cycle={"nth": 1}, review_msp_xer=False)
+    model.set_config(s, cycle={"nth": 1}, review_xmlsched_xer=False)
     return s
 
 
-def test_add_msp_and_map_rows(qapp_pm, tmp_path, monkeypatch):
+def test_add_xmlsched_and_map_rows(qapp_pm, tmp_path, monkeypatch):
     s = _store(tmp_path, monkeypatch)
-    p = msp_xml(tmp_path / "a.xml", [{"uid": 4, "name": "Rough-in",
+    p = xmlsched_xml(tmp_path / "a.xml", [{"uid": 4, "name": "Rough-in",
                                       "hours": 40, "pct": 60,
                                       "astart": "2026-11-04"}])
     w = _window(s)
@@ -34,8 +34,8 @@ def test_add_msp_and_map_rows(qapp_pm, tmp_path, monkeypatch):
     assert sub["status"] == "Pending review"
     w.select(sub["_id"])
     assert w.btn_map.isEnabled()
-    assert "msp:4" in w.detail.toPlainText()
-    new = w.map_rows({"msp:4": act(s, "A0002")["_id"]})
+    assert "xmlsched:4" in w.detail.toPlainText()
+    new = w.map_rows({"xmlsched:4": act(s, "A0002")["_id"]})
     assert new["status"] == "Auto-accepted"
     assert act(s, "A0002")["percent"] == 60
     w.close()
@@ -44,15 +44,15 @@ def test_add_msp_and_map_rows(qapp_pm, tmp_path, monkeypatch):
 def test_map_dialog_lists_own_activities(qapp_pm, tmp_path, monkeypatch):
     from app.pm.master.ui import MapDialog
     s = _store(tmp_path, monkeypatch)
-    d = MapDialog(s, ACME, [{"ref": "msp:4", "name": "Rough-in",
+    d = MapDialog(s, ACME, [{"ref": "xmlsched:4", "name": "Rough-in",
                              "where": "Task UID 4"}])
     items = d.choices(0)
     assert "A0002 Rough-in electrical" in items and "Ignore" in items
     assert not any("A0003" in x for x in items)
     d.choose(0, "A0002 Rough-in electrical")
-    assert d.pairs() == {"msp:4": act(s, "A0002")["_id"]}
+    assert d.pairs() == {"xmlsched:4": act(s, "A0002")["_id"]}
     d.choose(0, "Ignore")
-    assert d.pairs() == {"msp:4": "ignore"}
+    assert d.pairs() == {"xmlsched:4": "ignore"}
     d.close()
 
 

@@ -135,8 +135,12 @@ def preflight(doc, profile="PDF/X-4"):
                           fix=True))
     if doc.xref_get_key(doc.pdf_catalog(), "OutputIntents")[0] == "null":
         out.append(_issue("error", "intent", "No output intent", fix=True))
-    js = any(doc.xref_get_key(x, "S")[1] == "/JavaScript"
-             for x in range(1, min(doc.xref_length(), 5000)))
+    def _is_js(x):
+        try:
+            return doc.xref_get_key(x, "S")[1] == "/JavaScript"
+        except Exception:       # a free or broken object in the table
+            return False
+    js = any(_is_js(x) for x in range(1, min(doc.xref_length(), 5000)))
     if js:
         out.append(_issue("error", "javascript", "JavaScript actions",
                           fix=True))

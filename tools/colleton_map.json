@@ -312,7 +312,7 @@
   },
   {
    "regex": "^schedules:P-6 ",
-   "group": "H22-FX-P6"
+   "group": "H22-FX-XER"
   },
   {
    "regex": "^schedules:P-7 ",

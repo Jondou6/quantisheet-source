@@ -111,6 +111,9 @@ def upsert(contact):
     c["division"] = _div(c.get("division")) or ""
     if isinstance(contact.get("prequal_data"), dict):
         c["prequal_data"] = contact["prequal_data"]
+    if isinstance(contact.get("prequal_approvals"), list):
+        c["prequal_approvals"] = [a for a in contact["prequal_approvals"]
+                                  if isinstance(a, dict)]
     for i, old in enumerate(cs):
         if old.get("id") == c["id"]:
             keep = {k: v for k, v in old.items() if k not in c}

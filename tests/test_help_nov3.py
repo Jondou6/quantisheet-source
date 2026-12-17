@@ -4,6 +4,7 @@ import json
 import os
 
 from app import helpcenter, tour
+from rival_names import NAMES
 
 
 def _text(i):
@@ -38,7 +39,7 @@ def test_whats_new_106():
     s = json.load(open(p, encoding="utf-8"))["1.0.6"]
     for w in ("Select Text", "Report an Issue", "Package Tracker", "pan"):
         assert w in s
-    assert "Adobe" not in s and "Bluebeam" not in s
+    assert not any(n in s for n in NAMES)
 
 
 def test_whats_new_111():
@@ -48,9 +49,24 @@ def test_whats_new_111():
     for w in ("opened it twice", "Quick bar", "Service tab", "Back Office",
               "Check for Updates Now", "Also new since 1.0.6"):
         assert w in s
-    assert "Adobe" not in s and "Bluebeam" not in s
+    assert not any(n in s for n in NAMES)
     from app import __version__
-    assert __version__ == "1.1.63"
+    assert __version__ == "1.1.68"
+
+
+def test_whats_new_1165():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    d = json.load(open(p, encoding="utf-8"))
+    s = d["1.1.65"]
+    assert "@" not in s
+    for w in ("Export To > Excel", "rows and columns", "check register",
+              "real dates", "Make Searchable (OCR)",
+              "PDF Tools > Pages > Export to Excel", "v1.1.65"):
+        assert w in s
+    for bad in (*NAMES, "Chief", "Beta",
+                "Consensus", "Dougherty", "hotmail", "Debbie"):
+        assert bad not in s
 
 
 def test_whats_new_112():
@@ -60,7 +76,7 @@ def test_whats_new_112():
     for w in ("PDF Management", "sales tax", "rounds the normal way",
               "takeoff line", "Stop Now", "have not yet been reviewed"):
         assert w in s
-    for w in ("Adobe", "Acrobat", "Bluebeam", "P6", "Stirling", "Manual J"):
+    for w in (*NAMES, "XER", "Manual J"):
         assert w not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.2.txt"),
@@ -76,7 +92,7 @@ def test_whats_new_113():
     for w in ("Auto Takeoff rooms", "pen by pen", "pay application",
               "still a draft to check"):
         assert w in s
-    for w in ("Adobe", "Acrobat", "Bluebeam", "P6", "Stirling", "Manual J"):
+    for w in (*NAMES, "XER", "Manual J"):
         assert w not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.3.txt"),
@@ -93,8 +109,8 @@ def test_whats_new_114():
               "Show Source", "word for word", "nothing leaves the computer",
               "still a draft to check"):
         assert w in s
-    for w in ("Adobe", "Acrobat", "Bluebeam", "P6", "Stirling", "Manual J",
-              "Autodesk", "Forma"):
+    for w in (*NAMES, "XER", "Manual J",
+              "Model Cloud", "Forma"):
         assert w not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.4.txt"),
@@ -114,8 +130,8 @@ def test_whats_new_115():
               "never kept or filled", "not a certificate signature",
               "encrypted for your Windows account"):
         assert w in s
-    for w in ("Adobe", "Acrobat", "Bluebeam", "P6", "Stirling", "Manual J",
-              "Autodesk", "Forma"):
+    for w in (*NAMES, "XER", "Manual J",
+              "Model Cloud", "Forma"):
         assert w not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.5.txt"),
@@ -131,7 +147,7 @@ def test_whats_new_1120():
     for w in ("Watch Plan Folder", "Open Plan Set in QuantiSheet",
               "Bid Submittal Checklist"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Bluebeam", "Planswift", "HMB"):
+    for bad in (*NAMES, "Repro", "template program", "HMB"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.20.txt"),
@@ -159,7 +175,7 @@ def test_whats_new_1118():
     for w in ("Fillable forms", "work out their own totals",
               "Video Tutorials"):
         assert w in s
-    for bad in ("Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "template program", "HMB",
                 "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -176,7 +192,7 @@ def test_whats_new_1117():
     for w in ("Compare with Earlier Set", "Revision Log", "Bid Board",
               "four times faster", "click into a field"):
         assert w in s
-    for bad in ("Adobe", "Bluebeam", "Planswift", "HMB", "Harbor", "Metro"):
+    for bad in (*NAMES, "template program", "HMB", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.17.txt"),
@@ -191,7 +207,7 @@ def test_whats_new_1116():
     s = json.load(open(p, encoding="utf-8"))["1.1.16"]
     for w in ("made searchable first", "1/8", "in the estimate once"):
         assert w in s
-    for bad in ("Adobe", "Bluebeam", "Planswift", "HMB", "Harbor", "Metro"):
+    for bad in (*NAMES, "template program", "HMB", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.16.txt"),
@@ -207,7 +223,7 @@ def test_whats_new_1115():
     for w in ("work notes", "scanned floor plans", "Export Bid Package",
               "Estimate panel follows"):
         assert w in s
-    for bad in ("Adobe", "Bluebeam", "Planswift", "HMB", "Harbor", "Metro"):
+    for bad in (*NAMES, "template program", "HMB", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.15.txt"),
@@ -289,8 +305,8 @@ def test_whats_new_119():
     for w in ("symbol's drawn shape", "duct number in a circle",
               "lighter than the walls'", "keeps its floor"):
         assert w in s
-    for w in ("Adobe", "Acrobat", "Bluebeam", "P6", "Stirling", "Manual J",
-              "Autodesk", "Forma", "HMB", "Harbor", "Metro", "Planswift"):
+    for w in (*NAMES, "XER", "Manual J",
+              "Model Cloud", "Forma", "HMB", "Harbor", "Metro", "template program"):
         assert w not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.9.txt"),
@@ -306,8 +322,8 @@ def test_whats_new_118():
     for w in ("scanned plans", "two face lines", "partitions are kept",
               "without a warning", "casework or shelving"):
         assert w in s
-    for w in ("Adobe", "Acrobat", "Bluebeam", "P6", "Stirling", "Manual J",
-              "Autodesk", "Forma", "HMB", "Harbor", "Metro", "Planswift"):
+    for w in (*NAMES, "XER", "Manual J",
+              "Model Cloud", "Forma", "HMB", "Harbor", "Metro", "template program"):
         assert w not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.8.txt"),
@@ -324,9 +340,9 @@ def test_whats_new_117():
               "measured as drawn", "Choose Specification",
               "is not applied", "Nothing is added to your takeoff"):
         assert w in s
-    for w in ("Adobe", "Acrobat", "Bluebeam", "P6", "Stirling", "Manual J",
-              "Autodesk", "Forma", "HMB", "Harbor", "Metro", "Planswift",
-              "PlanSwift"):
+    for w in (*NAMES, "XER", "Manual J",
+              "Model Cloud", "Forma", "HMB", "Harbor", "Metro", "template program",
+              "the template program"):
         assert w not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.7.txt"),
@@ -342,8 +358,8 @@ def test_whats_new_116():
     for w in ("drawn solid on wall layers", "stall's door", "Auto Area",
               "2'-6", "quicker on dense sheets"):
         assert w in s
-    for w in ("Adobe", "Acrobat", "Bluebeam", "P6", "Stirling", "Manual J",
-              "Autodesk", "Forma", "HMB", "Harbor"):
+    for w in (*NAMES, "XER", "Manual J",
+              "Model Cloud", "Forma", "HMB", "Harbor"):
         assert w not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
     notes = open(os.path.join(root, "docs", "TEAM_NOTES_1.1.6.txt"),
@@ -359,7 +375,7 @@ def test_whats_new_1121():
     for w in ("Make Searchable", "graphic scale", "stations",
               "Wood Sheathing Helper", "NEW SSMH"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "Harbor", "Metro", "Dillon", "AECOM"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -376,7 +392,7 @@ def test_whats_new_1122():
     for w in ("Reduced Size PDF", "Find Bid Terms",
               "Competition is manageable", "must hold"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -392,7 +408,7 @@ def test_whats_new_1123():
     for w in ("Rebar", "Beam / Header", "Column / Post", "Footing Size",
               "preliminary", "Metal Studs", "Structural Steel"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "Calcs.com", "ClearCalcs", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -408,7 +424,7 @@ def test_whats_new_1124():
     for w in ("Add to Estimate", "Manufacturers in Specs",
               "Manhole rehabilitation"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -424,7 +440,7 @@ def test_whats_new_1125():
     for w in ("Project Analysis", "Earthwork", "Drywall", "Paint",
               "not found", "newest addendum"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -440,7 +456,7 @@ def test_whats_new_1126():
     for w in ("Project Analysis", "Local AI", "Send to Bid Board",
               "Fill From Specs", "Only empty fields"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -456,7 +472,7 @@ def test_whats_new_1127():
     for w in ("3D Model Quantities", "IFC", "Ask the Project",
               "Draft Daily Log", "Check Submittal", "Risk Flags"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -472,7 +488,7 @@ def test_whats_new_1128():
     for w in ("password-protected", "Remove Security",
               "Signature Requests", "your own time"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -488,7 +504,7 @@ def test_whats_new_1129():
     for w in ("Features and How-To Guide", "read-only", "Auto Scale",
               "close up", "counted once", "QuantiSheet red"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -503,7 +519,7 @@ def test_whats_new_1130():
     s = json.load(open(p, encoding="utf-8"))["1.1.30"]
     for w in ("QuantiSheet red", "Done, won, ready and OK", "gray"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro"):
         assert bad not in s
     root = os.path.dirname(os.path.dirname(helpcenter.__file__))
@@ -521,7 +537,7 @@ def test_whats_new_1131():
     s = json.load(open(p, encoding="utf-8"))["1.1.31"]
     for w in ("original look", "teal-green", "splash"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus"):
         assert bad not in s
@@ -533,7 +549,7 @@ def test_whats_new_1132():
     s = json.load(open(p, encoding="utf-8"))["1.1.32"]
     for w in ("Send with QuantiLink", "share links", "shared key"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus"):
         assert bad not in s
@@ -546,7 +562,7 @@ def test_whats_new_1133():
     for w in ("export windows", "Export My Estimate", "Bid Summary",
               "Auto Scale"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro"):
         assert bad not in s
 
@@ -557,7 +573,7 @@ def test_whats_new_1134():
     s = json.load(open(p, encoding="utf-8"))["1.1.34"]
     for w in ("Faster OCR", "Auto Scale", "smaller program", "v1.1.34"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus"):
         assert bad not in s
@@ -570,7 +586,7 @@ def test_whats_new_1135():
     for w in ("SCALE: NONE", "who pressed Send",
               "Send Error Reports Automatically", "v1.1.35"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus"):
         assert bad not in s
@@ -583,7 +599,7 @@ def test_whats_new_1136():
     for w in ("Terms of Service (version 1.1)", "clickable",
               "browser add-on", "v1.1.36"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge"):
         assert bad not in s
@@ -595,7 +611,7 @@ def test_whats_new_1137():
     s = json.load(open(p, encoding="utf-8"))["1.1.37"]
     for w in ("browser add-on", "v1.1.37"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -607,7 +623,7 @@ def test_whats_new_1138():
     s = json.load(open(p, encoding="utf-8"))["1.1.38"]
     for w in ("browser add-on", "v1.1.38"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -619,7 +635,7 @@ def test_whats_new_1139():
     s = json.load(open(p, encoding="utf-8"))["1.1.39"]
     for w in ("browser add-on", "Ctrl+Z", "v1.1.39"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -631,7 +647,7 @@ def test_whats_new_1140():
     s = json.load(open(p, encoding="utf-8"))["1.1.40"]
     for w in ("Outlook", "drag", "v1.1.40"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -643,7 +659,7 @@ def test_whats_new_1141():
     s = json.load(open(p, encoding="utf-8"))["1.1.41"]
     for w in ("browser add-on", "Cut-outs", "v1.1.41"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -655,7 +671,7 @@ def test_whats_new_1142():
     s = json.load(open(p, encoding="utf-8"))["1.1.42"]
     for w in ("Outlook", "colour", "v1.1.42"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -667,7 +683,7 @@ def test_whats_new_1143():
     s = json.load(open(p, encoding="utf-8"))["1.1.43"]
     for w in ("whole email", "Outlook", "v1.1.43"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -679,7 +695,7 @@ def test_whats_new_1144():
     s = json.load(open(p, encoding="utf-8"))["1.1.44"]
     for w in ("half-sent", "never touched", "v1.1.44"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -691,7 +707,7 @@ def test_whats_new_1145():
     s = json.load(open(p, encoding="utf-8"))["1.1.45"]
     for w in ("Zipped bid sets", ".zip", "new Outlook", "v1.1.45"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -703,7 +719,7 @@ def test_whats_new_1146():
     s = json.load(open(p, encoding="utf-8"))["1.1.46"]
     for w in ("new Outlook", "promise", "Explorer", "v1.1.46"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -715,7 +731,7 @@ def test_whats_new_1147():
     s = json.load(open(p, encoding="utf-8"))["1.1.47"]
     for w in ("Saved emails", ".eml", "File > Open", "v1.1.47"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -727,7 +743,7 @@ def test_whats_new_1148():
     s = json.load(open(p, encoding="utf-8"))["1.1.48"]
     for w in (".msg", "project folder", "v1.1.48"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave"):
         assert bad not in s
@@ -739,7 +755,7 @@ def test_whats_new_1149():
     s = json.load(open(p, encoding="utf-8"))["1.1.49"]
     for w in ("several PDFs at once", "saved email", "v1.1.49"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief"):
         assert bad not in s
@@ -751,7 +767,7 @@ def test_whats_new_1150():
     s = json.load(open(p, encoding="utf-8"))["1.1.50"]
     for w in ("already open", "saved email", "v1.1.50"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief"):
         assert bad not in s
@@ -763,7 +779,7 @@ def test_whats_new_1151():
     s = json.load(open(p, encoding="utf-8"))["1.1.51"]
     for w in ("add-on store", "v1.1.51"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief"):
         assert bad not in s
@@ -775,7 +791,7 @@ def test_whats_new_1152():
     s = json.load(open(p, encoding="utf-8"))["1.1.52"]
     for w in ("Organize Pages", "Pages panel", "v1.1.52"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief"):
         assert bad not in s
@@ -787,7 +803,7 @@ def test_whats_new_1153():
     s = json.load(open(p, encoding="utf-8"))["1.1.53"]
     for w in ("several pages", "takeoff data", "Organize Pages", "v1.1.53"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief"):
         assert bad not in s
@@ -799,7 +815,7 @@ def test_whats_new_1154():
     s = json.load(open(p, encoding="utf-8"))["1.1.54"]
     for w in ("Organize Pages", "scale", "memory", "v1.1.54"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief"):
         assert bad not in s
@@ -812,7 +828,7 @@ def test_whats_new_1155():
     for w in ("QuantiSheet printer", "added by itself", "DontAddPrinter",
               "v1.1.55"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief"):
         assert bad not in s
@@ -825,7 +841,7 @@ def test_whats_new_1156():
     for w in ("Bid-Day Spec Checklist", "Revision Quantity Tracker",
               "Gaps vs my takeoff", "v1.1.56"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief"):
         assert bad not in s
@@ -838,7 +854,7 @@ def test_whats_new_1157():
     for w in ("INCOMPLETE", "CHECK", "note typed before a decision",
               "pipe insulation", "v1.1.57"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief"):
         assert bad not in s
@@ -851,7 +867,7 @@ def test_whats_new_1158():
     for w in ("White-out", "box colour", "Deduct From This Area",
               "Open with", "update by themselves", "v1.1.58"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief", "Beta"):
         assert bad not in s
@@ -864,7 +880,7 @@ def test_whats_new_1159():
     for w in ("Edit Text", "fillable form field", "Cover group",
               "NO SCALE", "Store copy", "v1.1.59"):
         assert w in s
-    for bad in ("Repro", "Adobe", "Acrobat", "Bluebeam", "Planswift", "HMB",
+    for bad in (*NAMES, "Repro", "template program", "HMB",
                 "PlanHub", "Calcs.com", "Dillon", "AECOM", "Harbor", "Metro",
                 "Consensus", "Chrome", "Edge", "Brave", "Chief", "Allstate",
                 "Beta"):
@@ -877,7 +893,7 @@ def test_whats_new_1160():
     s = json.load(open(p, encoding="utf-8"))["1.1.60"]
     for w in ("installs when you close", "nothing to click", "v1.1.60"):
         assert w in s
-    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Edge", "Brave",
+    for bad in (*NAMES, "Chrome", "Edge", "Brave",
                 "Chief", "Beta", "Consensus"):
         assert bad not in s
 
@@ -890,7 +906,7 @@ def test_whats_new_1161():
               "Fill Bid Form from Excel", "Just PDFs",
               "Sealed Markup History", "v1.1.61"):
         assert w in s
-    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Edge", "Brave",
+    for bad in (*NAMES, "Chrome", "Edge", "Brave",
                 "Chief", "Beta", "Consensus"):
         assert bad not in s
 
@@ -903,7 +919,42 @@ def test_whats_new_1162():
               "Allstate Services LLC", "v1.1.62", "Extract (Ctrl+E)",
               "Calculators card"):
         assert w in s
-    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chrome", "Edge", "Brave",
+    for bad in (*NAMES, "Chrome", "Edge", "Brave",
+                "Chief", "Beta", "Consensus", "Dougherty"):
+        assert bad not in s
+
+
+def test_whats_new_1168():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.68"]
+    for w in ("green tiles", "Compact Tiles", "Large Tiles", "Tool Chest",
+              "Properties", "v1.1.68"):
+        assert w in s
+    for bad in (*NAMES, "Chrome", "Edge", "Brave",
+                "Chief", "Beta", "Consensus", "Dougherty"):
+        assert bad not in s
+
+
+def test_whats_new_1167():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.67"]
+    for w in ("Screen Space", "Properties", "slim ribbon", "Full Screen",
+              "scrolling like a PDF reader", "v1.1.67"):
+        assert w in s
+    for bad in (*NAMES, "Chrome", "Edge", "Brave",
+                "Chief", "Beta", "Consensus", "Dougherty"):
+        assert bad not in s
+
+
+def test_whats_new_1166():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.66"]
+    for w in ("Bid Prep", "cited", "Watch List", "Haul", "v1.1.66"):
+        assert w in s
+    for bad in (*NAMES, "Chrome", "Edge", "Brave",
                 "Chief", "Beta", "Consensus", "Dougherty"):
         assert bad not in s
 
@@ -918,6 +969,23 @@ def test_whats_new_1163():
     for w in ("Report an Issue", "QuantiSheet support", "Help > About",
               "v1.1.63"):
         assert w in s
-    for bad in ("Adobe", "Acrobat", "Bluebeam", "Chief", "Beta",
+    for bad in (*NAMES, "Chief", "Beta",
                 "Consensus", "Dougherty", "hotmail"):
         assert bad not in s
+
+
+def test_whats_new_1164():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    d = json.load(open(p, encoding="utf-8"))
+    s = d["1.1.64"]
+    assert "@" not in s            # the public build's scan (see 1.1.63)
+    for w in ("network drive", "Access is denied", "Save As", "Voice",
+              "microphone", "Lily", "Bid Prep", "Ask the Project",
+              "v1.1.64"):
+        assert w in s
+    for bad in (*NAMES, "Chief", "Beta",
+                "Consensus", "Dougherty", "hotmail"):
+        assert bad not in s
+    # 1.1.63 reads as it shipped: Lily and the rebuilt Bid Prep came later
+    assert "Lily" not in d["1.1.63"] and "is rebuilt" not in d["1.1.63"]

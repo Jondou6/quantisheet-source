@@ -3,7 +3,7 @@
     python3 tools/web_test/tools_made_up.py WORK
 
 writes WORK/Crew Tools.qstools (as a computer's Tool Chest saves a set)
-and WORK/Estimating.btx (shaped like a Bluebeam tool set: an area, a
+and WORK/Estimating.btx (shaped like a .btx tool set: an area, a
 count, a length and a cloud)."""
 import json
 import os

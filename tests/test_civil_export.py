@@ -1,5 +1,5 @@
 """v22: trench volumes by depth band (box or OSHA slopes), structure
-counts, cut/fill, and a HeavyBid import file."""
+counts, cut/fill, and a Civil Estimating import file."""
 import csv
 import math
 
@@ -72,9 +72,9 @@ def test_structure_counts_by_kind_and_band():
                    ("catch basin", "depth unknown"): 1}
 
 
-def test_heavybid_export_biditems_and_activities(tmp_path):
+def test_civilest_export_biditems_and_activities(tmp_path):
     res = _result()
-    out = ce.heavybid_csv(str(tmp_path / "hb.csv"), res, soil="B",
+    out = ce.civilest_csv(str(tmp_path / "hb.csv"), res, soil="B",
                           cut_fill={"cut": 1250.4, "fill": 980.2},
                           job="2611")
     rows = list(csv.DictReader(open(out, encoding="utf-8")))
@@ -135,12 +135,12 @@ JON_CSV = (
     "00618,MOBILIZATION,LS,1,1,D,1006005,00618,,,N,,\r\n")
 
 
-def test_heavybid_biditem_csv_matches_jons_header_byte_for_byte(tmp_path):
+def test_civilest_biditem_csv_matches_jons_header_byte_for_byte(tmp_path):
     p = ce.write_biditems_csv(str(tmp_path / "b.csv"), JON_ROWS)
     assert open(p, "rb").read() == JON_CSV.encode("utf-8")
 
 
-def test_heavybid_biditem_xlsx_single_sheet_text_codes(tmp_path):
+def test_civilest_biditem_xlsx_single_sheet_text_codes(tmp_path):
     import openpyxl
     p = ce.write_biditems_xlsx(str(tmp_path / "b.xlsx"), JON_ROWS)
     wb = openpyxl.load_workbook(p)
@@ -156,9 +156,9 @@ def test_heavybid_biditem_xlsx_single_sheet_text_codes(tmp_path):
     assert rows[5][0] == "00618" and rows[5][3] == 1
 
 
-def test_heavybid_from_takeoff_clean(tmp_path):
+def test_civilest_from_takeoff_clean(tmp_path):
     res = _result()
-    p = ce.heavybid_xlsx(str(tmp_path / "hb.xlsx"), res, soil="B",
+    p = ce.civilest_xlsx(str(tmp_path / "hb.xlsx"), res, soil="B",
                          cut_fill={"cut": "1,250.4 ", "fill": 980.2})
     import openpyxl
     rows = list(openpyxl.load_workbook(p).active.iter_rows(values_only=True))
@@ -169,14 +169,14 @@ def test_heavybid_from_takeoff_clean(tmp_path):
     d = {r[1]: r for r in body}
     assert d['8" PVC SDR-35, 6-10 ft deep'][3] == 200
     assert d["Earthwork - cut"][3] == 1250.4
-    c = ce.heavybid_csv2(str(tmp_path / "hb.csv"), res, soil="B")
+    c = ce.civilest_csv2(str(tmp_path / "hb.csv"), res, soil="B")
     txt = open(c, encoding="utf-8").read()
     assert txt.startswith("Biditem Code,") and "$" not in txt
 
 
 def test_activity_and_resource_files_share_codes(tmp_path):
     import openpyxl
-    out = ce.heavybid_export(str(tmp_path), _result(), soil="B", fmt="xlsx",
+    out = ce.civilest_export(str(tmp_path), _result(), soil="B", fmt="xlsx",
                              include=("biditems", "activities", "resources"))
     assert out["check"]["ok"], out["check"]
     rd = lambda k: list(openpyxl.load_workbook(out[k]).active.iter_rows(values_only=True))
@@ -209,11 +209,11 @@ def test_orphan_check_flags_all_three_kinds():
 
 def test_export_refuses_orphans_unless_forced(tmp_path):
     with pytest.raises(ValueError):
-        ce.heavybid_export(str(tmp_path), _result(), fmt="csv",
+        ce.civilest_export(str(tmp_path), _result(), fmt="csv",
                            extra_resources=[{"biditem": "00010",
                                              "activity": "00010.99",
                                              "code": "ZZ", "qty": 1}])
-    out = ce.heavybid_export(str(tmp_path), _result(), fmt="csv", force=True,
+    out = ce.civilest_export(str(tmp_path), _result(), fmt="csv", force=True,
                              extra_resources=[{"biditem": "00010",
                                                "activity": "00010.99",
                                                "code": "ZZ", "qty": "1,000"}])
@@ -222,9 +222,9 @@ def test_export_refuses_orphans_unless_forced(tmp_path):
     assert ",1000," in txt and "$" not in txt
 
 
-def test_heavybid_xlsx_activities_level(tmp_path):
+def test_civilest_xlsx_activities_level(tmp_path):
     import openpyxl
-    p = ce.heavybid_xlsx(str(tmp_path / "a.xlsx"), _result(), soil="B",
+    p = ce.civilest_xlsx(str(tmp_path / "a.xlsx"), _result(), soil="B",
                          level="activities")
     ws = openpyxl.load_workbook(p).active
     rows = list(ws.iter_rows(values_only=True))

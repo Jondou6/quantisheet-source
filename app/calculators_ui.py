@@ -10,7 +10,8 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog,
                                QScrollArea,
                                QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
-from . import calculators as calc, sitecalc as sitec, structcalc as sc
+from . import calculators as calc, mepcalc as mep, sitecalc as sitec, \
+    structcalc as sc
 from .dmoney import c2 as _c2
 
 # which fields each concrete shape asks for: (key, label, suffix, default)
@@ -334,10 +335,9 @@ class RoofingTab(_Base):
         self.report_btn = QPushButton("Import Roof Report…")
         self.report_btn.setToolTip(
             "Fill the sizes from a roof measurement report you already have "
-            "(an EagleView report or a similar PDF or text file). Only the "
-            "roof numbers are read; nothing is downloaded or sent. EagleView "
-            "is a trademark of EagleView Technologies, Inc.; QuantiSheet is "
-            "not affiliated with it.")
+            "(a PDF or text file). Only the roof numbers are read; nothing is "
+            "downloaded or sent. QuantiSheet is not affiliated with the maker "
+            "of the report.")
         self.report_btn.clicked.connect(lambda _c=False: self.import_report())
         self.report_note = QLabel("")
         self.report_note.setWordWrap(True)
@@ -455,8 +455,7 @@ class RoofingTab(_Base):
         note += ". Check them against the report."
         if notes:
             note += " " + esc(" ".join(notes))
-        note += " " + esc(roof_report.TRADEMARK_NOTE if got.get("eagleview")
-                          else roof_report.GENERIC_NOTE)
+        note += " " + esc(roof_report.GENERIC_NOTE)
         self.report_note.setTextFormat(Qt.RichText)
         self.report_note.setText(note)
         self.update()
@@ -1459,6 +1458,302 @@ class PaintTab(_FormTab):
         return "Paint - " + _plain(self.html(self.result()))
 
 
+class ElectricalTab(_FormTab):
+    """Voltage drop, wire size for a load and conduit fill (Dec 12, the
+    ). NEC tables in mepcalc.py."""
+
+    def __init__(self, doc=None):
+        super().__init__(doc)
+        self.kind = _combo([("Voltage drop", "vd"),
+                            ("Wire size for a load", "size"),
+                            ("Conduit fill", "fill")])
+        self.form.addRow("Work out", self.kind)
+        self._from_takeoff_row(("length",), self.use_takeoff)
+        self.metal = _combo([("Copper", "copper"), ("Aluminum", "aluminum")])
+        self.size = _combo([(f"{s} {'kcmil' if s.isdigit() and int(s) >= 250 else 'AWG'}", s)
+                            for s in mep.SIZES], "12")
+        self.amps = _spin(20, " A", 4000, 1)
+        self.length = _spin(100, " ft (one way)", 100000, 0)
+        self.volts = _combo([(f"{v} V", v) for v in
+                             (120, 208, 240, 277, 480, 600)], 120)
+        self.phase = _combo([("Single phase", 1), ("Three phase", 3)])
+        self.sets = QSpinBox()
+        self.sets.setRange(1, 12)
+        self.allowed = _spin(3, " % allowed drop", 10, 1)
+        self.conductors = QSpinBox()
+        self.conductors.setRange(1, 12)
+        self.conductors.setValue(2)
+        self.conduit = _combo([(k, k) for k in mep.CONDUIT_AREA])
+        self.wires = QLineEdit("3 x 12, 1 x 12")
+        self.wires.setPlaceholderText("count x size, ... (e.g. 3 x 4/0, 1 x 4)")
+        self.trade = _combo([("Smallest that fits", "")] +
+                            [(f'{t}"', t) for t in mep.TRADE_SIZES])
+        self._rows_in((("metal", "Conductor", self.metal),
+                       ("size", "Wire size", self.size),
+                       ("amps", "Load", self.amps),
+                       ("length", "Run length", self.length),
+                       ("volts", "Voltage", self.volts),
+                       ("phase", "Phase", self.phase),
+                       ("sets", "Parallel sets", self.sets),
+                       ("allowed", "Allowed drop", self.allowed),
+                       ("conductors", "Conductors in the run", self.conductors),
+                       ("conduit", "Conduit", self.conduit),
+                       ("wires", "THHN wires", self.wires),
+                       ("trade", "Conduit size", self.trade)))
+        self.v.insertWidget(1, _note_text(
+            "NEC 2023 tables: 310.16 at 75 C (not more than three "
+            "current-carrying conductors, 30 C ambient), Chapter 9 Tables "
+            "1, 4, 5 and 8. For estimating; the engineer of record and the "
+            "local code decide."))
+        self.kind.currentIndexChanged.connect(self._kind_changed)
+        self._kind_changed()
+
+    def _kind_changed(self, *_):
+        k = self.kind.currentData()
+        self._show({"vd": ("metal", "size", "amps", "length", "volts",
+                           "phase", "sets", "conductors"),
+                    "size": ("metal", "amps", "length", "volts", "phase",
+                             "allowed", "conductors"),
+                    "fill": ("conduit", "wires", "trade", "length")}[k])
+        self.update()
+
+    def use_takeoff(self, mtype, unit, total):
+        self.length.setValue(total)
+        self.update()
+
+    def _wires(self):
+        out = []
+        for part in self.wires.text().replace(";", ",").split(","):
+            part = part.strip().lower().replace("#", "")
+            if not part:
+                continue
+            n, sep, size = part.partition("x")
+            if not sep:
+                n, size = "1", part
+            size = size.strip().replace("awg", "").replace("kcmil", "")\
+                .strip()
+            try:
+                out.append((size, int(n.strip())))
+            except ValueError:
+                raise ValueError(f"Wires: \"{part}\" - write count x size, "
+                                 "for example 3 x 12")
+        return out
+
+    def result(self):
+        k = self.kind.currentData()
+        if k == "vd":
+            return mep.voltage_drop(self.size.currentData(),
+                                    self.metal.currentData(),
+                                    self.amps.value(), self.length.value(),
+                                    self.volts.currentData(),
+                                    self.phase.currentData(),
+                                    self.sets.value())
+        if k == "size":
+            return mep.wire_for_load(self.amps.value(), self.length.value(),
+                                     self.volts.currentData(),
+                                     self.phase.currentData(),
+                                     self.metal.currentData(),
+                                     self.allowed.value())
+        return mep.conduit_fill(self.conduit.currentData(), self._wires(),
+                                self.trade.currentData() or None)
+
+    def html(self, r):
+        k = self.kind.currentData()
+        if k == "vd":
+            warn = "" if r["ok_ampacity"] else (
+                f"<br><span style='color:#b00020'>{self.amps.value():g} A is "
+                f"more than this wire carries ({r['ampacity']:g} A at "
+                "75 C)</span>")
+            hi = " - over 3% for a branch circuit" if r["pct"] > 3 else ""
+            return (f"<b>{_c2(r['volts']):.2f} V drop ({_c2(r['pct']):.2f}%)</b>, "
+                    f"{r['at_load']:.1f} V at the load{hi}; the wire "
+                    f"carries {r['ampacity']:g} A{warn}")
+        if k == "size":
+            d = r["drop"]
+            why = "for the load" if r["by"] == "ampacity" else \
+                f"to keep the drop under {self.allowed.value():g}% " \
+                f"({r['smallest_for_amps']} carries the load)"
+            return (f"<b>{r['size']} {self.metal.currentText().lower()}</b> "
+                    f"{why}: {_c2(d['volts']):.2f} V drop ({_c2(d['pct']):.2f}%), "
+                    f"carries {d['ampacity']:g} A")
+        ok = "fits" if r["ok"] else "<span style='color:#b00020'>is " \
+            "over the limit</span>"
+        return (f"<b>{r['trade_size']}\" {self.conduit.currentData()}</b> "
+                f"{ok}: {r['count']} wires, {r['wire_area']:.4f} sq in in "
+                f"{r['conduit_area']:.3f} sq in = {r['pct']:.1f}% "
+                f"(limit {r['limit_pct']:g}%)")
+
+    def estimate_rows(self):
+        r = self.result()
+        k = self.kind.currentData()
+        L = self.length.value()
+        if k == "fill":
+            rows = [(f"{r['trade_size']}\" {self.conduit.currentData()}", L,
+                     "lf", "26 05 33")]
+            for size, n in self._wires():
+                rows.append((f"#{size} THHN", L * n * 1.1, "lf", "26 05 19"))
+            return rows
+        size = r["size"] if k == "size" else self.size.currentData()
+        n = self.conductors.value() * (self.sets.value() if k == "vd" else 1)
+        return [(f"#{size} {self.metal.currentText().lower()} THHN, "
+                 f"{n} conductors (10% for makeup)", L * n * 1.1, "lf",
+                 "26 05 19")]
+
+    def text(self):
+        return "Electrical - " + _plain(self.html(self.result()))
+
+
+class DuctTab(_FormTab):
+    """Sheet metal pounds, gauge, liner and wrap for a duct run (Dec 12,
+    ). SMACNA low-pressure gauges (mepcalc.py)."""
+
+    def __init__(self, doc=None):
+        super().__init__(doc)
+        self.shape = _combo([("Rectangular", "rect"), ("Round", "round")])
+        self.form.addRow("Duct", self.shape)
+        self._from_takeoff_row(("length",), self.use_takeoff)
+        self.w = _spin(24, " in", 240, 0)
+        self.h = _spin(12, " in", 240, 0)
+        self.length = _spin(100, " ft", 100000, 0)
+        self.seams = _spin(15, " % for seams, laps and joints", 60, 0)
+        self.joint = _spin(5, " ft per joint", 20, 1)
+        self.liner = _combo([("No", False), ("Yes", True)])
+        self.wrap = _combo([("No", False), ("Yes, 1-1/2\"", True)])
+        self._rows_in((("w", "Width (or diameter)", self.w),
+                       ("h", "Height", self.h),
+                       ("length", "Length", self.length),
+                       ("seams", "Seams", self.seams),
+                       ("joint", "Joints", self.joint),
+                       ("liner", "Duct liner", self.liner),
+                       ("wrap", "Duct wrap", self.wrap)))
+        self.shape.currentIndexChanged.connect(self._shape_changed)
+        self._shape_changed()
+
+    def _shape_changed(self, *_):
+        rnd = self.shape.currentData() == "round"
+        self._show(("w", "length", "seams", "joint", "liner", "wrap") if rnd
+                   else ("w", "h", "length", "seams", "joint", "liner",
+                         "wrap"))
+        self.update()
+
+    def use_takeoff(self, mtype, unit, total):
+        self.length.setValue(total)
+        self.update()
+
+    def result(self):
+        return mep.duct(self.w.value(), self.h.value(), self.length.value(),
+                        self.shape.currentData(), self.seams.value(),
+                        self.liner.currentData(), self.wrap.currentData(),
+                        self.joint.value())
+
+    def _name(self):
+        if self.shape.currentData() == "round":
+            return f"{self.w.value():g}\" round duct"
+        return f"{self.w.value():g}x{self.h.value():g} duct"
+
+    def html(self, r):
+        out = (f"<b>{r['lb']:,.0f} lb</b> of {r['gauge']} ga galvanized "
+               f"({r['sf']:,.0f} SF of sheet at {r['lb_sf']:g} lb/SF), "
+               f"{r['joints']:,} joints")
+        if r["liner_sf"]:
+            out += f", {r['liner_sf']:,.0f} SF liner"
+        if r["wrap_sf"]:
+            out += f", {r['wrap_sf']:,.0f} SF wrap"
+        return out
+
+    def estimate_rows(self):
+        r = self.result()
+        rows = [(f"{self._name()}, {r['gauge']} ga galvanized", r["lb"],
+                 "lb", "23 31 13")]
+        if r["liner_sf"]:
+            rows.append((f"Duct liner, {self._name()}", r["liner_sf"], "sf",
+                         "23 07 13"))
+        if r["wrap_sf"]:
+            rows.append((f"Duct wrap 1-1/2\", {self._name()}", r["wrap_sf"],
+                         "sf", "23 07 13"))
+        return rows
+
+    def text(self):
+        return f"Ductwork ({self._name()}) - " + _plain(self.html(
+            self.result()))
+
+
+class HaulTab(_Base):
+    """Haul (Dec 15, chief/Jon): trucks, cycle time, hours and cost per
+    bank cubic yard - the Civil Estimate's haul math (heavy.haul) with no
+    PDF needed. The answer sits above the twelve inputs so a phone shows
+    it without scrolling."""
+
+    FIELDS = [("cy_bank", "Bank cubic yards", 5000),
+              ("swell_pct", "Swell %", 25),
+              ("truck_cy", "Truck CY (loose)", 14),
+              ("miles", "Haul distance, miles (one way)", 5),
+              ("mph_loaded", "Speed loaded, mph", 25),
+              ("mph_empty", "Speed empty, mph", 35),
+              ("load_min", "Load time, min", 4),
+              ("dump_min", "Dump time, min", 2),
+              ("truck_hr", "Truck + driver $/hr", 95),
+              ("loader_cyhr", "Loader CY/hr (loose)", 250),
+              ("loader_hr", "Loader + operator $/hr", 150),
+              ("trucks", "Trucks (0 = enough)", 0)]
+
+    def __init__(self, doc=None):
+        super().__init__(doc)
+        # the answer first, then the inputs
+        self.v.removeWidget(self.out)
+        self.v.insertWidget(0, self.out)
+        self.vals = {}
+        for k, label, val in self.FIELDS:
+            sb = _spin(val, "", 10_000_000, 1)
+            sb.valueChanged.connect(self.update)
+            self.vals[k] = sb
+            self.form.addRow(label, sb)
+        self._from_takeoff_row(("volume",), self.use_takeoff)
+        self.update()
+
+    def use_takeoff(self, mtype, unit, total):
+        self.vals["cy_bank"].setValue(float(total))
+
+    def inputs(self):
+        return {k: str(sb.value()) for k, sb in self.vals.items()}
+
+    def result(self):
+        from . import heavy
+        return heavy.haul(self.inputs())
+
+    def update(self, *_):
+        r = self.result()
+        self.out.setText(
+            f"<b>${_c2(r['per_bank_cy']):,.2f} per bank CY</b> - "
+            f"<b>${_c2(r['cost']):,.2f}</b> total<br>"
+            f"Trucks to keep the loader busy: <b>{r['trucks_needed']}</b> "
+            f"(using {r['trucks']})<br>Each truck hauls {r['truck_cyhr']} "
+            f"CY/hr, cycle {r['cycle_min']} min<br>Loose: {r['loose_cy']} "
+            f"CY, hours: {r['hours']}")
+        return r
+
+    def estimate_rows(self):
+        h = self.inputs()
+        return [(f"Haul off {float(h['cy_bank']):,.0f} bank CY, "
+                 f"{float(h['miles']):g} mi one way",
+                 float(h["cy_bank"]), "CY", "31 23 00")]
+
+    def text(self):
+        r = self.result()
+        h = self.inputs()
+        return (f"Haul {float(h['cy_bank']):,.0f} bank CY, "
+                f"{float(h['miles']):g} mi: ${_c2(r['per_bank_cy']):,.2f} per bank "
+                f"CY, ${_c2(r['cost']):,.2f} total, {r['trucks']} truck(s), "
+                f"{r['hours']} hr")
+
+
+def _note_text(text):
+    n = QLabel(text)
+    n.setWordWrap(True)
+    n.setStyleSheet("color: gray;")
+    return n
+
+
 def _plain(html):
     import re as _re
     return _re.sub(r"<[^>]+>", "", html)
@@ -1492,6 +1787,9 @@ class CalculatorDialog(QDialog):
         self.aggregate = AggregateTab(doc)
         self.drywall = DrywallTab(doc)
         self.paint = PaintTab(doc)
+        self.electrical = ElectricalTab(doc)
+        self.duct = DuctTab(doc)
+        self.haul = HaulTab(doc)
         for w, name in ((self.rebar, "Rebar"), (self.beam, "Beam / Header"),
                         (self.column, "Column / Post"),
                         (self.footing, "Footing Size"),
@@ -1499,7 +1797,10 @@ class CalculatorDialog(QDialog):
                         (self.steel, "Structural Steel"),
                         (self.earth, "Earthwork"),
                         (self.aggregate, "Aggregate / Asphalt"),
-                        (self.drywall, "Drywall"), (self.paint, "Paint")):
+                        (self.drywall, "Drywall"), (self.paint, "Paint"),
+                        (self.electrical, "Electrical"),
+                        (self.duct, "Ductwork"),
+                        (self.haul, "Haul")):
             # the longer forms scroll rather than stretch the window
             area = QScrollArea()
             area.setWidgetResizable(True)
@@ -1515,10 +1816,40 @@ class CalculatorDialog(QDialog):
         self.add_btn = bb.addButton("Add to Estimate",
                                     QDialogButtonBox.ActionRole)
         self.add_btn.clicked.connect(lambda: self.add_to_estimate())
+        # Dec 15: the calculators that are their own windows, here too
+        self.more_btn = bb.addButton("More Calculators",
+                                     QDialogButtonBox.ActionRole)
+        self.more_btn.setMenu(self._more_menu(parent))
         self.tabs.currentChanged.connect(lambda _i: self._can_add())
         self._can_add()
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
+
+    # (menu text, main window method, needs an open PDF)
+    MORE = [("Date and Time Calculators…", "date_calculators", False),
+            ("Wood Sheathing Helper…", "sheathing_helper", True),
+            ("Earthwork From Traced Grades…", "earthwork_grades", True)]
+
+    def _more_menu(self, win):
+        from PySide6.QtWidgets import QMenu
+        m = QMenu(self)
+        self.more_actions = {}
+        for text, fn, needs_pdf in self.MORE:
+            a = m.addAction(text)
+            ok = win is not None and hasattr(win, fn) and \
+                (self.doc is not None or not needs_pdf)
+            a.setEnabled(ok)
+            if needs_pdf and self.doc is None:
+                a.setToolTip("Open a PDF first")
+            a.triggered.connect(lambda _c=False, f=fn: self.open_more(f))
+            self.more_actions[fn] = a
+        return m
+
+    def open_more(self, fn):
+        win = self.parent()
+        if win is None or not hasattr(win, fn):
+            return None
+        return getattr(win, fn)()
 
     def _tab(self):
         w = self.tabs.currentWidget()

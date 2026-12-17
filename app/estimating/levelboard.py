@@ -194,6 +194,20 @@ def board(doc, package):
         raise bidday.BidDayError(f"No package named {package!r}.")
     prices = our_prices(doc)
     rows, tot = [], {}
+    # Dec 16 (a buyer's test: the board showed $0.00 and NO PLUG for subs
+    # whose quotes were read): a quote whose lines match no scope line is
+    # a lump sum - its stated total (or its lines) is the bid, and the
+    # scope lines are "in the lump sum", not gaps to plug; one that
+    # matches some lines shows the rest as "Other quoted lines"
+    lump, extra = {}, {}
+    for b in sheet["bidders"]:
+        o = sum((bidday._amount(x.get("amount"), b["name"]) or Decimal(0)
+                 for x in b.get("other") or []), Decimal("0.00"))
+        stated = bidday._amount(b.get("stated_total"), b["name"])
+        if not b.get("prices") and (stated or o):
+            lump[b["name"]] = stated or o
+        elif o:
+            extra[b["name"]] = o
     for b in sheet["bidders"]:
         tot[b["name"]] = {"name": b["name"], "quoted": Decimal("0.00"),
                           "plugs": Decimal("0.00"), "gaps": 0, "unclear": 0,
@@ -208,6 +222,12 @@ def board(doc, package):
             t = tot[b["name"]]
             price = None if s["id"] in b.get("excluded", []) else \
                 bidday._amount(b["prices"].get(s["id"]), b["name"])
+            if price is None and b["name"] in lump and \
+                    s["id"] not in b.get("excluded", []):
+                cells[b["name"]] = {"status": YELLOW, "amount": None,
+                                    "plugged": False, "lump": True}
+                t["unclear"] += 1
+                continue
             if price is None:
                 cells[b["name"]] = {"status": RED, "amount": plug,
                                     "plugged": True}
@@ -225,6 +245,23 @@ def board(doc, package):
             t["quoted"] += price
         rows.append({"id": s["id"], "desc": s["desc"], "unit": s["unit"],
                      "qty": s["qty"], "plug": plug, "cells": cells})
+    for label, rid, by in (("Lump sum (the quote's total; its lines "
+                            "didn't match the scope)", "__lump", lump),
+                           ("Other quoted lines (not matched to a scope "
+                            "line)", "__other", extra)):
+        if not by:
+            continue
+        cells = {}
+        for b in sheet["bidders"]:
+            if b["name"] in by:
+                cells[b["name"]] = {"status": YELLOW, "amount": by[b["name"]],
+                                    "plugged": False}
+                tot[b["name"]]["quoted"] += by[b["name"]]
+            else:
+                cells[b["name"]] = {"status": GREEN, "amount": None,
+                                    "plugged": False, "none": True}
+        rows.append({"id": rid, "desc": label, "unit": "ls", "qty": "1",
+                     "plug": None, "cells": cells, "extra": True})
     bidders = []
     for b in sheet["bidders"]:
         t = tot[b["name"]]
@@ -245,6 +282,7 @@ def import_quote(doc, package, path=None, parsed=None):
         raise bidday.BidDayError(f"No package named {package!r}.")
     p = parsed or proposal_level.parse(path)
     prices, unclear, matched, unmatched = {}, [], [], []
+    other = []                         # priced lines no scope line matched
     src_rows = {}                      # scope row id -> where its price is
     for ln in p.get("lines") or []:
         best, score = None, 0.0
@@ -256,6 +294,9 @@ def import_quote(doc, package, path=None, parsed=None):
                 best, score = s, sc
         if best is None or score < LOOSE:
             unmatched.append(ln["desc"])
+            if ln.get("amount") is not None:
+                other.append({"desc": ln["desc"],
+                              "amount": f"{_c2(Decimal(str(ln['amount']))):.2f}"})
             continue
         prices[best["id"]] = f"{_c2(Decimal(str(ln['amount']))):.2f}"
         if ln.get("src_amount") or ln.get("src"):
@@ -272,7 +313,11 @@ def import_quote(doc, package, path=None, parsed=None):
                 excluded.append(s["id"])
     name = p.get("bidder") or "Bidder"
     bidders = [b for b in sheet["bidders"] if b["name"] != name]
+    stated = p.get("total")
     bidders.append({"name": name, "kind": "sub", "prices": prices,
+                    "other": other,
+                    "stated_total": f"{_c2(Decimal(str(stated))):.2f}"
+                    if stated is not None else "",
                     "excluded": excluded, "unclear": unclear,
                     # Nov 11: where each value is in the quote file
                     "file": p.get("path") or "",
@@ -292,11 +337,25 @@ def import_quote(doc, package, path=None, parsed=None):
             "check": p.get("check", ""), "ocr": p.get("ocr", "")}
 
 
+def _sheet(doc, package):
+    sheet = bidday.load(doc, package)
+    if sheet is None:
+        raise bidday.BidDayError(f"No package named {package!r}.")
+    return sheet
+
+
 def set_status(doc, package, bidder, row_id, status, amount=None):
     """Change one cell by hand: confirmed, unclear or gap."""
-    sheet = bidday.load(doc, package)
-    b = next(x for x in sheet["bidders"] if x["name"] == bidder)
+    sheet = _sheet(doc, package)
+    # the package or bidder may have been removed in another window
+    # (Dec 12 audit C-5): a plain message, not StopIteration
+    b = next((x for x in sheet["bidders"] if x.get("name") == bidder), None)
+    if b is None:
+        raise bidday.BidDayError(f"{bidder!r} isn't a bidder on "
+                                 f"{package!r} any more.")
     b.setdefault("unclear", [])
+    b.setdefault("excluded", [])
+    b.setdefault("prices", {})
     for k in ("excluded", "unclear"):
         if row_id in b[k]:
             b[k].remove(row_id)
@@ -316,7 +375,7 @@ def use_low(doc, package, bidder=None):
     """Our plugs written on the gaps, then the leveled low (or `bidder`)
     goes into the estimate. Returns bidday.apply_quote's result."""
     b = board(doc, package)
-    sheet = bidday.load(doc, package)
+    sheet = _sheet(doc, package)
     plugs = {r["id"]: r["plug"] for r in b["rows"] if r["plug"] is not None}
     for s in sheet["scope"]:
         if s["id"] in plugs:

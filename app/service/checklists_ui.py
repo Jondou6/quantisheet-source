@@ -55,8 +55,15 @@ class ChecklistWindow(uiutil.Desk):
             self.unit.addItem(" ".join(p for p in (
                 eq.get("kind"), eq.get("make"), eq.get("model"),
                 eq.get("serial")) if p), eq["id"])
+        wo = None
         if self.wo_id:
-            wo = workorder.get(workorder.load(), self.wo_id)
+            try:
+                wo = workorder.get(workorder.load(), self.wo_id)
+            except workorder.WorkOrderError:
+                # deleted in another window: the checklist still opens,
+                # just not tied to it (Dec 12 audit)
+                self.wo_id = None
+        if wo is not None:
             i = self.unit.findData(wo.get("equipment_id") or "")
             if i >= 0:
                 self.unit.setCurrentIndex(i)

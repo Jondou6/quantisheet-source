@@ -41,13 +41,15 @@ POINT_KINDS = {"add_count", "add_text", "add_note"}
 POINTS_KINDS = {"add_line", "add_polyline", "add_polygon"}
 OTHER_KINDS = {"add_ink", "delete_annot", "set_annot", "set_vertices",
                "set_measure", "set_captions", "set_field",
-               "set_scale", "add_legend", "import_annots", "set_jobdata"}
+               "set_field_calc", "set_scale", "add_legend", "import_annots",
+               "set_jobdata"}
 KINDS = RECT_KINDS | POINT_KINDS | POINTS_KINDS | OTHER_KINDS
 # ops that change the page itself rather than adding an annotation
 CONTENT_KINDS = {"add_redact", "replace_span", "replace_block", "add_image",
                  "move_image", "delete_image", "replace_image"}
 # ops that undo must snapshot the whole document for
-FULL_UNDO_KINDS = CONTENT_KINDS | {"add_field", "set_scale", "set_jobdata"}
+FULL_UNDO_KINDS = CONTENT_KINDS | {"add_field", "set_field_calc", "set_scale",
+                                   "set_jobdata"}
 
 # job data files an op may write (name -> (description, most bytes)).
 # A peer in live collaboration can only send these (outside review, Nov 7
@@ -267,6 +269,18 @@ def _embedded_font(doc, page, name, text):
     return None
 
 
+def _matched_font(name, bold, italic, text):
+    """fitz.Font for the nearest real font to PDF font `name`
+    (app/fontmatch.py), or None."""
+    try:
+        from . import fontmatch
+        path, _how = fontmatch.match(name, bold, italic, text)
+        return fitz.Font(fontfile=path) if path else None
+    except Exception:                                     # noqa: BLE001
+        log.debug("font match", exc_info=True)
+        return None
+
+
 def _clear_rects(r, p):
     """What an edit takes away: the unit's own lines when the editor sent
     them (`clear`, Dec 4 - a form's neighbouring labels stay), else the
@@ -383,6 +397,11 @@ def _rich_fonts(doc, page, p, text):
                     font = fitz.Font(fontbuffer=buf)
                 except Exception:
                     font = None
+            if font is None and fam == "psorig":
+                # Dec 11: the same font installed on this computer, or one
+                # with the same letter widths (fontmatch.py), before a
+                # standard one
+                font = _matched_font(base, b, i, text)
             if font is None:
                 like = {"serif": "times", "monospace": "courier"}.get(
                     fam, base if fam == "psorig" else "helvetica")
@@ -654,6 +673,22 @@ def _replace_block(doc, page, r, p, color):
             page.insert_font(fontname=fontname, fontbuffer=buf)
         except Exception:
             fontname = _base14(p.get("font"), p.get("bold"), p.get("italic"))
+    mpath = None
+    if not buf and p.get("font"):
+        # Dec 11: the same font installed here, or one with the same
+        # letter widths, before a standard one (fontmatch.py)
+        try:
+            from . import fontmatch
+            mpath, _how = fontmatch.match(p.get("font"), p.get("bold"),
+                                          p.get("italic"), text)
+            if mpath:
+                fontname = "PSMatch" + str(abs(hash(mpath)) % 10000)
+                page.insert_font(fontname=fontname, fontfile=mpath)
+        except Exception:                                 # noqa: BLE001
+            log.debug("font match", exc_info=True)
+            mpath = None
+            fontname = _base14(p.get("font"), p.get("bold"),
+                               p.get("italic"))
     align = {"left": 0, "center": 1, "right": 2, "justify": 3}.get(
         p.get("align"), 0)
     lh = p.get("line_height")
@@ -664,6 +699,8 @@ def _replace_block(doc, page, r, p, color):
         tp = trial.new_page(width=page.rect.width, height=page.rect.height)
         kw = {"lineheight": lh / fs} if lh else {}
         try:
+            if mpath:
+                tp.insert_font(fontname=fontname, fontfile=mpath)
             left = tp.insert_textbox(box, text, fontsize=fs,
                                      fontname=fontname if not buf else "helv",
                                      align=align, **kw)
@@ -998,7 +1035,7 @@ def apply_op(doc, op, fresh=False):
     before (skips the already-applied scan, which is slow on pages with
     thousands of markups).
     When it changed, the edit counter moves too, whoever sent the op
-    (Venice, Nov 9 - F10: a peer's change didn't refresh the ADA
+    (review, Nov 9 - F10: a peer's change didn't refresh the ADA
     checker)."""
     changed = _apply_op(doc, op, fresh)
     if changed:
@@ -1044,6 +1081,8 @@ def _apply_op(doc, op, fresh=False):
             return _set_captions(page, p)
         if kind == "set_field":
             return _set_field(page, p)
+        if kind == "set_field_calc":
+            return _set_field_calc(doc, p)
         if kind == "set_scale":
             return _set_scale(doc, pno, p)
         if kind == "set_jobdata":
@@ -1732,6 +1771,13 @@ def _set_annot(page, p):
                 and p["subject"]:
             a.set_info(subject=str(p["subject"])[:100])
             changed = True
+        if isinstance(p.get("fields"), dict) and p["fields"]:
+            # Markups List column values (a Tool Chest tool applied to a
+            # markup that is already drawn - Dec 11): added to its own
+            merged = dict(fields_of(page.parent, a) or {})
+            merged.update(p["fields"])
+            set_fields(page.parent, a, merged)
+            changed = True
         if "width" in p and atype in BORDERED:
             a.set_border(width=_width(p))
             changed = True
@@ -2224,6 +2270,20 @@ def _add_radio_group(doc, page, r, name, p, oid):
     return True
 
 
+def _set_field_calc(doc, p):
+    """A text field's calculation and number format (Dec 11): the form's
+    own scripts are written by formcalc.setup from what is asked, never
+    taken from the op."""
+    from . import formcalc
+    calc = p.get("calc") if isinstance(p.get("calc"), dict) else None
+    fmt = p.get("fmt") if isinstance(p.get("fmt"), dict) else None
+    try:
+        return bool(formcalc.setup(doc, str(p.get("name") or ""), calc, fmt))
+    except ValueError as e:
+        log.info("field calculation refused: %s", e)
+        return False
+
+
 def _set_field(page, p):
     """Fill in a form field by name (searched on this page). The form's
     own calculations and number formats follow (formcalc.py, Nov 17)."""
@@ -2347,7 +2407,7 @@ def _set_jobdata(doc, p):
         parsed = json.loads(data)
     except ValueError:
         return False
-    if not isinstance(parsed, dict):       # never "5", [] or null (Venice F)
+    if not isinstance(parsed, dict):       # never "5", [] or null (review F)
         return False
     raw = data.encode("utf-8")
     try:
@@ -2591,59 +2651,176 @@ def _takeoff_items(doc, include_cutouts=False):
     belong to: its "value" is the net area, "gross" the area as drawn,
     "cutouts" how many, and "hole_perimeter" the openings' edge length
     (for forms, trim and the like). Cutouts themselves are left out unless
-    include_cutouts is set."""
-    scales = vports = None
+    include_cutouts is set.
+
+    Everything here is worked out sheet by sheet (a cutout's area, a
+    typical-sheet multiplier and a roof are all on the same sheet), so
+    each sheet's items are kept with a fingerprint of the sheet and its
+    markups and reused while it is unchanged (Dec 11, "large
+    sets": on a 200-sheet job with 5,000 measurements every takeoff click
+    re-read all 5,000 - three times - and took 4 s)."""
+    memo = _takeoff_memo(doc)
+    key = bool(include_cutouts)
+    out = []
+    ctx = {}
+    for pno, page in pages_of(doc):
+        sig = _page_sig(doc, page)
+        hit = memo.get((pno, key))
+        if hit is not None and hit[0] == sig:
+            out.extend(_copy_items(hit[1]))
+            continue
+        items = _takeoff_page(doc, pno, page, include_cutouts, ctx)
+        memo[(pno, key)] = (sig, _copy_items(items))
+        out.extend(items)
+    for k in [k for k in memo if k[0] >= doc.page_count]:
+        del memo[k]                       # pages deleted since
+    return out
+
+
+def warm_takeoff(doc, pages):
+    """Read the takeoff of sheets `pages` into the memo ahead of time (the
+    viewer does it a few sheets at a time while the app is idle after a
+    big job opens), so the first takeoff click doesn't read them all."""
+    memo = _takeoff_memo(doc)
+    ctx = {}
+    for pno in pages:
+        if not 0 <= pno < doc.page_count:
+            continue
+        try:
+            page = doc.load_page(pno)
+        except Exception:                                 # noqa: BLE001
+            continue
+        sig = _page_sig(doc, page)
+        hit = memo.get((pno, False))
+        if hit is None or hit[0] != sig:
+            memo[(pno, False)] = (sig, _copy_items(
+                _takeoff_page(doc, pno, page, False, ctx)))
+
+
+def _takeoff_memo(doc):
+    """The per-sheet takeoff memo kept on the open document; emptied when
+    the scales change (a cutout's edge length is worked out with them)."""
+    try:
+        sc = repr(sorted(_all_scales(doc).items()))
+    except Exception:                                     # noqa: BLE001
+        sc = None
+    memo = getattr(doc, "_qs_takeoff_memo", None)
+    if memo is None or getattr(doc, "_qs_takeoff_scales", None) != sc:
+        memo = {}
+        try:
+            doc._qs_takeoff_memo = memo
+            doc._qs_takeoff_scales = sc
+        except Exception:                                 # noqa: BLE001
+            pass                    # a document that can't hold it: no memo
+    return memo
+
+
+def _page_sig(doc, page):
+    """A fingerprint of a sheet as takeoff reads it: the page object (its
+    multiplier, its markup list) and every markup's own dictionary
+    (subject, points, multiplier, status, review, extra settings...).
+    Any change there - by this program, a plug-in or an undo - makes a
+    different fingerprint."""
+    try:
+        parts = [page.xref, doc.xref_object(page.xref, compressed=True)]
+        for a in iter_annots(page):
+            parts.append(doc.xref_object(a.xref, compressed=True))
+        return hash(tuple(parts))
+    except Exception:                                     # noqa: BLE001
+        return object()                     # never equal: read it again
+
+
+def page_memo(doc, name, pno, fn):
+    """fn(page) for sheet `pno`, kept on the open document with the
+    sheet's fingerprint (_page_sig) and reused while the sheet and its
+    markups are unchanged. For per-sheet reads that walk every markup
+    (Takeoff panel colours, ...): on a big job only the sheets that
+    changed are read again. The result is shared: don't change it."""
+    try:
+        store = doc.__dict__.setdefault("_qs_page_memo", {})
+    except Exception:                                     # noqa: BLE001
+        return fn(doc[pno])
+    page = doc[pno]
+    sig = _page_sig(doc, page)
+    hit = store.get((name, pno))
+    if hit is not None and hit[0] == sig:
+        return hit[1]
+    val = fn(page)
+    store[(name, pno)] = (sig, val)
+    return val
+
+
+_NESTED = ("rect", "ref", "extra", "roof")      # the item keys that hold
+                                                # a list or a dict
+
+
+def _copy_items(items):
+    """Copies callers can change without changing the memo."""
+    out = []
+    for it in items:
+        c = it.copy()
+        for k in _NESTED:
+            v = c.get(k)
+            if v is not None:
+                c[k] = v.copy()
+        out.append(c)
+    return out
+
+
+def _takeoff_page(doc, pno, page, include_cutouts, ctx):
+    """One sheet's measurements, worked out as _takeoff_items describes."""
     out, cutouts, roofs = [], [], {}
     verts = {}                       # id(item) -> outline (for cutouts)
-    for pno, page in pages_of(doc):
-        for a in iter_annots(page):
-            if not maybe_takeoff(doc, a):
-                continue                 # (most markups: no .info needed)
-            subj = (a.info or {}).get("subject", "")
-            if not subj.startswith(TAKEOFF + ":"):
-                continue
-            parts = subj.split(":", 5)
-            parts += [""] * (6 - len(parts))
-            _, mtype, value, unit, group, parent = parts[:6]
-            try:
-                value = float(value)
-            except ValueError:
-                continue
-            item = {"page": pno, "type": mtype, "value": value,
-                    "unit": unit, "group": group,
-                    "label": (a.info or {}).get("content", ""),
-                    "ref": ref(a), "rect": list(a.rect), "tag": tag_of(a),
-                    "multiplier": multiplier_of(doc, a),
-                    "pending": is_pending(doc, a),
-                    "origin": origin(doc, a)}
-            from . import measure_extra
-            ex = measure_extra.read(doc, a)
-            if ex:
-                item["extra"] = ex
-            r = roof_of(doc, a)
-            if r is not None and mtype != CUTOUT:
-                roofs[id(item)] = r
-            if mtype == CUTOUT:
-                if scales is None:
-                    scales, vports = read_scales(doc), read_viewports(doc)
-                item["parent"] = parent
-                verts[id(item)] = [tuple(v) for v in (a.vertices or [])]
-                item["perimeter"] = _perimeter(a, scale_at(
-                    doc, pno, [tuple(v) for v in (a.vertices or [])],
-                    scales, vports))
-                cutouts.append(item)
-                if include_cutouts:
-                    out.append(item)
-                continue
-            if mtype == "area":
-                item.update(gross=value, cutouts=0, hole_perimeter=0.0)
-                verts[id(item)] = [tuple(v) for v in (a.vertices or [])]
-            elif mtype == "length":
-                # corners and segments of a run (Nov 4 takeoff list #11):
-                # elbows, bends, posts
-                n = len(a.vertices or [])
-                item.update(segments=max(0, n - 1), corners=max(0, n - 2))
-            out.append(item)
+    for a in iter_annots(page):
+        if not maybe_takeoff(doc, a):
+            continue                 # (most markups: no .info needed)
+        subj = (a.info or {}).get("subject", "")
+        if not subj.startswith(TAKEOFF + ":"):
+            continue
+        parts = subj.split(":", 5)
+        parts += [""] * (6 - len(parts))
+        _, mtype, value, unit, group, parent = parts[:6]
+        try:
+            value = float(value)
+        except ValueError:
+            continue
+        item = {"page": pno, "type": mtype, "value": value,
+                "unit": unit, "group": group,
+                "label": (a.info or {}).get("content", ""),
+                "ref": ref(a), "rect": list(a.rect), "tag": tag_of(a),
+                "multiplier": multiplier_of(doc, a),
+                "pending": is_pending(doc, a),
+                "origin": origin(doc, a)}
+        from . import measure_extra
+        ex = measure_extra.read(doc, a)
+        if ex:
+            item["extra"] = ex
+        r = roof_of(doc, a)
+        if r is not None and mtype != CUTOUT:
+            roofs[id(item)] = r
+        if mtype == CUTOUT:
+            if "scales" not in ctx:
+                ctx["scales"] = read_scales(doc)
+                ctx["vports"] = read_viewports(doc)
+            scales, vports = ctx["scales"], ctx["vports"]
+            item["parent"] = parent
+            verts[id(item)] = [tuple(v) for v in (a.vertices or [])]
+            item["perimeter"] = _perimeter(a, scale_at(
+                doc, pno, [tuple(v) for v in (a.vertices or [])],
+                scales, vports))
+            cutouts.append(item)
+            if include_cutouts:
+                out.append(item)
+            continue
+        if mtype == "area":
+            item.update(gross=value, cutouts=0, hole_perimeter=0.0)
+            verts[id(item)] = [tuple(v) for v in (a.vertices or [])]
+        elif mtype == "length":
+            # corners and segments of a run (Nov 4 takeoff list #11):
+            # elbows, bends, posts
+            n = len(a.vertices or [])
+            item.update(segments=max(0, n - 1), corners=max(0, n - 2))
+        out.append(item)
     by_tag = {(it["page"], it["tag"]): it for it in out
               if it["type"] == "area" and it["tag"]}
     kids = {}
@@ -3428,11 +3605,11 @@ def import_ops(doc, src, layer=None):
 # ---- a cheap edit counter per open document --------------------------------
 # Bumped by the viewer on every change, so a cache can tell "nothing
 # changed" without walking the pages (outside review, Nov 7 - N5).
-# per open document, gone with it (Venice, Nov 9: a dict keyed by id()
+# per open document, gone with it (review, Nov 9: a dict keyed by id()
 # grew forever and a recycled id could hand a new document an old count).
 # Compare only (equal or not), never arithmetic: an increment lost to two
 # threads at once, or the viewer bumping after apply_op already did,
-# doesn't matter, so it is not a count of edits (Venice N4).
+# doesn't matter, so it is not a count of edits (review N4).
 _EDITS = _weakref.WeakKeyDictionary()
 _EDITS_BY_ID = {}                     # documents that can't be weakly held
 

@@ -9,7 +9,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest                                                  # noqa: E402
 
-from app import onboard, settings                              # noqa: E402
+# app/onboard.py holds private data and is never in the repository
+# (.gitignore): a fresh checkout has none, so these tests run only where
+# it was put in by hand (the release build machine)
+onboard = pytest.importorskip("app.onboard")
+from app import settings                                       # noqa: E402
 
 FAKE = "example-builders.test"
 
@@ -48,7 +52,7 @@ def test_no_readable_domain_in_the_code():
 
 
 def test_five_wrong_then_locked_for_fifteen_minutes():
-    """Jon, Oct 19 (Grok M8): 5 tries, then a 15-minute lock."""
+    """Jon, Oct 19 (review M8): 5 tries, then a 15-minute lock."""
     t = 1_000_000.0
     for i in range(4):
         assert onboard.attempt(f"x{i}@gmail.com", t + i) == "invalid"
@@ -79,7 +83,7 @@ def test_turning_the_clock_back_keeps_a_lock():
 
 
 def test_a_clock_fix_after_one_typo_is_not_a_lock():
-    """Grok M8: one typo, then the clock corrected 10 minutes back."""
+    """review M8: one typo, then the clock corrected 10 minutes back."""
     t = 4_000_000.0
     assert onboard.attempt("typo@gmail.com", t) == "invalid"
     assert onboard.attempt(f"jon@{FAKE}", t - 600) == "ok"

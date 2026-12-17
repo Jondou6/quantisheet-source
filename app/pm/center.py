@@ -487,10 +487,20 @@ class RecordForm(QWidget):
             dlg.show()
             self._level_dlg = dlg
             return dlg
+        def show_on_drawing(path, page, ref):
+            main = live_main(self.center)
+            if main is None:
+                return open_file(path)
+            if main.open_path(path) and isinstance(page, int):
+                main._go_rfi(page, ref)     # at the RFI's pin
+                main.raise_()
+                main.activateWindow()
+            return None
         return actions.Ctx(self.store, ask=self._ask,
                            notify=self.center.toast, ask_text=ask_text,
                            open_file=open_file, pick_file=pick_file,
-                           takeoff_doc=takeoff_doc, level=level)
+                           takeoff_doc=takeoff_doc, level=level,
+                           show_on_drawing=show_on_drawing)
 
     def _ask(self, title, options):
         v, ok = QInputDialog.getItem(self, title, title, options, 0, False)
@@ -1631,16 +1641,16 @@ class ProjectCenter(QMainWindow):
         m.addAction("Photos…", self.photo_library)
         m.addAction("Allowances…", self.allowances)
         m.addSeparator()
-        from .. import procore_ui as _pc
-        m.addAction("Import RFIs from Procore…",
+        from .. import gcportal_files_ui as _pc
+        m.addAction("Import RFIs from GC Portal…",
                     lambda: _pc.import_log(self, "rfi"))
-        m.addAction("Import Submittals from Procore…",
+        m.addAction("Import Submittals from GC Portal…",
                     lambda: _pc.import_log(self, "submittal"))
 
-        def _procore_live():
-            from .. import procore_api_ui
-            return procore_api_ui.open_dialog(self)
-        m.addAction("Procore Sign-In and Sync…", _procore_live)
+        def _gcportal_live():
+            from .. import gcportal_live_ui
+            return gcportal_live_ui.open_dialog(self)
+        m.addAction("GC Portal Sign-In and Sync…", _gcportal_live)
         from . import cost_import as _ci
         m.addAction("Import Actual Costs from Accounting…",
                     lambda: _ci.run_dialog(self))
@@ -2066,7 +2076,11 @@ class ProjectCenter(QMainWindow):
                 ("building_sf", "Building SF", "gross square feet"),
                 ("bid_date", "Bid date", "yyyy-mm-dd"),
                 ("estimator", "Estimator", ""),
-                ("bid_amount", "Our bid amount", "$")):
+                ("bid_amount", "Our bid amount", "$"),
+                # Dec 11: hit rate by public / private; why a bid was lost
+                ("sector", "Public or private", "Public or Private"),
+                ("lost_reason", "If lost: why", "Price, Schedule, "
+                 "Relationship, Scope...")):
             e = QLineEdit(self.store.setting(key) or "")
             e.setPlaceholderText(hint)
             f.addRow(label, e)

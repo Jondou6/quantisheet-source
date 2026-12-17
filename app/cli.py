@@ -132,7 +132,7 @@ def build_parser():
                    help="print the report instead of writing a zip")
     p = sub.add_parser("policy", help="show the IT (Group Policy) settings "
                        "in effect")
-    sub.add_parser("mcp", help="let an AI assistant (Claude and others, "
+    sub.add_parser("mcp", help="let an AI assistant (Cloud AI and others, "
                    "over MCP) read PDFs, markups, takeoff and prices; "
                    "--folder limits it to a folder; --allow-changes "
                    "lets it change them too (logged, undoable)")
@@ -184,14 +184,14 @@ def _sanitize(a, opened):
     proof is about the file on disk and not the copy in memory."""
     import fitz
     import hashlib
-    from . import acrobat2
+    from . import pdfcore2
     hid = {"auto": None, "yes": True, "no": False}[a.hidden_text]
     doc = opened(a.src)
-    failed = acrobat2.sanitize(doc, keep_job=not a.strip_job, hidden_text=hid)
+    failed = pdfcore2.sanitize(doc, keep_job=not a.strip_job, hidden_text=hid)
     safeio.atomic_save(doc, a.out)
     doc.close()
     saved = fitz.open(a.out)
-    rows = acrobat2.verify_clean(saved, hidden_text=hid is not False)
+    rows = pdfcore2.verify_clean(saved, hidden_text=hid is not False)
     saved.close()
     with open(a.out, "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
@@ -262,7 +262,7 @@ def main(argv=None):
     if argv[:1] in (["printer"], ["print-helper"]):
         return _printer(argv)
     if argv[:1] == ["mcp"]:
-        # the MCP server for AI assistants (Claude and others)
+        # the MCP server for AI assistants (Cloud AI and others)
         from .mcp_server import main as mcp_main
         return mcp_main(argv[1:])
     if argv[:1] == ["genset"]:

@@ -15,8 +15,8 @@ def main(a):
     doc = fitz.open(sorted(glob.glob(os.path.join(ROOT, a[0])))[0])
     need = ait.ocr_needed(doc)
     if need:
-        from app import acrobat
-        acrobat.make_searchable(doc, sorted(need), vertical=True)
+        from app import pdfcore
+        pdfcore.make_searchable(doc, sorted(need), vertical=True)
     sheets = {r["page"]: r for r in ait.plan_set(doc, None)}
     t0 = time.time()
     rows = autoscale.detect(doc, use_ocr=True)

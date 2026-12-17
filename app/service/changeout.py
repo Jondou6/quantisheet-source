@@ -30,18 +30,6 @@ class ChangeoutError(ValueError):
 EQUIP_KEYS = ("brand", "model", "tons", "efficiency", "warranty", "line")
 
 
-EQUIP_KEYS = ("brand", "model", "tons", "efficiency", "warranty", "line")
-
-
-def oversize_pct():
-    from .. import settings
-    try:
-        v = settings.get("service_changeout_oversize_pct")
-        return OVERSIZE_PCT if v in (None, "") else float(v)
-    except (TypeError, ValueError):
-        return OVERSIZE_PCT
-
-
 def _equip(raw, name):
     raw = raw or {}
     out = {k: files.txt(raw.get(k), 120) for k in EQUIP_KEYS}

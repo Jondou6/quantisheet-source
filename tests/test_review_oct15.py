@@ -159,7 +159,7 @@ def test_unknown_region_is_reported(monkeypatch):
     assert any("no region 'XX'" in e for e in errors)
 
 
-# ---- review 2: R13 OCR, R14 sanitize, R15 PowerPoint, R16 DocuSign --------------
+# ---- review 2: R13 OCR, R14 sanitize, R15 PowerPoint, R16 the signature service --------------
 def _raster_page(doc, w, h, text_pts=None, noise=False):
     import numpy as np
     pg = doc.new_page(width=w, height=h)
@@ -178,22 +178,22 @@ def _raster_page(doc, w, h, text_pts=None, noise=False):
 
 
 def test_photo_pages_are_not_ocrd():
-    from app import acrobat
+    from app import pdfcore
     d = fitz.open()
     _raster_page(d, 612, 400, noise=True)
     _raster_page(d, 612, 400, [((72, 150), "QUANTITY TAKEOFF")])
-    assert acrobat.is_photo(d[0]) and not acrobat.is_photo(d[1])
-    assert acrobat._plausible("TAKEOFF") and acrobat._plausible("A-101")
-    assert not acrobat._plausible("«.") and not acrobat._plausible("~")
-    assert acrobat.ocr_dpi(d[0]) == 300
+    assert pdfcore.is_photo(d[0]) and not pdfcore.is_photo(d[1])
+    assert pdfcore._plausible("TAKEOFF") and pdfcore._plausible("A-101")
+    assert not pdfcore._plausible("«.") and not pdfcore._plausible("~")
+    assert pdfcore.ocr_dpi(d[0]) == 300
     big = d.new_page(width=36 * 72, height=24 * 72)
-    assert acrobat.ocr_dpi(big) == 200
+    assert pdfcore.ocr_dpi(big) == 200
 
 
 @pytest.mark.skipif(__import__("app.ocr", fromlist=["x"]).find_tesseract()
                     is None, reason="Tesseract is not installed")
 def test_ocr_in_tiles_on_a_big_sheet():
-    from app import acrobat
+    from app import pdfcore
     d = fitz.open()
     words = [((200 + 600 * i, 300 + 400 * j), f"SHEET{i}{j} DIGESTER")
              for i in range(4) for j in range(4)]
@@ -201,7 +201,7 @@ def test_ocr_in_tiles_on_a_big_sheet():
     _raster_page(d, 612, 400, noise=True)
     skipped = []
     t = time.time()
-    assert acrobat.make_searchable(d, [0, 1], skipped=skipped) == 1
+    assert pdfcore.make_searchable(d, [0, 1], skipped=skipped) == 1
     took = time.time() - t
     assert skipped == [1] and not d[1].get_text().strip()
     text = d[0].get_text().upper()
@@ -226,11 +226,11 @@ def _damaged(tmp_path):
 
 
 def test_sanitize_damaged_file(tmp_path):
-    from app import acrobat2
+    from app import pdfcore2
     d = fitz.open(_damaged(tmp_path))
     assert d.is_repaired
     t = time.time()
-    acrobat2.sanitize(d)
+    pdfcore2.sanitize(d)
     assert time.time() - t < 15
     assert d.page_count == 3 and "Sheet 1" in d[1].get_text()
     assert d.embfile_count() == 0 and not d.metadata.get("author")
@@ -238,21 +238,21 @@ def test_sanitize_damaged_file(tmp_path):
 
 def test_powerpoint_without_office(tmp_path):
     pytest.importorskip("pptx")
-    from app import acrobat2
+    from app import pdfcore2
     d = fitz.open()
     for i in range(2):
         d.new_page(width=1224, height=792).insert_text((72, 72), f"S{i}")
-    out = acrobat2.export_powerpoint(d, str(tmp_path / "deck.pptx"))
+    out = pdfcore2.export_powerpoint(d, str(tmp_path / "deck.pptx"))
     from pptx import Presentation
     prs = Presentation(out)
     assert len(prs.slides) == 2
 
 
-def test_docusign_checks_setup_first(monkeypatch):
-    from app import esign_docusign as ds, settings
+def test_esignsvc_checks_setup_first(monkeypatch):
+    from app import esign_esignsvc as ds, settings
     monkeypatch.setattr(settings, "get", lambda k, d=None: None)
-    with pytest.raises(ds.DocuSignError, match="Set up DocuSign"):
+    with pytest.raises(ds.SignatureServiceError, match="Set up the signature service"):
         ds.status({})
     monkeypatch.setattr(ds, "configured", lambda: True)
-    with pytest.raises(ds.DocuSignError, match="envelope id"):
+    with pytest.raises(ds.SignatureServiceError, match="envelope id"):
         ds.status({"no": "id"})

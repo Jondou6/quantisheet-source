@@ -6,7 +6,7 @@ An assembly part with a cost code (e.g. "09 21 16.13") takes its unit
 cost, labor hours and crew from the job's cost book, escalated from the
 book's effective date to the job's pricing date and multiplied by the
 region's index. Switching books shows the change before it's applied.
-(Built on the Venice AI draft.)
+(Built on an outside draft.)
 
     {"name": "House 2026", "effective": "2026-01-01", "region": "national",
      "escalation": 0.04, "index": {"national": 1.0, "Boston": 1.21},

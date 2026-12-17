@@ -29,12 +29,12 @@ The hash must match the one in `SHA256SUMS.txt`.
 ## New in 0.13.12
 
 ### Master Schedule
-- **Schedule printouts:** a sub's update can be a schedule printed to PDF (Primavera P6 or MS Project layouts). The activity table is read from the printout: IDs, names, durations, start and finish, and actual dates. % complete is worked out from the original and remaining durations. A PDF update always waits for review.
-- **.mpp files** are rejected with a note telling the sub to save as XML in MS Project (File > Save As > XML) or print to PDF.
+- **Schedule printouts:** a sub's update can be a schedule printed to PDF (XER or the scheduling program layouts). The activity table is read from the printout: IDs, names, durations, start and finish, and actual dates. % complete is worked out from the original and remaining durations. A PDF update always waits for review.
+- **.mpp files** are rejected with a note telling the sub to save as XML in the scheduling program (File > Save As > XML) or print to PDF.
 - **Before / after:** bars showing what an update moves, before you approve it.
 - **Approve lines:** take only the activities you tick; the rest keep the master's values (recorded as your overrides).
 - **To Delay Log:** an approved update that made work finish later becomes an Open Delay Log entry listing each activity and its added workdays.
-- **P6 calendars:** a sub's P6 holidays are compared with the master's, as MS Project calendars already were (warned, never changed).
+- **XER calendars:** a sub's XER holidays are compared with the master's, as the scheduling program calendars already were (warned, never changed).
 - **Help Center:** new tutorials for the Master Schedule and the Project Calendar; a Help button in the Master Schedule window.
 
 ### AI Takeoff
@@ -47,7 +47,7 @@ The hash must match the one in `SHA256SUMS.txt`.
 ## Earlier (0.13.10)
 ### Master Schedule (sub updates)
 - **Module > Master Schedule (Sub Updates)** keeps the GC's master schedule current from the subcontractors' monthly updates.
-- Each sub gets an Excel update sheet listing only their own activities, with the neighbouring trades' activities shown locked for context. Subs can also send an MS Project XML or P6 XER file.
+- Each sub gets an Excel update sheet listing only their own activities, with the neighbouring trades' activities shown locked for context. Subs can also send an XML schedule or XER file.
 - Returned files are picked up from a watched folder, or added by hand. Each file is checked as a whole, and a file with any error is rejected with every reason listed. Nothing from a rejected file is applied.
 - Each update shows its impact before it's accepted: activities that finish later, any shift in the project finish and Substantial Completion, and new schedule problems. Updates that only report progress (percent complete, actual dates, notes) and move nothing later can be accepted automatically; everything else waits for review. Approved and auto-accepted updates can be reverted.
 - The baseline can be locked. While it is, Set Baseline is refused, and a new baseline is made with Re-baseline.

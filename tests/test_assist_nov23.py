@@ -80,7 +80,7 @@ def test_ask_finds_the_passage_and_keeps_citations_honest(tmp_path):
     down = ap.answer("roofing warranty", chunks,
                      ask=lambda p: (_ for _ in ()).throw(OSError("no AI")))
     assert down["error"] == "no AI" and down["hits"]
-    assert ap.answer("zzzz qqqq", chunks)["answer"].startswith("Nothing")
+    assert ap.answer("zzzz qqqq", chunks)["answer"] == ap.NOT_FOUND
 
 
 def test_daily_log_from_notes():
@@ -152,7 +152,7 @@ def test_windows_menus_and_project_center(win, tmp_path):
     dlg = w.ask_project(store=s, show=False)
     res = dlg.ask("roof drain", ask=lambda p: "At grid C-4 [1].", wait=True)
     assert res["answer"] == "At grid C-4 [1]."
-    assert "At grid C-4" in dlg.answer.text()
+    assert "At grid C-4" in dlg.text()
     dd = w.daily_draft(store=s, show=False)
     dd.notes.setPlainText("Example Plumbing 4 men 8 hrs rough-in")
     dd.draft()

@@ -1,6 +1,6 @@
 """A fake local model server for the AI tests (no real model anywhere):
-listens on 127.0.0.1, answers the Ollama API (/api/tags, /api/chat) and the
-OpenAI-compatible one (/v1/models, /v1/chat/completions), and records every
+listens on 127.0.0.1, answers the local AI runtime API (/api/tags, /api/chat) and the
+chat-completions one (/v1/models, /v1/chat/completions), and records every
 request so tests can check exactly what was sent. `redirect_to` makes every
 answer a 302 to that address (the redirect test)."""
 import json
@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 DIGEST = "0123456789abcdef0123456789abcdef"     # made up
 
 
-class FakeOllama:
+class FakeLocalRuntime:
     def __init__(self, models=("llama3.2:latest",)):
         self.models = list(models)
         self.requests = []

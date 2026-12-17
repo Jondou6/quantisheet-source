@@ -16,7 +16,7 @@
    },
    {
     "_coll": "activity",
-    "_ext": "msp:2",
+    "_ext": "xmlsched:2",
     "_n": 2,
     "_no": "A0002",
     "_rev": 0,
@@ -35,7 +35,7 @@
    },
    {
     "_coll": "activity",
-    "_ext": "msp:3",
+    "_ext": "xmlsched:3",
     "_n": 3,
     "_no": "A0003",
     "_rev": 0,
@@ -59,7 +59,7 @@
    },
    {
     "_coll": "activity",
-    "_ext": "msp:4",
+    "_ext": "xmlsched:4",
     "_n": 4,
     "_no": "A0004",
     "_rev": 0,

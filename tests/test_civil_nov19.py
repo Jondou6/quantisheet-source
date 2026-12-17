@@ -26,25 +26,25 @@ def test_graphic_scale_labels():
 
 def test_ocr_words_become_printed_lines():
     import fitz
-    from app import acrobat
+    from app import pdfcore
     w = [(fitz.Rect(10, 0, 30, 10), "130"), (fitz.Rect(33, 0, 45, 10), "LF"),
          (fitz.Rect(48, 0, 55, 10), '4"'), (fitz.Rect(58, 0, 75, 10), "PVC"),
          (fitz.Rect(10, 30, 40, 40), "FORCE"),
          (fitz.Rect(43, 30, 60, 40), "MAIN"),
          (fitz.Rect(300, 0, 330, 10), "far")]
-    got = [t for _r, t in acrobat.ocr_lines(w)]
+    got = [t for _r, t in pdfcore.ocr_lines(w)]
     assert got == ['130 LF 4" PVC', "FORCE MAIN", "far"]
 
 
 def test_ocr_layer_reads_as_a_pipe_label():
     import fitz
-    from app import acrobat, civiltakeoff as ct
+    from app import pdfcore, civiltakeoff as ct
     d = fitz.open()
     pg = d.new_page(width=792, height=612)
     words = [(fitz.Rect(100 + 30 * i, 200, 126 + 30 * i, 210), t)
              for i, t in enumerate(["130", "LF", '4"', "PVC", "FORCE",
                                     "MAIN"])]
-    assert acrobat.add_words(pg, words) == 1
+    assert pdfcore.add_words(pg, words) == 1
     labs = ct.pipe_labels(pg)
     assert labs and labs[0]["size"] == 4 and labs[0]["length"] == 130
 

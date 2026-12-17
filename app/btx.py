@@ -1,9 +1,9 @@
-"""Bluebeam Tool Chest sets (.btx) brought into QuantiSheet's Tool Chest
+""".btx tool sets brought into QuantiSheet's Tool Chest
 (plan item 18.1: "switch in an afternoon").
 
 A .btx file is XML: a <Title> and one <ToolChestItem> per tool. Each
-item's <Type> names Bluebeam's markup class (for example
-Bluebeam.PDF.Annotations.AnnotationMeasureArea) and its <Raw> is the
+item's <Type> names the markup class (for example
+<vendor>.PDF.Annotations.AnnotationMeasureArea) and its <Raw> is the
 markup's PDF annotation dictionary - usually as hex text of zlib-packed
 bytes (it starts "789c"), sometimes plain. The title can be packed the
 same way.
@@ -11,9 +11,9 @@ same way.
 What comes across, per tool: the kind of tool (area, length, count,
 cloud, ...), its name (the markup's subject), line and fill colour, line
 width, opacity, the measurement unit when it is one QuantiSheet keeps,
-and the Markups List column values Bluebeam keeps on the tool
+and the Markups List column values kept on the tool
 (/BSIColumnData). A .btx file doesn't carry the column names - those are
-in each Bluebeam profile - so the values are kept as "Column 1",
+in the other program's profile - so the values are kept as "Column 1",
 "Column 2", ... and can be renamed in the Tool Chest. Tool kinds this
 program has no match for are counted and left out, never guessed.
 
@@ -32,7 +32,7 @@ MAX_TOOLS = 500
 
 _HEX = re.compile(r"^[0-9A-Fa-f\s]+$")
 
-# Bluebeam markup class (the last part of <Type>) -> viewer tool id.
+# .btx markup class (the last part of <Type>) -> viewer tool id.
 TYPES = {
     "annotationmeasurearea": "measure_area",
     "annotationmeasurevolume": "measure_volume",
@@ -206,7 +206,7 @@ def _text(raw):
 
 
 def _after(s, key):
-    """Where the value of /key starts (top level or nested - Bluebeam's
+    """Where the value of /key starts (top level or nested - the .btx
     keys are unique enough), or -1."""
     m = re.search(r"/" + re.escape(key) + r"(?![A-Za-z0-9])", s)
     if not m:
@@ -292,7 +292,7 @@ def _color(nums):
 # ---- one tool ------------------------------------------------------------------
 
 def tool_kind(type_name, raw):
-    """The viewer tool id for a Bluebeam tool, or None."""
+    """The viewer tool id for a .btx tool, or None."""
     last = (type_name or "").rsplit(".", 1)[-1].strip().lower()
     intent = (get_name(raw, "IT") or "").lower()
     tool = TYPES.get(last)
@@ -340,7 +340,7 @@ def _unit(raw):
 
 
 def tool_from(type_name, raw, label=""):
-    """A Tool Chest tool for one Bluebeam item, or None when this program
+    """A Tool Chest tool for one .btx item, or None when this program
     has no matching tool."""
     tool = tool_kind(type_name, raw)
     if not tool:
@@ -350,7 +350,7 @@ def tool_from(type_name, raw, label=""):
                                     "measurement", "count measurement",
                                     "perimeter measurement",
                                     "volume measurement"):
-        # Bluebeam's default subjects say only the kind; a label beats it
+        # .btx default subjects say only the kind; a label beats it
         name = (label or name or PLAIN.get(tool, tool)).strip()
     out = {"name": name[:60], "tool": tool, "subject": name[:60]}
     c = _color(get_numbers(raw, "C"))
@@ -392,9 +392,9 @@ def tool_from(type_name, raw, label=""):
 # ---- the file ------------------------------------------------------------------
 
 def read(path, known=None):
-    """{"sets": {title: [tool]}, "skipped": n} from a Bluebeam .btx file.
+    """{"sets": {title: [tool]}, "skipped": n} from a .btx file.
     `known`: the tool ids this program has. Raises BtxError when the file
-    isn't a Bluebeam tool set or has nothing this program can use."""
+    isn't a .btx tool set or has nothing this program can use."""
     try:
         root = safexml.parse(path, MAX_FILE).getroot()
     except safexml.HostileFile as e:

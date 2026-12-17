@@ -47,7 +47,7 @@ Builds published outside the company (GitHub) are named `QuantiSheet-Public-Beta
 - **Bundled:** Python, Qt, MuPDF and the drawing kernel are all inside the program. Nothing else needs installing.
 - **Optional extras:**
   - Tesseract OCR, to make scans searchable.
-  - Ollama, for the local AI.
+  - the local AI runtime, for the local AI.
   - Each one is a separate download, offered by the standalone setup. On a server, install them yourself or point every PC at one shared AI server (see `AIHost`).
 
 ## Silent install and uninstall
@@ -109,7 +109,7 @@ The file `QuantiSheet.exe` (its file version) in the install folder also works a
 
 ## The "QuantiSheet" printer
 
-Print from any program to the printer **QuantiSheet** and the pages open in QuantiSheet as a new PDF, the way "Adobe PDF" works. A copy is kept in each person's `Documents\QuantiSheet\Printed`.
+Print from any program to the printer **QuantiSheet** and the pages open in QuantiSheet as a new PDF. A copy is kept in each person's `Documents\QuantiSheet\Printed`.
 
 - **Added by** the server setup (task `printer`, on by default from 1.1.55), the MSI (on by default from 1.1.55; `PRINTER=0` leaves it out), or by hand: `QuantiSheet.exe printer --install --all-users` as administrator.
 - **Added by itself** (from 1.1.55): a few seconds after QuantiSheet first starts on a PC without the printer, it asks Windows to add it (one administrator prompt; a "no" is not asked again, and Help > Add the QuantiSheet Printer still does it). With a per-user install the elevated program is Windows' own PowerShell with fixed steps in its command line - QuantiSheet.exe in a user-writable folder is never run as administrator. Where the printer is already there, QuantiSheet only switches on that person's print helper. Policy **DontAddPrinter** turns the automatic add off (Help > Add the QuantiSheet Printer still works).
@@ -146,28 +146,31 @@ Users can't change these inside the program. `LicenseKey`, `AcceptAgreement` and
 | `PriceDatabasePath` | text | The shared price database, e.g. `\\server\share\QuantiSheet\prices.db`. Users can't move or disconnect it. Everyone needs read/write on the folder. |
 | `RelayURL` | text | The company's collaboration relay, e.g. `ws://quantisheet-relay:8765`, or `wss://…` with a certificate. |
 | `RelayToken` | text | The relay's access token (on the relay server: `C:\ProgramData\QuantiSheet\relay\relay-token.txt`). |
-| `AIHost` | text | The Ollama server for the AI features (default `http://localhost:11434`). |
+| `AIHost` | text | The local AI runtime server for the AI features (default `http://localhost:11434`). |
 | `LogDirectory` | text | Logs go here, in a sub-folder per Windows user, instead of each profile. |
 | `OfflineMode` | on/off | No internet use at all (everything in the next table). |
 | `DisableAerial` | on/off | No aerial photos, address lookup or site layers. |
 | `DisableWeather` | on/off | No weather for daily logs. |
 | `DisableRateLookup` | on/off | No labor-rate downloads. |
-| `DisableDocuSign` | on/off | No DocuSign requests (QuantiSheet's own signing still works). |
+| `DisableSignatureService` | on/off | No signature-service requests (QuantiSheet's own signing still works). |
 | `DisableDropbox` | on/off | No Dropbox open and save (File > Open from Dropbox, Save to Dropbox). |
+| `DisableGCPortal` | on/off | No GC Portal Link (Project > GC Portal Link, and Send to GC Portal on RFIs and pay applications, and Project Center > GC Portal Sign-In and Sync). |
+| `DisableModelCloud` | on/off | No Model Cloud Link (Project > Model Cloud Link, and Send to Model Cloud on RFIs, submittals and pay applications). |
+| `DisableTeamChat` | on/off | No Team Chat (Project > Team Chat: job updates posted to team chat channels through incoming webhooks a user pastes in). |
 | `DropboxAppKey` | text | The App key of the company's Dropbox app, so users only sign in (see "Dropbox" below). Not a secret; the App secret is never needed. |
 | `DisableQuantiLink` | on/off | No Send with QuantiLink (Home tab). |
-| `DisableProcore` | on/off | No live Procore link (Project Center > Procore Sign-In and Sync). The file exchanges with Procore need no internet and stay. |
-| `DisableAccountingLinks` | on/off | No live accounting and supplier links: Project Center > Accounting Link for QuickBooks Online and Acumatica, and Estimating Tools > Live Supplier Prices (ABC Supply). Reading Sage 300 CRE on the PC uses no internet and stays, as do the file imports and exports. |
+| `DisableAccountingLinks` | on/off | No live accounting and supplier links: Project Center > Accounting Link for Books Online, Xero and Acumatica, and Estimating Tools > Live Supplier Prices (ABC Supply). Reading the job cost program on the PC uses no internet and stays, as do the file imports and exports. |
 | `DisableCloudDrives` | on/off | No OneDrive, SharePoint or Google Drive open and save (File > Copies & Cloud). Synced folders on the PC still work as ordinary files. |
 | `OneDriveClientId` | text | The Application (client) ID of the company's Microsoft app registration, so users only sign in (see "OneDrive, SharePoint and Google Drive" below). Not a secret. |
 | `GoogleDriveClientId` | text | The Client ID of the company's Google desktop app (see below). |
 | `QuantiLinkURL` | text | The office's QuantiLink server, e.g. `https://files.example.com` (https required). |
 | `QuantiLinkKey` | text | The office's shared QuantiLink access key (`qlt_...`). With `QuantiLinkURL` set too, users can't change the connection. Left out of support bundles. |
 | `DisableAI` | on/off | Local AI features off, and the MCP server for AI assistants (`QuantiSheet.exe mcp`, docs/MCP_SERVER.md) won't start. That also turns off Review > Ask AI to Make Changes and an assistant's `--allow-changes`. |
-| `DisableCloudAI` | on/off | Users can't turn on Claude or another online AI service with their own key (Review > AI Connection; off until a user turns it on), so the AI features stay on the local model and no document text goes to `api.anthropic.com` or any other AI service. An AI program on the PC itself (localhost, such as LM Studio) stays allowed; `DisableAI` turns that off too. |
+| `DisableCloudAI` | on/off | Users can't turn on Cloud AI or another online AI service with their own key (Review > AI Connection; off until a user turns it on), so the AI features stay on the local model and no document text goes to `api.anthropic.com` or any other AI service. An AI program on the PC itself (localhost, such as LM Studio) stays allowed; `DisableAI` turns that off too. |
 | `DisableUpdateCheck` | on/off | No daily update check: the team copy's check for a newer version, and the Microsoft Store copy's reminder when the Store has an update waiting (the Store does the install). |
 | `DisablePackageStatus` | on/off | No live package status (Package Tracker > Check Status). |
-| `DisableErrorReports` | on/off | Team copy only: removes Help > Send Error Reports Automatically (off unless a tester turns it on). |
+| `DisableErrorReports` | on/off | Removes Help > Send Error Reports Automatically and its tick on the first-start notice (nothing is sent until a user chooses). |
+| `DisableUsageStats` | on/off | Removes Help > Share Anonymous Usage Statistics and its tick on the first-start notice (nothing is sent until a user chooses). |
 | `DontAddPrinter` | on/off | QuantiSheet doesn't add the "QuantiSheet" printer by itself when it starts (no administrator prompt). Help > Add the QuantiSheet Printer and the setup's `printer` task still add it. |
 | `DisableBrowserAddon` | on/off | QuantiSheet takes no PDFs from the Open in QuantiSheet browser add-on (its direct line and its `quantisheet://` links). Nothing leaves the computer either way. |
 
@@ -177,9 +180,10 @@ Every setting is read from the same registry keys, so Group Policy works the sam
 
 | Setting | Setup copy (team / tester) | Microsoft Store copy |
 |---|---|---|
-| `LicenseKey`, `SkipEmailSignIn`, `PriceDatabasePath`, `RelayURL`, `RelayToken`, `DisableAI`, `DisableCloudAI`, `AIHost`, `OfflineMode`, `DisableAerial`, `DisableWeather`, `DisableRateLookup`, `DisableDocuSign`, `DisableDropbox`, `DropboxAppKey`, `DisableQuantiLink`, `DisableProcore`, `DisableAccountingLinks`, `DisableCloudDrives`, `OneDriveClientId`, `GoogleDriveClientId`, `QuantiLinkURL`, `QuantiLinkKey`, `DisablePackageStatus`, `LogDirectory` | Yes | Yes |
+| `LicenseKey`, `SkipEmailSignIn`, `PriceDatabasePath`, `RelayURL`, `RelayToken`, `DisableAI`, `DisableCloudAI`, `AIHost`, `OfflineMode`, `DisableAerial`, `DisableWeather`, `DisableRateLookup`, `DisableSignatureService`, `DisableDropbox`, `DisableGCPortal`, `DisableModelCloud`, `DisableTeamChat`, `DropboxAppKey`, `DisableQuantiLink`, `DisableAccountingLinks`, `DisableCloudDrives`, `OneDriveClientId`, `GoogleDriveClientId`, `QuantiLinkURL`, `QuantiLinkKey`, `DisablePackageStatus`, `LogDirectory` | Yes | Yes |
 | `DisableUpdateCheck` | Turns off the signed daily check | Turns off the Store-update reminder |
-| `DisableErrorReports` | Removes Help > Send Error Reports Automatically | Not in the Store copy |
+| `DisableErrorReports` | Removes Help > Send Error Reports Automatically | Yes |
+| `DisableUsageStats` | Removes Help > Share Anonymous Usage Statistics | Yes |
 | `DisableBrowserAddon` | Turns off the add-on's direct line and its links | Turns off its links (the Store copy has no direct line) |
 | Right-click actions in File Explorer | Setup option "Add QuantiSheet actions to the right-click menu" | PDFs only: Open in QuantiSheet, Reduce size. Convert to PDF and Combine PDFs (folders) need the setup copy |
 | "QuantiSheet" printer | Setup option | Switch on "QuantiSheet Printer" in Settings > Apps > Startup |
@@ -197,18 +201,21 @@ Opening, marking up, measuring, estimating and printing drawings never use the i
 | Aerial photos, address lookup, site layers | `imagery.nationalmap.gov`, `basemap.nationalmap.gov`, `carto.nationalmap.gov`, `geocoding.geo.census.gov`, `hazards.fema.gov`, `fwspublicservices.wim.usgs.gov` | `DisableAerial` |
 | Weather in daily logs | `api.open-meteo.com`, `archive-api.open-meteo.com`, `geocoding-api.open-meteo.com`; with an Open-Meteo commercial API key, `customer-api.open-meteo.com`, `customer-archive-api.open-meteo.com`, `customer-geocoding-api.open-meteo.com` instead | `DisableWeather` |
 | Labor-rate downloads | `api.bls.gov`, `data.bls.gov` | `DisableRateLookup` |
-| DocuSign signature requests | `*.docusign.net` (your account's base URL) | `DisableDocuSign` |
+| Signature-service requests | `*.docusign.net` (your account's base URL) | `DisableSignatureService` |
 | Dropbox open and save | `www.dropbox.com`, `api.dropboxapi.com`, `content.dropboxapi.com` | `DisableDropbox` |
+| GC Portal Link (only after a user signs in, and only when they click Send; RFIs, pay applications and bid PDFs go into the GC Portal project they pick; GC Portal Sign-In and Sync reads RFIs and Submittals with the same sign-in and writes nothing) | `login.procore.com`, `api.procore.com` (a GC Portal sandbox: `login-sandbox.procore.com`, `sandbox.procore.com`) | `DisableGCPortal` |
+| Model Cloud Link (only after a user signs in, and only when they click Send; RFIs go into the Model Cloud project they pick, and RFI, submittal, pay application and bid PDFs into its Files) | `developer.api.autodesk.com`, and the Amazon S3 address Model Cloud gives for each upload (`*.amazonaws.com`). Sign-in answers `http://localhost:8642/aps/callback` on the PC itself for a moment. | `DisableModelCloud` |
+| Team Chat (only after a user pastes a channel's incoming webhook; the job updates that channel asked for: RFIs, submittals, punch items, daily logs, change events, bid results, addenda, a morning summary) | `hooks.slack.com` (Chat A), `*.logic.azure.com`, `*.powerplatform.com`, `*.webhook.office.com` (Chat B workflows), `chat.googleapis.com` (Chat C) | `DisableTeamChat` |
 | OneDrive, SharePoint and Google Drive open and save (only after the company's own app ID is set and a user signs in and runs the command) | `login.microsoftonline.com`, `graph.microsoft.com`, the company's `*.sharepoint.com` and OneDrive hosts (`*.1drv.com`); `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com` | `DisableCloudDrives` |
 | Send with QuantiLink (only when a user clicks Send) | the office's own QuantiLink server (`QuantiLinkURL`), https | `DisableQuantiLink` |
-| Live Procore link (only after a user types the company's own Procore app keys and signs in; reads RFIs and Submittals, writes nothing) | `login.procore.com`, `api.procore.com` (sandbox: `login-sandbox.procore.com`, `sandbox.procore.com`) | `DisableProcore` |
-| Live accounting and supplier links (only after a user types the company's own keys or sign-in for that service; read job costs, item costs and the company's own supplier prices, write nothing) | QuickBooks Online: `appcenter.intuit.com`, `oauth.platform.intuit.com`, `quickbooks.api.intuit.com` (sandbox: `sandbox-quickbooks.api.intuit.com`). ABC Supply: `auth.partners.abcsupply.com`, `partners.abcsupply.com` (sandbox: `sandbox.auth.partners.abcsupply.com`, `partners-sb.abcsupply.com`). Acumatica: the company's own Acumatica site, https | `DisableAccountingLinks` |
+| Live accounting and supplier links (only after a user types the company's own keys or sign-in for that service; read job costs, item costs and the company's own supplier prices, write nothing) | Books Online: `appcenter.intuit.com`, `oauth.platform.intuit.com`, `quickbooks.api.intuit.com` (sandbox: `sandbox-quickbooks.api.intuit.com`). Xero: `login.xero.com`, `identity.xero.com`, `api.xero.com`. ABC Supply: `auth.partners.abcsupply.com`, `partners.abcsupply.com` (sandbox: `sandbox.auth.partners.abcsupply.com`, `partners-sb.abcsupply.com`). Acumatica: the company's own Acumatica site, https | `DisableAccountingLinks` |
 | Local AI | `localhost:11434` (or `AIHost`) – stays on your network | `DisableAI` |
-| Claude with a user's own API key (off until a user turns it on in Review > AI Connection; the AI features' prompts, which carry document text, go to Anthropic) | `api.anthropic.com` | `DisableCloudAI` (or `DisableAI`, `OfflineMode`) |
+| Cloud AI with a user's own API key (off until a user turns it on in Review > AI Connection; the AI features' prompts, which carry document text, go to the Cloud AI provider) | `api.anthropic.com` | `DisableCloudAI` (or `DisableAI`, `OfflineMode`) |
 | Another AI service with a user's own key (off until a user turns it on in Review > AI Connection; the prompts, which carry document text, go to the service they pick; https only; redirects aren't followed) | the address the user picks: the built-in choices are `api.x.ai`, `api.openai.com`, `generativelanguage.googleapis.com`, `openrouter.ai`; any other https address can be typed | `DisableCloudAI` (or `DisableAI`, `OfflineMode`) |
 | Live package status (Package Tracker > Check Status, only with that carrier's keys; only the tracking number is sent) | `onlinetools.ups.com`, `apis.fedex.com`, `apis.usps.com`, `api-eu.dhl.com` | `DisablePackageStatus` |
 | Update check (team copy only; once a day and Help > Check for Updates Now) | `updates.quantisheet.com` (the team update host: private files, served only to team builds; set in `app/updatecheck.py` `UPDATE_BASE`) | `DisableUpdateCheck` |
-| Automatic error reports (team copy only, and only after a tester turns on Help > Send Error Reports Automatically; a short report with no drawings, job files, file names, prices or logs) | `reports.quantisheet.com` | `DisableErrorReports` |
+| Automatic error reports (only when a user leaves it on, on the first-start notice or Help > Send Error Reports Automatically; a short report with no drawings, job files, file names, prices, names or logs) | `o4512614465404928.ingest.us.sentry.io` (Sentry); the team copy also `reports.quantisheet.com` | `DisableErrorReports` |
+| Anonymous usage statistics (only when a user leaves it on, on the first-start notice or Help > Share Anonymous Usage Statistics; menu command names, versions and a random number for that copy, no drawings, file names, typed words or names) | `us.i.posthog.com` (PostHog) | `DisableUsageStats` |
 | Live Collaboration > Share with people outside the office (only when someone clicks it; the open document and its markups pass through the review server, encrypted, to the people who have the invite link; the server keeps no copy). Sharing with people on the office network does not use it. | `review.quantisheet.com` | `OfflineMode` |
 | Collaboration | your own relay (`RelayURL`), TCP 8765 and 8766 | don't set a relay |
 
@@ -225,7 +232,7 @@ File > Open from Dropbox / Save to Dropbox work with the Dropbox website only (n
 
 Each user signs in with their own Dropbox account in their browser. The sign-in is kept encrypted for that Windows user (DPAPI) in `%USERPROFILE%\.quantisheet\dropbox-token.dpapi`; working copies of downloaded files are in `%USERPROFILE%\.quantisheet\Dropbox\`. If port 53917 can't be opened on 127.0.0.1, QuantiSheet shows Dropbox's "copy this code" page instead.
 
-The standalone setup's optional extras download from `github.com` (Tesseract), `ollama.com` (Ollama) and `python.org`. The server setup downloads nothing.
+The standalone setup's optional extras download from `github.com` (Tesseract), `ollama.com` (the local AI runtime) and `python.org`. The server setup downloads nothing.
 
 QuantiSheet sends no telemetry and has no automatic update check.
 
@@ -255,7 +262,7 @@ Each user signs in with their own account in their browser, which comes back to 
 - **Each user's own data:** settings, recent files and logs are in `%USERPROFILE%\.quantisheet`, so users don't share a file. With roaming profiles or FSLogix, include that folder. Use `LogDirectory` to gather logs in one place.
 - **Sign-in and license prompts:** these are per user. Set `LicenseKey`, `AcceptAgreement` and `SkipEmailSignIn` so nobody is asked.
 - **Background drawing process:** each user's QuantiSheet starts its own. They talk over pipes, not network ports, so sessions don't clash.
-- **The local AI:** run one Ollama on the server (or on a GPU box) and set `AIHost`. Don't install it per user.
+- **The local AI:** run one the local AI runtime on the server (or on a GPU box) and set `AIHost`. Don't install it per user.
 - **Memory:** large drawing sets (hundreds of sheets) use the most. Size the server from a pilot group and watch Task Manager's per-user memory. We haven't measured a per-user figure on a server yet.
 - **Updates:** the server setup asks running copies to close (Restart Manager). On a busy Remote Desktop server, run updates out of hours.
 - **Collaboration:** use the server relay (below). Don't use the in-app "start a relay" button on a shared server: each user's copy would try to use the same ports.

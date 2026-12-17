@@ -14,7 +14,9 @@ its heading and subtotal; lines without a code under "Uncoded"). Lines
 added in the Estimate panel are priced like assemblies (see
 estimate_lines.rollup_rows). The job's proposal details (client, project,
 markups, scope, inclusions, exclusions, terms) are saved inside the PDF;
-your company details are saved once in settings and reused on every job.
+your company details are saved once in settings and reused on every job,
+and so is Why Us (whyus.py): past projects with photos, customer quotes,
+certifications and awards, drawn before the acceptance.
 """
 import datetime
 import json
@@ -75,6 +77,9 @@ def defaults(doc):
             "inclusions": "", "exclusions": DEFAULT_EXCLUSIONS,
             "qualifications": "", "takeoff_notes": True,
             "show_schedule": False, "crew_size": 4,
+            # Dec 11: the Why Us section (whyus.py) and this job's own
+            # lines for it
+            "show_whyus": True, "why_us": "",
             "terms": DEFAULT_TERMS}
 
 
@@ -126,6 +131,26 @@ def _split_cents(amounts, total):
         for k in range(-left):
             base[order[::-1][k % len(order)]] -= 1
     return base
+
+
+def bid_buildup(doc, page=None):
+    """The bid on top of the direct cost, for an Excel export: [(label,
+    amount)] - the direct cost, each step the bid adds (overhead, profit,
+    tax, ...), with its rate, and the bid total last, all to the cent
+    (chief's buyer test, Dec 16: the Excel had no OH, profit or bid
+    total)."""
+    p = price(doc, read(doc), page)
+    out = [("Direct cost", _c2(p["direct"]))]
+    for st in p["steps"]:
+        if not st.get("amount"):
+            continue
+        rate = st.get("rate") or 0
+        label = st.get("label") or str(st.get("key", "")).title()
+        if rate:
+            label += " (" + (f"{rate:.4f}".rstrip("0").rstrip(".")) + "%)"
+        out.append((label, _c2(st["amount"])))
+    out.append(("Bid total", _c2(p["total"])))
+    return out
 
 
 def price(doc, data, page=None):
@@ -415,9 +440,10 @@ class _Writer:
 def _header(w, data, comp):
     top = TOP
     x = LEFT
-    logo = comp.get("logo")
+    from .safeio import local_file
+    logo = local_file(comp.get("logo"))
     y = top
-    if logo and os.path.isfile(logo):
+    if logo:
         try:
             r = fitz.Rect(LEFT, top, LEFT + 170, top + 60)
             w.page.insert_image(r, filename=logo, keep_proportion=True)
@@ -662,6 +688,11 @@ def make_pdf(doc, data, comp=None, page=None):
     if data.get("terms"):
         w.heading("Terms")
         w.para(data["terms"])
+    try:                     # Dec 11: Why Us - past work, customer quotes,
+        from . import whyus  # certifications, awards (whyus.py)
+        whyus.draw(w, data, comp)
+    except Exception:                                     # noqa: BLE001
+        log.warning("Why Us left off the proposal", exc_info=True)
     _acceptance(w, data, comp)
     n = out.page_count
     for i, pg in enumerate(out):

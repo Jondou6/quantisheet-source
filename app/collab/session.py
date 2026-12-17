@@ -21,6 +21,7 @@ import fitz
 
 from .client import CollabClient
 from .oplog import OpLog
+from . import locks as lk
 from . import merge
 
 log = logging.getLogger(__name__)
@@ -51,6 +52,22 @@ except ImportError:                     # headless use (tests)
             fn()
 
 
+def _my_name(fallback):
+    """The name others see next to my locks: Settings > your name."""
+    try:
+        from .. import settings
+        n = settings.author()
+    except Exception:                                     # noqa: BLE001
+        n = ""
+    if not n or n in ("peer", "host"):
+        n = "" if fallback in ("peer", "host") else fallback
+    if not n:
+        import getpass
+        try:
+            n = getpass.getuser()
+        except Exception:                                 # noqa: BLE001
+            n = ""
+    return n or "Estimator"
 def who_am_i(role="peer"):
     """This person's name and company for the others' "who is here"."""
     from .. import settings
@@ -96,18 +113,150 @@ class CollabSession:
         self._have_snapshot = role == "host"
         self._force_next = False
         self._skip_snapshot_ops = False
+        # markup locks and sheet claims (Dec 12, multi-estimator takeoff)
+        self.locks = lk.LockTable(self.client.client_id, _my_name(host_name))
+        self.trade = ""               # what I said I'm measuring
+        self.on_locks = None          # called after the table changes
+        self._last_beat = 0.0
+        self._last_presence = (None, None, 0.0)
+        self._timer = None
 
     def start(self):
         self.client.start()
+        try:
+            from PySide6.QtCore import QTimer
+            self._timer = QTimer()
+            self._timer.timeout.connect(self.tick)
+            self._timer.start(5000)
+        except Exception:                                 # noqa: BLE001
+            self._timer = None      # headless: callers tick() themselves
 
     def stop(self):
+        if getattr(self, "_timer", None) is not None:
+            self._timer.stop()
+            self._timer = None
+        locks = getattr(self, "locks", None)
+        if locks is not None:
+            msg = locks.release(list(locks.mine()))
+            if msg:
+                self.client.send_event(*msg)
+            self.client.send_event("bye", {"holder": self.client.client_id})
         # the host says the review is over, so guests' pages close it
         # instead of waiting for a host who won't come back (Dec 10)
         bye = None
         if self.role == "host":
             bye = {"type": "event", "name": "ended",
                    "client_id": self.client.client_id, "payload": {}}
-        self.client.stop(bye)
+        if bye:
+            self.client.stop(bye)
+        else:
+            self.client.stop()
+
+    # ---- locks and claims (Dec 12) ---------------------------------------
+    def _send(self, msg):
+        if msg:
+            self.client.send_event(*msg)
+
+    def hold(self, page, items):
+        """Lock the markups now selected ([(ref, screen rect)]) and let go
+        of the ones no longer selected. Returns others' entries for the
+        markups someone else already holds."""
+        if getattr(self, "locks", None) is None:
+            return []
+        want = {}
+        for ref, rect in items:
+            k = lk.markup_key(ref)
+            if k:
+                want[k] = rect
+        self._send(self.locks.release([k for k in self.locks.mine("markup:")
+                                       if k not in want]))
+        taken = []
+        for k, rect in want.items():
+            msg, other = self.locks.claim(k, page=page, rect=rect,
+                                          what="editing")
+            self._send(msg)
+            if other:
+                taken.append(other)
+        if taken or want:
+            self._changed()
+        return taken
+
+    def blocked(self, ref):
+        """Someone else's lock on markup `ref`, or None."""
+        locks = getattr(self, "locks", None)
+        return locks.blocked(ref) if locks is not None else None
+
+    def claim_sheet(self, page, trade=""):
+        """Claim a sheet (optionally one trade on it). Returns the other
+        person's entry when they have it already, else None."""
+        key = lk.sheet_key(page, trade)
+        other = self.locks.claim_conflict(page, trade)
+        if other:
+            return other
+        msg, other = self.locks.claim(key, page=page, what=trade)
+        if other:
+            return other
+        self.trade = lk._text(trade)
+        self._send(msg)
+        self._presence(force=True)
+        self._changed()
+        return None
+
+    def release_sheets(self, keys=None):
+        keys = list(keys) if keys is not None else self.locks.mine("sheet:")
+        self._send(self.locks.release(keys))
+        if not self.locks.mine("sheet:"):
+            self.trade = ""
+        self._presence(force=True)
+        self._changed()
+
+    def _presence(self, force=False):
+        import time
+        page = getattr(self.view, "page", None)
+        page = page if isinstance(page, int) else None
+        last_page, last_trade, at = self._last_presence
+        now = time.monotonic()
+        if not force and page == last_page and self.trade == last_trade \
+                and now - at < 20:
+            return
+        self._last_presence = (page, self.trade, now)
+        self.locks.page = page
+        self.locks.trade = self.trade
+        self.client.send_event("presence", {
+            "holder": self.client.client_id, "name": self.locks.name,
+            "page": page, "trade": self.trade})
+
+    def tick(self):
+        """Every few seconds: lapse dead locks, renew mine, say where I
+        am."""
+        import time
+        changed = self.locks.expire()
+        now = time.monotonic()
+        if now - self._last_beat >= lk.HEARTBEAT:
+            self._last_beat = now
+            msg = self.locks.heartbeat()
+            if msg[1]["entries"]:
+                self._send(msg)
+        self._presence()
+        if changed:
+            self._changed()
+
+    def _changed(self):
+        lost, self.locks.lost = self.locks.lost, []
+        for e in lost:
+            self._status(f"{e['name']} got there first - "
+                         + ("that markup is theirs while they edit it"
+                            if e["key"].startswith("markup:") else
+                            lk.claim_text(e)))
+        try:
+            self.view.update()
+        except Exception:                                 # noqa: BLE001
+            pass
+        if self.on_locks:
+            try:
+                self.on_locks()
+            except Exception:                             # noqa: BLE001
+                log.exception("lock listener failed")
 
     def _status(self, text):
         if self.on_status:
@@ -158,6 +307,8 @@ class CollabSession:
         self._status("connected")
         self._send_who()
         self._send_full_log()               # covers anything sent while away
+        self._send(self.locks.heartbeat())  # my locks, after a reconnect
+        self._presence(force=True)
         if self.role == "peer" and not self._have_snapshot:
             self.client.send_event("request_snapshot")
 
@@ -207,6 +358,8 @@ class CollabSession:
             self._send_who()
         if count > prev and prev:           # someone else joined
             self._send_full_log()
+            self._send(self.locks.heartbeat())   # they learn who holds what
+            self._presence(force=True)
             # the host may have just arrived after us
             if self.role == "peer" and not self._have_snapshot:
                 self.client.send_event("request_snapshot")
@@ -251,6 +404,14 @@ class CollabSession:
             ops = payload.get("ops", [])
             if isinstance(ops, list):
                 self._merge_remote(ops)
+        elif name in ("lock", "unlock", "locks", "presence"):
+            if self.locks.apply(name, payload):
+                self._changed()
+        elif name == "bye":
+            h = payload.get("holder")
+            if isinstance(h, str) and h != self.client.client_id and \
+                    self.locks.drop(h):
+                self._changed()
 
     def _merge_remote(self, op_dicts):
         if self.log.merge(op_dicts):
