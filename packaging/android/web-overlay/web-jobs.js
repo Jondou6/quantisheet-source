@@ -92,7 +92,11 @@
         const d = JSON.parse(new TextDecoder().decode(v.content));
         const out = {};
         for (const [k, sc] of Object.entries(d || {})) {
-          if (sc && sc.ppu > 0 && typeof sc.unit === "string") out[k] = { ppu: sc.ppu, unit: sc.unit, name: "" };
+          if (sc && sc.ppu > 0 && typeof sc.unit === "string") {
+            out[k] = { ppu: sc.ppu, unit: sc.unit, name: "" };
+            // a separate vertical scale set on a computer stays with the page
+            if (sc.ppu_y > 0 && sc.ppu_y !== sc.ppu) { out[k].ppu_y = sc.ppu_y; out[k].y_axis = sc.y_axis === "x" ? "x" : "y"; }
+          }
         }
         return out;
       }
@@ -171,10 +175,12 @@
 
   // The PDF to save: edits written in, desktop measurements erased or
   // moved here taken out, this browser's takeoff inside.
-  async function jobBytes(app) {
+  async function jobBytes(app, open) {
     const PDFLib = window.PDFLib;
-    const base = window.QSEdit && window.QSEdit.bake ? (await window.QSEdit.bake()).bytes
-      : await app.pdfDocument.saveDocument();
+    const baked = !open && window.QSEdit && window.QSEdit.bake ? await window.QSEdit.bake() : null;
+    const base = open || (baked ? baked.bytes : await app.pdfDocument.saveDocument());
+    // a locked PDF's job is an unlocked copy (the user said yes: web-edit.js)
+    const unlocked = !!open || !!(baked && baked.report && baked.report.unlocked);
     const doc = await PDFLib.PDFDocument.load(base, { ignoreEncryption: true, updateMetadata: false });
     const T = window.QSTakeoff;
     const all = T && T.marksFull ? T.marksFull() : [];
@@ -215,7 +221,12 @@
     const payload = { v: 1, scales: d.scales, marks: mine, from: "QuantiSheet web" };
     // a locked (encrypted) PDF: the takeoff and removed marks can't be
     // written into it (they'd be lost while the job said "saved")
-    if (doc.isEncrypted && (removed || mine.length)) {
+    if (doc.isEncrypted && (removed || mine.length || d.scales.length)) {
+      // ...so they go into an unlocked copy, once the user says yes
+      // (QSEdit.unlocked asks); a build without the PDF engine refuses
+      if (!open && window.QSEdit && window.QSEdit.unlocked) {
+        return jobBytes(app, await window.QSEdit.unlocked(base, "takeoff"));
+      }
       throw (window.QSEdit && window.QSEdit.lockedError ? window.QSEdit.lockedError("takeoff")
         : new Error("this PDF is locked (encrypted by its owner), so the takeoff can't be written into it. Nothing was saved."));
     }
@@ -227,7 +238,7 @@
     // no object streams: pdf-lib writes some big spec books' object
     // streams so that the desktop's PDF reader (and the Python tools here)
     // see no pages at all (a real 389-page project manual, Dec 8)
-    return { bytes: await doc.save({ useObjectStreams: false }), removed, web: mine.length };
+    return { bytes: await doc.save({ useObjectStreams: false }), removed, web: mine.length, unlocked };
   }
 
   // ---- this browser's recent jobs (IndexedDB) ------------------------------
@@ -306,7 +317,8 @@
       download(got.bytes, name);
       const kept = await remember(name, got.bytes);
       W.tell && W.tell("Job saved: " + name + (kept ? " (also kept in this browser's recent jobs)" : "") +
-                       ". It opens here or in QuantiSheet on a PC.");
+                       ". It opens here or in QuantiSheet on a PC." +
+                       (got.unlocked ? " It is an unlocked copy: the locked PDF you opened wasn't changed." : ""));
       return got;
     } catch (e) {
       console.error("jobs:", e);

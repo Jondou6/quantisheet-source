@@ -45,7 +45,7 @@
       "#qsBid .top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 12px}" +
       "#qsBid .top button,#qsBid .top select{height:30px;padding:0 10px;border:1px solid #0e6a60;border-radius:4px;background:#fff;" +
       "color:#0e6a60;font:600 13px system-ui,sans-serif;cursor:pointer}" +
-      "#qsBid .msg{padding:0 12px 6px;color:#4d5f5c;font-size:13px;min-height:18px}" +
+      "#qsBid .msg{padding:0 12px 6px;color:#4d5f5c;font-size:13px;min-height:18px;white-space:pre-line}" +
       "#qsBid .msg.warn{color:#b3261e;font-weight:600}" +
       "#qsBid .body{flex:1;overflow:auto;padding:0 12px 12px}" +
       "#qsBid table{border-collapse:collapse;width:100%;font-size:13px}" +
@@ -265,8 +265,8 @@
         money(row.plug) + "</td>";
       for (const n of names) {
         const c = row.cells[n] || {};
-        const cls = c.status === "confirmed" ? "grn" : c.status === "unclear" ? "yel" : "red";
-        h += "<td class='n " + cls + "'>" + (c.amount === null || c.amount === undefined ? (c.plugged ? "NO PLUG" : "") :
+        const cls = c.none ? "" : c.status === "confirmed" ? "grn" : c.status === "unclear" ? "yel" : "red";
+        h += "<td class='n " + cls + "'>" + (c.none ? "" : c.lump ? "in lump sum" : c.amount === null || c.amount === undefined ? (c.plugged ? "NO PLUG" : "") :
           money(c.amount) + (c.plugged ? " (plug)" : "")) + "</td>";
       }
       h += "</tr>";
