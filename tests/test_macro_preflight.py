@@ -34,7 +34,7 @@ def test_newer_macro_file_refused(tmp_path):
         macros.load_macro(str(p))
 
 
-# ---- Venice #2 (Nov 4): only new markups, and who made the macro ---------
+# ---- review #2 (Nov 4): only new markups, and who made the macro ---------
 
 def test_redaction_and_text_edits_are_never_replayed():
     from app import macros

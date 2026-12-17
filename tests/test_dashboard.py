@@ -109,7 +109,7 @@ def _office_set(tmp_path):
                                   "location": "Testville, NC 99901",
                                   "owner": "Test Owner B",
                                   "bid_result": "Lost"}),
-        _project(tmp_path, "P6", {"building_type": "Test Retail",
+        _project(tmp_path, "XER", {"building_type": "Test Retail",
                                   "building_sf": "800",
                                   "bid_amount": "96000.01",
                                   "bid_date": "2026-02-01",
@@ -415,7 +415,7 @@ def test_filters(tmp_path):
     names = lambda f: sorted(j["name"] for j in db.build(data, f)["jobs"])
     assert names({"date_from": "2025-01-01", "date_to": "2025-12"}) == \
         ["P4", "Test job T-3"]
-    assert names({"type": "TEST RETAIL"}) == ["P6"]
+    assert names({"type": "TEST RETAIL"}) == ["XER"]
     assert names({"state": "NC"}) == ["P4", "P5"]
     assert names({"estimator": "Est Two"}) == ["Test job T-3"]
     opts = db.filter_options(data)

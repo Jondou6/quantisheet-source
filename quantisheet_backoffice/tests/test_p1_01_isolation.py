@@ -108,9 +108,10 @@ def test_1_4_provenance_no_foreign_names():
     assert hits == []
 
 
-def test_1_4_no_intuit_api_google_bni_or_xactimate():
-    banned = re.compile(r"intuit\.com|googleapis|google\.|gmail|BNi\b|"
-                        r"Xactimate|\.esx\b", re.I)
+def test_1_4_no_google_bni_or_claims_files():
+    """(No other program's name or address anywhere: tests/
+    test_no_rival_names.py checks that for the whole repository.)"""
+    banned = re.compile(r"googleapis|google\.|gmail|BNi\b|\.esx\b", re.I)
     hits = [os.path.relpath(p, PKG) for p in _files((".py",))
             if p != os.path.abspath(__file__) and
             banned.search(open(p, encoding="utf-8").read())]
@@ -140,4 +141,4 @@ def test_1_4_third_party_notices_only_installed_libs():
     for mod, dist in to_dist.items():
         if mod in imported:
             assert dist in names, mod
-    assert "Intuit" in text and "not affiliated" in text
+    assert "not affiliated" in text

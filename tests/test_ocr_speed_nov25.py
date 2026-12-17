@@ -5,7 +5,7 @@ import os
 
 import fitz
 
-from app import acrobat
+from app import pdfcore
 
 
 def _page_with_words():
@@ -28,7 +28,7 @@ def test_new_words_drops_only_words_on_typed_ones():
     # a word whose middle is just inside a typed box's 1 pt margin
     b = typed[0]
     ocr.append((fitz.Rect(b[2], b[1], b[2] + 1.0, b[3]), "EDGE"))
-    new = [t for _r, t in acrobat._new_words(p, ocr)]
+    new = [t for _r, t in pdfcore._new_words(p, ocr)]
     assert new == ["NEW", "CORNER"]
 
 
@@ -46,7 +46,7 @@ def test_new_words_matches_the_plain_check():
              if not any(h.contains(fitz.Point((r.x0 + r.x1) / 2,
                                               (r.y0 + r.y1) / 2))
                         for h in have)]
-    assert [r for r, _t in acrobat._new_words(p, ocr)] == plain
+    assert [r for r, _t in pdfcore._new_words(p, ocr)] == plain
 
 
 def test_tiles_go_to_tesseract_as_drawn(monkeypatch):
@@ -59,10 +59,10 @@ def test_tiles_go_to_tesseract_as_drawn(monkeypatch):
         seen.append(os.path.getsize(png) > 0 and png.endswith(".pgm") and
                     dpi == 96)
         return [(300, 300, 360, 330, "HELLO", 95.0)]
-    monkeypatch.setattr(acrobat, "_tess_tile", tess)
+    monkeypatch.setattr(pdfcore, "_tess_tile", tess)
     d = fitz.open()
     d.new_page(width=2592, height=1728)              # 36 x 24 in
-    words = acrobat.ocr_page_words(d[0], dpi=200, workers=3)
+    words = pdfcore.ocr_page_words(d[0], dpi=200, workers=3)
     assert seen and all(seen)
     assert len(words) == len(seen)                   # one per tile, kept once
     assert all(isinstance(r, fitz.Rect) and t == "HELLO" for r, t in words)
@@ -72,7 +72,7 @@ def test_ocr_workers_leave_a_core_free(monkeypatch):
     import os
     for cores, want in ((1, 1), (2, 1), (4, 3), (8, 7), (16, 8)):
         monkeypatch.setattr(os, "cpu_count", lambda c=cores: c)
-        assert acrobat.ocr_workers() == want
+        assert pdfcore.ocr_workers() == want
 
 
 def test_a_set_is_read_sheet_after_sheet_on_one_pool(monkeypatch, tmp_path):
@@ -95,13 +95,13 @@ def test_a_set_is_read_sheet_after_sheet_on_one_pool(monkeypatch, tmp_path):
     def tess(exe, img, language, tessdata, psm=11, dpi=None):
         calls.append(img)
         return [(300, 300, 420, 330, "MADEUP", 95.0)]
-    monkeypatch.setattr(acrobat, "_tess_tile", tess)
-    monkeypatch.setattr(acrobat, "is_photo", lambda page: False)
+    monkeypatch.setattr(pdfcore, "_tess_tile", tess)
+    monkeypatch.setattr(pdfcore, "is_photo", lambda page: False)
     d = fitz.open()
     for rot in (0, 90, 0):
         p = d.new_page(width=1224, height=792)          # 17 x 11 in
         p.set_rotation(rot)
-    assert acrobat.make_searchable(d, [0, 1, 2], vertical=True) == 3
+    assert pdfcore.make_searchable(d, [0, 1, 2], vertical=True) == 3
     assert [p.rotation for p in d] == [0, 90, 0]
     for p in d:
         assert "MADEUP" in p.get_text()
@@ -124,8 +124,8 @@ def test_auto_scale_reads_every_sheet_needing_ocr_at_once(monkeypatch):
         calls.append(list(pages))
         return {p: [(fitz.Rect(1350, 1100, 1600, 1114),
                      'SCALE: 1/4" = 1\'-0"')] for p in pages}
-    monkeypatch.setattr(acrobat, "ocr_pages_words", many)
-    monkeypatch.setattr(acrobat, "ocr_page_words",
+    monkeypatch.setattr(pdfcore, "ocr_pages_words", many)
+    monkeypatch.setattr(pdfcore, "ocr_page_words",
                         lambda *a, **k: (_ for _ in ()).throw(
                             AssertionError("one sheet at a time")))
     rows = autoscale.detect(d, use_ocr=True)

@@ -148,6 +148,8 @@ class ProjectStore:
                 self.data = json.load(f)
             if not isinstance(self.data, dict):
                 raise ValueError("not a JSON object")
+            from .. import extnames
+            extnames.migrate(self.data)     # pre-Dec 12 key names
         except FileNotFoundError:
             self.data = {}
         except ValueError:
@@ -222,9 +224,9 @@ class ProjectStore:
             # the whole write is under self.lock (an RLock that save(),
             # flush() and this share), so two flushes can't overlap; the
             # temp name is still unique to the call, belt and braces
-            # (Venice, Nov 9 - N11)
+            # (review, Nov 9 - N11)
             # a counter per store too: two stores for one folder in one
-            # thread don't share a lock (Venice, Nov 9 - P4-8)
+            # thread don't share a lock (review, Nov 9 - P4-8)
             self._seq = getattr(self, "_seq", 0) + 1
             # (the lock already covers threads within one store, so no
             # thread id - shorter, for paths near MAX_PATH; F5-13)
@@ -384,6 +386,13 @@ class ProjectStore:
                         "create" if old is None else "change")
             self.save()
         self._changed(coll)
+        try:                # Team Chat: the channels that asked for it
+            from .. import chatpost
+            if chatpost.active():
+                chatpost.on_record(self, coll, copy.deepcopy(old),
+                                   copy.deepcopy(rec))
+        except Exception:                                 # noqa: BLE001
+            log.debug("team chat", exc_info=True)
         return copy.deepcopy(rec)
 
     def delete(self, coll, rid):

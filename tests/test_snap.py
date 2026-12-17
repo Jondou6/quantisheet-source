@@ -132,7 +132,7 @@ def test_arrow_tip_beats_arrow_corners():
 
 
 def test_length_by_two_clicks(win):
-    """Click the start, click the end (as in Bluebeam) - no drag needed."""
+    """Click the start, click the end - no drag needed."""
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
     from app import annotate

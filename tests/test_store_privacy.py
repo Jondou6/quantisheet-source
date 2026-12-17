@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def test_privacy_page_names_every_outside_service():
     from app import legal
     html = legal.privacy_html()
-    for word in ("Dropbox", "DocuSign", "Outlook", "Open-Meteo", "USGS",
+    for word in ("Dropbox", "the signature service", "Outlook", "Open-Meteo", "USGS",
                  "Census", "FEMA", "Fish and Wildlife", "AIHost",
                  "OfflineMode", "DisableAI", "Deleting your data"):
         assert word in html, word

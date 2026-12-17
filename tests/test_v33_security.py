@@ -304,16 +304,16 @@ def dpapi(monkeypatch):
 
 
 def test_secret_roundtrip_is_not_plain(dpapi):
-    dpapi.set_secret("docusign_token", "tok-123")
-    raw = settings.get("docusign_token")
+    dpapi.set_secret("esignsvc_token", "tok-123")
+    raw = settings.get("esignsvc_token")
     assert raw.startswith("dpapi:") and "tok-123" not in raw
-    assert dpapi.get_secret("docusign_token") == "tok-123"
+    assert dpapi.get_secret("esignsvc_token") == "tok-123"
 
 
 def test_plain_secret_migrates_on_first_read(dpapi):
-    settings.set("docusign_token", "legacy")
-    assert dpapi.get_secret("docusign_token") == "legacy"
-    assert settings.get("docusign_token").startswith("dpapi:")
+    settings.set("esignsvc_token", "legacy")
+    assert dpapi.get_secret("esignsvc_token") == "legacy"
+    assert settings.get("esignsvc_token").startswith("dpapi:")
 
 
 def test_without_dpapi_falls_back_to_plain_with_warning(monkeypatch, caplog):
@@ -321,20 +321,20 @@ def test_without_dpapi_falls_back_to_plain_with_warning(monkeypatch, caplog):
     monkeypatch.setattr(secretstore, "_backend", lambda: None)
     secretstore._warned.clear()
     with caplog.at_level("WARNING"):
-        secretstore.set_secret("docusign_token", "plain")
-    assert settings.get("docusign_token") == "plain"
-    assert secretstore.get_secret("docusign_token") == "plain"
+        secretstore.set_secret("esignsvc_token", "plain")
+    assert settings.get("esignsvc_token") == "plain"
+    assert secretstore.get_secret("esignsvc_token") == "plain"
     assert "not encrypted" in caplog.text
 
 
-def test_docusign_uses_protected_token(dpapi):
-    from app import esign_docusign
-    settings.set("docusign_base", "https://demo.docusign.net/restapi")
-    settings.set("docusign_account", "a")
-    settings.set("docusign_token", "legacy-tok")
-    assert esign_docusign.configured()
-    assert esign_docusign._token() == "legacy-tok"
-    assert settings.get("docusign_token").startswith("dpapi:")
+def test_esignsvc_uses_protected_token(dpapi):
+    from app import esign_esignsvc, extnames
+    settings.set("esignsvc_base", extnames.ESIGN_SANDBOX)
+    settings.set("esignsvc_account", "a")
+    settings.set("esignsvc_token", "legacy-tok")
+    assert esign_esignsvc.configured()
+    assert esign_esignsvc._token() == "legacy-tok"
+    assert settings.get("esignsvc_token").startswith("dpapi:")
 
 
 def test_signing_key_encrypted_and_legacy_key_migrated(dpapi, tmp_path):

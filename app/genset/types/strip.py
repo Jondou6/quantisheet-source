@@ -1,7 +1,7 @@
 """Strip retail center: a one-story, multi-tenant mercantile building (M),
 4,000 - 60,000 SF.
 
-Rules (Claude, Oct 20 - for Jon to confirm; every default is an
+Rules (Oct 20 - for Jon to confirm; every default is an
 assumption and the set says so):
   * A row of tenant bays along the street, the storefronts on the south
     (parking) side and the service doors on the north. A typical bay is

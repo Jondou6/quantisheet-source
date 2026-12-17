@@ -33,7 +33,7 @@ The hash must match the one in `SHA256SUMS.txt`.
 ## Earlier (0.13.10)
 ### Master Schedule (sub updates)
 - **Module > Master Schedule (Sub Updates)** keeps the GC's master schedule current from the subcontractors' monthly updates.
-- Each sub gets an Excel update sheet listing only their own activities, with the neighbouring trades' activities shown locked for context. Subs can also send an MS Project XML or P6 XER file.
+- Each sub gets an Excel update sheet listing only their own activities, with the neighbouring trades' activities shown locked for context. Subs can also send an XML schedule or XER file.
 - Returned files are picked up from a watched folder, or added by hand. Each file is checked as a whole, and a file with any error is rejected with every reason listed. Nothing from a rejected file is applied.
 - Each update shows its impact before it's accepted: activities that finish later, any shift in the project finish and Substantial Completion, and new schedule problems. Updates that only report progress (percent complete, actual dates, notes) and move nothing later can be accepted automatically; everything else waits for review. Approved and auto-accepted updates can be reverted.
 - The baseline can be locked. While it is, Set Baseline is refused, and a new baseline is made with Re-baseline.

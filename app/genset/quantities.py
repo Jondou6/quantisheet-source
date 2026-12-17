@@ -162,7 +162,7 @@ def rows(plan):
         add(GROUPS[5], f"Garage slab ({g['cars']}-car)", _r(
             g["width"] * (g["depth"] + 2 * t)), "SF")
         # front, back and the outer side (2 x width + depth) - the house
-        # wall is the fourth (Venice review S1: was 2 x depth + width)
+        # wall is the fourth (review S1: was 2 x depth + width)
         add(GROUPS[5], "Garage walls (3 sides)", _r(
             2 * g["width"] + g["depth"]), "LF",
             f"{g['plate_height']:g} ft plate, overhead door openings "

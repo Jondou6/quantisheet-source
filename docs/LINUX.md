@@ -26,7 +26,8 @@ so far.
   App sets it with the desktop's own `xdg-mime`.
 - Not on Linux: the QuantiSheet Printer and sending through Outlook
   (both are Windows features; email drafts open in the mail program).
-- OCR needs Tesseract and PDF/A needs Ghostscript from the distro
+- OCR is built in (1.1.62). The distro's Tesseract is used instead when
+  it is installed, and PDF/A with embedded fonts needs Ghostscript
   (`sudo apt install tesseract-ocr ghostscript`); the .deb recommends
   them, so apt installs them along with it.
 - Saved passwords and AI keys go in the desktop's keyring (GNOME
@@ -41,6 +42,7 @@ On Linux, or in Ubuntu under WSL on the Windows PC:
     python3.12 -m venv .venv && . .venv/bin/activate
     pip install -r requirements.txt "pyinstaller>=6.3,<7"
     python tools/install_modulor.py
+    python tools/fetch_voice.py        # Lily, Read Aloud's voice (92 MB, once)
     python tools/build_linux.py --runtime /path/to/runtime-x86_64
 
 Build from a clean checkout of the public source (no `app/onboard.py`).

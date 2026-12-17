@@ -248,10 +248,10 @@ class BulkDialog(QDialog):
             if not d.win.save_file():
                 return
         provider = d.provider.currentData()
-        if provider == "docusign":
-            from . import esign_docusign as ds
-            from .esign_ui import docusign_settings
-            if not ds.configured() and not docusign_settings(self):
+        if provider == "esignsvc":
+            from . import esign_esignsvc as ds
+            from .esign_ui import esignsvc_settings
+            if not ds.configured() and not esignsvc_settings(self):
                 return
         if QMessageBox.question(
                 self, "Bulk Send", f"Send \"{d.title.text().strip()}\" to "

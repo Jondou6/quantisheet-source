@@ -113,12 +113,18 @@ class LevelBoard(QDialog):
                 self.table.setItem(r, c, QTableWidgetItem(v))
             for k, n in enumerate(names):
                 cell = row["cells"][n]
-                a = cell["amount"]
-                t = ("" if a is None else f"${_c2(a):,.2f}") + \
-                    (" (plug)" if cell["plugged"] and a is not None else
-                     " NO PLUG" if cell["plugged"] else "")
+                a = cell.get("amount")
+                if cell.get("none"):
+                    t = ""
+                elif cell.get("lump"):
+                    t = "in lump sum"
+                else:
+                    t = ("" if a is None else f"${_c2(a):,.2f}") + \
+                        (" (plug)" if cell.get("plugged") and a is not None
+                         else " NO PLUG" if cell.get("plugged") else "")
                 it = QTableWidgetItem(t)
-                it.setBackground(COLORS[cell["status"]])
+                if cell.get("status") in COLORS:
+                    it.setBackground(COLORS[cell["status"]])
                 it.setData(Qt.UserRole, (n, row["id"]))
                 self.table.setItem(r, len(FIXED) + k, it)
         parts = [f"<b>{b['name']}</b>: ${_c2(b['total']):,.2f} "

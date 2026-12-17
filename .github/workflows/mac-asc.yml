@@ -7,7 +7,7 @@
 name: Mac App Store Connect status
 on:
   push:
-    branches: [claude/project-thread-b50zs8]
+    branches: [mac-appstore]
     paths: [".github/asc/mac_*.py", ".github/asc/mac_*.json", ".github/workflows/mac-asc.yml"]
   workflow_dispatch:
     inputs:

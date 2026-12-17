@@ -285,8 +285,9 @@ def test_sign_in_keeps_only_the_refresh_token(cfg):
                  "name": "Pat Morgan", "email": "pat@example.com"}
     assert "client_secret" not in fake.forms[0]
     assert fake.forms[0]["code_verifier"] == "verifier"
-    raw = open(cd._token_path("microsoft"), "rb").read().decode()
-    assert "AT-" not in raw
+    # raw bytes: on Windows the file is DPAPI-encrypted, not text
+    raw = open(cd._token_path("microsoft"), "rb").read()
+    assert b"AT-" not in raw
     if os.name != "nt":
         assert oct(os.stat(cd._token_path("microsoft")).st_mode)[-3:] == "600"
     # another client ID: the old sign-in is not used

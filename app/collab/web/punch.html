@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Punch list</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--text:#16181d;--muted:#5f6470;--line:#e2e4e9;--accent:#b3261e;--ok:#12865a;--bad:#d92d20}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1c1f;--card:#232428;--text:#e8e9ec;--muted:#9a9da6;--line:#3a3c43;--accent:#f2665c;--ok:#3fb27f;--bad:#f05252}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:760px;margin:0 auto;padding:18px 14px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+h1{font-size:22px;margin:0 0 4px}.muted{color:var(--muted)}
+.item h2{font-size:18px;margin:0 0 6px}.tag{display:inline-block;border:1px solid currentColor;border-radius:10px;padding:0 8px;font-size:12px;font-weight:600;margin-left:6px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--muted);margin:4px 0 8px}
+img.plan{width:100%;border:1px solid var(--line);border-radius:10px;display:block;margin:6px 0;min-height:60px}
+.photos{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.photos img{width:31%;min-width:96px;border-radius:8px;border:1px solid var(--line)}
+audio{width:100%;margin:4px 0}.vt{font-size:14px;color:var(--muted);margin:0 0 6px}
+.done{display:flex;gap:10px;align-items:center;font-weight:600;margin-top:10px;font-size:17px}.done input{width:26px;height:26px}
+textarea{width:100%;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px;min-height:64px;margin-top:8px}
+.btn{border:1px solid var(--line);border-radius:10px;padding:10px 14px;font:600 15px inherit;background:var(--card);color:var(--text);cursor:pointer;margin:8px 8px 0 0;min-height:44px}
+.btn.main{background:var(--accent);border-color:var(--accent);color:#fff}
+.mine{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mine img{width:84px;height:84px;object-fit:cover;border-radius:8px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.sent{font-size:14px;margin-top:6px}
+</style>
+</head>
+<body><main id="main"><div class="card">Loading…</div></main>
+<script>
+"use strict";
+// A sub's punch list on the GC's own relay (Dec 12): no account - the link
+// is the key. Opening it, looking at each item and each answer are noted
+// for the GC (read receipts); answers go straight back to the GC's
+// QuantiSheet. Nothing here is sent anywhere but this relay.
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const token = new URLSearchParams(location.search).get("t") || "";
+let ws, nextId = 1, waiting = {}, info = null;
+const pending = {};            // item id -> photos (data URLs) not sent yet
+function wsUrl(){
+  if (location.port === "8766") return `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:8765`;
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/`;
+}
+function call(op, args){
+  return new Promise((ok, bad) => {
+    const go = () => { const id = nextId++; waiting[id] = {ok, bad}; ws.send(JSON.stringify({id, op, args})); };
+    if (ws && ws.readyState === 1) return go();
+    ws = new WebSocket(wsUrl());
+    ws.onopen = () => ws.send(JSON.stringify({type:"api", client_id:"punch"}));
+    ws.onmessage = ev => { const m = JSON.parse(ev.data);
+      if (m.type === "api_ready") return go();
+      if (m.type === "api_reply" && waiting[m.id]) { const w = waiting[m.id]; delete waiting[m.id]; m.ok ? w.ok(m.result) : w.bad(new Error(m.error)); } };
+    ws.onerror = () => bad(new Error("Can't reach the server - try again shortly."));
+  });
+}
+const media = sha => `/hub/pk/${encodeURIComponent(token)}/${sha}`;
+function shrink(file){ return new Promise((ok, bad) => {
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.8)); };
+  img.onerror = () => { URL.revokeObjectURL(url); bad(new Error("That picture couldn't be read.")); };
+  img.src = url; }); }
+function itemHtml(it){
+  const r = (info.responses || {})[it.id] || null;
+  const facts = [it.sheet, it.location, it.trade, it.due ? "due " + it.due : "", it.priority && it.priority !== "normal" ? it.priority : ""].filter(Boolean);
+  return `<div class="card item" data-id="${esc(it.id)}">
+   <h2>${esc(it.id)} · ${esc(it.description)}<span class="tag">${esc(it.status)}</span></h2>
+   <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
+   ${it.plan ? `<img class="plan" alt="Where it is on the plan" src="${media(it.plan)}">` : ""}
+   ${(it.photos || []).length ? `<div class="photos">${it.photos.map(s => `<img alt="" loading="lazy" src="${media(s)}">`).join("")}</div>` : ""}
+   ${(it.voice || []).map(v => `<audio controls preload="none" src="${media(v.sha)}"></audio>${v.text ? `<p class="vt">${esc(v.text)}</p>` : ""}`).join("")}
+   <label class="done"><input type="checkbox" class="donebox" ${r && r.done ? "checked" : ""}> Done - ready for the GC to check</label>
+   <textarea placeholder="Note for the GC (what you did, or why it isn't done yet)">${esc(r ? r.note : "")}</textarea>
+   <div class="mine">${(r ? r.photos || [] : []).map(s => `<img alt="" src="${media(s)}">`).join("")}</div>
+   <button type="button" class="btn addph">Add a photo of the fix</button><input type="file" accept="image/*" capture="environment" multiple hidden>
+   <button type="button" class="btn main send">Send this answer</button>
+   <div class="sent">${r ? `<span class="ok">Sent ${esc(new Date(r.at).toLocaleString())}</span>` : ""}</div>
+  </div>`;
+}
+function render(){
+  const n = info.items.length;
+  $("#main").innerHTML = `<div class="card"><div class="muted">${esc(info.project)}</div>
+    <h1>Punch list for ${esc(info.sub || "you")}</h1>
+    <div class="muted">${n} item${n === 1 ? "" : "s"} from ${esc(info.gc || "the general contractor")}${info.gc_email ? " · " + esc(info.gc_email) : ""}</div>
+    <p>Tick each item when it's fixed, add a note or a photo of the fix, and tap <b>Send this answer</b>. No account is needed. The GC sees when you open this page and look at each item.</p></div>
+    ${info.items.map(itemHtml).join("")}`;
+  document.querySelectorAll(".item").forEach(box => {
+    const id = box.dataset.id, inp = box.querySelector("input[type=file]");
+    box.querySelector(".addph").onclick = () => inp.click();
+    inp.onchange = async () => {
+      pending[id] = pending[id] || [];
+      const from = pending[id].length;
+      for (const f of inp.files) {
+        if (pending[id].length >= 6) break;
+        try { pending[id].push(await shrink(f)); } catch (e) { box.querySelector(".sent").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+      }
+      inp.value = "";
+      box.querySelector(".mine").insertAdjacentHTML("beforeend", pending[id].slice(from).map(u => `<img alt="" src="${u}">`).join(""));
+    };
+    box.querySelector(".send").onclick = async (ev) => {
+      const b = ev.currentTarget; b.disabled = true; b.textContent = "Sending…";
+      try {
+        const r = await call("pk.respond", {token, item: id, done: box.querySelector(".donebox").checked,
+          note: box.querySelector("textarea").value, photos: (pending[id] || []).map(u => u.split(",")[1])});
+        info.responses = info.responses || {}; info.responses[id] = r; pending[id] = [];
+        box.querySelector(".sent").innerHTML = `<span class="ok">Sent ${esc(new Date(r.at).toLocaleString())}. Thank you.</span>`;
+      } catch (e) { box.querySelector(".sent").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+      b.disabled = false; b.textContent = "Send this answer";
+    };
+  });
+  // an item counts as looked at once half of it has been on screen
+  if ("IntersectionObserver" in window) {
+    const seen = new Set();
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      const id = e.target.dataset.id;
+      if (e.isIntersecting && !seen.has(id)) { seen.add(id); call("pk.seen", {token, item: id}).catch(() => seen.delete(id)); }
+    }), {threshold: 0.5});
+    document.querySelectorAll(".item").forEach(el => io.observe(el));
+  }
+}
+(async () => {
+  try { info = await call("pk.open", {token}); render(); }
+  catch (e) { $("#main").innerHTML = `<div class="card"><h1>Punch list</h1><p class="bad">${esc(e.message)}</p></div>`; }
+})();
+</script>
+</body>
+</html>

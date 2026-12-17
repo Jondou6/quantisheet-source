@@ -16,7 +16,7 @@ Computed, never stored. Same definitions as QuantiSheet's Cost Summary:
   variance       = revised - (actual + cost to complete)
 Back Office never writes actuals back into QuantiSheet (decision 4 = A).
 
-A published Job Cost Report (r111.sagejc) overlays its own codes: original
+A published Job Cost Report (r111.jcreport) overlays its own codes: original
 estimate, total estimate, total committed and JTD cost replace the books
 figures for those codes only, and overrun is set from the report. Codes
 the report does not mention are unchanged. Nothing is written back into
@@ -192,8 +192,8 @@ def job_cost(office, job_id, date_from=None, date_to=None, category=None,
         r["sources"].append({"type": f"{ln['kind']}_charge", "id": ln["id"],
                              "date": ln["date"], "who": ln["payee"],
                              "amount": amt})
-    sage = _sage_published(office, job_id)
-    for code, s in sage.items():
+    jobcost = _jobcost_published(office, job_id)
+    for code, s in jobcost.items():
         row(code, s.get("description") or "", "")
     out = []
     for r in sorted(rows.values(), key=lambda r: r["code"]):
@@ -207,7 +207,7 @@ def job_cost(office, job_id, date_from=None, date_to=None, category=None,
         r["forecast"] = r["actual"] + etc
         r["variance"] = r["revised"] - r["forecast"]
         r["labor_estimated"] = r.pop("labor_est", 0) > 0
-        s = sage.get(r["code"])
+        s = jobcost.get(r["code"])
         if s:
             # Books figures stay on the row (books_*) so unpublish, or a
             # later read with the report withdrawn, is not the only copy.
@@ -227,7 +227,7 @@ def job_cost(office, job_id, date_from=None, date_to=None, category=None,
             r["variance"] = s["variance"]
             r["overrun"] = bool(s["overrun"])
             r["actual_from_report"] = True
-            r["sources"].append({"type": "sage_jtd", "id": s["import_id"],
+            r["sources"].append({"type": "jobcost_jtd", "id": s["import_id"],
                                  "date": s.get("imported_on") or "",
                                  "doc": s.get("source_name") or "",
                                  "amount": s["jtd"]})
@@ -235,8 +235,8 @@ def job_cost(office, job_id, date_from=None, date_to=None, category=None,
     return out
 
 
-def _sage_published(office, job_id) -> dict:
-    from .r111.sagejc import published_map
+def _jobcost_published(office, job_id) -> dict:
+    from .r111.jcreport import published_map
     return published_map(office, job_id)
 
 

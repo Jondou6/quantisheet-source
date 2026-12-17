@@ -1,6 +1,6 @@
 """An attached garage beside the house (0.12.19).
 
-Rules (Claude, Oct 19 - for Jon to confirm, see docs/GENSET_NOTES.md):
+Rules (Oct 19 - for Jon to confirm, see docs/GENSET_NOTES.md):
   * Houses only. "garage" in the brief gives a 2-car garage; "1-car",
     "2 car", "three-car" set the size: 12, 22 or 32 ft wide (wall
     centrelines) by 22 ft deep, flush with the front of the house.
@@ -36,7 +36,7 @@ _GAR = re.compile(r"\b(?:(one|single|two|double|three|triple|[123])"
                   r"[\s-]*(?:car|bay|stall)s?\b[\s-]*)?(?:attached\s+)?"
                   r"garage\b", re.I)
 # "no garage", "detached garage", "existing garage", "garage later" - none
-# is a garage to attach (Fable review N7)
+# is a garage to attach (review N7)
 _NO = re.compile(r"\b(?:no|without)\s+(?:an?\s+)?(?:attached\s+)?garage\b|"
                  r"\b(?:detached|separate|existing|future|freestanding)\s+"
                  r"(?:(?:one|two|three|[123])[\s-]*car\s+)?garage\b|"
@@ -125,7 +125,7 @@ def _dark(plan, beds=False, all_levels=None):
 
 def depth(plan):
     """22 ft, or the house's depth when it is 20-22 ft (the garage never
-    runs past the back of the house - Fable review M6)."""
+    runs past the back of the house - review M6)."""
     return min(DEPTH, float(plan["footprint"]["depth"]))
 
 
@@ -204,7 +204,7 @@ def _add(plan, cars, warnings, only_side):
         if not any(o.get("from_room") == "EXT" and o["kind"] == "door"
                    and o is not moved for o in kept
                    if o["wall"] != "W1"):
-            # say so plainly (Venice review M9: the deck warning blamed
+            # say so plainly (review M9: the deck warning blamed
             # the deck)
             warnings.append("The garage covers the back door's wall: that "
                             "door now opens into the garage, so the house "
@@ -212,7 +212,7 @@ def _add(plan, cars, warnings, only_side):
     else:
         occ = [(o["wall"], o["along"] - o["width"] / 2,
                 o["along"] + o["width"] / 2) for o in kept]
-        # never into the side of the stair (Venice review S6: a side-hall
+        # never into the side of the stair (review S6: a side-hall
         # house has its stair against this very wall)
         st = (plan["rooms"][0].get("stair") or {}).get("rect")
         if st and ((side == "W" and st[0] <= t + 0.01) or
@@ -332,7 +332,7 @@ def _relight(plan, covered_wall, span, lost=()):
 
 def _clear_upper(plan, wall, span):
     """Second-floor windows the garage roof would run into come out (and
-    go back on the room's other outside walls) - Fable review M5. The
+    go back on the room's other outside walls) - review M5. The
     roof slopes from the plate up to the ridge at mid-depth; a sill must
     clear it by ROOF_CLEAR."""
     up = plan.get("upper")

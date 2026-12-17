@@ -161,3 +161,13 @@ def test_help_video_tutorials(win):
     assert opened == ["https://www.youtube.com/@QuantiSheet"]
     names = [a.text() for a in win._help_menu.actions()]
     assert "Video Tutorials" in names
+
+
+def test_help_online_help_center(win):
+    """Help > Online Help Center opens quantisheet.com/help/ (Dec 16)."""
+    opened = []
+    assert win.online_help_center(open_url=opened.append) == \
+        "https://quantisheet.com/help/"
+    assert opened == ["https://quantisheet.com/help/"]
+    names = [a.text() for a in win._help_menu.actions()]
+    assert "Online Help Center" in names

@@ -106,7 +106,7 @@ class WorkOrderWindow(uiutil.Desk):
                      ("Use book time and parts", self.book_clicked),
                      ("Print work order", self.print_clicked),
                      ("Close and invoice", self.close_clicked))
-        # 1.2 (Nov 5): invoices go to Back Office by default; Sage or hh2
+        # 1.2 (Nov 5): invoices go to Back Office by default; Job Cost or payroll upload
         # for clients who use them (invoice_route.py)
         from . import invoice_route
         route_row = QHBoxLayout()
@@ -416,8 +416,8 @@ class WorkOrderWindow(uiutil.Desk):
         from PySide6.QtWidgets import QMessageBox
         from . import invoice_route
         r = self.route.currentData() or invoice_route.route()
-        if r == "sage":
-            return self.sage_clicked(path=target, ask=ask)
+        if r == "jobcost":
+            return self.jobcost_clicked(path=target, ask=ask)
         pv = invoice_route.preview(self.store, r)
         text = (f"{pv['invoices']} invoice(s), total "
                 f"{dmoney.fmt(pv['total'])}, to "
@@ -434,9 +434,9 @@ class WorkOrderWindow(uiutil.Desk):
                 QMessageBox.Yes
         if not ask(text):
             return None
-        if r == "hh2" and target is None:
+        if r == "payroll" and target is None:
             target = QFileDialog.getExistingDirectory(
-                self, "Folder for hh2 upload", files.path_for(""))
+                self, "Folder for payroll upload upload", files.path_for(""))
             if not target:
                 return None
         try:
@@ -450,8 +450,8 @@ class WorkOrderWindow(uiutil.Desk):
                              " Post them there: Billing > Bring In "
                              "QuantiSheet Service Invoices.")
         else:
-            self.msg.setText(f"hh2 folder: {out['folder']} - upload the "
-                             "invoice PDFs in hh2 (AP > Document Flow > "
+            self.msg.setText(f"payroll upload folder: {out['folder']} - upload the "
+                             "invoice PDFs in payroll upload (AP > Document Flow > "
                              "Document Acceptance). Manifest and reverse "
                              "file are in the folder.")
         return out
@@ -612,38 +612,38 @@ class WorkOrderWindow(uiutil.Desk):
             self.msg.setText(f"Saved {out} - fill it in (fillable PDF).")
         return out
 
-    def sage_clicked(self, _checked=False, path=None, ask=None):
-        """Every invoice not yet sent, to a CSV for Sage's AR import,
-        after a preview (sage_ar.py). A reverse file is written too."""
+    def jobcost_clicked(self, _checked=False, path=None, ask=None):
+        """Every invoice not yet sent, to a CSV for the job cost program's AR import,
+        after a preview (acct_ar.py). A reverse file is written too."""
         from PySide6.QtWidgets import QMessageBox
-        from . import sage_ar
-        rws, held = sage_ar.rows(self.store)
-        pv = sage_ar.preview(rws, held)
+        from . import acct_ar
+        rws, held = acct_ar.rows(self.store)
+        pv = acct_ar.preview(rws, held)
         text = (f"{pv['invoices']} invoice(s), {pv['lines']} line(s), "
                 f"total {dmoney.fmt(pv['total'])}.")
         if held:
             text += "\nHeld back: " + "; ".join(f"{n}: {w}"
                                                  for n, w in held[:6])
         if not rws:
-            self.msg.setText("Nothing new to send to Sage. " + text)
+            self.msg.setText("Nothing new to send to Job Cost. " + text)
             return None
         if ask is None:
             ask = lambda t: QMessageBox.question(          # noqa: E731
-                self, "Send to Sage", t + "\n\nWrite the Sage file?") == \
+                self, "Send to Job Cost", t + "\n\nWrite the Job Cost file?") == \
                 QMessageBox.Yes
         if not ask(text):
             return None
         if path is None:
             path, _ = QFileDialog.getSaveFileName(
-                self, "Sage invoice file", files.path_for(
-                    "Service invoices for Sage.csv"), "CSV (*.csv)")
+                self, "Job Cost invoice file", files.path_for(
+                    "Service invoices for Job Cost.csv"), "CSV (*.csv)")
             if not path:
                 return None
-        out = self.guard(lambda: sage_ar.export(self.store, path))
+        out = self.guard(lambda: acct_ar.export(self.store, path))
         if not out:
             return None
         workorder.save(self.store, self.path)
-        self.msg.setText(f"Sage file: {out['file']} ({text}) - and a reverse "
+        self.msg.setText(f"Job Cost file: {out['file']} ({text}) - and a reverse "
                          f"file to back it out: {out['reverse']}")
         return out
 

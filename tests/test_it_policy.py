@@ -51,7 +51,7 @@ def test_registry_wins_over_the_file(it, monkeypatch):
 
 def test_offline_mode_blocks_every_internet_feature(it):
     it(OfflineMode="true")
-    for cat in ("aerial", "weather", "rates", "docusign"):
+    for cat in ("aerial", "weather", "rates", "esignsvc"):
         with pytest.raises(policy.Blocked, match="IT department"):
             policy.check(cat, "https://example.gov/x")
     assert policy.allowed("ai")             # local AI is separate
@@ -72,7 +72,7 @@ def test_ai_off_and_another_host(it):
     from app.genset import brief
     it(DisableAI=1)
     with pytest.raises(review.AIError, match="IT department"):
-        review._ollama("hi")
+        review._localrt("hi")
     assert brief.ai_up() is False
     it(AIHost="http://ai-server:11434")
     assert review._allowed_host("http://localhost:11434") == \
@@ -103,19 +103,17 @@ def _gpo(monkeypatch, **kw):
 
 
 def test_it_skips_the_prompts(it, monkeypatch):
-    pytest.importorskip("app.onboard", reason="sign-in gate is not in the public source")
-    from app import onboard
+    onboard = pytest.importorskip("app.onboard")   # private, not in git
     assert not onboard.signed_in()
     _gpo(monkeypatch, SkipEmailSignIn=1, AcceptAgreement=1)
     assert onboard.signed_in()
 
 
 def test_policy_json_cannot_unlock_prompts(it, monkeypatch):
-    """Fable review S1: a user could write policy.json where IT hasn't
+    """review S1: a user could write policy.json where IT hasn't
     made the folder - it may not turn off the sign-in, the agreement or
     supply the license."""
-    pytest.importorskip("app.onboard", reason="sign-in gate is not in the public source")
-    from app import onboard
+    onboard = pytest.importorskip("app.onboard")   # private, not in git
     it(SkipEmailSignIn=1, AcceptAgreement=1, LicenseKey="X" * 20,
        DisableAI=1)
     assert not onboard.signed_in()
@@ -154,7 +152,7 @@ def test_support_bundle_has_no_secrets(tmp_path, monkeypatch, it):
         "INFO signed in as someone.person@example.com\nINFO ok\n")
     import app.main as main_mod
     monkeypatch.setattr(main_mod, "log_folder", lambda: str(log_dir))
-    settings.set("docusign_token", "tok-123-very-private")
+    settings.set("esignsvc_token", "tok-123-very-private")
     out = diagnostics.bundle(str(tmp_path / "b.zip"))
     with zipfile.ZipFile(out) as z:
         names = z.namelist()
@@ -168,7 +166,7 @@ def test_support_bundle_has_no_secrets(tmp_path, monkeypatch, it):
     assert "SECRET-SECRET" not in everything
     assert rep["policy"]["DisableAI"] is True
     assert "windows" in rep and "version" in rep
-    assert any("docusign_token (value withheld)" == s
+    assert any("esignsvc_token (value withheld)" == s
                for s in rep["settings"])
 
 
@@ -293,7 +291,7 @@ def test_server_installer_matches_the_docs():
 
 
 def test_public_build_fails_closed(tmp_path, monkeypatch):
-    """Fable review M2 / Venice review S4: an installed copy is a tester
+    """review M2 / review S4: an installed copy is a tester
     build only with the sealed contact list AND the build PC's signature on
     "tester" + this version. Adding an (empty) contacts.sealed and deleting
     build.json leaves it a public build that needs a key."""
@@ -339,7 +337,7 @@ def test_cli_version(capsys):
 
 
 def test_it_relay_address_is_trusted(it, monkeypatch):
-    """Fable review M3: the plain ws:// relay IT set up is used without
+    """review M3: the plain ws:// relay IT set up is used without
     each user ticking the in-house box; any other plain address isn't."""
     from app.collab import client
     it(RelayURL="ws://quantisheet-relay:8765")
@@ -357,7 +355,7 @@ def test_cli_version_to_a_file(tmp_path):
 
 def test_support_bundle_scrubs_keys_tokens_users_and_shares(tmp_path,
                                                             monkeypatch, it):
-    """Venice review S5: secrets that reach a log line, the Windows user
+    """review S5: secrets that reach a log line, the Windows user
     name and \\\\server\\share paths stay out of the support zip."""
     from app import diagnostics, settings
     _gpo(monkeypatch, LicenseKey="PDFS-ABCDEF-1234567890-ZYXW",
@@ -369,10 +367,10 @@ def test_support_bundle_scrubs_keys_tokens_users_and_shares(tmp_path,
         "INFO key PDFS-ABCDEF-1234567890-ZYXW accepted\n"
         "INFO relay token tok_relay_998877665544\n"
         "INFO opened \\\\fileserver\\jobs\\x.pdf as jsmithers\n"
-        "INFO docusign tok-123-very-private\n")
+        "INFO esignsvc tok-123-very-private\n")
     import app.main as main_mod
     monkeypatch.setattr(main_mod, "log_folder", lambda: str(log_dir))
-    settings.set("docusign_token", "tok-123-very-private")
+    settings.set("esignsvc_token", "tok-123-very-private")
     out = diagnostics.bundle(str(tmp_path / "b.zip"))
     with zipfile.ZipFile(out) as z:
         everything = b"".join(z.read(n) for n in z.namelist()).decode(

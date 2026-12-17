@@ -16,7 +16,7 @@
    },
    {
     "_coll": "activity",
-    "_ext": "msp:2",
+    "_ext": "xmlsched:2",
     "_n": 2,
     "_no": "A0002",
     "_rev": 0,
@@ -35,7 +35,7 @@
    },
    {
     "_coll": "activity",
-    "_ext": "msp:3",
+    "_ext": "xmlsched:3",
     "_n": 3,
     "_no": "A0003",
     "_rev": 0,
@@ -57,7 +57,7 @@
    },
    {
     "_coll": "activity",
-    "_ext": "msp:4",
+    "_ext": "xmlsched:4",
     "_n": 4,
     "_no": "A0004",
     "_rev": 0,
@@ -79,7 +79,7 @@
    },
    {
     "_coll": "activity",
-    "_ext": "p6:500",
+    "_ext": "xer:500",
     "_n": 5,
     "_no": "A0005",
     "_rev": 0,
@@ -96,7 +96,7 @@
    },
    {
     "_coll": "activity",
-    "_ext": "p6:501",
+    "_ext": "xer:501",
     "_n": 6,
     "_no": "A0006",
     "_rev": 0,
@@ -119,7 +119,7 @@
    },
    {
     "_coll": "activity",
-    "_ext": "p6:502",
+    "_ext": "xer:502",
     "_n": 7,
     "_no": "A0007",
     "_rev": 0,

@@ -126,6 +126,17 @@ class ThumbList(QListWidget):
         self._quiet = False
         self.set_current(current)
 
+    def _name(self, i):
+        """The sheet number under the thumbnail, beside the page number
+        (Dec 16, a buyer's test: thumbnails had no sheet names)."""
+        try:
+            from .overlay import sheet_number
+            name = sheet_number(self.doc[i])
+        except Exception:                                 # noqa: BLE001
+            name = ""
+        if name and i < self.count():
+            self.item(i).setText(f"{i + 1}  {name}")
+
     def _visible_rows(self):
         vp = self.viewport().rect()
         # probe down the middle: the thumbnails are centred, and a point
@@ -195,12 +206,13 @@ class ThumbList(QListWidget):
             # no drawing process, or the sheet changed since it was saved
             self._here.discard(i)
             self.item(i).setIcon(QIcon(page_pixmap(self.doc[i], THUMB_W)))
+            self._name(i)
             break
         self._timer.start(10 if len(want) > 1 else 40)
 
     # Dec 5: thumbnails come from the drawing process. Drawn here, the 7 or
     # so that scroll into view after each jump kept the window busy for
-    # ~300 ms on a 1,000-sheet set (Revu's whole jump is ~210 ms)
+    # ~300 ms on a 1,000-sheet set
     IN_FLIGHT = 2
 
     def _ask_process(self, i):
@@ -257,6 +269,7 @@ class ThumbList(QListWidget):
                          QImage.Format_RGB888).copy()
             if i < self.count():
                 self.item(i).setIcon(QIcon(QPixmap.fromImage(img)))
+                self._name(i)
         except Exception:                                 # noqa: BLE001
             self._here.add(i)
             if i not in self._pending:
@@ -814,8 +827,8 @@ class SearchBar(QWidget):
 
     def _start_in_processes(self, term, case):
         """Dec 5: the drawing processes search the file on disk together
-        (Revu: 4.8 s for one word on 1,000 sheets; the window alone took
-        5.7 s and more, a slice at a time). Sheets changed since the
+        (the window alone took 5.7 s and more for one word
+        on 1,000 sheets, a slice at a time). Sheets changed since the
         last save are searched here."""
         if not self.path or self.doc is None:
             return False

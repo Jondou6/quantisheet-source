@@ -333,6 +333,8 @@ class CollabDialog(QDialog):
         self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        if hasattr(session, "locks"):
+            self._build_team(layout, session)
         self._refresh_status()
         from PySide6.QtCore import QTimer
         self._timer = QTimer(self)
@@ -358,7 +360,93 @@ class CollabDialog(QDialog):
         b.addWidget(close)
         layout.addLayout(b)
 
+    # ---- who is measuring what (Dec 12, multi-estimator takeoff) ---------
+    def _build_team(self, layout, session):
+        from PySide6.QtWidgets import QListWidget
+        line = QFrame()
+        line.setFrameShape(QFrame.HLine)
+        layout.addWidget(line)
+        layout.addWidget(QLabel("<b>Who's measuring what</b>"))
+        self.team = QListWidget()
+        self.team.setMinimumHeight(110)
+        layout.addWidget(self.team)
+        r = QHBoxLayout()
+        self.trade = QLineEdit(getattr(session, "trade", "") or "")
+        self.trade.setPlaceholderText("Trade (e.g. Drywall) - blank for "
+                                      "the whole sheet")
+        r.addWidget(self.trade, 1)
+        claim = QPushButton("Claim This Sheet")
+        claim.setToolTip("Tell everyone you're measuring this trade on the "
+                         "sheet you're on. Anyone about to measure the same "
+                         "trade there is warned.")
+        claim.clicked.connect(self._claim)
+        r.addWidget(claim)
+        rel = QPushButton("Release My Sheets")
+        rel.clicked.connect(lambda: (session.release_sheets(),
+                                     self._refresh_team()))
+        r.addWidget(rel)
+        layout.addLayout(r)
+        self.claim_err = QLabel()
+        self.claim_err.setWordWrap(True)
+        self.claim_err.setStyleSheet("color: #c05000;")
+        layout.addWidget(self.claim_err)
+        tip = QLabel("A markup someone has selected is locked for everyone "
+                     "else (orange dashed outline with their name) until "
+                     "they click off it.")
+        tip.setWordWrap(True)
+        tip.setStyleSheet("color: gray;")
+        layout.addWidget(tip)
+        self.resize(520, 520)
+
+    def _sheet_label(self, page):
+        doc = getattr(self.view, "doc", None)
+        try:
+            lab = doc[page].get_label() if doc is not None else ""
+        except Exception:                                 # noqa: BLE001
+            lab = ""
+        return lab or f"page {page + 1}"
+
+    def _claim(self):
+        session = getattr(self.view, "session", None)
+        if session is None:
+            return
+        page = getattr(self.view, "page", 0) or 0
+        other = session.claim_sheet(page, self.trade.text())
+        from .collab import locks
+        self.claim_err.setText(
+            "" if other is None else
+            "Already claimed: " + locks.claim_text(other, self._sheet_label))
+        self._refresh_team()
+
+    def _refresh_team(self):
+        session = getattr(self.view, "session", None)
+        team = getattr(self, "team", None)
+        if session is None or team is None or not hasattr(session, "locks"):
+            return
+        from .collab import locks
+        rows = []
+        for r in session.locks.roster():
+            where = (f"on {self._sheet_label(r['page'])}"
+                     if r["page"] is not None else "")
+            bits = [r["name"]]
+            if where:
+                bits.append(where)
+            if r["claims"]:
+                bits.append("claimed: " + "; ".join(
+                    locks.claim_text(e, self._sheet_label).split(" - ", 1)[1]
+                    for e in r["claims"]))
+            if r["markups"]:
+                bits.append(f"editing {r['markups']} markup(s)")
+            rows.append(" - ".join(bits))
+        try:
+            if [team.item(i).text() for i in range(team.count())] != rows:
+                team.clear()
+                team.addItems(rows)
+        except RuntimeError:          # the list is gone (page rebuilt)
+            pass
+
     def _refresh_status(self):
+        self._refresh_team()
         session = getattr(self.view, "session", None)
         if session is None or not hasattr(self, "status"):
             return

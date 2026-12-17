@@ -21,6 +21,8 @@ import re
 
 import fitz
 
+from .dmoney import c2 as _c2
+
 log = logging.getLogger(__name__)
 
 OLD_COLOR = (0.86, 0.12, 0.12)
@@ -78,12 +80,41 @@ def pair_pages(old, new, by_number=True):
 
 # ---- alignment ---------------------------------------------------------------------
 
+def _whiteouts(page):
+    """Rects of the page's white-out boxes: markups, so not drawn for a
+    comparison, but they hide the drawing under them - a wall whited out
+    is a wall taken away (Dec 16, a buyer's Linux test found 0 changes)."""
+    out = []
+    try:
+        for a in page.annots() or []:
+            if a.type[0] != fitz.PDF_ANNOT_SQUARE:
+                continue
+            subj = (a.info or {}).get("subject", "")
+            fill = (a.colors or {}).get("fill") or ()
+            if subj == "White-out" or (
+                    len(fill) == 3 and min(fill) >= 0.99 and
+                    (a.border or {}).get("width", 1) == 0):
+                out.append(fitz.Rect(a.rect))
+    except Exception:                                    # noqa: BLE001
+        log.debug("white-outs", exc_info=True)
+    return out
+
+
 def _gray(page, dpi):
     import numpy as np
     pix = page.get_pixmap(dpi=dpi, colorspace=fitz.csGRAY, alpha=False,
                           annots=False)
-    return np.frombuffer(pix.samples, np.uint8).reshape(
+    g = np.frombuffer(pix.samples, np.uint8).reshape(
         pix.height, pix.stride)[:, :pix.width].copy()
+    f = dpi / 72.0
+    for r in _whiteouts(page):
+        # the box in the rendered (turned) page's pixels
+        q = (r * page.rotation_matrix) & fitz.Rect(0, 0, pix.width / f,
+                                                   pix.height / f)
+        if q.is_empty:
+            continue
+        g[int(q.y0 * f):int(q.y1 * f) + 1, int(q.x0 * f):int(q.x1 * f) + 1] = 255
+    return g
 
 
 def _overlap(a, b):
@@ -241,7 +272,7 @@ def _refine(old_page, new_page, m, dpi, rounds=2):
 
     def moved(mm):
         g = _gray(old_page, dpi) if is_identity(mm) else \
-            _gray(_moved(old_page, new_page, mm), dpi)
+            _moved_gray(old_page, new_page, mm, dpi)
         a = (g < 200).astype(np.uint8) * 255
         return _warp(a, (1.0, 0.0, 0.0, 0.0), b.shape)
 
@@ -317,7 +348,7 @@ def changes(old_page, new_page, m=IDENTITY, dpi=90, tolerance=2.0,
     else:
         # redraw the older sheet moved/turned onto the newer one's page, so
         # both are rendered the same way
-        ga = _gray(_moved(old_page, new_page, m), dpi)
+        ga = _moved_gray(old_page, new_page, m, dpi)
     h, w = min(ga.shape[0], gb.shape[0]), min(ga.shape[1], gb.shape[1])
     ga, gb = ga[:h, :w], gb[:h, :w]
     strong_a, strong_b = ga < 160, gb < 160
@@ -349,14 +380,20 @@ def changes(old_page, new_page, m=IDENTITY, dpi=90, tolerance=2.0,
     return rects, pct
 
 
-def _moved(old_page, new_page, m):
-    """A temporary page the size of `new_page` with `old_page` drawn on it
-    through alignment `m`."""
+def _moved_gray(old_page, new_page, m, dpi):
+    """_gray() of `old_page` drawn through alignment `m` on a temporary page
+    the size of `new_page`. The temporary document is closed here, not left
+    to the garbage collector across a 200-sheet compare (Dec 12 audit
+    C-6)."""
     tmp = fitz.open()
-    p = tmp.new_page(width=new_page.rect.width, height=new_page.rect.height)
-    ops, _n, _x = _place(p, old_page.parent, old_page.number, m)
-    _write(tmp, p, [ops])
-    return p
+    try:
+        p = tmp.new_page(width=new_page.rect.width,
+                         height=new_page.rect.height)
+        ops, _n, _x = _place(p, old_page.parent, old_page.number, m)
+        _write(tmp, p, [ops])
+        return _gray(p, dpi)
+    finally:
+        tmp.close()
 
 
 def _merge(rects, gap=6):
@@ -516,8 +553,10 @@ def compare(old, new, by_number=True, auto_align=True, find_changes=True,
                 if find_changes:
                     r["changes"], r["changed_pct"] = changes(
                         old[i], new[j], r["align"])
-            except Exception:
+            except Exception as e:                    # noqa: BLE001
+                # said, not shown as "0 changes" (Dec 16)
                 log.exception("comparing %s", sheet)
+                r["failed"] = str(e) or e.__class__.__name__
         out.append(r)
     return out
 
@@ -612,6 +651,56 @@ def flag_ops(doc, results, doc_side="old"):
                 marks.append((pno, "set_annot", dict(
                     ref, status=REVIEW_STATUS)))
     return marks
+
+
+def affected_takeoff(doc, results, doc_side="old"):
+    """The takeoff quantities that sit on a changed area (Dec 16, a buyer's
+    test: Compare found the removed wall but listed no quantity):
+    [{"page", "sheet", "type", "name", "value", "unit"}], one per
+    measurement, in page order. Whole sheets added or dropped are listed
+    by the sheet table; this is the measurements a change runs through."""
+    from . import annotate
+    out = []
+    for r in results or []:
+        pno = r.get(doc_side)
+        if pno is None or not r.get("changes"):
+            continue
+        zones = [c if doc_side == "new" else map_rect(c, r["align"], True)
+                 for c in r["changes"]]
+        seen = set()
+        for a in annotate.iter_annots(doc[pno]) or []:
+            subj = (a.info or {}).get("subject", "")
+            if not subj.startswith(annotate.TAKEOFF + ":") or \
+                    annotate.is_label(doc, a) or annotate.is_hatch(doc, a):
+                continue
+            key = a.xref
+            if key in seen or not any(fitz.Rect(a.rect).intersects(z)
+                                      for z in zones):
+                continue
+            seen.add(key)
+            parts = (subj.split(":", 5) + [""] * 6)[:6]
+            try:
+                value = float(parts[2])
+            except ValueError:
+                value = None
+            out.append({"page": pno, "sheet": r.get("sheet") or "",
+                        "type": parts[1], "value": value, "unit": parts[3],
+                        "name": parts[4] or "(no name)"})
+    return out
+
+
+def affected_text(items, most=8):
+    """One line per affected quantity, for the Compare window."""
+    if not items:
+        return ""
+    lines = []
+    for it in items[:most]:
+        v = "" if it["value"] is None else \
+            f"{_c2(it['value']):,.2f} {it['unit']}"
+        where = it["sheet"] or f"page {it['page'] + 1}"
+        lines.append(f"{it['name']} ({it['type']}) {v} - {where}")
+    more = len(items) - most
+    return "\n".join(lines) + (f"\n...and {more} more" if more > 0 else "")
 
 
 def reopen(doc):

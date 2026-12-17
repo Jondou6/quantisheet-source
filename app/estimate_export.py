@@ -54,7 +54,7 @@ def division_of(code):
 
 
 def _line(source, code, desc, qty, unit, unit_cost, by_type, trade="",
-          key=""):
+          key="", basis=("", "")):
     by_type = {k: dmoney.cents(v) for k, v in by_type.items() if v}
     div, title = division_of(code)
     # "trade" (bid item) and "key" (which line it is, for a layout's tags:
@@ -65,19 +65,22 @@ def _line(source, code, desc, qty, unit, unit_cost, by_type, trade="",
             "unit_cost": dmoney.D(unit_cost), "by_type": by_type,
             "total": sum(by_type.values(), Z),
             "trade": trade or (title if div else "General"),
-            "key": key or f"{source}:{desc}"}
+            "key": key or f"{source}:{desc}",
+            # where the price came from and when (pricebasis.py)
+            "price_source": basis[0], "price_date": basis[1]}
 
 
 def collect(doc):
     """[{source, code, division, title, desc, qty, unit, unit_cost,
     by_type: {type: Decimal}, total}] for every priced line."""
-    from . import assemblies, estimate, estimate_lines
+    from . import assemblies, estimate, estimate_lines, pricebasis
     out = []
     try:
         rows, _t, _e = assemblies.rollup(doc, added=False)
     except Exception:                                     # noqa: BLE001
         log.warning("assembly estimate left out", exc_info=True)
         rows = []
+    abasis = pricebasis.for_assemblies(doc) if rows else ("", "")
     for r in rows:
         mat, lab = dmoney.cents(r["material"]), dmoney.cents(r["labor_cost"])
         if not (mat or lab):
@@ -87,7 +90,7 @@ def collect(doc):
                          ((mat + lab) / qty) if qty else 0,
                          {"Material": mat, "Labor": lab},
                          trade=r.get("trade") or "",
-                         key=f"assembly:{r['name']}"))
+                         key=f"assembly:{r['name']}", basis=abasis))
     try:
         tl = estimate.lines(doc)
     except Exception:                                     # noqa: BLE001
@@ -100,7 +103,8 @@ def collect(doc):
         out.append(_line("takeoff", g.get("code"), g["name"],
                          dmoney.D(round(g["adjusted"], 4)), g["unit"],
                          g["unit_cost"], {_type_of(g.get("cost_type")): t},
-                         key=f"takeoff:{g['name']}|{g['type']}|{g['unit']}"))
+                         key=f"takeoff:{g['name']}|{g['type']}|{g['unit']}",
+                         basis=pricebasis.for_takeoff(g)))
     for p in estimate_lines.priced(doc):
         if not p["total"]:
             continue
@@ -109,7 +113,8 @@ def collect(doc):
             bt[k if k in TYPES else "Other"] = v
         out.append(_line("added", p["code"], p["desc"], p["quantity"],
                          p["unit_label"], p["unit_cost"], bt,
-                         key=f"added:{p['id']}"))
+                         key=f"added:{p['id']}",
+                         basis=pricebasis.for_line(p)))
     return out
 
 
@@ -241,14 +246,15 @@ def write_csv(path, s, project=""):
         w.writerow([])
         w.writerow(["Division", "Title", "Code", "Description", "Source",
                     "Quantity", "Unit", "Unit Cost"] + list(TYPES) +
-                   ["Total"])
+                   ["Total", "Price Source", "Price Date"])
         for d in s["divisions"]:
             for ln in d["lines"]:
                 w.writerow([d["division"] or UNCODED, d["title"], ln["code"],
                             ln["desc"], ln["source"], _num(ln["qty"]),
                             ln["unit"], _money_text(ln["unit_cost"], 4)] +
                            [_cell(ln["by_type"].get(k)) for k in TYPES] +
-                           [str(ln["total"])])
+                           [str(ln["total"]), ln.get("price_source", ""),
+                            ln.get("price_date", "")])
         for u in s.get("unpriced") or []:
             w.writerow([u["division"] or UNCODED, u["title"], u["code"],
                         u["desc"], "takeoff (no price)", _num(u["qty"]),
@@ -347,7 +353,7 @@ def write_xlsx(path, s, project=""):
     wl = wb.create_sheet("Lines")
     safecell.append_row(wl, ["Division", "Code", "Description", "Source",
                              "Quantity", "Unit", "Unit Cost"] + list(TYPES) +
-                        ["Total"])
+                        ["Total", "Price Source", "Price Date"])
     for c in wl[1]:
         c.font = bold
     for d in s["divisions"]:
@@ -357,7 +363,8 @@ def write_xlsx(path, s, project=""):
                      ln["source"], float(ln["qty"]), ln["unit"],
                      float(ln["unit_cost"])] +
                 [float(ln["by_type"].get(k, Z)) for k in TYPES] +
-                [float(ln["total"])])
+                [float(ln["total"]), ln.get("price_source", ""),
+                 ln.get("price_date", "")])
     end = wl.max_row
     for u in s.get("unpriced") or []:
         safecell.append_row(
@@ -376,6 +383,8 @@ def write_xlsx(path, s, project=""):
         for c in r:
             c.number_format = MONEY_FMT
     wl.column_dimensions["C"].width = 40
+    wl.column_dimensions[get_column_letter(9 + len(TYPES))].width = 34
+    wl.column_dimensions[get_column_letter(10 + len(TYPES))].width = 12
     if project:
         wb.properties.title = f"Estimate - {project}"
     wb.properties.creator = "QuantiSheet"

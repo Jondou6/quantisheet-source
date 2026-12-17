@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from app import assemblies, webapi
-from test_planswift import _job, SLAB, WALL
+from test_assembly_jobs import _job, SLAB, WALL
 
 
 @pytest.fixture(autouse=True)
@@ -63,16 +63,18 @@ def test_the_files(tmp_path):
     # total (its parts) is the number (Dec 2: totals add up to the cent)
     g2 = ws.cell(row=2, column=7).value
     assert g2 == "=ROUND(D2*F2,2)" or isinstance(g2, (int, float))
-    assert ws.cell(row=ws.max_row, column=7).value.startswith("=SUM(G2:G")
+    # the Total row (the bid build-up follows it since Dec 16)
+    tot = next(r for r in range(2, ws.max_row + 1) if ws.cell(r, 2).value == "Total")
+    assert ws.cell(row=tot, column=7).value.startswith("=SUM(G2:G")
     pdf = _call("proposal_pdf", path=p, out=str(tmp_path / "p.pdf"))
     assert pdf["ok"] and pdf["bytes"] > 1000
 
 
 def test_what_cant_be_done_says_why(tmp_path):
     p = _path(tmp_path)
-    # HeavyBid export is desktop only (Jon, Dec 2)
-    h = _call("heavybid", path=p, folder=str(tmp_path / "hb"))
-    assert not h["ok"] and "heavybid" not in webapi.CALLS
+    # Civil Estimating export is desktop only (Jon, Dec 2)
+    h = _call("civilest", path=p, folder=str(tmp_path / "hb"))
+    assert not h["ok"] and "civilest" not in webapi.CALLS
     assert not _call("nothing")["ok"]
     assert not _call("estimate", path=str(tmp_path / "missing.pdf"))["ok"]
 
@@ -182,7 +184,7 @@ def test_prebid_check(tmp_path):
 def test_revisions_between_two_sets(tmp_path):
     import fitz
     from app import annotate
-    from test_planswift import SLAB
+    from test_assembly_jobs import SLAB
     p = _path(tmp_path)
     newer = fitz.open(p)
     page = newer[0]
@@ -277,7 +279,8 @@ def test_the_estimate_workbook_adds_up_to_the_apps_total(tmp_path):
     assert _call("estimate_xlsx", path=p, out=out)["ok"]
     ws = openpyxl.load_workbook(out).active
     total = Decimal(0)
-    for r in range(2, ws.max_row):
+    tot = next(r for r in range(2, ws.max_row + 1) if ws.cell(r, 2).value == "Total")
+    for r in range(2, tot):
         g = ws.cell(r, 7).value
         if isinstance(g, str) and g.startswith("=ROUND("):
             q, u = Decimal(str(ws.cell(r, 4).value)), Decimal(str(ws.cell(r, 6).value))
@@ -285,4 +288,4 @@ def test_the_estimate_workbook_adds_up_to_the_apps_total(tmp_path):
         else:
             total += Decimal(str(g))
     assert total == Decimal(est["total"]), (total, est["total"])
-    assert ws.cell(ws.max_row, 7).value.startswith("=SUM(")
+    assert ws.cell(tot, 7).value.startswith("=SUM(")

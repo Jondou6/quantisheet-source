@@ -14,9 +14,9 @@ import shutil
 from .. import schedule_record
 from . import diff, drafts, model, validate
 from . import match
-from .formats import common, excel, msp, pdfsched, xer
+from .formats import common, excel, xmlsched, pdfsched, xer
 
-READERS = {".xml": ("msp", msp.read), ".xer": ("xer", xer.read),
+READERS = {".xml": ("xmlsched", xmlsched.read), ".xer": ("xer", xer.read),
            ".pdf": ("pdf", pdfsched.read)}   # a printout (Jon, 0.13.12)
 
 CHANNELS = ("folder", "manual", "web", "gc-entry")
@@ -87,24 +87,24 @@ def _parse(store, q, ext, name, company, now):
         return READERS[ext][1](store, q, company, now=now)
     if ext in (".mpp", ".mpt"):
         # Jon's call: no Java / MPXJ - the sub saves the file as XML
-        return {"errors": [{"where": name, "text": "A Microsoft Project "
-                            ".mpp file can't be read directly. In MS "
-                            "Project use File > Save As > 'XML Format "
+        return {"errors": [{"where": name, "text": "A scheduling program "
+                            ".mpp file can't be read directly. In that "
+                            "program use File > Save As > 'XML Format "
                             "(*.xml)' and send that file (or print the "
                             "schedule to PDF)."}]}
     return {"errors": [{"where": name, "text": "Not a schedule update file "
-                        "(.xlsx template, MS Project .xml, P6 .xer or a "
+                        "(.xlsx template, the scheduling program .xml, XER .xer or a "
                         "schedule printed to PDF)."}]}
 
 
 def remap(store, sid, pairs, by=None, now=None):
-    """Jon maps unmatched MS Project / P6 rows once (design 3.4): the
+    """Jon maps unmatched the scheduling program / XER rows once (design 3.4): the
     mapping is saved for later cycles and the received file is processed
     again as a new submission; the old one becomes Superseded."""
     sub = store.get(model.SUBS, sid)
     if sub is None or sub.get("status") != "Pending review" or \
-            sub.get("format") not in ("msp", "xer", "pdf"):
-        raise ApplyRefused("Only a pending MS Project / P6 submission can be "
+            sub.get("format") not in ("xmlsched", "xer", "pdf"):
+        raise ApplyRefused("Only a pending the scheduling program / XER submission can be "
                            "mapped.")
     match.save(store, sub["company"], dict(pairs))
     q = evidence_path(store, sub)
@@ -202,11 +202,11 @@ def _process(store, rec, parsed, company, now, partial_ok=False):
                conflicts=built["conflicts"], impact=imp,
                why=diff.classify(model.config(store), built, checked, imp),
                rev_checked=model.config(store)["rev"])
-    if rec.get("format") in ("msp", "xer") and \
-            model.config(store).get("review_msp_xer", True):
+    if rec.get("format") in ("xmlsched", "xer") and \
+            model.config(store).get("review_xmlsched_xer", True):
         # Q6 (Jon): no real sub exports to test with - the PM always
-        # looks at an MS Project / P6 file before it goes in
-        rec["why"].append("MS Project / P6 file: always checked by the "
+        # looks at an scheduling program / XER file before it goes in
+        rec["why"].append("the scheduling program / XER file: always checked by the "
                           "project manager.")
     if rec.get("format") == "pdf":
         # a PDF printout carries no proof of which sub sent it (the Excel

@@ -113,7 +113,7 @@ def test_geocode_odd_answer_is_explained(monkeypatch):
 
 def test_reduce_size_temp_file_is_removed(tmp_path, monkeypatch):
     import tempfile
-    from app import acrobat
+    from app import pdfcore
     made = []
     real = tempfile.mkstemp
 
@@ -124,8 +124,8 @@ def test_reduce_size_temp_file_is_removed(tmp_path, monkeypatch):
     monkeypatch.setattr(tempfile, "mkstemp", tracking)
     d = fitz.open(_image_pdf(str(tmp_path / "photo.pdf")))
     dirty = d.is_dirty
-    with pytest.raises(acrobat.NotSmaller):
-        acrobat.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
+    with pytest.raises(pdfcore.NotSmaller):
+        pdfcore.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
     assert d.is_dirty == dirty
     assert made and not any(os.path.exists(p) for p in made)
     d.close()
@@ -134,7 +134,7 @@ def test_reduce_size_temp_file_is_removed(tmp_path, monkeypatch):
 # ---- combine lets go of the new file when a source fails ------------------------
 
 def test_combine_closes_its_output_on_a_password(tmp_path, monkeypatch):
-    from app import acrobat
+    from app import pdfcore
     p = str(tmp_path / "locked.pdf")
     d = fitz.open()
     d.new_page()
@@ -151,7 +151,7 @@ def test_combine_closes_its_output_on_a_password(tmp_path, monkeypatch):
         return doc
     monkeypatch.setattr(fitz, "open", tracking)
     with pytest.raises(Exception):
-        acrobat.combine([p], bookmarks=False)
+        pdfcore.combine([p], bookmarks=False)
     assert made and all(x.is_closed for x in made)
 
 

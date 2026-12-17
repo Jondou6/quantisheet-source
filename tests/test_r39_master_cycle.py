@@ -13,7 +13,7 @@ from app import master_hook, settings                           # noqa: E402
 from app.pm.master import apply, cycle, diff, intake, model     # noqa: E402
 from app.pm.master.formats import excel                         # noqa: E402
 from r39_master_fixtures import (ACME, BEST, CYCLE, act, fill,  # noqa: E402
-                                 make_store, msp_xml, xer_text)
+                                 make_store, xmlsched_xml, xer_text)
 
 
 @pytest.fixture
@@ -23,14 +23,14 @@ def job(tmp_path, monkeypatch):
     for c in (ACME, BEST):
         (inbox / c).mkdir(parents=True)
     model.set_config(s, inbox=str(inbox), cycle={"nth": 1},
-                     review_msp_xer=False)   # Q6 review: test_master_decisions
+                     review_xmlsched_xer=False)   # Q6 review: test_master_decisions
     return s, inbox
 
 
 # ------------------------------------------------ watched folder: xml/xer
-def test_folder_takes_msp_and_xer(job):
+def test_folder_takes_xmlsched_and_xer(job):
     s, inbox = job
-    msp_xml(inbox / ACME / "acme.xml",
+    xmlsched_xml(inbox / ACME / "acme.xml",
             [{"uid": 1, "name": "Rough-in electrical", "hours": 40,
               "pct": 60, "astart": "2026-11-04", "text30": "A0002"}])
     xer_text(inbox / BEST / "best.xer",
@@ -40,7 +40,7 @@ def test_folder_takes_msp_and_xer(job):
     assert intake.scan(s, st)["picked"] == []          # first sight: wait
     r = intake.scan(s, st)
     got = {x["format"]: x["status"] for x in r["picked"]}
-    assert got == {"msp": "Auto-accepted", "xer": "Auto-accepted"}
+    assert got == {"xmlsched": "Auto-accepted", "xer": "Auto-accepted"}
     assert os.path.exists(inbox / ACME / "Processed" / "acme.xml")
     assert act(s, "A0003")["percent"] == 10
 

@@ -6,7 +6,7 @@ email."; 5 wrong entries lock it for 15 minutes. A locked-out tester reads
 Jon the PC code in the box; Jon runs `python tools/unlock_code.py <PC code>`
 and reads back the 8-character unlock code.
 
-What it is not (Grok review of 0.12.14, M7 - Jon agreed, Oct 19 2026):
+What it is not (review of 0.12.14, M7 - Jon agreed, Oct 19 2026):
 - Not security. Only the email's domain is checked, against a salted
   fingerprint whose salt ships in the program. The signed-in token is
   computed from values in the program plus the machine ID and kept in the

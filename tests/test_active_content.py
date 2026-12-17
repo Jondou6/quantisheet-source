@@ -1,4 +1,4 @@
-"""Venice #1 (Nov 4): PDF JavaScript / XFA - confirm nothing runs on its
+"""review #1 (Nov 4): PDF JavaScript / XFA - confirm nothing runs on its
 own, and that people are told what a file carries. Since Nov 17 a form's
 own calculations run when a person fills a field (formcalc.py), and
 nothing else does."""

@@ -30,9 +30,14 @@ def test_every_window_is_listed_once():
         "T&M Tag…",
         "Build-to-Service Handover…",
         "Dispatch Board…",
+        "Dispatch Calendar…",
+        "Technician Day…",
+        "Reminders & Reviews…",
+        "Online Booking & Payments…",
         "Customer History…",
         "Good / Better / Best Quotes…",
         "Tune-up Planner…",
+        "Customer Campaigns…",
         "Warranty Registrations…",
         "Changeout Proposal…",
         "Load Report…",
@@ -72,5 +77,11 @@ def test_service_package_does_not_import_back_office_or_the_network():
                     elif isinstance(node, ast.ImportFrom) and node.module:
                         mods = [node.module]
                     for mod in mods:
+                        # building a link is not a network call; the
+                        # opt-in calls (Dec 12: OpenStreetMap, the text service,
+                        # the card processor) all go through app/service/net.py
+                        if mod == "urllib.parse" or (
+                                name == "net.py" and mod == "urllib"):
+                            continue
                         for word in banned:
                             assert word not in mod, f"{path} imports {mod}"

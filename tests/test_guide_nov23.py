@@ -59,7 +59,8 @@ def test_guide_on_menu_ribbon_and_help_center(win, tmp_path, monkeypatch):
     from app import helpcenter, quickaccess
     names = [a.text() for a in win._help_menu.actions()]
     i = names.index("Help Center && Tutorials…")
-    assert names[i + 1] == "Features && How-To Guide (PDF)"
+    assert names[i + 1] == "Online Help Center"
+    assert names[i + 2] == "Features && How-To Guide (PDF)"
     act = win.command("Features & How-To Guide (PDF)")
     assert act is not None
     hit = quickaccess.where_is(win, act)

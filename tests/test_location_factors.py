@@ -118,8 +118,14 @@ def test_fresh_install_ships_only_our_own_regions():
     rows = locfactors.rows()
     assert {r["origin"] for r in rows} == {"starter"}
     assert all(r["source"].startswith("QuantiSheet") for r in rows)
-    assert set(_names(rows)) <= allowed
-    assert not any(r.get("zips") or r.get("cities") for r in rows)
+    # the book's states, plus the Regional Cost Database's metro areas
+    # (Dec 12: public BEA and BLS figures, found by their cities)
+    from app import regionaldb
+    metros = {m["name"] for m in regionaldb.metros()}
+    assert set(_names(rows)) <= allowed | metros
+    assert len(set(_names(rows)) & metros) == 365
+    assert not any(r.get("zips") or r.get("cities") for r in rows
+                   if r["region"] not in metros)
 
 
 def test_book_regions_resolve_from_a_zip():

@@ -24,7 +24,7 @@ def _fake_ai_requests_through_urlopen(monkeypatch):
     """AI requests go through review._opener() (no proxy, no redirects -
     threat model T-009); these tests fake urllib.request.urlopen, so the
     opener hands its requests to whatever urlopen is patched in - nothing
-    reaches a real Ollama on the test PC."""
+    reaches a real the local AI runtime on the test PC."""
     from app.ai import review as _rv
 
     class _Op:

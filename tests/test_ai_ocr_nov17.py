@@ -11,7 +11,7 @@ import pytest
 fitz = pytest.importorskip("fitz")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from app import acrobat, aitakeoff as ait, ocr  # noqa: E402
+from app import pdfcore, aitakeoff as ait, ocr  # noqa: E402
 from test_gui import win, qapp  # noqa: E402,F401
 
 W, H = 1728, 1152
@@ -62,7 +62,7 @@ def test_read_makes_scans_searchable_then_reads_them(win, tmp_path,
         calls.append(list(pages))
         return len(pages)
     monkeypatch.setattr(ocr, "find_tesseract", lambda: "tesseract")
-    monkeypatch.setattr(acrobat, "make_searchable", fake_make)
+    monkeypatch.setattr(pdfcore, "make_searchable", fake_make)
     assert win.open_path(made_up(tmp_path, 1))
     dlg = win.ai_takeoff(show=False)
     rows = dlg.read()
@@ -76,11 +76,27 @@ def test_read_makes_scans_searchable_then_reads_them(win, tmp_path,
     dlg.close()
 
 
-def test_without_tesseract_it_says_why(win, tmp_path, monkeypatch):
-    monkeypatch.setattr(ocr, "find_tesseract", lambda: None)
+def test_without_any_ocr_it_says_why(win, tmp_path, monkeypatch):
+    # Dec 11: OCR is built in, so this only happens when a copy has lost
+    # its OCR data and Tesseract isn't installed either
+    from app import ocr_engine
+    monkeypatch.setattr(ocr_engine, "engine", lambda: None)
     assert win.open_path(made_up(tmp_path, 2))
     dlg = win.ai_takeoff(show=False)
     dlg.read()
     assert "2 scanned sheet(s) have no text" in dlg.status.text()
-    assert "isn't installed" in dlg.status.text()
+    assert "OCR isn't available" in dlg.status.text()
+    dlg.close()
+
+
+def test_without_tesseract_the_built_in_reader_does_it(win, tmp_path,
+                                                       monkeypatch):
+    """Dec 11: no Tesseract program - the reader built into QuantiSheet
+    makes the scans searchable (no separate download)."""
+    monkeypatch.setattr(ocr, "find_tesseract", lambda: None)
+    assert win.open_path(made_up(tmp_path, 2))
+    dlg = win.ai_takeoff(show=False)
+    dlg.read()
+    assert "made searchable first" in dlg.status.text()
+    assert "have no text" not in dlg.status.text()
     dlg.close()

@@ -31,7 +31,7 @@ def threshold(pix, cut):
 
 def main(a):
     import fitz
-    from app import acrobat, aitakeoff as ait, ocr as ocr_mod
+    from app import pdfcore, aitakeoff as ait, ocr as ocr_mod
     doc = fitz.open(sorted(glob.glob(os.path.join(ROOT, a[0])))[0])
     if a[1].isdigit():
         p = int(a[1]) - 1
@@ -41,10 +41,10 @@ def main(a):
         print("pages with", a[1], [h + 1 for h in hits])
         p = hits[-1] if hits else 0
     if p in ait.ocr_needed(doc):
-        acrobat.make_searchable(doc, [p], vertical=True)
+        pdfcore.make_searchable(doc, [p], vertical=True)
     page = doc[p]
     print("page", p + 1, "rotation", page.rotation)
-    exe, td = ocr_mod.find_tesseract(), acrobat.tessdata_dir()
+    exe, td = ocr_mod.find_tesseract(), pdfcore.tessdata_dir()
     words = [w for w in page.get_text("words")
              if str(w[4]).upper().startswith("GRAPHIC")]
     for w in words[:2]:

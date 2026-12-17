@@ -77,7 +77,7 @@ _NOT_USED = re.compile(r"\bnot used\b", re.I)
 # an "includes" item that refers elsewhere, not scope
 _REFERS = re.compile(r"^(related|section|division|refer|see|requirements "
                      r"of|drawings and general)\b", re.I)
-_STOP = set("""a an the and or of for to in on at by with without from as
+_STOP = set("""a an and or of for to in on at by with without from as
 into per all any each other such this that these those be is are was
 including include includes included work works system systems assembly
 assemblies product products material materials item items type types

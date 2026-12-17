@@ -22,7 +22,7 @@ Checks (IBC 2021, IPC 2021, 2010 ADA Standards):
 
 This is a screening aid. Local amendments, the adopted edition, and the
 many exceptions in the code decide the real answer; the report says so.
-(Built on the Venice AI draft; tables re-checked and parking corrected.)
+(Built on an outside draft; tables re-checked and parking corrected.)
 """
 import json
 import logging

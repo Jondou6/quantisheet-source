@@ -26,7 +26,8 @@ STEPS = [
     ("Find one word on every sheet", ("find one word",)),
     ("Zoom to 600 % and pan one screen", ("zoom to 600",)),
 ]
-PROGRAMS = ["Bluebeam Revu", "Adobe Acrobat"]
+# column headings; type the programs' own names over them in the CSV
+PROGRAMS = ["Program A", "Program B"]
 
 
 def template(path):

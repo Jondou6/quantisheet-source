@@ -225,7 +225,10 @@ class RfiPanel(QWidget):
             row = self.table.currentRow()
         return self.rows[row] if 0 <= row < len(self.rows) else None
 
-    def new(self, kind="RFI", fields=None):
+    def new(self, kind="RFI", fields=None, pin=None):
+        """A new item from the dialog. `pin(values)` (New RFI Here) drops
+        the pin once OK is pressed - Cancel leaves the drawing as it was -
+        and returns its link, or None."""
         if self.doc is None:
             return None
         base = {"kind": kind, **(fields or {})}
@@ -235,10 +238,29 @@ class RfiPanel(QWidget):
         vals = dlg.values()
         vals.update({k: v for k, v in (fields or {}).items()
                      if k in ("page", "markup", "source")})
+        if pin is not None:
+            ref = pin(vals)
+            if ref:
+                vals["markup"] = ref
         it = rfilog.add(self.doc, **vals)
         self.edited.emit()
         self.refresh()
         return it
+
+    def edit_item(self, item_id):
+        """Open one item by its id (right-click a pin > Open RFI-004)."""
+        self.refresh()
+        for r, it in enumerate(self.rows):
+            if it.get("id") == item_id:
+                self.table.selectRow(r)
+                return self.edit(r)
+        self.view_filter.setCurrentIndex(0)     # hidden by a filter
+        self.search.clear()
+        for r, it in enumerate(self.rows):
+            if it.get("id") == item_id:
+                self.table.selectRow(r)
+                return self.edit(r)
+        return None
 
     def edit(self, row=None):
         it = self._selected(row)

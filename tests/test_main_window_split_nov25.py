@@ -23,7 +23,7 @@ def test_each_method_lives_in_one_place():
         for m in _methods(f, cls):
             assert m not in seen, f"{m} in {seen.get(m)} and {f}"
             seen[m] = f
-    assert {"_build_menus", "ai_summary", "export_heavybid"} <= set(seen)
+    assert {"_build_menus", "ai_summary", "export_civilest"} <= set(seen)
 
 
 def test_main_window_inherits_the_parts():
@@ -34,7 +34,7 @@ def test_main_window_inherits_the_parts():
         assert getattr(mod, cls) in mro
     assert mro.index(mw_exchange.ExchangeMixin) < mro.index(
         main_window.QMainWindow)
-    for m in ("_build_menus", "ai_summary", "export_heavybid", "print_to"):
+    for m in ("_build_menus", "ai_summary", "export_civilest", "print_to"):
         assert callable(getattr(main_window.MainWindow, m))
 
 

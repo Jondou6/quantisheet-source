@@ -141,8 +141,15 @@
     const text = String(h || "");
     const out = document.createElement("div");
     if (!/<[a-zA-Z!\/][^>]*>/.test(text) && !/&[a-zA-Z#]\w*;/.test(text)) {
+      // runs of spaces stay as the desktop spaces them ("Executed $0.00
+      //   Pending..." ran together on the web, chief's buyer test Dec 16)
       text.split("\n").forEach((line, i) => { if (i) out.appendChild(document.createElement("br"));
-        out.appendChild(document.createTextNode(line)); });
+        if (/[ \t]{2,}|\t/.test(line)) {
+          const sp = document.createElement("span");
+          sp.style.whiteSpace = "pre-wrap";
+          sp.textContent = line;
+          out.appendChild(sp);
+        } else out.appendChild(document.createTextNode(line)); });
       return out.innerHTML;
     }
     const doc = new DOMParser().parseFromString("<body>" + text, "text/html");
@@ -222,9 +229,16 @@
 
   function draw(st) {
     const sel = box.querySelector(".head select");
-    if (sel.options.length !== st.tabs.length) {
+    if (sel.dataset.n !== String(st.tabs.length)) {
       sel.innerHTML = "";
       st.tabs.forEach((t, i) => sel.add(new Option(t, String(i))));
+      // Dec 15: the calculators that are their own windows (the desktop's
+      // More Calculators); Sheathing and Traced Grades need a PDF open
+      const g = document.createElement("optgroup");
+      g.label = "More calculators";
+      for (const [v, t] of MORE) g.appendChild(new Option(t, v));
+      sel.appendChild(g);
+      sel.dataset.n = String(st.tabs.length);
     }
     sel.value = String(st.tab);
     box.querySelector(".res").innerHTML = safeHtml(st.result);
@@ -243,7 +257,8 @@
       if (r.kind === "label" || r.kind === "note") {
         const d = document.createElement("div");
         d.className = r.kind === "label" && /<b>/.test(r.text || "") ? "out" : "";
-        d.innerHTML = safeHtml((r.label ? r.label + ": " : "") + (r.text || ""));
+        // (a desktop form label carries its own colon: "Contract sum:")
+        d.innerHTML = safeHtml((r.label ? r.label.replace(/:\s*$/, "") + ": " : "") + (r.text || ""));
         full(d);
         continue;
       }
@@ -300,6 +315,8 @@
             } else if (cell.edit) {
               const inp = document.createElement("input");
               inp.value = cell.text;
+              inp.dataset.k = r.id + ":" + ri + ":" + ci;
+              inp.dataset.orig = cell.text;
               inp.addEventListener("change", () => set(r.id, { r: ri, c: ci, text: inp.value }));
               td.appendChild(inp);
             } else {
@@ -338,6 +355,8 @@
             if (cell.edit) {
               const inp = document.createElement("input");
               inp.value = cell.text;
+              inp.dataset.k = r.id + ":" + i + ":" + ci;
+              inp.dataset.orig = cell.text;
               inp.addEventListener("change", () => set(r.id, { i, c: ci, text: inp.value }));
               td.appendChild(inp);
             } else {
@@ -472,6 +491,9 @@
     catch (e) { say(t); }
   }
 
+  const MORE = [["d:datecalc", "Date and Time Calculators…"], ["d:sheathing", "Wood Sheathing Helper… (PDF)"],
+                ["d:grades", "Earthwork From Traced Grades… (PDF)"]];
+
   async function open(tab) {
     css();
     if (box) box.remove();
@@ -485,8 +507,17 @@
     box.querySelector("[data-x=close]").addEventListener("click", () => { box.remove(); box = null; });
     box.querySelector("[data-x=copy]").addEventListener("click", copy);
     box.querySelector("[data-x=add]").addEventListener("click", addToEstimate);
-    box.querySelector(".head select").addEventListener("change", (e) =>
-      run(async () => { const st = await window.QSPy.call("calc_tab", { tab: Number(e.target.value) }); draw(st); say(""); return st; }));
+    box.querySelector(".head select").addEventListener("change", (e) => {
+      const v = e.target.value;
+      if (v.startsWith("d:")) {
+        const name = v.slice(2);
+        if (name === "grades")
+          return window.QSPy.ensure(["numpy"]).then(() => openDialog("grades"))
+            .catch((err) => console.error("grades:", err));
+        return openDialog(name);
+      }
+      return run(async () => { const st = await window.QSPy.call("calc_tab", { tab: Number(v) }); draw(st); say(""); return st; });
+    });
     return run(async () => {
       await window.QSPy.ready(say);
       const bytes = await jobBytes();
@@ -505,9 +536,12 @@
                    bidbuild: "Bid Build-up", placeholders: "Placeholders & Allowances",
                    escalation: "Escalation to Buy Date", model: "Model Estimate", quicksf: "Quick $/SF Estimate",
                    submittal: "Bid Submittal Checklist", bidtabs: "Bid Tabs", location: "Location Factors",
-                   labor: "Labor Rates & Crews", costbooks: "Cost Books", billing: "Billing",
+                   labor: "Labor Rates & Crews", costbooks: "Cost Books", priceimport: "Import Your Own Price List", billing: "Billing",
                    proposal: "Create Proposal", heavy: "Civil Estimate", assemblies: "Assemblies", audit: "Measurement Audit",
-                   specmfrs: "Manufacturers in Specs", bidterms: "Find Bid Terms" };
+                   specmfrs: "Manufacturers in Specs", bidterms: "Find Bid Terms",
+                   svc_calendar: "Dispatch Calendar", svc_techday: "Technician Day",
+                   svc_messages: "Reminders & Reviews", svc_online: "Online Booking & Payments",
+                   regional: "Regional Cost Database" };
 
   function download(bytes, name, type) {
     const a = document.createElement("a");
@@ -518,7 +552,32 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
   }
 
+  let lastRows = [];
+  // every row of the window, nested groups and tabs too
+  function flatRows(rows, out) {
+    for (const r of rows || []) {
+      out.push(r);
+      if (r.rows) flatRows(r.rows, out);
+      if (r.tabs) for (const t of r.tabs) flatRows(t.rows, out);
+    }
+    return out;
+  }
+
+  // Technician Day (Dec 12): Clock in / Clock out carry
+  // this phone's location. Asked only on the press; a phone that says no
+  // (or has no GPS) clocks in without one.
+  function phoneFix() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) { resolve(""); return; }
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve(p.coords.latitude.toFixed(6) + ", " + p.coords.longitude.toFixed(6) + ", " +
+                       Math.round(p.coords.accuracy || 0)),
+        () => resolve(""), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    });
+  }
+
   function dlgDraw(st) {
+    lastRows = flatRows(st.rows, []);
     box.dataset.text = st.text || "";
     if (box.dataset.dialog === "svc_workorder" && !box.querySelector("[data-x=mail]")) {
       const m = document.createElement("button");
@@ -530,7 +589,34 @@
     // the dialog's own Close / OK / Cancel live in its rows; the window's
     // bar keeps Copy Results only when the dialog has text to copy
     box.querySelector("[data-x=copy]").hidden = !st.text;
+
+    // A table cell being typed in when the window is redrawn (the answer
+    // to the cell before it, Dec 16: a pay application's figure landed in
+    // the wrong cell in a buyer's test) keeps its typing, its place and
+    // the focus; its own change still saves it when the person leaves it.
+    const a = document.activeElement;
+    const held = a && a.dataset && a.dataset.k && box.contains(a)
+      ? { k: a.dataset.k, v: a.value, typed: a.value !== a.dataset.orig,
+          s: a.selectionStart, e: a.selectionEnd } : null;
     drawRows(box.querySelector(".rows"), st.rows, dlgSet);
+    // the window's bar has Close: the dialog's own plain Close (the
+    // desktop's button box) isn't shown a second time (chief's buyer
+    // test, Dec 16: two Close buttons)
+    // (only the window's own dialog: a dialog it opened goes back to it
+    // with its Close)
+    if (!st.depth) {
+      for (const b of box.querySelectorAll(".rows button")) {
+        if (b.textContent.replace(/&/g, "").trim() === "Close") b.hidden = true;
+      }
+    }
+    if (held) {
+      const again = box.querySelector("input[data-k='" + held.k + "']");
+      if (again) {
+        if (held.typed) again.value = held.v;
+        again.focus();
+        try { again.setSelectionRange(held.s, held.e); } catch (e) { /* not a text box */ }
+      }
+    }
   }
 
   async function takeDownloads(st) {
@@ -540,9 +626,33 @@
     }
   }
 
+  // links a window opened (a text or email filled in, directions in Maps;
+  // app/webqt.py LINKS): a phone opens its own Messages, Mail or Maps. A
+  // browser that blocks the new tab gets the link to tap in the window.
+  function openLinks(st) {
+    const links = (st.links || []).filter((u) => /^(https?|mailto|sms|tel):/i.test(u));
+    if (!links.length) return;
+    const m = box && box.querySelector(".msg");
+    for (const u of links) {
+      let ok = false;
+      if (/^https?:/i.test(u)) { try { ok = !!window.open(u, "_blank", "noopener"); } catch (e) { ok = false; } }
+      else { try { window.location.href = u; ok = true; } catch (e) { ok = false; } }
+      if (m) {
+        const a = document.createElement("a");
+        a.href = u; a.target = /^https?:/i.test(u) ? "_blank" : "_self"; a.rel = "noopener";
+        a.textContent = /^sms:/i.test(u) ? "Open the text in Messages" : /^mailto:/i.test(u) ? "Open the email"
+          : /^tel:/i.test(u) ? "Call" : (ok ? "Open the link again" : "Open the link");
+        a.style.cssText = "display:inline-block;margin:6px 10px 0 0;font-weight:600";
+        m.appendChild(document.createElement("br"));
+        m.appendChild(a);
+      }
+    }
+  }
+
   async function dlgAfter(st, last) {
     await takeDownloads(st);
     if (st.notes && st.notes.length) say(st.notes.map((n) => n.text || n.title).join("\n\n"), true);
+    openLinks(st);
     if (st.ask) {
       // the dialog asked something: ask the person here; the engine runs
       // the same change again with the answer
@@ -584,9 +694,42 @@
     });
   }
 
+  // Dec 16 (a buyer's test: a change order's OK click was lost): typing a
+  // figure and then pressing OK saves the figure as the box loses focus,
+  // and the window is drawn again with that answer - between the press
+  // and the release - so the release lands on a new OK button and the
+  // browser drops the click. A press on a dialog button whose button was
+  // redrawn before the release clicks the redrawn one.
+  function keepClicks(root) {
+    let down = null;
+    root.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest && e.target.closest("button[data-id]");
+      down = b && root.contains(b) ? { el: b, id: b.dataset.id } : null;
+    }, true);
+    document.addEventListener("pointerup", () => {
+      const d = down;
+      down = null;
+      if (!d || d.el.isConnected || !root.isConnected) return;
+      setTimeout(() => {
+        const again = root.querySelector("button[data-id='" + d.id + "']");
+        if (again && !again.disabled) again.click();
+      }, 0);
+    }, true);
+  }
+
   function dlgSet(id, value) {
     return run(async () => {
       say("");
+      const row = lastRows.find((r) => r.id === id);
+      if (box && box.dataset.dialog === "svc_techday" && row && row.kind === "button" && /^Clock (in|out)$/.test(row.text || "")) {
+        const where = lastRows.find((r) => /this phone's location/.test(r.placeholder || ""));
+        if (where) {
+          say("Getting this phone's location…");
+          const fix = await phoneFix();
+          await window.QSPy.call("dlg_set", { id: where.id, value: fix });
+          say(fix ? "" : "No location from this phone: clocking without it.");
+        }
+      }
       const st = await window.QSPy.call("dlg_set", { id, value });
       return dlgAfter(st, { id, value });
     });
@@ -605,6 +748,7 @@
     document.body.appendChild(box);
     box.querySelector("[data-x=close]").addEventListener("click", () => { box.remove(); box = null; });
     box.querySelector("[data-x=copy]").addEventListener("click", copy);
+    keepClicks(box);
     return run(async () => {
       await window.QSPy.ready(say);
       const bytes = await jobBytes();
@@ -721,6 +865,16 @@
         b.addEventListener("click", () => openDialog(t.name));
         rows.appendChild(b);
       }
+      // Custom Forms (Dec 12): pour logs, toolbox talks, permits - no PDF needed
+      const cf = document.createElement("button");
+      cf.type = "button"; cf.dataset.tool = "fieldforms"; cf.textContent = "Custom Forms";
+      cf.addEventListener("click", () => openDialog("fieldforms"));
+      rows.appendChild(cf);
+      // Client Selections (Dec 12): finishes against allowances, client approval
+      const cs = document.createElement("button");
+      cs.type = "button"; cs.dataset.tool = "selections"; cs.textContent = "Client Selections";
+      cs.addEventListener("click", () => openDialog("selections"));
+      rows.appendChild(cs);
       const m = document.createElement("button");
       m.type = "button"; m.dataset.tool = "mail"; m.textContent = "Email invoice to office";
       m.addEventListener("click", () => run(emailInvoice));

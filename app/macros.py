@@ -21,7 +21,7 @@ class Recorder:
             self.ops.append(dict(op))
 
 
-# what a macro may add: new markups only (review 2, Nov 4 - Venice #2). Not
+# what a macro may add: new markups only (review 2, Nov 4 - review #2). Not
 # redaction, text or image edits, form fields, scales, edits to existing
 # markups or deletes - before, anything in annotate.KINDS but delete_annot
 # was replayed.
@@ -71,17 +71,18 @@ def _signing_key():
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import \
         Ed25519PrivateKey
-    from . import settings
+    from . import safeio, settings
     p = os.path.join(settings.DIR, "macro_signing.key")
     if os.path.isfile(p):
+        safeio.make_private(p)        # an older version's 0644 key file
         with open(p, "rb") as f:
             return serialization.load_pem_private_key(f.read(), None)
     k = Ed25519PrivateKey.generate()
     os.makedirs(settings.DIR, exist_ok=True)
-    with open(p, "wb") as f:
-        f.write(k.private_bytes(serialization.Encoding.PEM,
-                                serialization.PrivateFormat.PKCS8,
-                                serialization.NoEncryption()))
+    # owner-only on Mac and Linux (Dec 12 audit S-3)
+    safeio.private_write(p, k.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption()))
     return k
 
 
@@ -100,7 +101,7 @@ def my_signer_id():
 
 
 def save_macro(path, ops, name="macro", sign=True):
-    """Write the macro; signed with this user's macro key (Venice #2)."""
+    """Write the macro; signed with this user's macro key (review #2)."""
     import base64
     import getpass
     from . import __version__

@@ -1,5 +1,5 @@
 """Exports screen (P1-17): type, format and dates, preview with problems,
-Export, batch history. Shows the trademark notice; a dropped QuickBooks
+Export, batch history. Shows the trademark notice; a dropped Accounting
 company file is refused (addendum 17.6)."""
 from PySide6.QtWidgets import (QComboBox, QDateEdit, QHBoxLayout, QLabel,
                                QListWidget, QPushButton, QVBoxLayout, QWidget)

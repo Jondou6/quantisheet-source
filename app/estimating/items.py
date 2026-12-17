@@ -27,7 +27,7 @@ check and the material list name it).
 import logging
 from decimal import Decimal
 
-from .. import dmoney
+from .. import dmoney, pricebasis
 from . import safedb
 from ..dmoney import c2 as _c2
 
@@ -59,7 +59,8 @@ def _item(id_, kind, code, desc, unit, qty, total, parts, **kw):
            "unit_cost": _c(dmoney.D(total) / qty) if qty else Z,
            "parts": parts, "hours": Decimal("0.00"), "materials": [],
            "source": "", "problem": "", "no_cost_type": False,
-           "net_qty": qty, "waste_pct": None, "waste_basis": ""}
+           "net_qty": qty, "waste_pct": None, "waste_basis": "",
+           "price_source": "", "price_date": ""}
     out.update(kw)
     return out
 
@@ -76,6 +77,7 @@ def _lines(doc):
                    source=p.get("source", "") or "", problem=p.get(
                        "problem", "") or "", link=p.get("link"),
                    waste_basis=_formula_basis(p.get("link")))
+        it["price_source"], it["price_date"] = pricebasis.for_line(p)
         it["unit_cost"] = p["unit_cost"]
         if e["mat"]:
             it["materials"] = [{"desc": p["desc"], "unit": p["unit_label"],
@@ -119,6 +121,7 @@ def _takeoff(doc):
                                           4)),
                    waste_pct=_pct(g["waste"]), waste_basis="takeoff")
         it["unit_cost"] = _c(g["unit_cost"])
+        it["price_source"], it["price_date"] = pricebasis.for_takeoff(g)
         if part == "mat":
             it["materials"] = [{"desc": g["name"], "unit": g["unit"],
                                 "code": g.get("code", ""), "qty": qty,
@@ -135,6 +138,7 @@ def _assemblies(doc):
         log.warning("assemblies unavailable", exc_info=True)
         return []
     out = []
+    basis = pricebasis.for_assemblies(doc)
     for r in rows:
         mats = [{"desc": q["name"], "unit": q.get("unit", ""),
                  "code": q.get("code", ""),
@@ -149,7 +153,8 @@ def _assemblies(doc):
                    dmoney.D(round(r.get("quantity") or 0, 4)), mat + lab,
                    _parts(mat=mat, lab=lab), materials=mats,
                    hours=dmoney.D(_c2(r.get("labor_hours") or 0)),
-                   source="assembly", waste_pct=wp, waste_basis=wb)
+                   source="assembly", waste_pct=wp, waste_basis=wb,
+                   price_source=basis[0], price_date=basis[1])
         out.append(it)
     return out
 
@@ -214,7 +219,7 @@ def _civil(job, lib):
             hours=dmoney.D(c["hours"]).quantize(Decimal("0.01")),
             materials=mats, crew=a.get("crew", ""),
             pay_item=a.get("pay_item", ""), problem=c.get("problem", ""),
-            source="civil estimate"))
+            source="civil estimate", price_source="Civil estimate"))
     return out
 
 

@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from app import (annotate, assemblies, audit, autocount, pricedb,  # noqa
                  revisions, settings)
 from test_gui import win, qapp                               # noqa: E402,F401
-from test_planswift import _job, WALL                        # noqa: E402
+from test_assembly_jobs import _job, WALL                        # noqa: E402
 
 
 @pytest.fixture(autouse=True)

@@ -1,6 +1,6 @@
 # QuantiSheet for AI assistants (MCP server)
 
-Plan item 7, part 1 (December 6, 2026). Claude and other assistants that
+Plan item 7, part 1 (December 6, 2026). Cloud AI and other assistants that
 speak the Model Context Protocol (MCP) can read your drawings, markups,
 takeoff quantities and price database through QuantiSheet. It is off
 until you add it to an assistant, it runs only while the assistant is
@@ -44,7 +44,7 @@ What keeps you in charge:
 - **Off until you add the switch.** Without `--allow-changes` the three
   tools don't exist and nothing can be changed.
 - **You can see it.** Everything the assistant adds carries its name as
-  the author ("AI (Claude)") in the Markups list. Review > **AI Changes
+  the author ("AI (Cloud AI)") in the Markups list. Review > **AI Changes
   (See and Undo)** in QuantiSheet lists every change to the open PDF:
   when, what you asked, and each change in words.
 - **You can undo it.** Pick a change in AI Changes and press Undo This
@@ -70,7 +70,7 @@ What keeps you in charge:
 - It cannot edit the drawing itself (the text and lines of the page),
   delete or reorder pages, redact, sign, or touch the price database.
 
-Claude Desktop with changes on:
+A desktop AI assistant with changes on:
 
 ```json
 {
@@ -87,7 +87,7 @@ Claude Desktop with changes on:
 
 Review > **Ask AI to Make Changes** (also on the AI tab) does the same
 from a typed request without a separate assistant. It uses the AI picked
-in Review > AI Connection: the AI on this PC unless you chose Claude or
+in Review > AI Connection: the AI on this PC unless you chose Cloud AI or
 another service. Type the request, press **Plan the Changes**, and
 QuantiSheet lists what the AI proposes in words, each with a tick box;
 anything it asked for that can't be done (a page that isn't there, words
@@ -98,7 +98,7 @@ in Review > AI Changes.
 
 The AI is sent your request, the list of pages with the words in each
 title block, and the page you are on: its text and its markups. With the
-AI on this PC nothing leaves the computer; with Claude or another online
+AI on this PC nothing leaves the computer; with Cloud AI or another online
 service that text goes to that service, as the window says.
 
 It works from the page's text, so it can place things on or around
@@ -107,13 +107,14 @@ markups. It does not see the drawing's lines: it can't find a room's
 outline by itself (AI Takeoff does that).
 
 Not on the web, iPhone, iPad or Android version: those have no AI, and
-no AI that sends pages to an online service will be added to them (Jon,
-December 10, 2026).
+no AI that sends pages to an online service will be added to them
+(decided December 10, 2026).
 
-## Add it to Claude Desktop
+## Add it to a desktop AI assistant
 
-Settings > Developer > Edit Config opens `claude_desktop_config.json`.
-Add QuantiSheet (change the folder to where your jobs are):
+Most desktop AI assistants that speak MCP keep their servers in a JSON
+config file (look under their Settings for MCP or Developer). Add
+QuantiSheet (change the folder to where your jobs are):
 
 ```json
 {
@@ -126,13 +127,14 @@ Add QuantiSheet (change the folder to where your jobs are):
 }
 ```
 
-Restart Claude Desktop. QuantiSheet's tools appear under the tools
-button in a new chat.
+Restart the assistant. QuantiSheet's tools appear in a new chat.
 
-## Add it to Claude Code
+## Add it to a command-line coding assistant
+
+Give the assistant's "add MCP server" command this program and arguments:
 
 ```
-claude mcp add quantisheet -- "C:\Program Files\QuantiSheet\QuantiSheet.exe" mcp --folder C:\Jobs
+"C:\Program Files\QuantiSheet\QuantiSheet.exe" mcp --folder C:\Jobs
 ```
 
 From the source code, use `python quantisheet.py mcp --folder ...`
@@ -152,7 +154,7 @@ settings for MCP servers or tools and give it these three things:
 | Command | `C:\Program Files\QuantiSheet\QuantiSheet.exe` |
 | Arguments | `mcp --folder C:\Jobs` (one `--folder` per job folder) |
 
-Most programs that take a JSON file use the same layout as the Claude
+Most programs that take a JSON file use the same layout as the Cloud AI
 Desktop example above (`"mcpServers"`, `"command"`, `"args"`).
 
 An assistant that only connects to MCP servers on the internet (a "remote"
@@ -173,18 +175,18 @@ below: QuantiSheet's own AI features with that service's key.
 - It only reads unless you start it with `--allow-changes` (above).
   Pricing items and filing RFIs from the assistant are not built.
 
-# Claude or another AI inside QuantiSheet with your own key
+# Cloud AI or another AI inside QuantiSheet with your own key
 
-Plan item 7, part 2. Review > **AI Connection (Local, Claude or Another
+Plan item 7, part 2. Review > **AI Connection (Local, Cloud AI or Another
 AI)** picks
 where QuantiSheet's own AI features (summaries, spec checks, Find RFIs,
 Ask the Project, proposal drafts, translations) run:
 
-- **Local AI on this PC** (the default): Ollama, nothing leaves the PC.
-- **Claude, with my own API key**: the same features send their prompts,
-  which carry the documents' text, to Anthropic (`api.anthropic.com`)
-  and Anthropic bills the key. Pick Claude Opus 5.5 (default), Sonnet 5.5
-  or Haiku 5.5. **Test the Key** sends one tiny request.
+- **Local AI on this PC** (the default): the local AI runtime, nothing leaves the PC.
+- **Cloud AI, with my own API key**: the same features send their prompts,
+  which carry the documents' text, to the Cloud AI provider
+  and the provider bills the key. Pick the most capable model (default),
+  the faster one or the fastest. **Test the Key** sends one tiny request.
 
 The key is kept encrypted by the computer's own key store, like the other
 keys QuantiSheet stores: Windows' own encryption, the macOS Keychain, or
@@ -192,12 +194,12 @@ the Linux keyring (Secret Service). On a computer with none of these, the
 AI Connection window says, before you save, that the key will be kept
 unencrypted in QuantiSheet's settings file. Switching back to the local AI keeps the key for next
 time. The IT policy `DisableCloudAI` (or `DisableAI`, `OfflineMode`)
-turns the Claude choice off.
+turns the Cloud AI choice off.
 
 ## Another AI service (December 7, 2026)
 
-- **Another AI service, with my own key**: pick **Grok (xAI)**,
-  **ChatGPT (OpenAI)**, **Gemini (Google)**, **OpenRouter** (one key
+- **Another AI service, with my own key**: pick **Preset A**,
+  **Preset B**, **Preset C**, **Preset D** (one key
   that reaches many AIs), **An AI program on this PC** (LM Studio or any
   program that serves the common chat format on localhost), or
   **Another service - type its address** for anything else your company
@@ -214,6 +216,6 @@ turns the Claude choice off.
 - Privacy: with an online service on, the prompts (which carry document
   text) go to that service under your account with it. With a program on
   this PC, nothing leaves the computer.
-- IT: `DisableCloudAI` turns off every online AI service (Claude
+- IT: `DisableCloudAI` turns off every online AI service (Cloud AI
   included) and so does `OfflineMode`, but both leave a program on the
   PC itself allowed; `DisableAI` turns all of it off.

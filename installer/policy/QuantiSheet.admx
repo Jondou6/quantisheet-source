@@ -104,13 +104,31 @@
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
-    <policy name="DisableDocuSign" class="Both" displayName="$(string.DisableDocuSign)" explainText="$(string.DisableDocuSign_Help)" key="Software\Policies\QuantiSheet" valueName="DisableDocuSign">
+    <policy name="DisableSignatureService" class="Both" displayName="$(string.DisableSignatureService)" explainText="$(string.DisableSignatureService_Help)" key="Software\Policies\QuantiSheet" valueName="DisableSignatureService">
       <parentCategory ref="Internet" />
       <supportedOn ref="SUPPORTED_QuantiSheet" />
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
     <policy name="DisableDropbox" class="Both" displayName="$(string.DisableDropbox)" explainText="$(string.DisableDropbox_Help)" key="Software\Policies\QuantiSheet" valueName="DisableDropbox">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableGCPortal" class="Both" displayName="$(string.DisableGCPortal)" explainText="$(string.DisableGCPortal_Help)" key="Software\Policies\QuantiSheet" valueName="DisableGCPortal">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableModelCloud" class="Both" displayName="$(string.DisableModelCloud)" explainText="$(string.DisableModelCloud_Help)" key="Software\Policies\QuantiSheet" valueName="DisableModelCloud">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableTeamChat" class="Both" displayName="$(string.DisableTeamChat)" explainText="$(string.DisableTeamChat_Help)" key="Software\Policies\QuantiSheet" valueName="DisableTeamChat">
       <parentCategory ref="Internet" />
       <supportedOn ref="SUPPORTED_QuantiSheet" />
       <enabledValue><decimal value="1" /></enabledValue>
@@ -123,6 +141,12 @@
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
     <policy name="DisableErrorReports" class="Both" displayName="$(string.DisableErrorReports)" explainText="$(string.DisableErrorReports_Help)" key="Software\Policies\QuantiSheet" valueName="DisableErrorReports">
+      <parentCategory ref="Internet" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableUsageStats" class="Both" displayName="$(string.DisableUsageStats)" explainText="$(string.DisableUsageStats_Help)" key="Software\Policies\QuantiSheet" valueName="DisableUsageStats">
       <parentCategory ref="Internet" />
       <supportedOn ref="SUPPORTED_QuantiSheet" />
       <enabledValue><decimal value="1" /></enabledValue>
@@ -142,12 +166,6 @@
       </elements>
     </policy>
     <policy name="DisableQuantiLink" class="Both" displayName="$(string.DisableQuantiLink)" explainText="$(string.DisableQuantiLink_Help)" key="Software\Policies\QuantiSheet" valueName="DisableQuantiLink">
-      <parentCategory ref="Internet" />
-      <supportedOn ref="SUPPORTED_QuantiSheet" />
-      <enabledValue><decimal value="1" /></enabledValue>
-      <disabledValue><decimal value="0" /></disabledValue>
-    </policy>
-    <policy name="DisableProcore" class="Both" displayName="$(string.DisableProcore)" explainText="$(string.DisableProcore_Help)" key="Software\Policies\QuantiSheet" valueName="DisableProcore">
       <parentCategory ref="Internet" />
       <supportedOn ref="SUPPORTED_QuantiSheet" />
       <enabledValue><decimal value="1" /></enabledValue>

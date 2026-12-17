@@ -2,7 +2,7 @@
 ourselves): a daily log drafted from the day's notes and photos, a
 submittal checked against its spec section, and risk flags across the
 job's RFIs, submittals, schedule and logs. The reading is done here by
-pattern; the AI on this PC (Ollama) only tidies wording when asked.
+pattern; the AI on this PC (the local AI runtime) only tidies wording when asked.
 Nothing leaves the PC, and every draft is for a person to check.
 
     draft_daily(notes, day, photos=())        -> daily-log record fields

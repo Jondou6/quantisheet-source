@@ -470,9 +470,9 @@ def table(rows):
 
 
 def export_xlsx(rows, path):
-    from . import acrobat
+    from . import pdfcore
     tot, each = table(rows)
-    acrobat.write_xlsx(path, [("Totals", tot), ("Every note", each)])
+    pdfcore.write_xlsx(path, [("Totals", tot), ("Every note", each)])
     return path
 
 

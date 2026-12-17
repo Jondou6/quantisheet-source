@@ -233,6 +233,7 @@ class CompareRevisionsDialog(QDialog):
                                         else "")
             state = ("only in the newer set" if x["old"] is None else
                      "only in the older set" if x["new"] is None else
+                     "couldn't be compared" if x.get("failed") else
                      f"{len(x['changes'])}")
             vals = [x["sheet"] or "",
                     "" if x[side] is None else f"page {x[side] + 1}",
@@ -248,10 +249,26 @@ class CompareRevisionsDialog(QDialog):
         changed = sum(1 for x in rs if x["changes"])
         added = sum(1 for x in rs if x["old"] is None)
         removed = sum(1 for x in rs if x["new"] is None)
-        self.summary.setText(
-            f"{len(rs)} sheet(s): {changed} changed ({n} change area(s)), "
-            f"{added} new, {removed} dropped. Double-click a row to go to "
-            "that page.")
+        text = (f"{len(rs)} sheet(s): {changed} changed ({n} change "
+                f"area(s)), {added} new, {removed} dropped. Double-click a "
+                "row to go to that page.")
+        failed = [x for x in rs if x.get("failed")]
+        if failed:
+            text += (f"\n{len(failed)} sheet(s) couldn't be compared "
+                     f"({failed[0]['failed'][:80]}); their changes aren't "
+                     "counted.")
+        # the takeoff a change runs through (Dec 16, a buyer's test)
+        try:
+            self.affected = overlay.affected_takeoff(self.view.doc, rs, side)
+        except Exception:                                 # noqa: BLE001
+            self.affected = []
+        if n:
+            text += ("\n\nTakeoff on changed areas "
+                     f"({len(self.affected)}):\n" +
+                     overlay.affected_text(self.affected)
+                     if self.affected else
+                     "\n\nNo takeoff quantity sits on a changed area.")
+        self.summary.setText(text)
 
     def current_row(self):
         r = self.table.currentRow()

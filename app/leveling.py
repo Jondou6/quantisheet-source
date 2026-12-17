@@ -219,7 +219,7 @@ def cell(res, item, bidder):
 
 def export_xlsx(res, path, extra=()):
     """`extra`: more (sheet name, rows) tabs, e.g. the Exclusions table."""
-    from . import acrobat
+    from . import pdfcore
     b = res["bidders"]
     summary = [["Bidder", "Base bid", "Omissions", "Added (median / plugs)",
                 "Adjustments", "Leveled", "Carries", "Buy-ins", "Outliers",
@@ -249,6 +249,6 @@ def export_xlsx(res, path, extra=()):
         gaps.append([it.item_no, it.desc, it.unit, _c2(it.qty),
                      _c2(it.median), "; ".join(om),
                      _c2(it.median * it.qty), round(it.spread)])
-    acrobat.write_xlsx(path, [("Leveling", summary), ("Matrix", matrix),
+    pdfcore.write_xlsx(path, [("Leveling", summary), ("Matrix", matrix),
                               ("Scope Gaps", gaps)] + list(extra))
     return path

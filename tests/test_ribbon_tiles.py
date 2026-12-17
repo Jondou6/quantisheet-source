@@ -95,12 +95,15 @@ def test_labels_in_a_group_share_a_baseline(win, qapp):
 
 
 def test_tool_chest_follows_takeoff_mode(win, qapp):
-    """Hidden outside takeoff, shown on the Takeoff tab. Every tab change
+    """Hidden outside takeoff; the Takeoff tab alone no longer opens it
+    (Dec 17, Jon: panels come up for the tool that needs them). Every tab change
     closes it unless the new tab is Takeoff (Jon, Nov 6), even with a
-    takeoff tool active; picking a takeoff tool opens it. Properties stays
+    takeoff tool active; picking a takeoff tool opens it. Properties,
+    pinned open (Dec 16: otherwise it comes and goes with the tool), stays
     up either way."""
     win.resize(1400, 900)
     win.show()
+    win.screen_space.props.pin_action.setChecked(True)
     qapp.processEvents()
     rb = win.ribbon
 
@@ -111,7 +114,7 @@ def test_tool_chest_follows_takeoff_mode(win, qapp):
 
     rb.show_page("Takeoff")
     qapp.processEvents()
-    assert win.chest_dock.isVisible()
+    assert not win.chest_dock.isVisible()
     assert win.props_dock.isVisible()
 
     rb.show_page("Service")

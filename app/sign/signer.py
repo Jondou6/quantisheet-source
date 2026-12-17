@@ -166,7 +166,7 @@ def sign_pdf(src, out, reason="Approved", location="",
             meta = signers.PdfSignatureMetadata(
                 field_name=_free_field_name(w), reason=reason,
                 location=location or None, name=signer_name)
-            if tsa_url is None:     # Venice #3 / PR 14: the configured
+            if tsa_url is None:     # review #3 / PR 14: the configured
                 from . import timestamp     # server; off while it's empty
                 tsa_url = timestamp.for_signing()
             ts = timestamps.HTTPTimeStamper(tsa_url) if tsa_url else None

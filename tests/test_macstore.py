@@ -153,7 +153,8 @@ def test_sandboxed_backup_goes_into_quantisheets_own_folder(
     src.write_bytes(b"%PDF-1.4")
     monkeypatch.setattr(safeio, "_BACKED_UP", set())
     bak = safeio.backup_once(str(src))
-    assert bak and bak.startswith(str(tmp_path / "data" / "backups"))
+    # 1.1.68: every copy goes into the data folder (safeio.backup_dir)
+    assert bak and bak.startswith(str(tmp_path / "data"))
     assert open(bak, "rb").read() == b"%PDF-1.4"
     assert sorted(os.listdir(tmp_path)) == ["container-tmp", "data",
                                             "picked.pdf"]
@@ -443,6 +444,7 @@ def test_open_path_asks_macos_for_an_ungranted_pdf(qapp, sandbox, store,
     monkeypatch.setattr(QMessageBox, "question",
                         staticmethod(lambda *a, **k: QMessageBox.No))
     from app.main_window import MainWindow
+    macstore.hook_window(MainWindow)      # app/main.py does this at start
     f = _pdf(tmp_path / "AnnotatedBibExample.pdf")
     monkeypatch.setattr(macstore, "can_read", lambda p: False)
     w = MainWindow()

@@ -1,5 +1,5 @@
 """Where service invoices and hours go (QuantiSheet 1.2 phase 2, Nov 5):
-Back Office by default, Sage or hh2 as a setting - each with the same
+Back Office by default, Job Cost or payroll upload as a setting - each with the same
 holds, sent once, and a way back out. Made-up data only."""
 import csv
 import os
@@ -32,10 +32,10 @@ def _store(n=2):
 
 def test_route_setting_defaults_to_back_office():
     assert IR.route() == "backoffice"
-    IR.set_route("hh2")
-    assert IR.route() == "hh2"
+    IR.set_route("payroll")
+    assert IR.route() == "payroll"
     with pytest.raises(IR.RouteError):
-        IR.set_route("quickbooks")
+        IR.set_route("books")
     settings.set("service_invoice_route", "nonsense")
     assert IR.route() == "backoffice"
 
@@ -77,41 +77,41 @@ def test_back_office_once_with_holds_and_reversal():
                               start=got.append)
 
 
-def test_hh2_folder_pdfs_manifest_and_reverse(tmp_path):
+def test_payroll_folder_pdfs_manifest_and_reverse(tmp_path):
     st = _store(2)
-    folder = str(tmp_path / "hh2")
-    out = IR.export_hh2(st, folder)
+    folder = str(tmp_path / "payroll upload")
+    out = IR.export_payroll(st, folder)
     names = sorted(os.listdir(folder))
     assert "INV-0001.pdf" in names and "INV-0002.pdf" in names
     rows = list(csv.reader(open(out["manifest"], encoding="utf-8-sig")))
-    assert rows[0] == IR.HH2_COLUMNS
+    assert rows[0] == IR.PAYROLL_COLUMNS
     amt = rows[0].index("Amount")
     assert rows[1][0] == "INV-0001" and rows[1][amt] == "245.50"
     back = list(csv.reader(open(out["reverse"], encoding="utf-8-sig")))
     assert back[1][amt] == "-245.50"
-    assert all(i["hh2_sent"] for i in st["invoices"])
+    assert all(i["payroll_sent"] for i in st["invoices"])
     with pytest.raises(IR.RouteError):
-        IR.export_hh2(st, folder)
-    settings.set("service_hh2_invoice_columns", ["Invoice", "Amount",
+        IR.export_payroll(st, folder)
+    settings.set("service_payroll_invoice_columns", ["Invoice", "Amount",
                                                  "Bogus"])
-    again = IR.export_hh2(st, str(tmp_path / "h2"), again=True)
+    again = IR.export_payroll(st, str(tmp_path / "h2"), again=True)
     assert list(csv.reader(open(again["manifest"], encoding="utf-8-sig")))[0] \
         == ["Invoice", "Amount"]
 
 
-def test_hh2_time_csv_each_entry_once(tmp_path):
+def test_payroll_time_csv_each_entry_once(tmp_path):
     st = _store(2)
     p = str(tmp_path / "t.csv")
-    out = timecards.hh2_csv(st, p, "2026-11-02", "2026-11-08")
+    out = timecards.payroll_csv(st, p, "2026-11-02", "2026-11-08")
     assert out["entries"] == 2
     rows = list(csv.reader(open(p, encoding="utf-8-sig")))
-    assert rows[0] == timecards.HH2_TIME_COLUMNS
+    assert rows[0] == timecards.PAYROLL_TIME_COLUMNS
     assert rows[1][0] == "A Tester" and rows[1][4] == "2.00"
     back = list(csv.reader(open(out["reverse"], encoding="utf-8-sig")))
     assert back[1][4] == "-2.00"
     with pytest.raises(ValueError):
-        timecards.hh2_csv(st, p, "2026-11-02", "2026-11-08")
-    assert timecards.hh2_csv(st, p, "2026-11-02", "2026-11-08",
+        timecards.payroll_csv(st, p, "2026-11-02", "2026-11-08")
+    assert timecards.payroll_csv(st, p, "2026-11-02", "2026-11-08",
                              again=True)["entries"] == 2
 
 
@@ -129,12 +129,12 @@ def test_windows_send_and_reverse(qapp, tmp_path):
     w.table.selectRow(0)
     snap = w.reverse_clicked(why="duplicate", start=got.append)
     assert snap["service_invoices"][0]["reverse"]
-    w.route.setCurrentIndex(w.route.findData("hh2"))
-    assert IR.route() == "hh2"
+    w.route.setCurrentIndex(w.route.findData("payroll"))
+    assert IR.route() == "payroll"
     out = w.send_clicked(ask=lambda t: True, target=str(tmp_path / "f"))
     assert out["sent"] == ["INV-0001"]
     w.close()
-    settings.set("service_time_route", "hh2")
+    settings.set("service_time_route", "payroll")
     from PySide6.QtCore import QDate
     d = dispatch_ui.DispatchWindow()
     d.day.setDate(QDate(2026, 11, 4))

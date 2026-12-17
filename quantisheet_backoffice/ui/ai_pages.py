@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QHBoxLayout, QLabel,
                                QTextEdit, QVBoxLayout, QWidget)
 
 from .. import (actions, aicat, aitrail, assistant, banking, cents, clock,
-                connectors, erpsync, ledger, localai, reconcile, wip)
+                connectors, erpsync, fileguard, ledger, localai, reconcile, wip)
 from .common import error, fill, heading, money, table
 
 WARNING = "AI suggestions can be wrong; check before accepting."
@@ -559,9 +559,7 @@ class SyncPage(QWidget):
         runs = erpsync.runs(office)
         if runs:
             self.show_run(runs[0]["id"])
-        lay.addWidget(QLabel("QuickBooks is a trademark of Intuit Inc. "
-                             "QuantiSheet is not affiliated with or endorsed "
-                             "by Intuit."))
+        lay.addWidget(QLabel(fileguard.TRADEMARK_NOTICE))
 
     def show_run(self, rid):
         self.run = erpsync.run(self.office, rid)

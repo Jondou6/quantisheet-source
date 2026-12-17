@@ -1,4 +1,4 @@
-"""A Bluebeam .btx file double-clicked or dropped on the window lands in
+"""A .btx file double-clicked or dropped on the window lands in
 the Tool Chest as a set (plan item 18.1)."""
 import os
 
@@ -12,14 +12,14 @@ from test_gui import ANSWERS, win, qapp  # noqa: E402,F401
 
 
 def test_window_opens_a_btx_into_the_tool_chest(win, tmp_path):
-    path = _file(tmp_path, "Bluebeam Takeoff", [
+    path = _file(tmp_path, "Imported Takeoff", [
         _item("AnnotationMeasureArea", AREA),
         _item("AnnotationMeasureCount", COUNT)])
-    win.chest.chest.pop("Bluebeam Takeoff", None)
+    win.chest.chest.pop("Imported Takeoff", None)
     assert win.open_path(path)
-    tools = win.chest.chest["Bluebeam Takeoff"]
+    tools = win.chest.chest["Imported Takeoff"]
     assert [t["tool"] for t in tools] == ["measure_area", "count"]
     # opening it again replaces the set instead of doubling it
     assert win.open_path(path)
-    assert len(win.chest.chest["Bluebeam Takeoff"]) == 2
-    win.chest.chest.pop("Bluebeam Takeoff", None)
+    assert len(win.chest.chest["Imported Takeoff"]) == 2
+    win.chest.chest.pop("Imported Takeoff", None)

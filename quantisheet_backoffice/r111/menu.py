@@ -11,10 +11,10 @@ import importlib
 ENTRIES = (
     {"label": "Import job cost report…",
      "where": "Job Cost page",
-     "call": "quantisheet_backoffice.r111.sagejc.import_pdf"},
+     "call": "quantisheet_backoffice.r111.jcreport.import_pdf"},
     {"label": "Publish job cost report",
      "where": "Job Cost page, after a report is imported",
-     "call": "quantisheet_backoffice.r111.sagejc.publish"},
+     "call": "quantisheet_backoffice.r111.jcreport.publish"},
     {"label": "Choose invoice folder…",
      "where": "Payables page",
      "call": "quantisheet_backoffice.r111.apdrop.set_folder"},

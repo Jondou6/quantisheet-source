@@ -181,8 +181,8 @@ class ExclusionsPanel(QWidget):
                 self, "Export Exclusions", f"{title}.xlsx", "Excel (*.xlsx)")
         if not path:
             return None
-        from . import acrobat
-        acrobat.write_xlsx(path, [("Exclusions", self.table_rows())])
+        from . import pdfcore
+        pdfcore.write_xlsx(path, [("Exclusions", self.table_rows())])
         return path
 
 

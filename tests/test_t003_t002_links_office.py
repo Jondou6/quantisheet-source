@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import fitz                                                  # noqa: E402
 import pytest                                                # noqa: E402
 
-from app import acrobat2, main_window as mw                  # noqa: E402
+from app import pdfcore2, main_window as mw                  # noqa: E402
 from test_gui import win, qapp                               # noqa: E402,F401
 
 
@@ -65,10 +65,10 @@ def test_network_link_warns_without_asking(win, monkeypatch):
 
 def test_office_conversion_forces_macros_off():
     for kind in ("word", "excel", "ppt"):
-        assert "AutomationSecurity = 3" in acrobat2._PS[kind]
-        script = acrobat2._PS[kind]
+        assert "AutomationSecurity = 3" in pdfcore2._PS[kind]
+        script = pdfcore2._PS[kind]
         assert script.index("AutomationSecurity") < script.index(".Open(")
-    assert "EnableEvents = $false" in acrobat2._PS["excel"]
+    assert "EnableEvents = $false" in pdfcore2._PS["excel"]
 
 
 def test_powershell_by_full_path():

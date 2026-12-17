@@ -1,7 +1,7 @@
 """Read a sub's proposal with the local AI when the patterns couldn't
 (Nov 11): lines left unread, or lines that don't add up to the total.
 
-The model runs on this PC (Ollama on localhost; ai/review.py); nothing
+The model runs on this PC (the local AI runtime on localhost; ai/review.py); nothing
 leaves the computer, and it runs only when the user asks.
 
 A model can make things up, so nothing it says is taken on trust:
@@ -262,7 +262,7 @@ def new_only(p, offers):
 def read(p, ask=None, loc=None):
     """Ask the local model about the parsed quote `p`. Returns {"offers",
     "rejected", "note"}; nothing in `p` changes. `ask(prompt)` gives the
-    model's answer (default: the local Ollama model, JSON mode); `loc`:
+    model's answer (default: the local the local AI runtime model, JSON mode); `loc`:
     the quote's located lines (default: read from p["path"])."""
     if loc is None:
         loc = pl.located_lines(p["path"])
@@ -270,7 +270,7 @@ def read(p, ask=None, loc=None):
         raise ValueError("There is no text in this quote to read.")
     if ask is None:
         from .ai import review
-        ask = lambda prompt: review._ollama(prompt, json_mode=True)  # noqa
+        ask = lambda prompt: review._localrt(prompt, json_mode=True)  # noqa
     offers, rejected = check_answer(ask(prompt_for(loc)), loc)
     offers = new_only(p, offers)
     bits = [f"{len(offers)} value(s) found in the quote and offered"]

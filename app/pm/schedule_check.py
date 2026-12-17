@@ -168,7 +168,7 @@ def target_date(store, cpm=None):
 HARD = {"MSO": "Must start on", "MFO": "Must finish on",
         "SNLT": "Start no later than", "FNLT": "Finish no later than"}
 SOFT = {"SNET": "Start no earlier than", "FNET": "Finish no earlier than"}
-# typed names, P6 cstr_type codes and Microsoft Project ConstraintType
+# typed names, XER cstr_type codes and the scheduling program ConstraintType
 # numbers -> the four-letter code
 _ALIAS = {"MUST START ON": "MSO", "MUST FINISH ON": "MFO",
           "MANDATORY START": "MSO", "MANDATORY FINISH": "MFO",

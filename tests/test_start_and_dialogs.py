@@ -29,7 +29,7 @@ def _real_dir():
 
 @pytest.fixture(autouse=True, scope="module")
 def _tidy_real_dir():
-    """Venice M14: the "real folder" these tests need (outside Temp) is
+    """review M14: the "real folder" these tests need (outside Temp) is
     removed afterwards, not left in the home folder."""
     yield
     import shutil
@@ -185,7 +185,7 @@ def test_double_click_on_recent_opens_once(qapp):
 
 
 def test_dialog_caption_keyword_with_no_folder():
-    """Grok F14: getOpenFileName(None, caption='x') used to pass caption
+    """review F14: getOpenFileName(None, caption='x') used to pass caption
     twice (TypeError)."""
     seen = []
 

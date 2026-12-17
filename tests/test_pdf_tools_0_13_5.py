@@ -17,7 +17,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 fitz = pytest.importorskip("fitz")
 
-from app import acrobat, acrobat2, annotate, booklet, redaction  # noqa: E402
+from app import pdfcore, pdfcore2, annotate, booklet, redaction  # noqa: E402
 
 SECRET = "Examplename Claimant 000-12-3456"
 TOKEN = "Examplename"
@@ -204,16 +204,16 @@ def test_proof_names_page_and_box_when_something_is_left():
 def test_remove_hidden_information_report_has_redaction_proof():
     doc = fitz.open()
     _secret_page(doc)
-    rows = acrobat2.verify_clean(doc)
+    rows = pdfcore2.verify_clean(doc)
     assert not [r for r in rows if r[1].startswith("Redaction proof")]
     annotate.apply_op(doc, annotate.new_op("add_redact", 0, rect=list(BOX)))
-    acrobat2.sanitize(doc)
-    rows = acrobat2.verify_clean(doc)
+    pdfcore2.sanitize(doc)
+    rows = pdfcore2.verify_clean(doc)
     proof = [r for r in rows if r[1].startswith("Redaction proof")]
     assert proof and proof[0][0] == "PASS", proof
     # something written into the box afterwards is caught
     doc[0].insert_text((170, 370), "Example later text", fontsize=9)
-    rows = acrobat2.verify_clean(doc)
+    rows = pdfcore2.verify_clean(doc)
     proof = [r for r in rows if r[1].startswith("Redaction proof")]
     assert proof[0][0] == "FAIL" and "page 1" in proof[0][2]
 
@@ -341,17 +341,17 @@ def _hi_res_pdf(path):
 
 
 def test_not_smaller_message():
-    e = acrobat.NotSmaller(100 * 1024, 120 * 1024)
+    e = pdfcore.NotSmaller(100 * 1024, 120 * 1024)
     assert str(e).startswith("Already as small as it gets; no file written.")
     assert "would have grown" in str(e)
-    assert "would only have gone" in str(acrobat.NotSmaller(1000, 995))
+    assert "would only have gone" in str(pdfcore.NotSmaller(1000, 995))
 
 
 def test_reduce_already_compressed_writes_nothing(tmp_path):
     src = _compressed_pdf(tmp_path / "small.pdf")
     out = tmp_path / "small_reduced.pdf"
-    with pytest.raises(acrobat.NotSmaller) as ei:
-        acrobat.reduce_size(fitz.open(src), str(out),
+    with pytest.raises(pdfcore.NotSmaller) as ei:
+        pdfcore.reduce_size(fitz.open(src), str(out),
                             original=os.path.getsize(src))
     assert "no file written" in str(ei.value)
     if ei.value.after > ei.value.before:
@@ -359,8 +359,8 @@ def test_reduce_already_compressed_writes_nothing(tmp_path):
     assert not out.exists()
     assert sorted(os.listdir(tmp_path)) == ["small.pdf"]   # no temp left
     # with no file to compare with (opened from the file: its size)
-    with pytest.raises(acrobat.NotSmaller):
-        acrobat.reduce_size(fitz.open(src), str(out))
+    with pytest.raises(pdfcore.NotSmaller):
+        pdfcore.reduce_size(fitz.open(src), str(out))
     assert not out.exists()
 
 
@@ -368,8 +368,8 @@ def test_reduce_never_replaces_an_existing_file_when_not_smaller(tmp_path):
     src = _compressed_pdf(tmp_path / "small.pdf")
     out = tmp_path / "older copy.pdf"
     out.write_bytes(b"%PDF-1.4 example older copy")
-    with pytest.raises(acrobat.NotSmaller):
-        acrobat.reduce_size(fitz.open(src), str(out),
+    with pytest.raises(pdfcore.NotSmaller):
+        pdfcore.reduce_size(fitz.open(src), str(out),
                             original=os.path.getsize(src))
     assert out.read_bytes() == b"%PDF-1.4 example older copy"
 
@@ -379,7 +379,7 @@ def test_reduce_600_dpi_scan_is_smaller(tmp_path):
         pytest.skip("this PyMuPDF can't downsample images")
     src = _hi_res_pdf(tmp_path / "scan.pdf")
     out = tmp_path / "scan_reduced.pdf"
-    size = acrobat.reduce_size(fitz.open(src), str(out),
+    size = pdfcore.reduce_size(fitz.open(src), str(out),
                                original=os.path.getsize(src))
     assert out.exists() and size == os.path.getsize(out)
     assert size < os.path.getsize(src)
@@ -394,7 +394,7 @@ def test_batch_reduce_skips_one_writes_one(tmp_path):
     small = _compressed_pdf(tmp_path / "small.pdf")
     scan = _hi_res_pdf(tmp_path / "scan.pdf")
     out_dir = tmp_path / "out"
-    res = dict(acrobat2.run_batch([small, scan], ["reduce"], str(out_dir)))
+    res = dict(pdfcore2.run_batch([small, scan], ["reduce"], str(out_dir)))
     assert res[small].startswith("SKIPPED: Already as small as it gets")
     assert os.path.isfile(res[scan])
     assert os.listdir(out_dir) == ["scan.pdf"]
@@ -402,7 +402,7 @@ def test_batch_reduce_skips_one_writes_one(tmp_path):
 
 def test_batch_reduce_with_other_steps_still_writes(tmp_path):
     small = _compressed_pdf(tmp_path / "small.pdf")
-    res = acrobat2.run_batch([small], ["page_numbers", "reduce"],
+    res = pdfcore2.run_batch([small], ["page_numbers", "reduce"],
                              str(tmp_path / "out"))
     out = res[0][1]
     assert os.path.isfile(out), res
@@ -447,7 +447,7 @@ def test_broken_xref_is_reported_and_repaired_copy_is_clean(tmp_path):
     d = fitz.open(src)
     assert d.is_repaired and d.page_count == 3
     d.close()
-    rep = acrobat2.check_and_repair(src)
+    rep = pdfcore2.check_and_repair(src)
     assert rep.repaired_on_open and not rep.ok
     assert rep.out == str(tmp_path / "Example plans (repaired).pdf")
     r = fitz.open(rep.out)
@@ -458,7 +458,7 @@ def test_broken_xref_is_reported_and_repaired_copy_is_clean(tmp_path):
     assert "repaired copy" in rep.text()
     assert open(src, "rb").read() == original      # never overwritten
     # a second run never replaces the first copy
-    rep2 = acrobat2.check_and_repair(src)
+    rep2 = pdfcore2.check_and_repair(src)
     assert rep2.out == str(tmp_path / "Example plans (repaired 2).pdf")
 
 
@@ -467,7 +467,7 @@ def test_truncated_file_lists_bad_pages_and_saves_what_loads(tmp_path):
     _plain_pdf(src, pages=6, text_lines=40)
     data = open(src, "rb").read()
     open(src, "wb").write(data[:int(len(data) * 0.7)])
-    rep = acrobat2.check_and_repair(src)
+    rep = pdfcore2.check_and_repair(src)
     assert not rep.error, rep.error
     assert not rep.ok
     assert rep.bad_pages or rep.declared > rep.page_count, rep.text()
@@ -481,7 +481,7 @@ def test_truncated_file_lists_bad_pages_and_saves_what_loads(tmp_path):
 
 def test_clean_file_no_problems_no_file(tmp_path):
     src = _plain_pdf(tmp_path / "Example clean.pdf")
-    rep = acrobat2.check_and_repair(src)
+    rep = pdfcore2.check_and_repair(src)
     assert rep.ok and rep.out is None
     assert rep.text().startswith("No problems found")
     assert os.listdir(tmp_path) == ["Example clean.pdf"]
@@ -489,9 +489,9 @@ def test_clean_file_no_problems_no_file(tmp_path):
 
 def test_repaired_path_never_overwrites(tmp_path):
     p = tmp_path / "x.pdf"
-    assert acrobat2.repaired_path(str(p)) == str(tmp_path / "x (repaired).pdf")
+    assert pdfcore2.repaired_path(str(p)) == str(tmp_path / "x (repaired).pdf")
     (tmp_path / "x (repaired).pdf").write_bytes(b"older")
-    assert acrobat2.repaired_path(str(p)) == \
+    assert pdfcore2.repaired_path(str(p)) == \
         str(tmp_path / "x (repaired 2).pdf")
 
 

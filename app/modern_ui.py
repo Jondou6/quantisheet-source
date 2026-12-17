@@ -383,7 +383,7 @@ class Layouts:
     def _build_rail_bar(self):
         """The tool rail: a vertical toolbar with one entry per button, so
         Qt moves the ones that don't fit behind a >> button and the window
-        never grows with the pins (Grok N1; one big block of buttons showed
+        never grows with the pins (review N1; one big block of buttons showed
         only the first one, or made the window taller)."""
         bar = self._bar("Tool Rail", "modern_tool_rail")
         bar.setOrientation(Qt.Vertical)
@@ -420,7 +420,7 @@ class Layouts:
         self.dock_action = d.toggleViewAction()
         self.dock_action.setText("All Tools")
         # Ctrl+Shift+T does what the All tools button does: brings the
-        # panel to the front when it's behind another tab (Grok F7)
+        # panel to the front when it's behind another tab (review F7)
         self.all_tools_action = QAction("All Tools", w)
         self.all_tools_action.setShortcut(QKeySequence("Ctrl+Shift+T"))
         self.all_tools_action.triggered.connect(self.toggle_all_tools)
@@ -445,7 +445,7 @@ class Layouts:
         if self.name in WITH_RAIL and not self._switching \
                 and self.win.isVisible():     # not while the window hides
             now = not self.dock.isHidden()
-            if settings.get("all_tools_open", True) != now:
+            if settings.get("all_tools_open", False) != now:
                 settings.set("all_tools_open", now)
 
     def show_all_tools(self, focus=False):
@@ -561,7 +561,7 @@ class Layouts:
     def _swap(self, bar, attr, new):
         """Put a freshly built widget in a bar in place of the old one.
         Never QToolBar.clear(): in PySide it also invalidates the Python
-        side of shared menu actions that were on the bar (Grok F3), and it
+        side of shared menu actions that were on the bar (review F3), and it
         leaves the old widgets and actions alive (F2)."""
         old_act = getattr(self, attr + "_act", None)
         old = getattr(self, attr, None)
@@ -739,7 +739,8 @@ class Layouts:
                 rb.show()
             if modern:
                 self.top.show()
-            self.rail.setVisible(left)
+            from .roomy import rail_wanted     # off in the ribbon (Dec 16)
+            self.rail.setVisible(left and rail_wanted(name))
             self.dock_action.setVisible(left)
             self.all_tools_action.setEnabled(left)
             if not left:
@@ -752,11 +753,11 @@ class Layouts:
                 self._poll.start()
                 # the All Tools panel starts open, in front (Jon, Oct 18),
                 # until it's closed
-                if settings.get("all_tools_open", True):
+                if settings.get("all_tools_open", False):
                     self.show_all_tools()
             self.layout_actions[name].setChecked(True)
         except Exception:
-            # what's on screen is still the old layout: say so (Grok N6)
+            # what's on screen is still the old layout: say so (review N6)
             self.name, self.before_simple = before, came_from
             raise
         finally:

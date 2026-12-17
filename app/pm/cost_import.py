@@ -1,7 +1,7 @@
 """Actual costs from accounting into the job's Direct Costs.
 
-Reads a job cost transaction list exported from Sage 300 CRE, Sage 100
-Contractor, Sage Intacct, QuickBooks or anything else that can write a
+Reads a job cost transaction list exported from a job cost or
+accounting program, or anything else that can write a
 CSV or Excel file with one cost per row. Headings are matched by name
 (Date / Accounting Date, Vendor, Cost Code / Phase, Category / Cost Type,
 Amount / Debit, Description, Invoice...), so no one layout is required.

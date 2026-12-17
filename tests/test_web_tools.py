@@ -79,3 +79,31 @@ def test_it_is_in_the_web_build():
     with open(os.path.join(ROOT, "web_app", "web-qs.js"),
               encoding="utf-8") as f:
         assert "qsWebChest" in f.read()
+
+
+def test_export_to_excel_on_the_web(tmp_path):
+    """PDF Tools > Pages > Export to Excel (Dec 11): the desktop's own
+    export through the one web entry, and the button that calls it."""
+    import zipfile
+    import fitz
+    from app import webapi
+    d = fitz.open()
+    p = d.new_page(width=612, height=792)
+    for i in range(8):
+        p.insert_text((40, 100 + 14 * i), str(700 + i), fontsize=9)
+        p.insert_text((120, 100 + 14 * i), f"Made-up Vendor {i}", fontsize=9)
+        p.insert_text((400, 100 + 14 * i), f"{1000 + i}.50", fontsize=9)
+    src, out = str(tmp_path / "a.pdf"), str(tmp_path / "a.xlsx")
+    d.save(src)
+    got = json.loads(webapi.call("export_excel", json.dumps(
+        {"path": src, "out": out})))
+    assert got["ok"] and got["sheets"] == 1 and got["scanned"] == []
+    assert not got["empty"] and got["note"] == ""
+    with zipfile.ZipFile(out) as z:
+        xml = z.read("xl/worksheets/sheet1.xml").decode()
+    assert '<c r="A1"><v>700</v></c>' in xml
+    assert ">Made-up Vendor 0</t>" in xml and "<v>1000.50</v>" in xml
+    with open(os.path.join(ROOT, "web_app", "web-pdf.js"),
+              encoding="utf-8") as f:
+        js = f.read()
+    assert 'call("export_excel"' in js and 'a: "excel"' in js

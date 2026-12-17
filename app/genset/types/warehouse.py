@@ -1,7 +1,7 @@
 """Warehouse / industrial building: S-1 (storage, distribution) or F-1
 (manufacturing), one story, 3,000 - 200,000 SF.
 
-Rules (Claude, Oct 20 - for Jon to confirm; every default below is an
+Rules (Oct 20 - for Jon to confirm; every default below is an
 assumption and the set says so):
   * Footprint about 2:1 (the dock wall the long side, to the north; the
     street and the office front to the south), 2 ft increments, up to

@@ -1,5 +1,5 @@
 """Addendum P2-17 migration import (17.1-17.4). Made-up files only; the
-IIF text is the tab-separated format QuickBooks Desktop exports."""
+IIF text is the tab-separated format Accounting Desktop exports."""
 import pytest
 
 from quantisheet_backoffice import (billing, cents, fileguard, ledger,
@@ -14,7 +14,7 @@ OPEN = [("QB-5001", "Cust 01", "08/15/2026", "09/14/2026", "4250.00"),
         ("QB-5004", "Cust 04", "06/30/2026", "07/30/2026", "640.10"),
         ("QB-5005", "Cust 05", "09/25/2026", "10/25/2026", "9999.99"),
         ("QB-5006", "Cust 06", "07/20/2026", "08/19/2026", "300.00")]
-QB_AGING_TOTAL = "29020.34"          # the fixture's QuickBooks A/R aging
+QB_AGING_TOTAL = "29020.34"          # the fixture's Accounting A/R aging
 
 
 def iif_text():

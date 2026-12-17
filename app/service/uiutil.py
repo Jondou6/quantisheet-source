@@ -86,3 +86,24 @@ def show(win):
     win.raise_()
     win.activateWindow()
     return win
+
+
+def open_link(url):
+    """Open a mailto:, sms: or map link in the computer's own app (on the
+    web, the phone's Messages, Mail or Maps: app/webqt.py LINKS)."""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+    return bool(url) and bool(QDesktopServices.openUrl(QUrl(url)))
+
+
+def copy_text(text):
+    from PySide6.QtWidgets import QApplication
+    cb = QApplication.clipboard()
+    if cb is not None:
+        cb.setText(text)
+
+
+def on_web():
+    import sys
+    return sys.platform == "emscripten" or "PySide6" in sys.modules and \
+        not hasattr(sys.modules["PySide6"], "__file__")

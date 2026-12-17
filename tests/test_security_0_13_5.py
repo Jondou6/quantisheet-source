@@ -649,7 +649,7 @@ def test_protected_copy_without_fallback_writes_nothing(tmp_path,
 @pytest.mark.parametrize("case,user,typed", PROTECTED_CASES)
 def test_reduce_file_size_keeps_protection(tmp_path, case, user, typed):
     fitz = pytest.importorskip("fitz")
-    from app import acrobat, safeio
+    from app import pdfcore, safeio
     src = _locked_pdf(tmp_path / "locked.pdf", user=user)
     doc = fitz.open(str(src))
     if typed:
@@ -659,12 +659,12 @@ def test_reduce_file_size_keeps_protection(tmp_path, case, user, typed):
     try:
         # the main window hands reduce_size its throwaway copy, in place
         before = src.read_bytes()
-        acrobat.reduce_size(copy, str(out), in_place=True)
+        pdfcore.reduce_size(copy, str(out), in_place=True)
     finally:
         copy.close()
         doc.close()
     # the result is at `out`, and the original file wasn't touched
-    # (Venice, Nov 9 - N6)
+    # (review, Nov 9 - N6)
     assert out.exists() and out.stat().st_size > 0
     assert src.read_bytes() == before
     assert_same_protection(out, src, user=user)
@@ -689,13 +689,13 @@ def test_protected_copy_needs_the_password(tmp_path):
 @pytest.mark.parametrize("case,user,typed", PROTECTED_CASES)
 def test_external_issue_keeps_protection(tmp_path, case, user, typed):
     fitz = pytest.importorskip("fitz")
-    from app import acrobat2
+    from app import pdfcore2
     src = _locked_pdf(tmp_path / "locked.pdf", user=user)
     doc = fitz.open(str(src))
     if typed:
         assert doc.authenticate(typed)
     out = tmp_path / "external.pdf"
-    acrobat2.external_issue(doc, str(out), typed)
+    pdfcore2.external_issue(doc, str(out), typed)
     doc.close()
     assert_same_protection(out, src, user=user)
 
@@ -703,15 +703,15 @@ def test_external_issue_keeps_protection(tmp_path, case, user, typed):
 def test_check_repair_copy_of_protected_file_keeps_protection(tmp_path,
                                                               monkeypatch):
     fitz = pytest.importorskip("fitz")
-    from app import acrobat2
+    from app import pdfcore2
     src = _locked_pdf(tmp_path / "locked.pdf", user="")
 
     def bad(doc, rep):                       # pretend a page is damaged
         rep.page_count = doc.page_count
         rep.repaired_on_open = True
 
-    monkeypatch.setattr(acrobat2, "_check_doc", bad)
-    rep = acrobat2.check_and_repair(str(src))
+    monkeypatch.setattr(pdfcore2, "_check_doc", bad)
+    rep = pdfcore2.check_and_repair(str(src))
     if rep.out:
         assert_same_protection(rep.out, src, user="")
     else:

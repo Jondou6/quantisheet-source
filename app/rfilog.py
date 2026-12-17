@@ -27,7 +27,9 @@ CLOSED = {"Answered", "Closed", "Approved", "Approved as Noted", "Rejected"}
 FIELDS = ("number", "kind", "title", "question", "answer", "spec", "sheet",
           "page", "markup", "assigned", "ball_in_court", "status", "sent",
           "due", "returned", "cost_impact", "schedule_impact", "notes",
-          "created", "source")
+          "created", "source", "pc_id", "pc_no", "pc_sync",
+          # Dec 12: posted to Team Chat when it was pinned (the web)
+          "chat")
 COLUMNS = [("number", "No."), ("kind", "Type"), ("title", "Title"),
            ("sheet", "Sheet"), ("spec", "Spec"), ("assigned", "Assigned To"),
            ("ball_in_court", "Ball in Court"), ("status", "Status"),
@@ -58,6 +60,13 @@ def items(doc):
     return read(doc)["items"]
 
 
+def get(doc, item_id):
+    for it in items(doc):
+        if it.get("id") == item_id:
+            return it
+    return None
+
+
 def _today():
     return datetime.date.today().isoformat()
 
@@ -72,7 +81,7 @@ def _clean(fields):
                     v = int(v) if v not in (None, "") else None
                 except (TypeError, ValueError):
                     v = None
-            elif k == "markup":
+            elif k in ("markup", "pc_sync"):
                 v = v if isinstance(v, dict) else None
             else:
                 # long questions/answers were cut at 4000 characters
@@ -193,6 +202,90 @@ def sync_markups(doc):
     return sum(1 for it in items(doc) if tag_markup(doc, it))
 
 
+# ---- New RFI Here drops a pin (Dec 12, chief's audit, Jon's yes) ----
+# Right-click the drawing (long-press, or RFI Pin then a tap, on the web) >
+# New RFI Here: a red RFI note pin goes where you clicked, the new RFI is
+# linked to it (its sheet, page and the pin), the pin reads
+# "[RFI-004 · Open]" and the question, and Go To in the RFI log comes
+# back to it. Right-click the pin > Open RFI-004 opens the item.
+PIN_SUBJECT = "RFI"
+PIN_COLOR = (0.86, 0.12, 0.12)
+
+
+def pin_text(fields):
+    """What the pin says under its tag: the title, then the question."""
+    title = str(fields.get("title") or "").strip()
+    q = str(fields.get("question") or "").strip()
+    if q and q != title:
+        return f"{title}\n{q}" if title else q
+    return title
+
+
+def pin_payload(pt, text=""):
+    """The add_note op payload for a pin at page point `pt` (x, y)."""
+    return {"pt": [float(pt[0]), float(pt[1])], "text": str(text or ""),
+            "color": list(PIN_COLOR), "subject": PIN_SUBJECT}
+
+
+def is_pin(doc, annot):
+    """True for a pin New RFI Here dropped."""
+    try:
+        kind = doc.xref_get_key(annot.xref, "PSKind")[1]
+        return kind == "add_note" and \
+            (annot.info or {}).get("subject") == PIN_SUBJECT
+    except Exception:                                     # noqa: BLE001
+        return False
+
+
+def item_for_annot(doc, pno, annot):
+    """The log item a markup is linked to (by its link, else by the
+    "[RFI-004 · ...]" tag in its comment), or None."""
+    from . import annotate
+    ref = annotate.ref(annot)
+    its = items(doc)
+    for it in its:
+        if it.get("page") == pno and it.get("markup") == ref:
+            return it
+    m = TAG.match((annot.info or {}).get("content") or "")
+    if m:
+        num = m.group(0)[1:].split(" ", 1)[0]
+        for it in its:
+            if it.get("number") == num and it.get("page") == pno:
+                return it
+    return None
+
+
+def sheet_of(doc, pno):
+    from . import sheets
+    try:
+        return sheets.label_for(doc[pno]) or f"Page {pno + 1}"
+    except Exception:                                     # noqa: BLE001
+        return f"Page {pno + 1}"
+
+
+def add_pin(doc, pno, pt, **fields):
+    """New RFI Here without a viewer (the web, scripts): drop the pin at
+    page point `pt` on page `pno` and add its RFI, linked. Returns the
+    item. (The desktop drops the pin through the viewer, so Undo and
+    shared sessions see it, then calls add() with the pin's link.)"""
+    from . import annotate
+    if not 0 <= int(pno) < doc.page_count:
+        raise ValueError("no such page")
+    pno = int(pno)
+    page = doc[pno]
+    r = page.rect
+    x = min(max(float(pt[0]), r.x0 + 2), r.x1 - 22)
+    y = min(max(float(pt[1]), r.y0 + 2), r.y1 - 22)
+    fields = {k: v for k, v in fields.items() if k in FIELDS}
+    fields.setdefault("title", "Question")
+    fields.setdefault("sheet", sheet_of(doc, pno))
+    op = annotate.new_op("add_note", pno,
+                         **pin_payload((x, y), pin_text(fields)))
+    annotate.apply_op(doc, op, fresh=True)
+    fields.update(page=pno, markup={"target": op["id"]})
+    return add(doc, "RFI", **fields)
+
+
 def is_open(it):
     return it.get("status") not in CLOSED
 
@@ -264,12 +357,12 @@ def export_csv(doc, path):
 
 
 def export_xlsx(doc, path):
-    from . import acrobat
+    from . import pdfcore
     rows = [headers() + ["Question", "Answer", "Notes"]]
     for it in items(doc):
         rows.append(_row(it) + [it.get("question", ""), it.get("answer", ""),
                                 it.get("notes", "")])
-    acrobat.write_xlsx(path, [("RFI & Submittal Log", rows)])
+    pdfcore.write_xlsx(path, [("RFI & Submittal Log", rows)])
     return path
 
 

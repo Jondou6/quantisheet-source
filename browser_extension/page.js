@@ -1,5 +1,5 @@
-// Open in QuantiSheet: a web page as a PDF (Jon, Nov 25: "It also needs
-// to work like adobe" - Web page to PDF).
+// Open in QuantiSheet: a web page as a PDF (Jon, Nov 25: Web page to
+// PDF).
 //
 // The browser itself makes the PDF, the same one its own Print > Save as
 // PDF makes, and it goes down the direct line to QuantiSheet (direct.js).

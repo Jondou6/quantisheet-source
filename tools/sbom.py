@@ -65,6 +65,10 @@ _MODULE_DIST = {
     "win32com": "pywin32",
     "pythoncom": "pywin32",
     "pywintypes": "pywin32",
+    # macOS (Mac App Store copy, app/macstore.py): pyobjc's modules
+    "foundation": "pyobjc-framework-cocoa",
+    "appkit": "pyobjc-framework-cocoa",
+    "objc": "pyobjc-core",
 }
 
 _REQ_LINE = re.compile(
@@ -209,7 +213,29 @@ def license_text(dist):
     if lic:
         first = lic.splitlines()[0].strip()
         return (first[:120] if first else "") or "UNKNOWN"
-    return "UNKNOWN"
+    return _license_file_title(dist, meta) or "UNKNOWN"
+
+
+def _license_file_title(dist, meta):
+    """A package that names no license but ships its license file
+    (License-File, e.g. kokoro-onnx): the file's first line, such as
+    "MIT License" or "GNU GENERAL PUBLIC LICENSE", which loud_license then
+    judges like any other. "" when there is no such file."""
+    names = list(meta.get_all("License-File") or []) \
+        if hasattr(meta, "get_all") else []
+    read = getattr(dist, "read_text", None)
+    if not names or read is None:
+        return ""
+    for name in names:
+        for rel in (f"licenses/{name}", name):
+            try:
+                text = read(rel)
+            except Exception:                 # noqa: BLE001
+                text = None
+            for line in (text or "").splitlines():
+                if line.strip():
+                    return line.strip()[:120]
+    return ""
 
 
 def loud_license(text):

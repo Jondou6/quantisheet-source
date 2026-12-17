@@ -163,8 +163,9 @@ def test_chains_citations_and_caveat(draft):
 def test_nothing_names_other_scheduling_software(draft):
     blob = (draft["narrative"] + json.dumps(draft["scope"]) +
             " ".join(a["name"] for a in draft["activities"])).lower()
-    for word in ("primavera", "p6", "ms project", "microsoft project",
-                 "smartsheet", "procore"):
+    from rival_names import PATTERN
+    assert not PATTERN.search(blob)
+    for word in ("xer", "smartsheet"):
         assert word not in blob
 
 

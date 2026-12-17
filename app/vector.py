@@ -5,7 +5,7 @@ clicking it once can measure its whole run instead of clicking every
 corner. trace() starts from the drawn segment under the click and follows
 connected segments both ways, through corners, until the line ends or
 reaches a junction where it can't tell which way to go (it carries
-straight on through a T). (Built on the Venice AI draft.)
+straight on through a T). (Built on an outside draft.)
 
 Coordinates are the page as displayed (rotation applied, before zoom), as
 in snap.py.

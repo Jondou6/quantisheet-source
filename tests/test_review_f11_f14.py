@@ -20,8 +20,8 @@ def test_starter_cost_book_shows_the_quantisheet_name():
     from app import costbook
     assert costbook.display_name("QuantiSheet Starter 2026") == \
         "QuantiSheet Starter 2026"
-    assert costbook.display_name("RSMeans + QuantiSheet Starter 2026") == \
-        "RSMeans + QuantiSheet Starter 2026"
+    assert costbook.display_name("cost guide + QuantiSheet Starter 2026") == \
+        "cost guide + QuantiSheet Starter 2026"
     assert costbook.display_name("Example Co Book") == "Example Co Book"
     assert costbook.display_name(None) is None
     # stored under the old name, so existing price databases keep working

@@ -140,7 +140,7 @@ def test_scale_item_shows_its_crop_and_confirming_releases(dlg, win):
     e = q.current()
     assert e["kind"] == "scale" and e["score"] == 45
     assert q.crop.pixmap() is not None and not q.crop.pixmap().isNull()
-    assert q.acc_btn.text().startswith("Confirm Scale")
+    assert q.mcloud_btn.text().startswith("Confirm Scale")
     assert q.accept_one()
     assert res["sheets"][0]["scale_review"] is False
     assert res["quantities"][0]["status"] == "taken off"

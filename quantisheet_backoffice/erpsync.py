@@ -10,7 +10,7 @@ the user ticks. Jobs and cost codes come from QuantiSheet; differences there
 are reported for the user to fix at the source.
 
 Export: approved batches go back through the existing export files
-(exports.py: CSV/Excel, Sage 300 CRE AP import, IIF); record_export() logs
+(exports.py: CSV/Excel, Job Cost (CRE) AP import, IIF); record_export() logs
 the round so the Sync Center shows the last import and export per system.
 
 Limits (M4 review): a file over MAX_BYTES or with more than MAX_ROWS rows
@@ -24,9 +24,9 @@ account number, date of birth) are never read or stored; their headers are
 listed on the run as ignored. Default column names are common header words;
 every system's map can be set per file.
 
-QuickBooks is a trademark of Intuit Inc. QuantiSheet is not affiliated with
-or endorsed by Intuit. Back Office never opens QuickBooks company files and
-uses no Intuit API: for QuickBooks it reads list exports (CSV/Excel/IIF
+QuantiSheet is not affiliated with the makers of these programs. Back
+Office never opens accounting company files and uses no accounting
+program's API: for Accounting it reads list exports (CSV/Excel/IIF
 lists the user saves) and writes IIF files.
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ import re
 
 from . import ap, clock, fileguard, jobs, settings
 
-SYSTEMS = ("Sage 300 CRE", "Vista", "Spectrum", "QuickBooks", "Other")
+SYSTEMS = ("Job Cost (CRE)", "ERP B", "ERP C", "Accounting", "Other")
 RECORD_TYPES = ("vendors", "jobs", "cost_codes", "employees", "commitments")
 SENSITIVE = re.compile(r"ssn|social|tax ?id|\btin\b|\bein\b|federal id|"
                        r"bank|routing|acct|account ?(no|num|#)|\bdob\b|"

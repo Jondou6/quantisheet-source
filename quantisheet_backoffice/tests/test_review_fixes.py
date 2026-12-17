@@ -1,4 +1,4 @@
-"""Claude's review of M1/M2 (Oct 22, 2026): one test per fix."""
+"""Review of M1/M2 (Oct 22, 2026): one test per fix."""
 import csv
 import os
 import socket

@@ -107,6 +107,11 @@ def _plain(v):
     return v
 
 
+PROGRAM_EXTS = (".exe", ".dll", ".com", ".bat", ".cmd", ".ps1", ".vbs",
+                ".js", ".msi", ".scr", ".lnk", ".py", ".pyw", ".sh",
+                ".app", ".command", ".so", ".dylib")
+
+
 def check_user_path(path, exts=(".json",)):
     """The absolute path, or PathError: it must end in one of `exts`, must
     not be inside QuantiSheet's own program folder (its bundled data) and
@@ -120,6 +125,10 @@ def check_user_path(path, exts=(".json",)):
         raise PathError("That is a database file; pick a new file name.")
     if exts and not low.endswith(tuple(e.lower() for e in exts)):
         raise PathError("The file name must end in " + " or ".join(exts))
+    if not exts and low.endswith(PROGRAM_EXTS):
+        # every caller names its extensions today; one that doesn't still
+        # never writes over a program (Dec 12 audit S-4)
+        raise PathError("That is a program file; pick another file name.")
     if _inside(p, APP_DIR):
         raise PathError("Save your own files outside QuantiSheet's program "
                         "folder.")

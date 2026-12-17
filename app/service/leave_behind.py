@@ -94,8 +94,10 @@ def pdf(store, wo_id, path, checklist_store=None, rec_store=None,
                     if it.get("watch"):
                         txt += "   - your technician flagged this reading"
                 sheet.text(48, sheet.y, fit(txt, 520, 8.5), 8.5)
+    from ..safeio import local_file
+    # a network path (\\server\share) is never opened (Dec 12 audit S-2)
     photos = [ph for ph in wo.get("photos") or []
-              if os.path.isfile(ph.get("path") or "")]
+              if isinstance(ph, dict) and local_file(ph.get("path"))]
     if photos:
         sheet.section("04", "Photos")
         import fitz

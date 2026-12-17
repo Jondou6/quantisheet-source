@@ -67,7 +67,7 @@ def check(doc):
     lang = _catalog_key(doc, "Lang")
     add("language", lang[0] == "string" and lang[1],
         f"Language: {lang[1]}" if lang[0] == "string" else "Not set")
-    from .acrobat import page_has_text        # fast on big plan sets
+    from .pdfcore import page_has_text        # fast on big plan sets
     no_text = [i + 1 for i, p in enumerate(doc)
                if not page_has_text(p, min_chars=1)]
     add("text", not no_text, "Every page has text" if not no_text else

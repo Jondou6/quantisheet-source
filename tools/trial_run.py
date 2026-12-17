@@ -12,7 +12,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import fitz                                        # noqa: E402
-from app import (acrobat, acrobat2, annotate, rules, history,   # noqa: E402
+from app import (pdfcore, pdfcore2, annotate, rules, history,   # noqa: E402
                  page_ops)
 
 SRC = sys.argv[1].strip('"')
@@ -46,7 +46,7 @@ doc = step("open", lambda: fitz.open(SRC))
 step("pages", lambda: doc.page_count)
 step("bookmarks", lambda: len(doc.get_toc()))
 step("pages with no text (need OCR)",
-     lambda: len(acrobat.pages_needing_ocr(doc)))
+     lambda: len(pdfcore.pages_needing_ocr(doc)))
 step("page sizes", lambda: sorted({(round(p.rect.width), round(p.rect.height))
                                     for p in doc})[:6])
 
@@ -123,22 +123,22 @@ doc[3].set_rotation(0)
 # redaction search
 for name in ("Phone numbers", "Email addresses"):
     step(f"redaction search: {name}", lambda name=name: len(
-        acrobat.find_for_redaction(doc, pattern=acrobat.PATTERNS[name])))
+        pdfcore.find_for_redaction(doc, pattern=pdfcore.PATTERNS[name])))
 
 # exports and page tools on a fresh copy
 fresh = fitz.open(SRC)
-step("split every 100 pages", lambda: len(acrobat2.split(
+step("split every 100 pages", lambda: len(pdfcore2.split(
     fresh, os.path.join(OUT, "split"), every=100, base="spec")))
 step("export text", lambda: os.path.getsize(
-    acrobat.export_text(fresh, os.path.join(OUT, "spec.txt"))))
+    pdfcore.export_text(fresh, os.path.join(OUT, "spec.txt"))))
 step("export Word (.docx)", lambda: os.path.getsize(
-    acrobat.export_word(fresh, os.path.join(OUT, "spec.docx"))))
-step("export Excel (.xlsx)", lambda: acrobat.export_excel(
+    pdfcore.export_word(fresh, os.path.join(OUT, "spec.docx"))))
+step("export Excel (.xlsx)", lambda: pdfcore.export_excel(
     fresh, os.path.join(OUT, "spec.xlsx")))
 step("page numbers + Bates", lambda: (
-    acrobat.header_footer(fresh, {"bottom_right": "Page {page} of {pages}"}),
+    pdfcore.header_footer(fresh, {"bottom_right": "Page {page} of {pages}"}),
     page_ops.bates_number(fresh, "AIKEN-", 1))[1])
-step("reduce file size", lambda: f"{acrobat.reduce_size(fitz.open(SRC), os.path.join(OUT, 'spec_small.pdf')) / 1e6:.1f} MB")
+step("reduce file size", lambda: f"{pdfcore.reduce_size(fitz.open(SRC), os.path.join(OUT, 'spec_small.pdf')) / 1e6:.1f} MB")
 for g in (1, 2):
     step(f"save marked-up copy (garbage={g})", lambda g=g: (doc.save(
         os.path.join(OUT, f"spec_marked{g}.pdf"), garbage=g, deflate=True),

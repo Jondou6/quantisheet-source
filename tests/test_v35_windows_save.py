@@ -8,7 +8,7 @@ import sys
 import fitz
 import pytest
 
-from app import acrobat, safeio
+from app import pdfcore, safeio
 
 
 def _pdf(path, text):
@@ -31,7 +31,7 @@ def _save_twice(doc, p, fn):
 
 @pytest.mark.parametrize("fn", [
     lambda d, p: safeio.atomic_save(d, p, garbage=1, deflate=True),
-    acrobat.save_unprotected])
+    pdfcore.save_unprotected])
 def test_save_twice_over_the_open_file(tmp_path, fn):
     p = str(tmp_path / "plan.pdf")
     _pdf(p, "first")
@@ -52,7 +52,7 @@ def test_save_twice_to_another_file_while_open(tmp_path):
     p, q = str(tmp_path / "a.pdf"), str(tmp_path / "a_copy.pdf")
     _pdf(p, "a")
     doc = fitz.open(p)
-    assert _save_twice(doc, q, acrobat.save_unprotected) == []
+    assert _save_twice(doc, q, pdfcore.save_unprotected) == []
     doc.close()
     assert "edit 2" in fitz.open(q)[0].get_text()
 

@@ -509,9 +509,9 @@ def cell(store, key, rec, c):
     return ""
 
 
-def sage_csv(store, path):
-    """Budget and commitments as CSV for Sage 300 CRE's import (job,
-    cost code, category, amount) - map the columns once in Sage's import
+def jobcost_csv(store, path):
+    """Budget and commitments as CSV for Job Cost (CRE)'s import (job,
+    cost code, category, amount) - map the columns once in the job cost program's import
     wizard."""
     from .. import safecell
     job = store.setting("number") or store.name

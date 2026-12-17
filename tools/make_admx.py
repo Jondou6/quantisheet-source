@@ -1,16 +1,23 @@
 """Write installer/policy/QuantiSheet.admx and en-US/QuantiSheet.adml from
 app/policy.py's SETTINGS (run after adding a setting; tests/test_it_policy
 checks they agree)."""
-import importlib.util
 import os
+import sys
 from xml.sax.saxutils import escape as e
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location(
-    "policy", os.path.join(ROOT, "app", "policy.py"))
-pol = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(pol)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+from app import extnames as X          # noqa: E402 - after the path
+from app import policy as pol          # noqa: E402
+
 S = pol.SETTINGS
+
+
+def _and(items):
+    items = list(items)
+    return ", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 \
+        else "".join(items)
 GROUPS = [("Licensing", "Licensing and sign-in",
            ["LicenseKey", "AcceptAgreement", "SkipEmailSignIn",
             "DontAddPrinter"]),
@@ -19,22 +26,23 @@ GROUPS = [("Licensing", "Licensing and sign-in",
             "LogDirectory"]),
           ("Internet", "Internet and AI features",
            ["OfflineMode", "DisableAerial", "DisableWeather",
-            "DisableRateLookup", "DisableDocuSign", "DisableDropbox",
+            "DisableRateLookup", "DisableSignatureService", "DisableDropbox",
+            "DisableGCPortal", "DisableModelCloud",
+            "DisableTeamChat",
             "DisablePackageStatus", "DisableErrorReports",
-            "DisableBrowserAddon", "DropboxAppKey",
-            "DisableQuantiLink", "DisableProcore",
+            "DisableUsageStats", "DisableBrowserAddon", "DropboxAppKey",
+            "DisableQuantiLink",
             "DisableAccountingLinks", "DisableCloudDrives",
             "OneDriveClientId", "GoogleDriveClientId",
             "QuantiLinkURL", "QuantiLinkKey", "DisableAI",
             "DisableCloudAI",
             "DisableUpdateCheck"])]
 EXPLAIN = {
-    "DisableCloudAI": "Turns off Review > AI Connection > Claude and > "
+    "DisableCloudAI": "Turns off Review > AI Connection > Cloud AI and > "
     "Another AI service, where a user can send the AI features' prompts "
     "(which carry document text) to an online AI service with their own key "
-    "instead of the local model: Anthropic (api.anthropic.com), or a "
-    "service they pick such as xAI (api.x.ai), OpenAI (api.openai.com), "
-    "Google (generativelanguage.googleapis.com), OpenRouter (openrouter.ai) "
+    f"instead of the local model: Cloud AI ({X.CLOUD_AI_HOST}), or a "
+    "service they pick such as " + ", ".join(X.preset_hosts()) + " "
     "or any https address. Both are off until a user turns them on. An AI "
     "program on the PC itself (localhost) stays allowed. OfflineMode turns "
     "the online services off too; DisableAI turns all of it off.",
@@ -48,6 +56,25 @@ EXPLAIN = {
     "DisableDropbox": "Turns off File > Open from Dropbox and Save to "
     "Dropbox. These contact www.dropbox.com, api.dropboxapi.com and "
     "content.dropboxapi.com, only when a user runs them.",
+    "DisableGCPortal": "Turns off Project > GC Portal Link and Send to "
+    "GC Portal on RFIs and pay applications. These contact "
+    f"{_and(X.GC_PORTAL_HOSTS[:2])} (a sandbox: "
+    f"{_and(X.GC_PORTAL_HOSTS[2:])}), only after a user signs in and only "
+    "when they send. It also turns off Project Center > GC Portal Sign-In "
+    "and Sync, which reads a project's RFIs and Submittals with the same "
+    "sign-in and writes nothing.",
+    "DisableModelCloud": "Turns off Project > Model Cloud Link and "
+    "Send to Model Cloud on RFIs, submittals and pay applications. These "
+    f"contact {X.MODEL_CLOUD_HOSTS[0]} and the Model Cloud's file storage "
+    "(Amazon S3 addresses Model Cloud gives for each upload), only after a "
+    "user signs in and only when they send. Signing in answers "
+    "http://localhost:8642/aps/callback on the PC itself for a moment.",
+    "DisableTeamChat": "Turns off Project > Team Chat, which posts job "
+    "updates (RFIs, submittals, punch items, daily logs, change events, bid "
+    "results, addenda and a morning summary) to Chat A, Chat B or "
+    "Chat C channels through incoming webhooks a user pastes in. It "
+    f"contacts {_and(X.CHAT_HOSTS)}, only after a user sets "
+    "a channel up. Nothing is sent before that.",
     "DropboxAppKey": "The App key of the company's Dropbox app "
     "(dropbox.com/developers/apps, Scoped access, Full Dropbox, permissions "
     "files.metadata.read, files.content.read and files.content.write, "
@@ -71,7 +98,7 @@ EXPLAIN = {
     "C:\\ProgramData\\QuantiSheet\\relay\\relay-token.txt (made when Server Setup "
     "installs the relay). Users can read this value, which they need to "
     "connect.",
-    "AIHost": "Address of the Ollama server the local AI features use. "
+    "AIHost": "Address of the local AI runtime server the local AI features use. "
     "Default: http://localhost:11434 (each PC runs its own). Use a shared "
     "server, for example http://ai-server:11434, to avoid installing the "
     "model on every PC.",
@@ -81,7 +108,7 @@ EXPLAIN = {
     "file.",
     "OfflineMode": "Enable to stop QuantiSheet from using the internet at "
     "all: aerial photos, address lookup, site layers, weather, labor-rate "
-    "downloads, DocuSign and Dropbox are turned off. Drawings, takeoff and "
+    "downloads, the signature service and Dropbox are turned off. Drawings, takeoff and "
     "estimating work as normal.",
     "DisableAerial": "Turns off aerial photos, address lookup and site "
     "layers (flood, wetlands, contours). These contact USGS, the US Census "
@@ -89,7 +116,7 @@ EXPLAIN = {
     "DisableWeather": "Turns off weather for daily logs (Open-Meteo).",
     "DisableRateLookup": "Turns off labor-rate downloads from the US Bureau "
     "of Labor Statistics.",
-    "DisableDocuSign": "Turns off DocuSign signature requests. QuantiSheet's "
+    "DisableSignatureService": "Turns off signature-service requests. QuantiSheet's "
     "own signing still works.",
     "DisablePackageStatus": "Turns off Package Tracker > Check Status, "
     "which sends only a tracking number to the carrier it belongs to (UPS, "
@@ -109,12 +136,22 @@ EXPLAIN = {
     "this is for sites that do not allow browser add-ons to pass files to "
     "programs. Opening PDFs from File > Open, File Explorer and by dragging "
     "is not affected.",
-    "DisableErrorReports": "Team copy only: removes Help > Send Error "
-    "Reports Automatically, which a tester can turn on to send a short "
-    "report (what happened, the QuantiSheet and Windows versions, where in "
-    "the program the error was) to reports.quantisheet.com after an error. "
-    "It is off unless the tester turns it on; no drawings, job files, file "
-    "names, prices or logs are sent. OfflineMode turns this off too.",
+    "DisableErrorReports": "Removes Help > Send Error Reports "
+    "Automatically and its tick on the first-start notice. When a user "
+    "leaves it on, after an error QuantiSheet sends a short report (what "
+    "happened, the QuantiSheet and system versions, where in the program "
+    "the error was) to QuantiSheet's Sentry project "
+    "(o4512614465404928.ingest.us.sentry.io), and the team copy also to "
+    "reports.quantisheet.com. Nothing is sent before the user chooses; no "
+    "drawings, job files, file names, prices, names or logs are sent. "
+    "OfflineMode turns this off too.",
+    "DisableUsageStats": "Removes Help > Share Anonymous Usage Statistics "
+    "and its tick on the first-start notice. When a user leaves it on, "
+    "QuantiSheet sends the names of the menu commands used, the QuantiSheet "
+    "and system versions and a random number made for that copy to "
+    "QuantiSheet's PostHog project (us.i.posthog.com). Nothing is sent "
+    "before the user chooses; no drawings, file names, typed words, prices "
+    "or names are sent. OfflineMode turns this off too.",
     "DisableCloudDrives": "Turns off File > Copies & Cloud > Open from "
     "OneDrive or SharePoint, Open from Google Drive and the matching Save "
     "commands. These contact login.microsoftonline.com, "
@@ -134,16 +171,12 @@ EXPLAIN = {
     "turned on, so users only sign in. The client secret Google issues "
     "with it is typed once in Cloud Drive Settings on each PC.",
     "DisableAccountingLinks": "Turns off Project Center > Accounting Link "
-    "(QuickBooks Online and Acumatica) and Estimating Tools > Live Supplier "
+    "(Books Online, Xero and Acumatica) and Estimating Tools > Live Supplier "
     "Prices (ABC Supply), which read a job's costs, item costs and the "
     "company's own supplier prices after a user types the company's own "
     "keys or sign-in for that service. Nothing is written to those "
-    "services. Reading Sage 300 CRE on the PC uses no internet and stays. "
+    "services. Reading the job cost program on the PC uses no internet and stays. "
     "OfflineMode turns this off too.",
-    "DisableProcore": "Turns off Project Center > Procore Sign-In and "
-    "Sync, which reads a project's RFIs and Submittals from Procore after "
-    "a user signs in with the company's own Procore app keys. Nothing is "
-    "written to Procore. OfflineMode turns this off too.",
     "DisableQuantiLink": "Turns off Home > Send with QuantiLink, which "
     "uploads Project Center files (RFIs, submittals, daily logs, meeting "
     "minutes) to the office's own QuantiLink server and makes share links, "

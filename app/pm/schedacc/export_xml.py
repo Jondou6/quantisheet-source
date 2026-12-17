@@ -2,14 +2,14 @@
 
 PMXML element names and the order they are written follow the business
 object schema published with MPXJ 16.x as p6apibo.xsd (namespace
-``.../P6/V25.12/API/BusinessObjects``), which mirrors the integration
+``.../XER/V25.12/API/BusinessObjects``), which mirrors the integration
 schema. That check was against the published schema text, not against a
 live import. Nested ``Activity``, ``WBS``, ``Relationship`` and
 ``Calendar`` elements under ``Project`` are in that schema's ProjectType.
 Resource-assignment children are a smaller set; their full sequence was
 not re-checked element by element.
 
-MSPDI follows the element order already used by ``schedule.export_msproject``
+MSPDI follows the element order already used by ``schedule.export_xmlsched``
 (the order Project's importer checks). Relationship type codes match that
 writer: 0 FF, 1 FS, 2 SF, 3 SS. Lag is tenths of a minute.
 
@@ -24,11 +24,12 @@ Losses when writing MSPDI, because that format has no place for them:
 import datetime as _dt
 import xml.etree.ElementTree as ET
 
+from ... import extnames
 from .model import (
     CONSTRAINT_LABEL, REL_LABEL, TYPE_LABEL, as_date,
 )
 
-PM_NS = "http://xmlns.oracle.com/Primavera/P6/V25.12/API/BusinessObjects"
+PM_NS = extnames.XER_XML_NS
 MSP_NS = "http://schemas.microsoft.com/project"
 
 # MSP constraint integers. 4 is the code this program already writes for
@@ -213,7 +214,7 @@ def _work(parent, start, finish):
     _text(wt, "Finish", finish)
 
 
-def export_mspdi(doc, path):
+def export_xmlsched_di(doc, path):
     """Write an MSPDI schedule (.xml). Losses are listed on the document."""
     losses = []
     ET.register_namespace("", MSP_NS)

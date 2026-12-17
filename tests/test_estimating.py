@@ -1,4 +1,4 @@
-"""Step 1 of the Venice modules: units, labor/crews, cost books, CSI."""
+"""Step 1 of the outside-draft modules: units, labor/crews, cost books, CSI."""
 import os
 
 import fitz

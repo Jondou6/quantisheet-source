@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QTabWidget, QVBoxLayout, QWidget)
 
 from . import theme as _theme
-from . import costbook, pricedb
+from . import costbook, extnames, pricedb
 from .dmoney import c2 as _c2
 
 US_STATES = sorted(costbook.STATES)
@@ -34,6 +34,17 @@ def _num(text):
 
 
 # ---- Edit Prices ---------------------------------------------------------------
+
+
+def _basis(v):
+    """A row's basis, with the name an older cost-guide import saved
+    shown as today's."""
+    v = v or ""
+    if v.startswith(extnames.COST_GUIDE_LEGACY):
+        v = "cost guide" + v[len(extnames.COST_GUIDE_LEGACY):] \
+            if v == extnames.COST_GUIDE_LEGACY else \
+            "Cost-guide" + v[len(extnames.COST_GUIDE_LEGACY):]
+    return v
 
 class PriceEditor(QDialog):
     """Edit a cost book's prices and labor rates; every change is logged."""
@@ -75,7 +86,7 @@ class PriceEditor(QDialog):
         row.addWidget(self.search, 1)
         self.basis = QComboBox()
         self.basis.addItems(["All", "researched", "estimate", "allowance",
-                             "RSMeans", "RSMeans-calibrated", "quote"])
+                             "cost guide", "Cost-guide-calibrated", "quote"])
         self.basis.addItem("imported")          # Import Your Own Price List
         self.basis.currentIndexChanged.connect(lambda *_: self.fill())
         row.addWidget(QLabel("Basis:"))
@@ -182,7 +193,7 @@ class PriceEditor(QDialog):
         basis = self.basis.currentText()
         rows = []
         for code, it in sorted(self.data["items"].items()):
-            if basis != "All" and (it.get("basis") or "") != basis:
+            if basis != "All" and _basis(it.get("basis")) != basis:
                 continue
             hay = " ".join(str(x) for x in (code, it.get("desc"),
                                             it.get("crew"),

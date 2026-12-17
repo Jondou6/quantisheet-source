@@ -277,7 +277,7 @@ def _same_stalls(marks):
     stall counted in both groups). Each Parking mark matches once. Only
     single-stall marks are compared, on purpose: one mark counting 3
     stalls doesn't say which of them an accessible mark is on, so those
-    add up as counted (Venice, Nov 9 - F8)."""
+    add up as counted (review, Nov 9 - F8)."""
     def centre(r):
         return ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
 

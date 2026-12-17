@@ -213,46 +213,46 @@ Production sites: 2043. Test sites: 791.
 
 #### Production
 
-#### `app/acrobat.py`
+#### `app/pdfcore.py`
 
-- `app/acrobat.py:33` `os.path.isdir` — `if os.path.isdir(cand):`
-- `app/acrobat.py:190` `os.remove` — `os.remove(png)`
-- `app/acrobat.py:194` `os.rmdir` — `os.rmdir(tmpdir)`
-- `app/acrobat.py:299` `open` — `with open(path, "w", encoding="utf-8") as f:`
-- `app/acrobat.py:308` `os.makedirs` — `os.makedirs(folder, exist_ok=True)`
-- `app/acrobat.py:786` `os.path.isfile` — `if path and not edited and os.path.isfile(path):`
-- `app/acrobat.py:787` `os.path.getsize` — `return os.path.getsize(path)`
-- `app/acrobat.py:801` `os.path.isfile` — `if name and os.path.isfile(name) and not doc.is_dirty:`
-- `app/acrobat.py:802` `os.path.getsize` — `original = os.path.getsize(name)`
-- `app/acrobat.py:820` `os.path.getsize` — `return os.path.getsize(path)`
-- `app/acrobat.py:824` `os.path.getsize` — `after = os.path.getsize(tmp)`
-- `app/acrobat.py:828` `os.replace` — `os.replace(tmp, path)`
-- `app/acrobat.py:835` `os.path.exists` — `if os.path.exists(tmp):`
-- `app/acrobat.py:837` `os.remove` — `os.remove(tmp)`
+- `app/pdfcore.py:33` `os.path.isdir` — `if os.path.isdir(cand):`
+- `app/pdfcore.py:190` `os.remove` — `os.remove(png)`
+- `app/pdfcore.py:194` `os.rmdir` — `os.rmdir(tmpdir)`
+- `app/pdfcore.py:299` `open` — `with open(path, "w", encoding="utf-8") as f:`
+- `app/pdfcore.py:308` `os.makedirs` — `os.makedirs(folder, exist_ok=True)`
+- `app/pdfcore.py:786` `os.path.isfile` — `if path and not edited and os.path.isfile(path):`
+- `app/pdfcore.py:787` `os.path.getsize` — `return os.path.getsize(path)`
+- `app/pdfcore.py:801` `os.path.isfile` — `if name and os.path.isfile(name) and not doc.is_dirty:`
+- `app/pdfcore.py:802` `os.path.getsize` — `original = os.path.getsize(name)`
+- `app/pdfcore.py:820` `os.path.getsize` — `return os.path.getsize(path)`
+- `app/pdfcore.py:824` `os.path.getsize` — `after = os.path.getsize(tmp)`
+- `app/pdfcore.py:828` `os.replace` — `os.replace(tmp, path)`
+- `app/pdfcore.py:835` `os.path.exists` — `if os.path.exists(tmp):`
+- `app/pdfcore.py:837` `os.remove` — `os.remove(tmp)`
 
-#### `app/acrobat2.py`
+#### `app/pdfcore2.py`
 
-- `app/acrobat2.py:75` `os.path.exists` — `if os.path.exists(cand):`
-- `app/acrobat2.py:91` `os.path.abspath` — `_powershell(_PS[kind], {"PS_IN": os.path.abspath(path),`
-- `app/acrobat2.py:92` `os.path.abspath` — `"PS_OUT": os.path.abspath(out)})`
-- `app/acrobat2.py:93` `os.path.exists` — `if os.path.exists(out):`
-- `app/acrobat2.py:110` `os.path.exists` — `if os.path.exists(made):`
-- `app/acrobat2.py:111` `os.replace` — `os.replace(made, out)`
-- `app/acrobat2.py:141` `open` — `with open(path, encoding="utf-8", errors="replace") as f:`
-- `app/acrobat2.py:144` `open` — `with open(path, encoding="utf-8", errors="replace") as f:`
-- `app/acrobat2.py:145` `os.path.abspath` — `return _story_pdf(f.read(), os.path.dirname(os.path.abspath(path)))`
-- `app/acrobat2.py:160` `os.makedirs` — `os.makedirs(out_dir, exist_ok=True)`
-- `app/acrobat2.py:286` `open` — `with open(path, "w", encoding="utf-8") as f:`
-- `app/acrobat2.py:353` `os.path.abspath` — `_powershell(_PPT_SCRIPT, {"PS_DIR": folder, "PS_OUT": os.path.abspath(path),`
-- `app/acrobat2.py:470` `os.path.exists` — `while os.path.exists(out):`
-- `app/acrobat2.py:922` `os.makedirs` — `os.makedirs(out_dir, exist_ok=True)`
-- `app/acrobat2.py:928` `os.path.abspath` — `if os.path.abspath(out) == os.path.abspath(src):`
-- `app/acrobat2.py:928` `os.path.abspath` — `if os.path.abspath(out) == os.path.abspath(src):`
-- `app/acrobat2.py:954` `os.path.getsize` — `original=os.path.getsize(src))`
+- `app/pdfcore2.py:75` `os.path.exists` — `if os.path.exists(cand):`
+- `app/pdfcore2.py:91` `os.path.abspath` — `_powershell(_PS[kind], {"PS_IN": os.path.abspath(path),`
+- `app/pdfcore2.py:92` `os.path.abspath` — `"PS_OUT": os.path.abspath(out)})`
+- `app/pdfcore2.py:93` `os.path.exists` — `if os.path.exists(out):`
+- `app/pdfcore2.py:110` `os.path.exists` — `if os.path.exists(made):`
+- `app/pdfcore2.py:111` `os.replace` — `os.replace(made, out)`
+- `app/pdfcore2.py:141` `open` — `with open(path, encoding="utf-8", errors="replace") as f:`
+- `app/pdfcore2.py:144` `open` — `with open(path, encoding="utf-8", errors="replace") as f:`
+- `app/pdfcore2.py:145` `os.path.abspath` — `return _story_pdf(f.read(), os.path.dirname(os.path.abspath(path)))`
+- `app/pdfcore2.py:160` `os.makedirs` — `os.makedirs(out_dir, exist_ok=True)`
+- `app/pdfcore2.py:286` `open` — `with open(path, "w", encoding="utf-8") as f:`
+- `app/pdfcore2.py:353` `os.path.abspath` — `_powershell(_PPT_SCRIPT, {"PS_DIR": folder, "PS_OUT": os.path.abspath(path),`
+- `app/pdfcore2.py:470` `os.path.exists` — `while os.path.exists(out):`
+- `app/pdfcore2.py:922` `os.makedirs` — `os.makedirs(out_dir, exist_ok=True)`
+- `app/pdfcore2.py:928` `os.path.abspath` — `if os.path.abspath(out) == os.path.abspath(src):`
+- `app/pdfcore2.py:928` `os.path.abspath` — `if os.path.abspath(out) == os.path.abspath(src):`
+- `app/pdfcore2.py:954` `os.path.getsize` — `original=os.path.getsize(src))`
 
-#### `app/acrobat2_dialogs.py`
+#### `app/pdfcore2_dialogs.py`
 
-- `app/acrobat2_dialogs.py:100` `os.listdir` — `os.path.join(d, f) for f in os.listdir(d)`
+- `app/pdfcore2_dialogs.py:100` `os.listdir` — `os.path.join(d, f) for f in os.listdir(d)`
 
 #### `app/ada_ref.py`
 
@@ -686,10 +686,10 @@ Production sites: 2043. Test sites: 791.
 - `app/esign.py:387` `os.replace` — `os.replace(tmp, out_path)`
 - `app/esign.py:389` `os.replace` — `os.replace(tmp, out_path)`
 
-#### `app/esign_docusign.py`
+#### `app/esign_esignsvc.py`
 
-- `app/esign_docusign.py:95` `open` — `with open(path, "rb") as fh:`
-- `app/esign_docusign.py:151` `open` — `with open(out_path, "wb") as f:`
+- `app/esign_esignsvc.py:95` `open` — `with open(path, "rb") as fh:`
+- `app/esign_esignsvc.py:151` `open` — `with open(out_path, "wb") as f:`
 
 #### `app/estimate.py`
 
@@ -1411,9 +1411,9 @@ Production sites: 2043. Test sites: 791.
 - `app/roof_report.py:140` `os.path.getsize` — `size = os.path.getsize(path)`
 - `app/roof_report.py:146` `open` — `with open(path, "rb") as f:`
 
-#### `app/rsmeans.py`
+#### `app/costguide.py`
 
-- `app/rsmeans.py:359` `open` — `with open(path, encoding="utf-8-sig", errors="replace") as f:`
+- `app/costguide.py:359` `open` — `with open(path, encoding="utf-8-sig", errors="replace") as f:`
 
 #### `app/safeio.py`
 
@@ -1438,9 +1438,9 @@ Production sites: 2043. Test sites: 791.
 - `app/safexml.py:51` `os.path.getsize` — `size = os.path.getsize(path)`
 - `app/safexml.py:55` `open` — `with open(path, "rb") as f:`
 
-#### `app/sage_export.py`
+#### `app/jobcost_export.py`
 
-- `app/sage_export.py:224` `open` — `with open(path, "w", newline="", encoding="utf-8-sig") as f:`
+- `app/jobcost_export.py:224` `open` — `with open(path, "w", newline="", encoding="utf-8-sig") as f:`
 
 #### `app/sealed_contacts.py`
 
@@ -1865,9 +1865,9 @@ Production sites: 2043. Test sites: 791.
 - `quantisheet_backoffice/r111/pdfutil.py:37` `os.makedirs` — `os.makedirs(folder, exist_ok=True)`
 - `quantisheet_backoffice/r111/pdfutil.py:51` `os.path.isfile` — `if logo and os.path.isfile(logo):`
 
-#### `quantisheet_backoffice/r111/sagejc.py`
+#### `quantisheet_backoffice/r111/jcreport.py`
 
-- `quantisheet_backoffice/r111/sagejc.py:357` `os.path.isfile` — `if not os.path.isfile(path):`
+- `quantisheet_backoffice/r111/jcreport.py:357` `os.path.isfile` — `if not os.path.isfile(path):`
 
 #### `quantisheet_backoffice/r111/vendmem.py`
 
@@ -3492,17 +3492,17 @@ Production sites: 2043. Test sites: 791.
 - `tools/user_session.py:377` `open` — `rows = open(target, encoding="utf-8-sig").read().count("\n")`
 - `tools/user_session.py:404` `open` — `with open(os.path.join(out, "session.json"), "w", encoding="utf-8") as f:`
 
-#### `tools/venice_check.py`
+#### `tools/outside_patch_check.py`
 
-- `tools/venice_check.py:9` `os.path.abspath` — `ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))`
-- `tools/venice_check.py:13` `shutil.copytree` — `shutil.copytree(os.path.join(ROOT, "app"), os.path.join(tmp, "app"),`
-- `tools/venice_check.py:15` `os.makedirs` — `os.makedirs(os.path.join(tmp, "tests"))`
-- `tools/venice_check.py:16` `os.listdir` — `for f in os.listdir(os.path.join(SRC, "app")):`
-- `tools/venice_check.py:17` `shutil.copy` — `shutil.copy(os.path.join(SRC, "app", f), os.path.join(tmp, "app", f))`
-- `tools/venice_check.py:18` `os.listdir` — `for f in os.listdir(os.path.join(SRC, "tests")):`
-- `tools/venice_check.py:19` `shutil.copy` — `shutil.copy(os.path.join(SRC, "tests", f),`
-- `tools/venice_check.py:30` `os.listdir` — `"mods=" + repr([f[:-3] for f in os.listdir(os.path.join(SRC, 'app'))`
-- `tools/venice_check.py:38` `shutil.rmtree` — `shutil.rmtree(tmp, ignore_errors=True)`
+- `tools/outside_patch_check.py:9` `os.path.abspath` — `ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))`
+- `tools/outside_patch_check.py:13` `shutil.copytree` — `shutil.copytree(os.path.join(ROOT, "app"), os.path.join(tmp, "app"),`
+- `tools/outside_patch_check.py:15` `os.makedirs` — `os.makedirs(os.path.join(tmp, "tests"))`
+- `tools/outside_patch_check.py:16` `os.listdir` — `for f in os.listdir(os.path.join(SRC, "app")):`
+- `tools/outside_patch_check.py:17` `shutil.copy` — `shutil.copy(os.path.join(SRC, "app", f), os.path.join(tmp, "app", f))`
+- `tools/outside_patch_check.py:18` `os.listdir` — `for f in os.listdir(os.path.join(SRC, "tests")):`
+- `tools/outside_patch_check.py:19` `shutil.copy` — `shutil.copy(os.path.join(SRC, "tests", f),`
+- `tools/outside_patch_check.py:30` `os.listdir` — `"mods=" + repr([f[:-3] for f in os.listdir(os.path.join(SRC, 'app'))`
+- `tools/outside_patch_check.py:38` `shutil.rmtree` — `shutil.rmtree(tmp, ignore_errors=True)`
 
 #### `tools/verify_update.py`
 
@@ -3671,15 +3671,15 @@ Production sites: 2043. Test sites: 791.
 - `quantisheet_backoffice/tests/test_r111_qs025_sample.py:63` `open` — `assert open(os.path.join(folder, "datakey.bin"), "rb").read() == \`
 - `quantisheet_backoffice/tests/test_r111_qs025_sample.py:64` `open` — `open(os.path.join(SAMPLE, "datakey.bin"), "rb").read()`
 
-#### `quantisheet_backoffice/tests/test_r111_sagejc.py`
+#### `quantisheet_backoffice/tests/test_r111_jobcost.py`
 
-- `quantisheet_backoffice/tests/test_r111_sagejc.py:121` `open` — `open(prn, "w", encoding="utf-8").write("not a pdf\n")`
+- `quantisheet_backoffice/tests/test_r111_jobcost.py:121` `open` — `open(prn, "w", encoding="utf-8").write("not a pdf\n")`
 
-#### `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py`
+#### `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py`
 
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:118` `os.path.abspath` — `os.path.abspath(__file__)))), "tests", "sample_data")`
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:121` `os.path.isfile` — `@pytest.mark.skipif(not os.path.isfile(os.path.join(`
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:156` `os.path.isfile` — `@pytest.mark.skipif(not os.path.isfile(os.path.join(`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:118` `os.path.abspath` — `os.path.abspath(__file__)))), "tests", "sample_data")`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:121` `os.path.isfile` — `@pytest.mark.skipif(not os.path.isfile(os.path.join(`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:156` `os.path.isfile` — `@pytest.mark.skipif(not os.path.isfile(os.path.join(`
 
 #### `quantisheet_backoffice/tests/test_r111_security_ui.py`
 
@@ -3855,14 +3855,14 @@ Production sites: 2043. Test sites: 791.
 - `tests/sample_data/make_samples.py:488` `open` — `blob = open(key_path, "rb").read()`
 - `tests/sample_data/make_samples.py:496` `open` — `with open(path, "w", encoding="utf-8") as fh:`
 
-#### `tests/test_acrobat.py`
+#### `tests/test_pdfcore.py`
 
-- `tests/test_acrobat.py:40` `open` — `assert "Hello world 2" in open(t, encoding="utf-8").read()`
-- `tests/test_acrobat.py:42` `os.path.getsize` — `assert len(imgs) == 2 and all(os.path.getsize(i) > 0 for i in imgs)`
+- `tests/test_pdfcore.py:40` `open` — `assert "Hello world 2" in open(t, encoding="utf-8").read()`
+- `tests/test_pdfcore.py:42` `os.path.getsize` — `assert len(imgs) == 2 and all(os.path.getsize(i) > 0 for i in imgs)`
 
-#### `tests/test_acrobat2.py`
+#### `tests/test_pdfcore2.py`
 
-- `tests/test_acrobat2.py:110` `open` — `assert "Hello web" in open(out, encoding="utf-8").read()`
+- `tests/test_pdfcore2.py:110` `open` — `assert "Hello web" in open(out, encoding="utf-8").read()`
 
 #### `tests/test_aerial_ui.py`
 
@@ -4237,9 +4237,9 @@ Production sites: 2043. Test sites: 791.
 - `tests/test_heavy.py:452` `open` — `st = json.load(open(heavy.STARTER, encoding="utf-8"))`
 - `tests/test_heavy.py:575` `open` — `assert list(csv.reader(open(out)))[0][0] == "Cost code"`
 
-#### `tests/test_heavybid_background.py`
+#### `tests/test_civilest_background.py`
 
-- `tests/test_heavybid_background.py:36` `os.listdir` — `names = os.listdir(folder)`
+- `tests/test_civilest_background.py:36` `os.listdir` — `names = os.listdir(folder)`
 
 #### `tests/test_help_111.py`
 
@@ -4846,9 +4846,9 @@ Production sites: 2043. Test sites: 791.
 - `tests/test_safeio.py:42` `open` — `assert open(bak).read() == "two"`
 - `tests/test_safeio.py:45` `open` — `assert open(bak).read() == "two"`
 
-#### `tests/test_sage_export.py`
+#### `tests/test_jobcost_export.py`
 
-- `tests/test_sage_export.py:133` `open` — `raw = open(path, "rb").read()`
+- `tests/test_jobcost_export.py:133` `open` — `raw = open(path, "rb").read()`
 
 #### `tests/test_sample_data.py`
 
@@ -5038,20 +5038,20 @@ Production sites: 183. Test sites: 254.
 
 #### Production
 
-#### `app/acrobat.py`
+#### `app/pdfcore.py`
 
-- `app/acrobat.py:557` `fitz.open` — `img = fitz.open(path)`
-- `app/acrobat.py:563` `fitz.open` — `src = fitz.open(path)`
+- `app/pdfcore.py:557` `fitz.open` — `img = fitz.open(path)`
+- `app/pdfcore.py:563` `fitz.open` — `src = fitz.open(path)`
 
-#### `app/acrobat2.py`
+#### `app/pdfcore2.py`
 
-- `app/acrobat2.py:137` `fitz.open` — `return fitz.open(path)`
-- `app/acrobat2.py:151` `fitz.open` — `return fitz.open(out)`
-- `app/acrobat2.py:198` `fitz.open` — `src = fitz.open(src_path)`
-- `app/acrobat2.py:228` `fitz.open` — `a, b = fitz.open(old_path), fitz.open(new_path)`
-- `app/acrobat2.py:228` `fitz.open` — `a, b = fitz.open(old_path), fitz.open(new_path)`
-- `app/acrobat2.py:527` `fitz.open` — `doc = fitz.open(path)`
-- `app/acrobat2.py:631` `fitz.open` — `chk = fitz.open(out)`
+- `app/pdfcore2.py:137` `fitz.open` — `return fitz.open(path)`
+- `app/pdfcore2.py:151` `fitz.open` — `return fitz.open(out)`
+- `app/pdfcore2.py:198` `fitz.open` — `src = fitz.open(src_path)`
+- `app/pdfcore2.py:228` `fitz.open` — `a, b = fitz.open(old_path), fitz.open(new_path)`
+- `app/pdfcore2.py:228` `fitz.open` — `a, b = fitz.open(old_path), fitz.open(new_path)`
+- `app/pdfcore2.py:527` `fitz.open` — `doc = fitz.open(path)`
+- `app/pdfcore2.py:631` `fitz.open` — `chk = fitz.open(out)`
 
 #### `app/aitakeoff_ui.py`
 
@@ -5612,7 +5612,7 @@ Production sites: 183. Test sites: 254.
 
 - `tools/trial_run.py:45` `fitz.open` — `doc = step("open", lambda: fitz.open(SRC))`
 - `tools/trial_run.py:129` `fitz.open` — `fresh = fitz.open(SRC)`
-- `tools/trial_run.py:141` `fitz.open` — `step("reduce file size", lambda: f"{acrobat.reduce_size(fitz.open(SRC), os.path.join(OUT, 'spec_small.pdf')) / 1e6:.1f} MB")`
+- `tools/trial_run.py:141` `fitz.open` — `step("reduce file size", lambda: f"{pdfcore.reduce_size(fitz.open(SRC), os.path.join(OUT, 'spec_small.pdf')) / 1e6:.1f} MB")`
 
 #### Tests
 
@@ -5682,17 +5682,17 @@ Production sites: 183. Test sites: 254.
 - `tests/diag_pm2_write2.py:18` `fitz.open` — `raw = fitz.open(path)`
 - `tests/diag_pm2_write2.py:32` `fitz.open` — `d = fitz.open(path)`
 
-#### `tests/test_acrobat.py`
+#### `tests/test_pdfcore.py`
 
-- `tests/test_acrobat.py:90` `fitz.open` — `d = fitz.open(path)`
-- `tests/test_acrobat.py:97` `fitz.open` — `assert not fitz.open(out).needs_pass`
+- `tests/test_pdfcore.py:90` `fitz.open` — `d = fitz.open(path)`
+- `tests/test_pdfcore.py:97` `fitz.open` — `assert not fitz.open(out).needs_pass`
 
-#### `tests/test_acrobat2.py`
+#### `tests/test_pdfcore2.py`
 
-- `tests/test_acrobat2.py:73` `fitz.open` — `assert [fitz.open(p).page_count for p in out] == [2, 2, 1]`
-- `tests/test_acrobat2.py:76` `fitz.open` — `assert [fitz.open(p).page_count for p in out] == [2, 3]`
-- `tests/test_acrobat2.py:136` `fitz.open` — `out_b = fitz.open(res[1][1])`
-- `tests/test_acrobat2.py:141` `fitz.open` — `assert fitz.open(res[0][1]).needs_pass`
+- `tests/test_pdfcore2.py:73` `fitz.open` — `assert [fitz.open(p).page_count for p in out] == [2, 2, 1]`
+- `tests/test_pdfcore2.py:76` `fitz.open` — `assert [fitz.open(p).page_count for p in out] == [2, 3]`
+- `tests/test_pdfcore2.py:136` `fitz.open` — `out_b = fitz.open(res[1][1])`
+- `tests/test_pdfcore2.py:141` `fitz.open` — `assert fitz.open(res[0][1]).needs_pass`
 
 #### `tests/test_activity_lookahead.py`
 
@@ -5974,10 +5974,10 @@ Production sites: 183. Test sites: 254.
 - `tests/test_pdf_tools_0_13_5.py:163` `fitz.open` — `r = fitz.open(str(out))`
 - `tests/test_pdf_tools_0_13_5.py:250` `fitz.open` — `v = PdfView(fitz.open(path), path)`
 - `tests/test_pdf_tools_0_13_5.py:290` `fitz.open` — `v = PdfView(fitz.open(path), path)`
-- `tests/test_pdf_tools_0_13_5.py:354` `fitz.open` — `acrobat.reduce_size(fitz.open(src), str(out),`
-- `tests/test_pdf_tools_0_13_5.py:363` `fitz.open` — `acrobat.reduce_size(fitz.open(src), str(out))`
-- `tests/test_pdf_tools_0_13_5.py:372` `fitz.open` — `acrobat.reduce_size(fitz.open(src), str(out),`
-- `tests/test_pdf_tools_0_13_5.py:382` `fitz.open` — `size = acrobat.reduce_size(fitz.open(src), str(out),`
+- `tests/test_pdf_tools_0_13_5.py:354` `fitz.open` — `pdfcore.reduce_size(fitz.open(src), str(out),`
+- `tests/test_pdf_tools_0_13_5.py:363` `fitz.open` — `pdfcore.reduce_size(fitz.open(src), str(out))`
+- `tests/test_pdf_tools_0_13_5.py:372` `fitz.open` — `pdfcore.reduce_size(fitz.open(src), str(out),`
+- `tests/test_pdf_tools_0_13_5.py:382` `fitz.open` — `size = pdfcore.reduce_size(fitz.open(src), str(out),`
 - `tests/test_pdf_tools_0_13_5.py:386` `fitz.open` — `r = fitz.open(str(out))`
 - `tests/test_pdf_tools_0_13_5.py:409` `fitz.open` — `assert "Page 1 of 3" in fitz.open(out)[0].get_text()`
 - `tests/test_pdf_tools_0_13_5.py:447` `fitz.open` — `d = fitz.open(src)`
@@ -5986,9 +5986,9 @@ Production sites: 183. Test sites: 254.
 - `tests/test_pdf_tools_0_13_5.py:569` `fitz.open` — `r = fitz.open(out)`
 - `tests/test_pdf_tools_0_13_5.py:591` `fitz.open` — `r = fitz.open(out)`
 
-#### `tests/test_planswift.py`
+#### `tests/test_assembly_jobs.py`
 
-- `tests/test_planswift.py:97` `fitz.open` — `d2 = fitz.open(path)`
+- `tests/test_assembly_jobs.py:97` `fitz.open` — `d2 = fitz.open(path)`
 
 #### `tests/test_pm.py`
 
@@ -6238,10 +6238,10 @@ Production sites: 42. Test sites: 36.
 
 #### Production
 
-#### `app/acrobat.py`
+#### `app/pdfcore.py`
 
-- `app/acrobat.py:365` `zipfile.ZipFile` — `with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:`
-- `app/acrobat.py:484` `zipfile.ZipFile` — `with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:`
+- `app/pdfcore.py:365` `zipfile.ZipFile` — `with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:`
+- `app/pdfcore.py:484` `zipfile.ZipFile` — `with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:`
 
 #### `app/bidtab.py`
 
@@ -6374,15 +6374,15 @@ Production sites: 42. Test sites: 36.
 
 - `quantisheet_backoffice/tests/test_t004_encryption_at_rest.py:16` `sqlite3.connect` — `con = sqlite3.connect(office.db.path)`
 
-#### `tests/test_acrobat.py`
+#### `tests/test_pdfcore.py`
 
-- `tests/test_acrobat.py:49` `zipfile.ZipFile` — `with zipfile.ZipFile(path) as z:`
-- `tests/test_acrobat.py:60` `zipfile.ZipFile` — `with zipfile.ZipFile(tmp_path / "t.xlsx") as z:`
-- `tests/test_acrobat.py:68` `zipfile.ZipFile` — `with zipfile.ZipFile(tmp_path / "t.xlsx") as z:`
+- `tests/test_pdfcore.py:49` `zipfile.ZipFile` — `with zipfile.ZipFile(path) as z:`
+- `tests/test_pdfcore.py:60` `zipfile.ZipFile` — `with zipfile.ZipFile(tmp_path / "t.xlsx") as z:`
+- `tests/test_pdfcore.py:68` `zipfile.ZipFile` — `with zipfile.ZipFile(tmp_path / "t.xlsx") as z:`
 
-#### `tests/test_acrobat2.py`
+#### `tests/test_pdfcore2.py`
 
-- `tests/test_acrobat2.py:64` `zipfile.ZipFile` — `with zipfile.ZipFile(out) as z:`
+- `tests/test_pdfcore2.py:64` `zipfile.ZipFile` — `with zipfile.ZipFile(out) as z:`
 
 #### `tests/test_bidzip.py`
 
@@ -6437,9 +6437,9 @@ Production sites: 42. Test sites: 36.
 - `tests/test_p1_project_backup.py:37` `zipfile.ZipFile` — `with zipfile.ZipFile(z) as src, zipfile.ZipFile(bad, "w") as dst:`
 - `tests/test_p1_project_backup.py:54` `zipfile.ZipFile` — `with zipfile.ZipFile(z, "w") as w:`
 
-#### `tests/test_planswift.py`
+#### `tests/test_assembly_jobs.py`
 
-- `tests/test_planswift.py:84` `zipfile.ZipFile` — `with zipfile.ZipFile(out) as z:`
+- `tests/test_assembly_jobs.py:84` `zipfile.ZipFile` — `with zipfile.ZipFile(out) as z:`
 
 #### `tests/test_pm.py`
 
@@ -6569,7 +6569,7 @@ Production sites: 45. Test sites: 188.
 - `quantisheet_backoffice/tests/test_m4_p3_02_04_sync_wip.py:60` `qbw.write_bytes` — `qbw.write_bytes(b"x")`
 - `quantisheet_backoffice/tests/test_m4_p3_02_04_sync_wip.py:193` `big.write_text` — `big.write_text("Vendor ID,Vendor Name\n" + "V1,Example A\n" * 10)`
 - `quantisheet_backoffice/tests/test_m4_p3_02_04_sync_wip.py:199` `big.read_text` — `text=big.read_text())`
-- `quantisheet_backoffice/tests/test_m4_p3_02_04_sync_wip.py:203` `big.read_text` — `erpsync.import_file(office, "Vista", "vendors", text=big.read_text())`
+- `quantisheet_backoffice/tests/test_m4_p3_02_04_sync_wip.py:203` `big.read_text` — `erpsync.import_file(office, "ERP B", "vendors", text=big.read_text())`
 
 #### `quantisheet_backoffice/tests/test_p1_02_snapshot.py`
 
@@ -6607,12 +6607,12 @@ Production sites: 45. Test sites: 188.
 
 - `quantisheet_backoffice/tests/test_r111_qs025_migration.py:78` `bk.write_bytes` — `bk.write_bytes(blob)`
 
-#### `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py`
+#### `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py`
 
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:85` `pdf.write_bytes` — `pdf.write_bytes(b"%PDF-1.4\n%made up\n")`
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:101` `pdf.write_bytes` — `pdf.write_bytes(b"%PDF-1.4\n%made up\n")`
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:147` `pdf.write_bytes` — `pdf.write_bytes(b"%PDF-1.4\n%made up\n")`
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:177` `pdf.write_bytes` — `pdf.write_bytes(b"%PDF-1.4\n%made up\n")`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:85` `pdf.write_bytes` — `pdf.write_bytes(b"%PDF-1.4\n%made up\n")`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:101` `pdf.write_bytes` — `pdf.write_bytes(b"%PDF-1.4\n%made up\n")`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:147` `pdf.write_bytes` — `pdf.write_bytes(b"%PDF-1.4\n%made up\n")`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:177` `pdf.write_bytes` — `pdf.write_bytes(b"%PDF-1.4\n%made up\n")`
 
 #### `quantisheet_backoffice/tests/test_review_fixes.py`
 
@@ -6643,11 +6643,11 @@ Production sites: 45. Test sites: 188.
 - `quantisheet_claims/tests/test_p1_line_library.py:15` `root.rglob` — `for p in root.rglob("*"):`
 - `quantisheet_claims/tests/test_p1_line_library.py:71` `p.write_text` — `p.write_text("a,b\n1,2\n", encoding="utf-8")`
 
-#### `tests/test_acrobat2.py`
+#### `tests/test_pdfcore2.py`
 
-- `tests/test_acrobat2.py:26` `t.write_text` — `t.write_text("Line one\nLine two <not html>\n" * 3, encoding="utf-8")`
-- `tests/test_acrobat2.py:30` `h.write_text` — `h.write_text("<h1>Site Report</h1><p>All <b>good</b>.</p>",`
-- `tests/test_acrobat2.py:131` `txt.write_text` — `txt.write_text("plain text file", encoding="utf-8")`
+- `tests/test_pdfcore2.py:26` `t.write_text` — `t.write_text("Line one\nLine two <not html>\n" * 3, encoding="utf-8")`
+- `tests/test_pdfcore2.py:30` `h.write_text` — `h.write_text("<h1>Site Report</h1><p>All <b>good</b>.</p>",`
+- `tests/test_pdfcore2.py:131` `txt.write_text` — `txt.write_text("plain text file", encoding="utf-8")`
 
 #### `tests/test_aerial_ui.py`
 
@@ -7027,25 +7027,25 @@ Production sites: 1196. Test sites: 316.
 
 #### Production
 
-#### `app/acrobat.py`
+#### `app/pdfcore.py`
 
-- `app/acrobat.py:27` `os.path.join` — `for cand in (os.path.join(os.path.dirname(exe), "tessdata"),`
-- `app/acrobat.py:28` `os.path.join` — `os.path.join(os.path.dirname(os.path.dirname(exe)), "share",`
-- `app/acrobat.py:165` `os.path.join` — `png = os.path.join(tmpdir, f"t{k}.png")`
-- `app/acrobat.py:313` `os.path.join` — `p = os.path.join(folder, f"{base}_page{i + 1:03d}.{fmt}")`
+- `app/pdfcore.py:27` `os.path.join` — `for cand in (os.path.join(os.path.dirname(exe), "tessdata"),`
+- `app/pdfcore.py:28` `os.path.join` — `os.path.join(os.path.dirname(os.path.dirname(exe)), "share",`
+- `app/pdfcore.py:165` `os.path.join` — `png = os.path.join(tmpdir, f"t{k}.png")`
+- `app/pdfcore.py:313` `os.path.join` — `p = os.path.join(folder, f"{base}_page{i + 1:03d}.{fmt}")`
 
-#### `app/acrobat2.py`
+#### `app/pdfcore2.py`
 
-- `app/acrobat2.py:108` `os.path.join` — `made = os.path.join(outdir, os.path.splitext(`
-- `app/acrobat2.py:147` `os.path.join` — `out = os.path.join(tempfile.mkdtemp(prefix="quantisheet-"),`
-- `app/acrobat2.py:184` `os.path.join` — `path = os.path.join(out_dir, f"{base} - {i:02d} {safe}.pdf")`
-- `app/acrobat2.py:350` `os.path.join` — `os.path.join(folder, f"slide{i:04d}.png"))`
-- `app/acrobat2.py:927` `os.path.join` — `out = os.path.join(out_dir, os.path.basename(src))`
+- `app/pdfcore2.py:108` `os.path.join` — `made = os.path.join(outdir, os.path.splitext(`
+- `app/pdfcore2.py:147` `os.path.join` — `out = os.path.join(tempfile.mkdtemp(prefix="quantisheet-"),`
+- `app/pdfcore2.py:184` `os.path.join` — `path = os.path.join(out_dir, f"{base} - {i:02d} {safe}.pdf")`
+- `app/pdfcore2.py:350` `os.path.join` — `os.path.join(folder, f"slide{i:04d}.png"))`
+- `app/pdfcore2.py:927` `os.path.join` — `out = os.path.join(out_dir, os.path.basename(src))`
 
-#### `app/acrobat2_dialogs.py`
+#### `app/pdfcore2_dialogs.py`
 
-- `app/acrobat2_dialogs.py:100` `os.path.join` — `os.path.join(d, f) for f in os.listdir(d)`
-- `app/acrobat2_dialogs.py:103` `os.path.join` — `self.out.setText(os.path.join(d, "processed"))`
+- `app/pdfcore2_dialogs.py:100` `os.path.join` — `os.path.join(d, f) for f in os.listdir(d)`
+- `app/pdfcore2_dialogs.py:103` `os.path.join` — `self.out.setText(os.path.join(d, "processed"))`
 
 #### `app/ada_ref.py`
 
@@ -7426,7 +7426,7 @@ Production sites: 1196. Test sites: 316.
 #### `app/pm/costui.py`
 
 - `app/pm/costui.py:137` `os.path.join` — `self, "Save PDF", os.path.join(`
-- `app/pm/costui.py:148` `os.path.join` — `self, "Export for Sage 300", os.path.join(`
+- `app/pm/costui.py:148` `os.path.join` — `self, "Export for Job Cost", os.path.join(`
 
 #### `app/pm/docsui.py`
 
@@ -8461,7 +8461,7 @@ Production sites: 1196. Test sites: 316.
 - `tools/handles_probe.py:24` `os.path.join` — `settings.DIR = os.path.join(TMP, "cfg")`
 - `tools/handles_probe.py:25` `os.path.join` — `settings.PATH = os.path.join(settings.DIR, "settings.json")`
 - `tools/handles_probe.py:59` `os.path.join` — `path = os.path.join(TMP, "set.pdf")`
-- `tools/handles_probe.py:88` `os.path.join` — `acrobat2.external_issue(v.doc, os.path.join(TMP, "ext.pdf"))`
+- `tools/handles_probe.py:88` `os.path.join` — `pdfcore2.external_issue(v.doc, os.path.join(TMP, "ext.pdf"))`
 
 #### `tools/help_screens.py`
 
@@ -8899,7 +8899,7 @@ Production sites: 1196. Test sites: 316.
 #### `tools/setup_costbooks.py`
 
 - `tools/setup_costbooks.py:19` `os.path.join` — `path = os.path.join(os.path.dirname(os.path.dirname(`
-- `tools/setup_costbooks.py:30` `os.path.join` — `old = os.path.join(assembly_csv.user_dir(), "RSMeans.csv")`
+- `tools/setup_costbooks.py:30` `os.path.join` — `old = os.path.join(assembly_csv.user_dir(), "cost guide.csv")`
 
 #### `tools/sheet_probe.py`
 
@@ -8999,7 +8999,7 @@ Production sites: 1196. Test sites: 316.
 - `tools/stdio_probe.py:39` `os.path.join` — `settings.DIR = os.path.join(TMP, "cfg")`
 - `tools/stdio_probe.py:40` `os.path.join` — `settings.PATH = os.path.join(settings.DIR, "settings.json")`
 - `tools/stdio_probe.py:47` `os.path.join` — `path = os.path.join(TMP, "set.pdf")`
-- `tools/stdio_probe.py:97` `os.path.join` — `acrobat2.external_issue(v.doc, os.path.join(TMP, f"e{i}.pdf"))`
+- `tools/stdio_probe.py:97` `os.path.join` — `pdfcore2.external_issue(v.doc, os.path.join(TMP, f"e{i}.pdf"))`
 
 #### `tools/stress_new.py`
 
@@ -9011,7 +9011,7 @@ Production sites: 1196. Test sites: 316.
 - `tools/stress_new.py:121` `os.path.join` — `path = os.path.join(TMP, "lib.csv")`
 - `tools/stress_new.py:141` `os.path.join` — `cost_rollup.export(os.path.join(TMP, "sum.xlsx"), r)`
 - `tools/stress_new.py:259` `os.path.join` — `out = os.path.join(TMP, "external.pdf")`
-- `tools/stress_new.py:298` `os.path.join` — `w.export_heavybid(folder=os.path.join(TMP, "hb"), soil="B")`
+- `tools/stress_new.py:298` `os.path.join` — `w.export_civilest(folder=os.path.join(TMP, "hb"), soil="B")`
 - `tools/stress_new.py:393` `os.path.join` — `with open(os.path.join(ROOT, ".run", "stress_new.json"), "w",`
 
 #### `tools/sync_server.py`
@@ -9099,10 +9099,10 @@ Production sites: 1196. Test sites: 316.
 
 - `tools/trial_run.py:20` `os.path.join` — `OUT = os.path.join(os.path.dirname(os.path.abspath(REPORT)), "trial_output")`
 - `tools/trial_run.py:131` `os.path.join` — `fresh, os.path.join(OUT, "split"), every=100, base="spec")))`
-- `tools/trial_run.py:133` `os.path.join` — `acrobat.export_text(fresh, os.path.join(OUT, "spec.txt"))))`
-- `tools/trial_run.py:135` `os.path.join` — `acrobat.export_word(fresh, os.path.join(OUT, "spec.docx"))))`
+- `tools/trial_run.py:133` `os.path.join` — `pdfcore.export_text(fresh, os.path.join(OUT, "spec.txt"))))`
+- `tools/trial_run.py:135` `os.path.join` — `pdfcore.export_word(fresh, os.path.join(OUT, "spec.docx"))))`
 - `tools/trial_run.py:137` `os.path.join` — `fresh, os.path.join(OUT, "spec.xlsx")))`
-- `tools/trial_run.py:141` `os.path.join` — `step("reduce file size", lambda: f"{acrobat.reduce_size(fitz.open(SRC), os.path.join(OUT, 'spec_small.pdf')) / 1e6:.1f} MB")`
+- `tools/trial_run.py:141` `os.path.join` — `step("reduce file size", lambda: f"{pdfcore.reduce_size(fitz.open(SRC), os.path.join(OUT, 'spec_small.pdf')) / 1e6:.1f} MB")`
 - `tools/trial_run.py:144` `os.path.join` — `os.path.join(OUT, f"spec_marked{g}.pdf"), garbage=g, deflate=True),`
 
 #### `tools/try_patch.py`
@@ -9143,19 +9143,19 @@ Production sites: 1196. Test sites: 316.
 - `tools/user_session.py:371` `os.path.join` — `target = os.path.join(TMP, "quantities.csv")`
 - `tools/user_session.py:404` `os.path.join` — `with open(os.path.join(out, "session.json"), "w", encoding="utf-8") as f:`
 
-#### `tools/venice_check.py`
+#### `tools/outside_patch_check.py`
 
-- `tools/venice_check.py:10` `os.path.join` — `SRC = os.path.join(ROOT, "trial_output", "venice")`
-- `tools/venice_check.py:13` `os.path.join` — `shutil.copytree(os.path.join(ROOT, "app"), os.path.join(tmp, "app"),`
-- `tools/venice_check.py:13` `os.path.join` — `shutil.copytree(os.path.join(ROOT, "app"), os.path.join(tmp, "app"),`
-- `tools/venice_check.py:15` `os.path.join` — `os.makedirs(os.path.join(tmp, "tests"))`
-- `tools/venice_check.py:16` `os.path.join` — `for f in os.listdir(os.path.join(SRC, "app")):`
-- `tools/venice_check.py:17` `os.path.join` — `shutil.copy(os.path.join(SRC, "app", f), os.path.join(tmp, "app", f))`
-- `tools/venice_check.py:17` `os.path.join` — `shutil.copy(os.path.join(SRC, "app", f), os.path.join(tmp, "app", f))`
-- `tools/venice_check.py:18` `os.path.join` — `for f in os.listdir(os.path.join(SRC, "tests")):`
-- `tools/venice_check.py:19` `os.path.join` — `shutil.copy(os.path.join(SRC, "tests", f),`
-- `tools/venice_check.py:20` `os.path.join` — `os.path.join(tmp, "tests", f))`
-- `tools/venice_check.py:30` `os.path.join` — `"mods=" + repr([f[:-3] for f in os.listdir(os.path.join(SRC, 'app'))`
+- `tools/outside_patch_check.py:10` `os.path.join` — `SRC = os.path.join(ROOT, "trial_output", "outside_patch")`
+- `tools/outside_patch_check.py:13` `os.path.join` — `shutil.copytree(os.path.join(ROOT, "app"), os.path.join(tmp, "app"),`
+- `tools/outside_patch_check.py:13` `os.path.join` — `shutil.copytree(os.path.join(ROOT, "app"), os.path.join(tmp, "app"),`
+- `tools/outside_patch_check.py:15` `os.path.join` — `os.makedirs(os.path.join(tmp, "tests"))`
+- `tools/outside_patch_check.py:16` `os.path.join` — `for f in os.listdir(os.path.join(SRC, "app")):`
+- `tools/outside_patch_check.py:17` `os.path.join` — `shutil.copy(os.path.join(SRC, "app", f), os.path.join(tmp, "app", f))`
+- `tools/outside_patch_check.py:17` `os.path.join` — `shutil.copy(os.path.join(SRC, "app", f), os.path.join(tmp, "app", f))`
+- `tools/outside_patch_check.py:18` `os.path.join` — `for f in os.listdir(os.path.join(SRC, "tests")):`
+- `tools/outside_patch_check.py:19` `os.path.join` — `shutil.copy(os.path.join(SRC, "tests", f),`
+- `tools/outside_patch_check.py:20` `os.path.join` — `os.path.join(tmp, "tests", f))`
+- `tools/outside_patch_check.py:30` `os.path.join` — `"mods=" + repr([f[:-3] for f in os.listdir(os.path.join(SRC, 'app'))`
 
 #### `tools/verify_update.py`
 
@@ -9253,13 +9253,13 @@ Production sites: 1196. Test sites: 316.
 - `quantisheet_backoffice/tests/test_r111_qs025_sample.py:63` `os.path.join` — `assert open(os.path.join(folder, "datakey.bin"), "rb").read() == \`
 - `quantisheet_backoffice/tests/test_r111_qs025_sample.py:64` `os.path.join` — `open(os.path.join(SAMPLE, "datakey.bin"), "rb").read()`
 
-#### `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py`
+#### `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py`
 
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:117` `os.path.join` — `SAMPLE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(`
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:121` `os.path.join` — `@pytest.mark.skipif(not os.path.isfile(os.path.join(`
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:124` `os.path.join` — `r = sagejc.read_pdf(os.path.join(SAMPLE, "job_cost_report.pdf"))`
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:156` `os.path.join` — `@pytest.mark.skipif(not os.path.isfile(os.path.join(`
-- `quantisheet_backoffice/tests/test_r111_sagejc_multijob.py:162` `os.path.join` — `r = sagejc.read_pdf(os.path.join(SAMPLE, "job_cost_report.pdf"))`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:117` `os.path.join` — `SAMPLE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:121` `os.path.join` — `@pytest.mark.skipif(not os.path.isfile(os.path.join(`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:124` `os.path.join` — `r = jobcost.read_pdf(os.path.join(SAMPLE, "job_cost_report.pdf"))`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:156` `os.path.join` — `@pytest.mark.skipif(not os.path.isfile(os.path.join(`
+- `quantisheet_backoffice/tests/test_r111_jobcost_multijob.py:162` `os.path.join` — `r = jobcost.read_pdf(os.path.join(SAMPLE, "job_cost_report.pdf"))`
 
 #### `quantisheet_backoffice/tests/test_review_fixes.py`
 
@@ -10008,15 +10008,15 @@ Production sites: 118. Test sites: 13.
 
 #### Production
 
-#### `app/acrobat.py`
+#### `app/pdfcore.py`
 
-- `app/acrobat.py:153` `tempfile.mkdtemp` — `tmpdir = tempfile.mkdtemp(prefix="pdfs_ocr_")`
+- `app/pdfcore.py:153` `tempfile.mkdtemp` — `tmpdir = tempfile.mkdtemp(prefix="pdfs_ocr_")`
 
-#### `app/acrobat2.py`
+#### `app/pdfcore2.py`
 
-- `app/acrobat2.py:105` `tempfile.mkdtemp` — `outdir = tempfile.mkdtemp(prefix="quantisheet-lo-")`
-- `app/acrobat2.py:147` `tempfile.mkdtemp` — `out = os.path.join(tempfile.mkdtemp(prefix="quantisheet-"),`
-- `app/acrobat2.py:347` `tempfile.mkdtemp` — `folder = tempfile.mkdtemp(prefix="quantisheet-ppt-")`
+- `app/pdfcore2.py:105` `tempfile.mkdtemp` — `outdir = tempfile.mkdtemp(prefix="quantisheet-lo-")`
+- `app/pdfcore2.py:147` `tempfile.mkdtemp` — `out = os.path.join(tempfile.mkdtemp(prefix="quantisheet-"),`
+- `app/pdfcore2.py:347` `tempfile.mkdtemp` — `folder = tempfile.mkdtemp(prefix="quantisheet-ppt-")`
 
 #### `app/backoffice_hook.py`
 
@@ -10417,9 +10417,9 @@ Production sites: 118. Test sites: 13.
 
 - `tools/user_session.py:32` `tempfile.mkdtemp` — `TMP = tempfile.mkdtemp(prefix="quantisheet-session-")`
 
-#### `tools/venice_check.py`
+#### `tools/outside_patch_check.py`
 
-- `tools/venice_check.py:11` `tempfile.mkdtemp` — `tmp = tempfile.mkdtemp(prefix="venice-")`
+- `tools/outside_patch_check.py:11` `tempfile.mkdtemp` — `tmp = tempfile.mkdtemp(prefix="outside-patch-")`
 
 #### `tools/verify_update.py`
 

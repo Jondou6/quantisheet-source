@@ -9,7 +9,7 @@ QuantiSheet 1.1.1
 - New Service tab: calls, agreements, logs and tests (including a backflow test report), pricing, records and quotes.
 - Back Office (Project > Office): Waiting on Me, crew board with Copy Yesterday's Crews, checklist templates, safety meetings, pre-task plans (sign and PDF), incidents (people, photos, recordable log), equipment (units and hours), warranty calls (assignee, photos, report), job cost report import with a preview and a duplicate check, duplicate invoices held for a reason, a separate approver, and Payroll Key & Approvals (it asks for a key backup until you make one).
 - Safer files: a warning before a save breaks a signature; redacted text is really removed; takeoff data that drops off an emailed PDF can be put back; a file from a newer version won't be overwritten; "someone else has this open" on shared folders.
-- Tools > Back Up My QuantiSheet Data and Restore (plus a weekly automatic backup). Sage export shows a preview and saves an undo file. Macros are checked before they run.
+- Tools > Back Up My QuantiSheet Data and Restore (plus a weekly automatic backup). Job Cost export shows a preview and saves an undo file. Macros are checked before they run.
 - Help > Check for Updates Now; Help > About shows "Up to date" and when it last checked. Updates are checked before they install, and the installer of the version you're on is kept so you can reinstall it.
 - Also new since 1.0.6: Bid Form Workbook and Check an Addendum, Spec Book Risk Scanner, Builder's Risk Quote Request, Count From a Picture, and Package Tracker status.
 - Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.1 - the full source of this build. Help > About shows the same link.

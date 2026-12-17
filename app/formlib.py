@@ -132,8 +132,8 @@ def add(path, category="General", name=None, notes=""):
     if ext == ".pdf":
         shutil.copyfile(path, dest)
     elif ext in OFFICE:
-        from . import acrobat2
-        doc = acrobat2.create_pdf(path)
+        from . import pdfcore2
+        doc = pdfcore2.create_pdf(path)
         try:                       # closed even when the save fails (L6)
             doc.save(dest, garbage=3, deflate=True)
         finally:

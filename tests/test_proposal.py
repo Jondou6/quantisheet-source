@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from app import assemblies, proposal                       # noqa: E402
 from test_gui import win, qapp                              # noqa: E402,F401
-from test_planswift import _job, WALL                       # noqa: E402
+from test_assembly_jobs import _job, WALL                       # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -145,3 +145,56 @@ def test_unlocked_bid_warns_inside_the_dialog_not_in_a_modal_box(
     assert win.create_proposal() is None
     assert seen["warning"] == main_window.UNLOCKED_BID_WARNING
     assert seen["parent"] is win
+
+
+def test_excel_exports_carry_overhead_profit_and_bid_total(tmp_path):
+    """Chief's buyer test (Dec 16): the Excel had no OH, profit or bid
+    total, and a stray ' in a cell."""
+    import openpyxl
+    from app import webapi
+    d = _job()
+    proposal.write(d, _data(d))
+    want = proposal.price(d, proposal.read(d))["total"]
+    bid = proposal.bid_buildup(d)
+    labels = [b[0] for b in bid]
+    assert labels[0] == "Direct cost" and labels[-1] == "Bid total"
+    assert any(x.startswith("Overhead") for x in labels)
+    assert any(x.startswith("Profit") for x in labels)
+    assert bid[-1][1] == pytest.approx(want, abs=0.005)
+    # each step adds up from the direct cost to the bid total
+    assert sum(a for _l, a in bid[:-1]) == pytest.approx(bid[-1][1], abs=0.02)
+    # the desktop's Export Estimate (Excel)
+    out = assemblies.export_xlsx(d, str(tmp_path / "est.xlsx"))
+    ws = openpyxl.load_workbook(out)["Estimate Summary"]
+    rows = {r[2]: r[10] for r in ws.iter_rows(values_only=True) if r and len(r) > 10}
+    assert rows["Bid total"] == pytest.approx(want, abs=0.005)
+    # the web's Estimate (Excel)
+    job = tmp_path / "job.pdf"
+    d.save(str(job))
+    webapi.estimate_xlsx(str(job), str(tmp_path / "web.xlsx"))
+    ws = openpyxl.load_workbook(str(tmp_path / "web.xlsx")).active
+    vals = list(ws.iter_rows(values_only=True))
+    by = {r[1]: r[6] for r in vals if r and r[1]}
+    assert by["Bid total"] == pytest.approx(want, abs=0.005)
+    assert any(str(k).startswith("Overhead") for k in by)
+    assert not any(isinstance(v, str) and v.startswith("'") for r in vals for v in r)
+
+
+def test_web_proposal_says_when_no_company_is_set(tmp_path):
+    """Chief's buyer test (Dec 16): the web's Proposal (PDF) was a
+    one-line "Your Company". With no company saved, the page is told so
+    (and opens Create Proposal to ask for it once); with one, it isn't."""
+    from app import webapi
+    d = _job()
+    job = tmp_path / "job.pdf"
+    d.save(str(job))
+    r = webapi.proposal_pdf(str(job), str(tmp_path / "p.pdf"))
+    assert r["need_company"] is True
+    proposal.save_company(COMP)
+    r = webapi.proposal_pdf(str(job), str(tmp_path / "p2.pdf"))
+    assert r["need_company"] is False
+    text = "".join(pg.get_text() for pg in fitz.open(str(tmp_path / "p2.pdf")))
+    assert "Acme Builders" in text and "G-12345" in text
+    w = open(os.path.join(os.path.dirname(__file__), "..", "web_app",
+                          "web-estimate.js"), encoding="utf-8").read()
+    assert "got.need_company" in w and 'openDialog("proposal")' in w

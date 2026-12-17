@@ -7,14 +7,14 @@ a PDF page whose takeoff scale is set from the image's ground resolution
 measure it in real feet. pavement_mask() is a hook for optional
 segmentation (a trained model would replace the color rule).
 
-Ground resolution for Web Mercator tiles (Google, Mapbox, Esri, Bing):
+Ground resolution for Web Mercator tiles (the common web map services):
     meters/pixel = 156543.03392 * cos(latitude) / 2**zoom
 (at 256-px tiles; a "@2x"/512 tile halves it). Sources that deliver
 georeferenced orthophotos (county GIS, NAIP) give feet/pixel directly:
 use FileSource(path, feet_per_pixel).
 
 Licensing differs per source (Google's terms forbid storing/deriving
-from imagery outside its Maps APIs; Esri/Nearmap/EagleView need a
+from imagery outside its Maps APIs; other aerial services need a
 license; NAIP and most county orthos are public) - see the spec §6.
 """
 import math
@@ -430,7 +430,7 @@ class NAIPSource(ImagerySource):
 
     @staticmethod
     def note_for(ft_per_px):
-        """The credit-line note for a page at this resolution (Venice N5:
+        """The credit-line note for a page at this resolution (review N5:
         big views are coarser than the photo, not enlarged)."""
         if ft_per_px <= 1.5:
             return NAIPSource.note
@@ -469,7 +469,7 @@ class NAIPSource(ImagerySource):
         import urllib.error
         try:
             data, ctype = _get_retry(NAIP_URL, params, self.TIMEOUT)
-        except urllib.error.HTTPError as e:            # Venice N7
+        except urllib.error.HTTPError as e:            # review N7
             if _server_busy(e):
                 raise RuntimeError(busy_message("USGS imagery service",
                                                 e)) from e
@@ -493,6 +493,47 @@ class NAIPSource(ImagerySource):
             cache_put(params, data)
         return data, mpp
 
+
+
+def naip_falsecolor(lat, lon, width_ft, height_ft, w_px, h_px, cache=True):
+    """The same USGS photo in false colour (near-infrared, red, green) at
+    exactly this box and pixel size, for Find Turf & Pavement
+    (aerial_find.py): NAIP is flown with an infrared band, which tells
+    growing plants from paving. Returns image bytes; raises RuntimeError
+    (no infrared here, or the service can't be reached)."""
+    bbox = naip_bbox(lat, lon, width_ft, height_ft)
+    params = {"bbox": ",".join(f"{_c2(v):.2f}" for v in bbox),
+              "bboxSR": 3857, "imageSR": 3857,
+              "size": f"{int(w_px)},{int(h_px)}", "format": "png",
+              "bandIds": "3,0,1",
+              "interpolation": "RSP_BilinearInterpolation", "f": "image"}
+    if cache:
+        hit = cache_get(params)
+        if hit is not None:
+            return hit
+    import urllib.error
+    try:
+        data, ctype = _get_retry(NAIP_URL, params, NAIPSource.TIMEOUT)
+    except urllib.error.HTTPError as e:
+        if _server_busy(e):
+            raise RuntimeError(busy_message("USGS imagery service",
+                                            e)) from e
+        raise RuntimeError("The USGS imagery service has no infrared for "
+                           f"this photo ({e.code} {e.reason}).") from e
+    except TimeoutError as e:
+        raise RuntimeError(timeout_message(NAIPSource.TIMEOUT)) from e
+    except TooLarge as e:
+        raise RuntimeError(too_large_message("USGS imagery service")) from e
+    except OSError as e:
+        raise RuntimeError(
+            "Couldn't reach the USGS imagery service "
+            f"(imagery.nationalmap.gov): {_reason(e)}.") from e
+    if "image" not in ctype or not data.startswith(b"\x89PNG"):
+        raise RuntimeError("The USGS imagery service has no infrared for "
+                           "this photo.")
+    if cache:
+        cache_put(params, data)
+    return data
 
 # ------------------------------------------------- photo cache on disk
 CACHE_MB = 200
@@ -745,7 +786,7 @@ def aerial_document_from(png, mpp, lat, lon, name, credit, note="",
 
 # ------------------------------------------------- site layers
 # Free public map services drawn over the photo for a quick site check
-# (Venice, Oct 19). Each is an ArcGIS "export" of exactly the photo's
+# (review, Oct 19). Each is an ArcGIS "export" of exactly the photo's
 # Web Mercator box at the photo's pixel size, so it lines up exactly.
 SITE_LAYERS = {
     "flood": ("Flood zones", "FEMA NFHL",

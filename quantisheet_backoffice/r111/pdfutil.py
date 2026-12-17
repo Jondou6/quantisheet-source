@@ -47,8 +47,8 @@ def draw_header(office, page, title: str) -> int:
     for ln in (c.get("address") or "").splitlines()[:3]:
         text(page, 54, y, ln, 8.5)
         y += 11
-    logo = c.get("logo") or ""
-    if logo and os.path.isfile(logo):
+    logo = fileguard.local_picture(c.get("logo"))
+    if logo:
         import fitz
         try:
             page.insert_image(fitz.Rect(460, 32, 558, 78), filename=logo,

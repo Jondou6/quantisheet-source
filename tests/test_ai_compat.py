@@ -1,5 +1,5 @@
 """Another AI service with the user's own key (Dec 7, Roger: "need to add
-Grok, ChatGPT, Gemini, etc" and "other users ... may have something
+a preset service, etc" and "other users ... may have something
 else"): off by default; when on, the AI features' prompts go to the
 address the user picked with their key; plain http only on this PC; the
 IT department can turn the online services off while an AI program on
@@ -12,8 +12,11 @@ import urllib.error
 
 import pytest
 
-from app import policy, settings
+
+from app import extnames, policy, settings
 from app.ai import cloud, compat, review
+
+P_A, P_B, P_C, P_D = (u for _i, _l, u in extnames.AI_PRESETS)
 
 
 class FakeResponse(io.BytesIO):
@@ -30,7 +33,7 @@ class FakeNet:
     def __init__(self, reply="Hello there", error=None, models=None):
         self.reqs, self.reply, self.error = [], reply, error
         self.models = models if models is not None else [
-            {"id": "grok-b"}, {"id": "grok-a"}]
+            {"id": "model-b"}, {"id": "model-a"}]
 
     def __call__(self, req, timeout):
         body = json.loads(req.data) if req.data else None
@@ -68,19 +71,19 @@ def clean(monkeypatch):
     return store
 
 
-def _turn_on(url="https://api.x.ai/v1", k="xai-test", m="grok-a"):
-    compat.save(url, api_key=k, model_id=m, preset_id="grok")
+def _turn_on(url=P_A, k="key-test", m="model-a"):
+    compat.save(url, api_key=k, model_id=m, preset_id="preset_a")
     cloud.save("other")
 
 
 def test_off_by_default(clean):
     assert not compat.enabled() and review._cloud() is None
-    assert compat.preset() == "grok"
+    assert compat.preset() == "preset_a"
 
 
 def test_presets_cover_the_common_services_and_any_address():
     labels = " ".join(label for _p, label, _u in compat.PRESETS)
-    for word in ("Grok", "ChatGPT", "Gemini", "OpenRouter", "this PC",
+    for word in ("Preset A", "Preset B", "Preset C", "Preset D", "this PC",
                  "type its address"):
         assert word in labels
     for _p, _l, url in compat.PRESETS:
@@ -91,11 +94,11 @@ def test_presets_cover_the_common_services_and_any_address():
 def test_on_sends_prompts_to_the_service(clean):
     _turn_on()
     assert review._cloud() is compat and not cloud.enabled()
-    assert review._ollama("Summarise this spec") == "Hello there"
+    assert review._localrt("Summarise this spec") == "Hello there"
     url, headers, body = clean["net"].reqs[0]
-    assert url == "https://api.x.ai/v1/chat/completions"
-    assert headers["Authorization"] == "Bearer xai-test"
-    assert body["model"] == "grok-a" and body["stream"] is False
+    assert url == P_A + "/chat/completions"
+    assert headers["Authorization"] == "Bearer key-test"
+    assert body["model"] == "model-a" and body["stream"] is False
     assert body["messages"][-1] == {"role": "user",
                                     "content": "Summarise this spec"}
     got = []
@@ -108,16 +111,16 @@ def test_on_sends_prompts_to_the_service(clean):
 def test_json_replies_lose_their_fence(clean):
     _turn_on()
     clean["net"].reply = '```json\n{"items": []}\n```'
-    assert review._ollama("x", json_mode=True) == '{"items": []}'
+    assert review._localrt("x", json_mode=True) == '{"items": []}'
     assert "JSON" in clean["net"].reqs[0][2]["messages"][0]["content"]
 
 
 def test_each_service_keeps_its_own_key(clean):
-    compat.save("https://api.x.ai/v1", api_key="xai-1")
-    compat.save("https://api.openai.com/v1", api_key="sk-2")
-    assert compat.key("https://api.x.ai/v1") == "xai-1"
-    assert compat.key("https://api.openai.com/v1") == "sk-2"
-    assert compat.address() == "https://api.openai.com/v1"
+    compat.save(P_A, api_key="key-1")
+    compat.save(P_B, api_key="sk-2")
+    assert compat.key(P_A) == "key-1"
+    assert compat.key(P_B) == "sk-2"
+    assert compat.address() == P_B
 
 
 def test_addresses(clean):
@@ -137,7 +140,7 @@ def test_errors_become_ai_errors(clean, monkeypatch):
 
     def http(code, msg=""):
         body = io.BytesIO(json.dumps({"error": {"message": msg}}).encode())
-        return urllib.error.HTTPError("https://api.x.ai/v1", code, "x", {},
+        return urllib.error.HTTPError(P_A, code, "x", {},
                                       body)
     for err, match in ((http(401), "API key"), (http(404), "List Models"),
                        (http(429), "busy"),
@@ -146,16 +149,16 @@ def test_errors_become_ai_errors(clean, monkeypatch):
                        (urllib.error.URLError("down"), "Can't reach")):
         monkeypatch.setattr(compat, "_open", FakeNet(error=err))
         with pytest.raises(review.AIError, match=match):
-            review._ollama("x")
+            review._localrt("x")
 
 
 def test_missing_key_or_model_says_where_to_put_it(clean):
     _turn_on(k="")
     with pytest.raises(review.AIError, match="API key"):
-        review._ollama("x")
+        review._localrt("x")
     _turn_on(m="")
     with pytest.raises(review.AIError, match="model"):
-        review._ollama("x")
+        review._localrt("x")
 
 
 def test_a_program_on_this_pc_needs_no_key_and_no_internet(clean,
@@ -163,14 +166,14 @@ def test_a_program_on_this_pc_needs_no_key_and_no_internet(clean,
     _turn_on(url="http://localhost:1234/v1", k="", m="local-model")
     # IT turned the online services off: the PC's own program still works
     monkeypatch.setattr(policy, "allowed", lambda cat: cat != "cloudai")
-    assert review._ollama("x") == "Hello there"
+    assert review._localrt("x") == "Hello there"
     url, headers, _b = clean["net"].reqs[0]
     assert url.startswith("http://localhost:1234/") and \
         "Authorization" not in headers
     # DisableAI turns everything off
     monkeypatch.setattr(policy, "allowed", lambda cat: cat != "ai")
     with pytest.raises(review.AIError, match="IT department"):
-        review._ollama("x")
+        review._localrt("x")
 
 
 def test_it_can_turn_online_services_off(clean, monkeypatch):
@@ -178,15 +181,15 @@ def test_it_can_turn_online_services_off(clean, monkeypatch):
     for off in ("cloudai", "ai"):
         monkeypatch.setattr(policy, "allowed", lambda cat, o=off: cat != o)
         with pytest.raises(review.AIError, match="IT department"):
-            review._ollama("x")
+            review._localrt("x")
     assert clean["net"].reqs == []
 
 
 def test_list_models_and_test_key(clean):
-    url = "https://generativelanguage.googleapis.com/v1beta/openai"
-    clean["net"].models = [{"id": "models/gemini-x"}, {"id": "gemini-y"}]
-    assert compat.list_models(url, "g-key") == ["gemini-x", "gemini-y"]
-    assert compat.test_key("g-key", url, "gemini-y") == "gemini-y"
+    url = P_C
+    clean["net"].models = [{"id": "models/model-x"}, {"id": "model-y"}]
+    assert compat.list_models(url, "g-key") == ["model-x", "model-y"]
+    assert compat.test_key("g-key", url, "model-y") == "model-y"
     assert clean["net"].reqs[-1][0] == url + "/chat/completions"
 
 
@@ -206,21 +209,21 @@ def test_dialog(clean, monkeypatch):
     tried = []
     dlg = cloud_ui.open_dialog(
         show=False, other_tester=lambda k, u, m: tried.append((k, u, m))
-        or m, lister=lambda u, k: ["grok-a", "grok-b"])
+        or m, lister=lambda u, k: ["model-a", "model-b"])
     assert dlg.local.isChecked() and dlg.other_box.isHidden()
     dlg.other.setChecked(True)
     assert not dlg.other_box.isHidden() and dlg.test_btn.isEnabled()
-    assert dlg.address.text() == "https://api.x.ai/v1"
+    assert dlg.address.text() == P_A
     dlg.save()                                   # no key yet: stays open
     assert not compat.enabled() and "API key" in dlg.status.text()
-    dlg.okey.setText("xai-abc")
-    assert dlg.list_models() == ["grok-a", "grok-b"]
+    dlg.okey.setText("key-abc")
+    assert dlg.list_models() == ["model-a", "model-b"]
     dlg.omodel.setCurrentIndex(1)
-    assert dlg.test() and tried == [("xai-abc", "https://api.x.ai/v1",
-                                     "grok-b")]
+    assert dlg.test() and tried == [("key-abc", P_A,
+                                     "model-b")]
     dlg.save()
     assert compat.enabled() and not cloud.enabled()
-    assert compat.key() == "xai-abc" and compat.model() == "grok-b"
+    assert compat.key() == "key-abc" and compat.model() == "model-b"
     # another service: pick "type its address"
     dlg = cloud_ui.open_dialog(show=False)
     assert dlg.other.isChecked()
@@ -257,18 +260,18 @@ def test_labels_say_where_the_text_goes(clean, monkeypatch):
     assert review.short_name() == "Local AI"
     _turn_on()
     assert review.where() == "online"
-    assert review.ai_name() == "Grok (xAI)"
-    assert "Grok (xAI) over the internet" in review.privacy_note()
+    assert review.ai_name() == "Preset A"
+    assert "Preset A over the internet" in review.privacy_note()
     assert "Nothing leaves" not in review.privacy_note()
     compat.save("https://ai.mycompany.example/v1", preset_id="custom")
     assert review.ai_name() == "ai.mycompany.example"
     compat.save("http://localhost:1234/v1", preset_id="pc")
     assert review.where() == "pc" and "Nothing leaves" in \
         review.privacy_note()
-    cloud.save("claude", api_key="k")
-    assert review.ai_name(cap=True) == "Claude" and review.where() == \
+    cloud.save("cloudai", api_key="k")
+    assert review.ai_name(cap=True) == "Cloud AI" and review.where() == \
         "online"
-    # the local AI with an Ollama server the IT department named
+    # the local AI with an local AI runtime server the IT department named
     cloud.save("local")
     monkeypatch.setattr(policy, "get", lambda name, *a: (
         "http://ai-server:11434" if name == "AIHost" else None))
@@ -293,7 +296,7 @@ def test_ai_windows_use_the_true_sentence(clean):
     from app import projanalysis
     _turn_on()
     row = projanalysis.with_ai_summary([], "x")[0]
-    assert "Grok" in row["label"] and "this PC" not in row["text"]
+    assert "Preset A" in row["label"] and "this PC" not in row["text"]
     import ast
     import glob
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -302,7 +305,7 @@ def test_ai_windows_use_the_true_sentence(clean):
     for p in glob.glob(os.path.join(root, "app", "**", "*_ui.py"),
                        recursive=True) + [os.path.join(root, "app",
                                                        "mw_ai.py")]:
-        if p.endswith("models_ui.py"):       # the Ollama window itself
+        if p.endswith("models_ui.py"):       # the local AI runtime window itself
             continue
         tree = ast.parse(open(p, encoding="utf-8").read())
         docs = {id(x.value) for x in ast.walk(tree)

@@ -6,7 +6,7 @@ import os
 import fitz
 import pytest
 
-from app import (acrobat, acrobat2, annotate, autocount, autotakeoff,
+from app import (pdfcore, pdfcore2, annotate, autocount, autotakeoff,
                  jobdata, page_ops, pagetools, rules, sheets)
 from app.collab import oplog
 
@@ -48,7 +48,7 @@ def test_scales_follow_moved_deleted_and_inserted_pages(tmp_path):
     src.save(path)
     pagetools.insert_pdf(d, path, 0)              # after the first page
     assert _ppu(d) == [30, 36, 72, None, 10]
-    acrobat2.duplicate_page(d, 4)
+    pdfcore2.duplicate_page(d, 4)
     assert _ppu(d) == [30, 36, 72, None, 10, 10]
     page_ops.delete_pages(d, [1, 2])
     assert _ppu(d) == [30, None, 10, 10]
@@ -60,7 +60,7 @@ def test_replaced_sheet_keeps_its_scale(tmp_path):
     new.new_page(width=600, height=400).insert_text((50, 50), "rev B")
     path = str(tmp_path / "revb.pdf")
     new.save(path)
-    acrobat2.replace_pages(d, 1, 1, path)
+    pdfcore2.replace_pages(d, 1, 1, path)
     assert _ppu(d) == [10, 20, 30]
     assert "rev B" in d[1].get_text()
 
@@ -80,7 +80,7 @@ def test_split_extract_combine_carry_job_data(tmp_path):
     d = _doc()
     from app import estimate
     estimate.set_price(d, "Wall", "length", "ft", unit_cost=12.5)
-    parts = acrobat2.split(d, str(tmp_path / "parts"), every=2)
+    parts = pdfcore2.split(d, str(tmp_path / "parts"), every=2)
     p2 = fitz.open(parts[1])
     assert _ppu(p2) == [30]
     assert "quantisheet_estimate.json" in p2.embfile_names()
@@ -90,7 +90,7 @@ def test_split_extract_combine_carry_job_data(tmp_path):
     a, b = str(tmp_path / "a.pdf"), str(tmp_path / "b.pdf")
     _doc(1, scales=(18,)).save(a)
     _doc(2, scales=(36, 9)).save(b)
-    combined = acrobat.combine([a, b])
+    combined = pdfcore.combine([a, b])
     assert _ppu(combined) == [18, 36, 9]
     merged = page_ops.merge([b, a], str(tmp_path / "m.pdf"))
     assert _ppu(fitz.open(merged)) == [36, 9, 18]
@@ -99,10 +99,10 @@ def test_split_extract_combine_carry_job_data(tmp_path):
 def test_remove_hidden_information_keeps_takeoff_data():
     d = _doc()
     d.embfile_add("secret.txt", b"secret")
-    acrobat2.sanitize(d)
+    pdfcore2.sanitize(d)
     assert "secret.txt" not in d.embfile_names()
     assert _ppu(d) == [10, 20, 30]
-    acrobat2.sanitize(d, keep_job=False)
+    pdfcore2.sanitize(d, keep_job=False)
     assert d.embfile_count() == 0
 
 
@@ -127,7 +127,7 @@ def test_text_layer_keeps_markups_fields_and_links():
     ocr = fitz.open()
     op = ocr.new_page(width=612, height=300)
     op.insert_text((72, 150), "QUANTITY TAKEOFF", fontsize=36)
-    assert acrobat.add_text_layer(page, op) == 2
+    assert pdfcore.add_text_layer(page, op) == 2
     page = d[0]
     _KEEP.append(page)
     assert "TAKEOFF" in page.get_text()
@@ -244,12 +244,12 @@ def test_sanitize_rebuilds_once_when_scrub_trips(monkeypatch):
     sent sanitize step by step (the whole set ~10 times, 100 s). Now it
     rebuilds once and cleans in one pass."""
     import fitz
-    from app import acrobat2
+    from app import pdfcore2
     d = fitz.open()
     d.new_page().insert_text((72, 72), "SHEET A-101")
     d.set_metadata({"author": "Someone", "title": "Secret job"})
     calls = {"scrub": 0, "rebuild": 0}
-    real_scrub, real_rebuild = fitz.Document.scrub, acrobat2._rebuild
+    real_scrub, real_rebuild = fitz.Document.scrub, pdfcore2._rebuild
 
     def scrub(self, **kw):
         calls["scrub"] += 1
@@ -261,8 +261,8 @@ def test_sanitize_rebuilds_once_when_scrub_trips(monkeypatch):
         calls["rebuild"] += 1
         return real_rebuild(doc)
     monkeypatch.setattr(fitz.Document, "scrub", scrub)
-    monkeypatch.setattr(acrobat2, "_rebuild", rebuild)
-    acrobat2.sanitize(d)
+    monkeypatch.setattr(pdfcore2, "_rebuild", rebuild)
+    pdfcore2.sanitize(d)
     assert calls["rebuild"] == 1
     assert calls["scrub"] == 2              # failed once, then one pass
     assert not (d.metadata or {}).get("author")
@@ -270,9 +270,9 @@ def test_sanitize_rebuilds_once_when_scrub_trips(monkeypatch):
 
 
 def test_remove_hidden_information_proves_what_it_removed():
-    """Venice, Oct 19: check the cleaned file item by item."""
+    """review, Oct 19: check the cleaned file item by item."""
     import fitz
-    from app import acrobat2
+    from app import pdfcore2
     d = fitz.open()
     p = d.new_page()
     p.insert_text((72, 72), "SHEET A-101")
@@ -280,11 +280,11 @@ def test_remove_hidden_information_proves_what_it_removed():
     d.embfile_add("notes.txt", b"private")
     p.insert_link({"kind": fitz.LINK_URI, "from": fitz.Rect(10, 10, 50, 50),
                    "uri": "https://example.com"})
-    before = {i: st for st, i, _d in acrobat2.verify_clean(d)}
+    before = {i: st for st, i, _d in pdfcore2.verify_clean(d)}
     assert before["Attached files"] == "FAIL"
     assert before["Document properties (author, title, software...)"] == \
         "FAIL"
-    acrobat2.sanitize(d)
-    after = acrobat2.verify_clean(d)
+    pdfcore2.sanitize(d)
+    after = pdfcore2.verify_clean(d)
     assert all(st == "PASS" for st, _i, _d in after), after
     assert "A-101" in d[0].get_text()

@@ -718,7 +718,7 @@ def _facts(text):
 def polish(f, ask=None, on_text=None):
     """The finding's question reworded by the local model, or the original
     if the model drops or changes any number/reference (it is checked, not
-    trusted). `ask(prompt, on_text) -> text`; defaults to Ollama, streamed.
+    trusted). `ask(prompt, on_text) -> text`; defaults to the local AI runtime, streamed.
     The prompt is the structured finding only - a few hundred characters,
     not the drawing text."""
     from . import review

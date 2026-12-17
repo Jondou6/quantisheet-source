@@ -112,7 +112,7 @@ def set_items(doc):
         page = _anchor(doc, data)
         out = []
         rows = data.get("rows")
-        if not isinstance(rows, list):       # Venice review M6
+        if not isinstance(rows, list):       # review M6
             rows = []
         for r in rows[:MAX_SET_ROWS]:
             if not isinstance(r, dict):
@@ -210,7 +210,7 @@ def lines(doc, page=None):
         if page is not None and it["page"] != page:
             continue
         # markups come from any PDF: a value no estimate can use is
-        # skipped, not allowed to stop the panel (Venice review S3)
+        # skipped, not allowed to stop the panel (review S3)
         v = _num(it.get("value"), None)
         if v is None:
             continue
@@ -275,7 +275,9 @@ def lines(doc, page=None):
         g["code"] = _text(p.get("code"), 40) or _text(g.pop("csi", ""), 40)
         g.pop("csi", None)
         g["cost_type"] = _text(p.get("cost_type"), 20)
-        # Venice #15 (Nov 4): quantities add up in exact decimals (each
+        g["priced_on"] = _text(p.get("priced_on"), 10)
+        g["price_source"] = _text(p.get("price_source"), 120)
+        # review #15 (Nov 4): quantities add up in exact decimals (each
         # markup's value as shown, no float drift from the order they were
         # drawn), waste and multiplier are applied in decimals, and the
         # adjusted quantity is kept to 4 places before money (rounding.py)
@@ -355,9 +357,18 @@ def _text(v, limit):
 def set_price(doc, name, mtype, unit, **values):
     prices = read_prices(doc)
     entry = prices.setdefault(key_of(name, mtype, unit), {})
+    from . import pricebasis
     for k in ("waste", "multiplier", "unit_cost"):
         if k in values:
-            entry[k] = _num(values[k], 0.0 if k != "multiplier" else 1.0, k)
+            v = _num(values[k], 0.0 if k != "multiplier" else 1.0, k)
+            if k == "unit_cost" and v != _num(entry.get(k), 0.0, k):
+                # gap release phase 2: every price says when and from where
+                entry["priced_on"] = pricebasis.today()
+                entry["price_source"] = pricebasis.clean_source(
+                    values.get("price_source"))
+                if not entry["price_source"]:
+                    entry.pop("price_source")
+            entry[k] = v
     for k, limit in (("code", 40), ("cost_type", 20)):
         if k in values:
             t = _text(str(values[k] or ""), limit)
@@ -496,7 +507,7 @@ def export_csv(doc, path, page=None):
                             it["type"].title(), it["type"],
                             _hu(it["value"], 3), it["unit"],
                             org["ai-pending"]])
-        w.writerow([])                  # Venice #16: how the numbers round
+        w.writerow([])                  # review #16: how the numbers round
         for r in rounding.csv_rows():
             w.writerow(r)
     return path

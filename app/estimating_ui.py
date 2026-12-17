@@ -224,7 +224,7 @@ class CostBookDialog(QDialog):
         left.addWidget(self.books)
         btns = QHBoxLayout()
         for label, fn in (("Import CSV…", self._import),
-                          ("Import RSMeans…", self._import_rsmeans),
+                          ("Import Cost Guide…", self._import_costguide),
                           ("New From This Job…", self._from_job)):
             b = QPushButton(label)
             b.clicked.connect(lambda _c=False, _f=fn: _f())
@@ -451,25 +451,25 @@ class CostBookDialog(QDialog):
                 self.region.setCurrentIndex(i)
         return region
 
-    def _import_rsmeans(self, path=None):
+    def _import_costguide(self, path=None):
         if path is None:
             path, _ = QFileDialog.getOpenFileName(
-                self, "Import RSMeans", "", "RSMeans assemblies export "
+                self, "Import Cost Guide", "", "cost guide assemblies export "
                 "(*.txt *.csv);;All files (*)")
         if not path:
             return None
-        from . import rsmeans
+        from . import costguide
         try:
-            res = rsmeans.import_file(path)
+            res = costguide.import_file(path)
         except (OSError, ValueError) as e:
-            QMessageBox.warning(self, "Import RSMeans", str(e))
+            QMessageBox.warning(self, "Import Cost Guide", str(e))
             return None
         QMessageBox.information(
-            self, "Import RSMeans",
-            f"Added {res['assemblies']} RSMeans assemblies to the Assembly "
+            self, "Import Cost Guide",
+            f"Added {res['assemblies']} cost guide assemblies to the Assembly "
             f"Library and made the cost book \"{res['book']}\" (your "
-            f"starter prices plus RSMeans). {len(res['calibrated'])} catalog "
-            "assemblies were calibrated to RSMeans"
+            f"starter prices plus cost guide). {len(res['calibrated'])} catalog "
+            "assemblies were calibrated to cost guide"
             + (f"; {len(res['skipped'])} matched but were left alone." if
                res["skipped"] else ".") +
             "\n\nPick it here and click Make Default for New Jobs to use it.")

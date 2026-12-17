@@ -476,7 +476,7 @@ class FinishTab(_Tab):
                 "Excel (*.xlsx)")
         if not path:
             return None
-        from .acrobat import write_xlsx
+        from .pdfcore import write_xlsx
         rows = [["Wall type", "Length (LF)", "Height (ft)", "Area (SF)",
                  "4x8 sheets (10% waste)", "Studs @ 16 in"]]
         for d in self.data:
@@ -676,7 +676,7 @@ class RebarTab(_Tab):
                 "Excel (*.xlsx)")
         if not path:
             return None
-        from .acrobat import write_xlsx
+        from .pdfcore import write_xlsx
         rows = [["Use", "Bar", "Bars", "Lap splices", "Length (LF)",
                  "Stock pieces (20 ft)", "Weight (lb)"]]
         for r in self.rows:

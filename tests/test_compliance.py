@@ -1,5 +1,5 @@
 """Vendor compliance before paying (insurance, license, W-9, lien
-waivers), as Sage 300 and Procore enforce it."""
+waivers), as Job Cost and GC Portal enforce it."""
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

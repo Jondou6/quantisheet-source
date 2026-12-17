@@ -55,10 +55,10 @@ The hash must match the one in `SHA256SUMS.txt`.
 - **Takeoff markups:** counts are a see-through colored dot with a black number (yellow counts are readable now); measured lines are thicker and see-through; areas are filled see-through in their color.
 - **Takeoff-style legend** (the new default): type icon, name, quantity in blue with 1 decimal and capital units (`408.3 FT`, `542.2 SQ FT`, counts `9.0`) and a color swatch; no wrapped or overlapping names. Markup > Legend Style > Classic keeps the old legend; Refresh Legends keeps each legend's style.
 - **Roof Plan Takeoff** (Takeoff > Show Roof Plan Tools, then Takeoff > Roof Plan Takeoff): tag the facets, linework and counts you drew on a scaled roof plan with a roof type and pitch. True sloped quantities flow into the Quantities panel, estimate, legend and PDF Studio Claims; the summary has squares with and without waste, wall flashing, membrane, curb perimeter and counts, and exports to Excel/CSV. No default pitch (unpitched facets are flagged), and it is disabled on aerial photo pages: a plan takeoff only.
-- **Sage 300 CRE Job Cost export** (Takeoff > Export to Sage 300 Job Cost): coded assembly lines as a budget import CSV; lines without a cost code or category are listed, not exported.
+- **Job Cost (CRE) Job Cost export** (Takeoff > Export to Job Cost): coded assembly lines as a budget import CSV; lines without a cost code or category are listed, not exported.
 - **ClaimIT** (the insurance claim estimate program, formerly PDF Studio Claims): Module > ClaimIT now opens without a drawing; with one open it starts with that drawing's takeoff.
 - **Concrete and brick / block calculators** (Estimate > Calculators): concrete yards, order quantity, trucks and bags for slabs, footings, walls, columns, piers and steps; brick and CMU counts, mortar and sand for a wall less openings; sizes can come from a takeoff group.
-- **CivilBid:** the HeavyBid-coded assemblies and export are now named CivilBid.
+- **CivilBid:** the Cost-Coded assemblies and export are now named CivilBid.
 - **Submittal look-ahead:** Project Center > Submittals > Look-Ahead lists submittals due in the next 2-4 weeks and overdue ones, as PDF or Excel.
 - **Fixes:** the server setup and MSI have their own "Open with" ProgID (`PDFStudio.Server.pdf`), so uninstalling one edition no longer removes the other's entries; the public build is now scanned inside its files (and zip members) for private keys, sealed data and e-mail addresses before it's packaged.
 

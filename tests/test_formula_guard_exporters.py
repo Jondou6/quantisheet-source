@@ -1,7 +1,7 @@
 """Review F7 (security fix d, finished): every CSV / Excel exporter keeps
 user text as text. A description, name or note that starts with = + - @
 must never reach a spreadsheet as a live formula; the program's own
-formulas (=SUM, =IF ...) stay formulas. The Sage import CSV gets the
+formulas (=SUM, =IF ...) stay formulas. The Job Cost import CSV gets the
 leading characters stripped instead of an apostrophe. Made-up names and
 example.invalid only."""
 import csv
@@ -138,17 +138,17 @@ def test_roof_summary(tmp_path, ext):
         assert_csv_safe(_csv_cells(path))
 
 
-def test_sage_import_csv_strips_formula_starts(tmp_path):
-    pytest.importorskip("fitz")          # sage_export -> assembly_codes
-    from app import sage_export as sage
+def test_jobcost_import_csv_strips_formula_starts(tmp_path):
+    pytest.importorskip("fitz")          # jobcost_export -> assembly_codes
+    from app import jobcost_export as jobcost
     rows = [{"Job": "2417", "Extra": AT, "Cost Code": "09-2900",
              "Category": "M", "Description": EVIL, "Units": Decimal("12"),
              "Unit of Measure": "-SF", "Amount": Decimal("-312.47")}]
-    path = sage.export_csv(str(tmp_path / "sage.csv"), rows)
+    path = jobcost.export_csv(str(tmp_path / "jobcost.csv"), rows)
     cells = _csv_cells(path)
     for c in cells:
         assert not safecell.risky(c), c
-        assert not c.startswith("'"), c         # Sage wants no apostrophe
+        assert not c.startswith("'"), c         # Job Cost wants no apostrophe
     assert 'HYPERLINK("http://example.invalid","x")' in cells
     assert "SUM(1)" in cells and "SF" in cells
     assert "-312.47" in cells                   # numbers are left alone

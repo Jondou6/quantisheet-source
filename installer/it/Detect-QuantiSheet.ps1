@@ -40,7 +40,7 @@ if ($Edition -in "Any", "Standalone") {
     $checks += ,@("LocalMachine", $standalone)
     $checks += ,@("CurrentUser", $standalone)
     # run as SYSTEM (Intune / ConfigMgr), CurrentUser is SYSTEM's own hive:
-    # look in every loaded user hive too (Venice review M5)
+    # look in every loaded user hive too (review M5)
     $users = [Microsoft.Win32.RegistryKey]::OpenBaseKey(
         [Microsoft.Win32.RegistryHive]::Users,
         [Microsoft.Win32.RegistryView]::Registry64)

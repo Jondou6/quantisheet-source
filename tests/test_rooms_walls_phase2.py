@@ -692,7 +692,7 @@ def test_exterior_is_the_outer_face_loop_not_porch_linework():
 
 
 def test_door_swings_drawn_as_short_lines_are_counted():
-    """Revit draws a swing as a run of short straight lines: Aiken A-101 /
+    """BIM draws a swing as a run of short straight lines: Aiken A-101 /
     A-102 gave no doors at all."""
     import math
     d = fitz.open()

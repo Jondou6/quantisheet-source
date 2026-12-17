@@ -1,5 +1,5 @@
 """Unified diffs of the live source against a backup folder, one section
-per fix, for a FROM_CLAUDE reply.
+per fix, for a reply to the developer notes.
 
     python tools/make_fix_diffs.py BACKUP_DIR OUT_FILE FIX=path,path ...
 

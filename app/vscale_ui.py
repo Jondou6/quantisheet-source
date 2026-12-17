@@ -1,4 +1,4 @@
-"""Separate Vertical Scale (Takeoff menu, Dec 10: Bluebeam and PlanSwift
+"""Separate Vertical Scale (Takeoff menu, Dec 10: other takeoff programs
 let a sheet carry one scale across and another up and down). A road, pipe
 or grading profile is drawn stretched, say 1" = 20' along and 1" = 4' up,
 so heights can be read. With this set on a page, every length, area,

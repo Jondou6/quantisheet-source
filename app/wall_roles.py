@@ -574,12 +574,6 @@ def classify(walls, labels, ppu, unit="ft", page_rect=None):
                 runs[-1][2] = k
             else:
                 runs.append([r, k, k])
-        runs = []
-        for k, r in enumerate(roles):
-            if runs and runs[-1][0] == r:
-                runs[-1][2] = k
-            else:
-                runs.append([r, k, k])
         # smooth: short runs take the longer neighbour's role
         changed = True
         while changed and len(runs) > 1:

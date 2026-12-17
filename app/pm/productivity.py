@@ -68,7 +68,7 @@ def _f(name, unit, of, rate, crews, mn, mx, qty, note, takeoff=None,
 # Review 0.12.39 (production norms): each rate below was checked against
 # PUBLIC production figures for US commercial / light-commercial work and
 # its basis is in the comment above it. No licensed estimating-guide data
-# (RSMeans, NECA, PDCA cost guides...) was copied; where no public number
+# (cost guide, NECA, PDCA cost guides...) was copied; where no public number
 # was found the rate is our own judgement and the comment says so. The
 # public sources used:
 #   [NCDOT]  NCDOT "Contract Time Guidelines" - production rates per

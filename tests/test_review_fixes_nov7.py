@@ -132,30 +132,30 @@ def test_ai_review_refuses_another_host(monkeypatch):
 # ---- H3: reduce never changes the caller's document ---------------------------
 
 def test_reduce_size_leaves_the_document_alone(tmp_path):
-    from app import acrobat
+    from app import pdfcore
     src = _image_pdf(str(tmp_path / "photo.pdf"))
     d = fitz.open(src)
     before = _image_size(d)
     dirty = d.is_dirty
-    with pytest.raises(acrobat.NotSmaller):
-        acrobat.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
+    with pytest.raises(pdfcore.NotSmaller):
+        pdfcore.reduce_size(d, str(tmp_path / "out.pdf"), original=10)
     assert d.is_dirty == dirty and _image_size(d) == before
     d.close()
 
 
 def test_batch_keeps_the_original_images_after_not_smaller(tmp_path,
                                                           monkeypatch):
-    from app import acrobat, acrobat2
+    from app import pdfcore, pdfcore2
     src = _image_pdf(str(tmp_path / "photo.pdf"))
     with fitz.open(src) as d:
         before = _image_size(d)
 
     # the real one downsamples a copy; prove the batch saves `doc` as it was
-    real = acrobat.reduce_size
-    monkeypatch.setattr(acrobat, "reduce_size",
+    real = pdfcore.reduce_size
+    monkeypatch.setattr(pdfcore, "reduce_size",
                         lambda doc, path, **k: real(doc, path, original=10))
     out = tmp_path / "out"
-    res = acrobat2.run_batch([src], ["watermark", "reduce"], str(out),
+    res = pdfcore2.run_batch([src], ["watermark", "reduce"], str(out),
                              {"watermark": "DRAFT"})
     assert not str(res[0][1]).startswith("ERROR"), res
     with fitz.open(res[0][1]) as d:
@@ -165,7 +165,7 @@ def test_batch_keeps_the_original_images_after_not_smaller(tmp_path,
 # ---- H6: files are let go of after a failure ----------------------------------
 
 def test_batch_closes_files_that_fail(tmp_path, monkeypatch):
-    from app import acrobat, acrobat2
+    from app import pdfcore, pdfcore2
     srcs = []
     for k in range(3):
         p = str(tmp_path / f"f{k}.pdf")
@@ -175,18 +175,18 @@ def test_batch_closes_files_that_fail(tmp_path, monkeypatch):
         d.close()
         srcs.append(p)
     opened = []
-    real = acrobat2.create_pdf
+    real = pdfcore2.create_pdf
 
     def tracking(path):
         doc = real(path)
         opened.append(doc)
         return doc
-    monkeypatch.setattr(acrobat2, "create_pdf", tracking)
+    monkeypatch.setattr(pdfcore2, "create_pdf", tracking)
 
     def boom(doc, spec):
         raise RuntimeError("example failure")
-    monkeypatch.setattr(acrobat, "header_footer", boom)
-    res = acrobat2.run_batch(srcs, ["page_numbers"], str(tmp_path / "o"))
+    monkeypatch.setattr(pdfcore, "header_footer", boom)
+    res = pdfcore2.run_batch(srcs, ["page_numbers"], str(tmp_path / "o"))
     assert all(str(r[1]).startswith("ERROR") for r in res)
     assert opened and all(d.is_closed for d in opened)
     for p in srcs:                                     # nothing holds them
@@ -194,7 +194,7 @@ def test_batch_closes_files_that_fail(tmp_path, monkeypatch):
 
 
 def test_combine_closes_a_source_that_fails(tmp_path, monkeypatch):
-    from app import acrobat, jobdata
+    from app import pdfcore, jobdata
     p = str(tmp_path / "a.pdf")
     d = fitz.open()
     d.new_page()
@@ -213,15 +213,15 @@ def test_combine_closes_a_source_that_fails(tmp_path, monkeypatch):
                         lambda *a, **k: (_ for _ in ()).throw(
                             RuntimeError("example failure")))
     with pytest.raises(RuntimeError):
-        acrobat.combine([p], bookmarks=False)
+        pdfcore.combine([p], bookmarks=False)
     assert opened and all(x.is_closed for x in opened)
 
 
 # ---- M8, L5: Excel keeps codes as written --------------------------------------
 
 def test_excel_keeps_leading_zeros(tmp_path):
-    from app import acrobat
-    xml = acrobat._xlsx_sheet([["00101", "081113", "29401", "$1,234.50",
+    from app import pdfcore
+    xml = pdfcore._xlsx_sheet([["00101", "081113", "29401", "$1,234.50",
                                 "0.5", "-0.25", "x" * 40000]])
     for code in ("00101", "081113"):
         assert f"<t xml:space=\"preserve\">{code}</t>" in xml
@@ -234,17 +234,17 @@ def test_excel_keeps_leading_zeros(tmp_path):
 # ---- M10: card numbers need the check digit ------------------------------------
 
 def test_card_numbers_need_the_check_digit():
-    from app import acrobat
-    assert acrobat.luhn_ok("4111 1111 1111 1111")
-    assert not acrobat.luhn_ok("12 34 56 78 90 12 34")
-    assert not acrobat.luhn_ok("1234567890123")
+    from app import pdfcore
+    assert pdfcore.luhn_ok("4111 1111 1111 1111")
+    assert not pdfcore.luhn_ok("12 34 56 78 90 12 34")
+    assert not pdfcore.luhn_ok("1234567890123")
     d = fitz.open()
     p = d.new_page()
     p.insert_text((72, 72), "Card 4111 1111 1111 1111", fontsize=10)
     p.insert_text((72, 100), "Order 12 34 56 78 90 12 34", fontsize=10)
     p.insert_text((72, 128), "Ref 1234567890123", fontsize=10)
-    hits = acrobat.find_for_redaction(
-        d, pattern=acrobat.PATTERNS["Credit card numbers"])
+    hits = pdfcore.find_for_redaction(
+        d, pattern=pdfcore.PATTERNS["Credit card numbers"])
     assert len(hits) == 1 and hits[0][1].y0 < 80
 
 
@@ -271,7 +271,7 @@ def test_world_file_rotated_or_short_is_refused(tmp_path):
 
 def test_ocr_tiles_are_cleaned_up_after_a_failure(tmp_path, monkeypatch):
     import tempfile
-    from app import acrobat, ocr as ocr_mod
+    from app import pdfcore, ocr as ocr_mod
     monkeypatch.setattr(ocr_mod, "find_tesseract", lambda: "tesseract")
     made = []
     real = tempfile.mkdtemp
@@ -283,7 +283,7 @@ def test_ocr_tiles_are_cleaned_up_after_a_failure(tmp_path, monkeypatch):
         return p
     monkeypatch.setattr(tempfile, "mkdtemp", mk)
     calls = {"n": 0}
-    monkeypatch.setattr(acrobat, "_tess_tile", lambda *a, **k: [])
+    monkeypatch.setattr(pdfcore, "_tess_tile", lambda *a, **k: [])
 
     def failing(real):
         def pix(self, *a, **k):
@@ -300,7 +300,7 @@ def test_ocr_tiles_are_cleaned_up_after_a_failure(tmp_path, monkeypatch):
     d = fitz.open()
     d.new_page(width=3000, height=3000)
     with pytest.raises(RuntimeError):
-        acrobat.ocr_page_words(d[0], dpi=200)
+        pdfcore.ocr_page_words(d[0], dpi=200)
     assert made and not any(os.path.exists(p) for p in made)
 
 
@@ -338,12 +338,12 @@ def test_ada_checker_scans_once_and_skips_unchanged_writes(qapp,
 
 def test_small_cleanups():
     import inspect
-    from app import acrobat2, aerial_ui, acrobat_dialogs
+    from app import pdfcore2, aerial_ui, pdfcore_dialogs
     from app.ai import dialogs
     assert not hasattr(dialogs._AIDialog, "_start")
     assert not hasattr(dialogs._AIDialog, "_finish")
     assert hasattr(aerial_ui.AerialDialog, "pan_by")
     assert "move" not in aerial_ui.AerialDialog.__dict__
-    assert "caller closes it" in acrobat2.create_pdf.__doc__
+    assert "caller closes it" in pdfcore2.create_pdf.__doc__
     assert "permissions password" in inspect.getsource(
-        acrobat_dialogs.ProtectDialog).lower()
+        pdfcore_dialogs.ProtectDialog).lower()

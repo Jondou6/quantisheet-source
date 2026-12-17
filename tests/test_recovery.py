@@ -324,18 +324,18 @@ def test_ai_error_keeps_earlier_rounds(store):
         calls.append(p)
         if len(calls) == 1:
             return SCRIPT[0]
-        raise AIError("Ollama error 500: unexpected EOF")
+        raise AIError("the local AI runtime error 500: unexpected EOF")
     out = ra.run(store, rc.new_plan(TARGET), ask=ask)
     assert [s["technique"] for s in out["steps"]] == ["crash"]
-    assert "AI stopped at round 2: Ollama error 500: unexpected EOF" in \
+    assert "AI stopped at round 2: the local AI runtime error 500: unexpected EOF" in \
         out["log"]
     assert out["failed_round"] == 2 and out["result"]["recovered"] == 3
 
     def down(p):
-        raise ConnectionError("Ollama isn't running")
+        raise ConnectionError("the local AI runtime isn't running")
     out = ra.run(store, rc.new_plan(TARGET), ask=down)
     assert out["steps"] == [] and out["failed_round"] == 1
-    assert out["log"] == ["AI stopped at round 1: Ollama isn't running"]
+    assert out["log"] == ["AI stopped at round 1: the local AI runtime isn't running"]
 
 
 def _fast_track_plan(store):
@@ -405,7 +405,7 @@ def test_dialog_revert_and_ai_fallback(qapp_pm, store, monkeypatch):
     d._fill_table()
 
     def down(p):
-        raise ConnectionError("Ollama isn't running")
+        raise ConnectionError("the local AI runtime isn't running")
     d.ask = down
     seen = []
 
@@ -416,7 +416,7 @@ def test_dialog_revert_and_ai_fallback(qapp_pm, store, monkeypatch):
     monkeypatch.setattr(d, "_ask_box", pick)
     d.ai_help(wait=True, accept=lambda out: out["steps"])
     QApplication.processEvents()
-    assert "Ollama isn't running" in seen[0]
+    assert "the local AI runtime isn't running" in seen[0]
     assert d.table.rowCount() >= 1 and "meets the target" in \
         d.result.text()
     # a resequence that needs the PM's OK shows unticked

@@ -128,8 +128,17 @@ def test_autosave_never_overwrites_someone_elses_save(qapp, win):
     their = path + ".theirs.pdf"
     other.save(their)
     other.close()
-    os.replace(their, path)
-    theirs = open(path, "rb").read()
+    # their save lands in the file itself: Windows won't let a file be
+    # renamed over one this program has open (MuPDF holds it, as other
+    # Windows PDF editors do), so a save over it writes in place, as
+    # QuantiSheet's own does (savesafe.write_whole)
+    with open(their, "rb") as src:
+        theirs = src.read()
+    os.remove(their)
+    with open(path, "r+b") as f:
+        f.write(theirs)
+        f.truncate()
+    assert open(path, "rb").read() == theirs
     assert win.autosaver.tick(force=True) == 1       # a recovery copy
     assert open(path, "rb").read() == theirs          # theirs untouched
     assert "someone else" in win.autosaver.problem

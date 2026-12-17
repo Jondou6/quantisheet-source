@@ -1,4 +1,4 @@
-"""Cost rollup and bid summary for the HeavyBid-coded assemblies (v29).
+"""Cost rollup and bid summary for the Cost-Coded assemblies (v29).
 
 Extended cost by trade (labor / material / equipment), sales tax on the
 MATERIAL components only (computed from the components, never an assumed

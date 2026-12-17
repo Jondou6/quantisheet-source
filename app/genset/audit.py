@@ -1,6 +1,6 @@
 """The set checks itself: audit(plan) -> [(status, check, detail)] with
 status PASS, WARN or FAIL. One checker, three users: the cover sheet's
-SELF-CHECK box, the .genset.json sidecar, and the tests (Venice, Oct 19:
+SELF-CHECK box, the .genset.json sidecar, and the tests (review, Oct 19:
 "the oracle that would have caught all three findings").
 
 These are geometry and consistency checks of the generated drawings, not a
@@ -81,7 +81,7 @@ def _chain(plan):
     xs = [-t] + [x for x in xs if t < x < W - t] + [W + t]
     segs = [b - a for a, b in zip(xs, xs[1:])]
     # and the front rooms really cover the front, end to end with no gap
-    # (Venice review M12: the sum closed by construction)
+    # (review M12: the sum closed by construction)
     front = sorted((r["rect"][0], r["rect"][2]) for r in plan["rooms"]
                    if abs(r["rect"][1] - t) < 1e-6)
     x, covered = t, bool(front)
@@ -210,7 +210,7 @@ def _audit_level(plan):
         ", ".join(doorless[:4]))
 
     # doors that open into each other: hinge points closer than a door
-    # width (Venice's swing check)
+    # width (the review's swing check)
     walls_ = {w["id"]: w for w in plan.get("walls", [])}
 
     def hinge(o):

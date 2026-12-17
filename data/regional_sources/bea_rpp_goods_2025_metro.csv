@@ -1,0 +1,366 @@
+metro,rpp_goods
+"Abilene, TX",92.218
+"Akron, OH",95.116
+"Albany, GA",94.456
+"Albany, OR",105.966
+"Albany-Schenectady-Troy, NY",100.791
+"Albuquerque, NM",97.486
+"Alexandria, LA",92.315
+"Allentown-Bethlehem-Easton, PA-NJ",101.611
+"Altoona, PA",101.766
+"Amarillo, TX",92.218
+"Ames, IA",93.345
+"Anchorage, AK",114.398
+"Ann Arbor, MI",95.334
+"Anniston-Oxford-Jacksonville, AL",96.008
+"Appleton, WI",95.433
+"Asheville, NC",94.840
+"Athens-Clarke County, GA",94.456
+"Atlanta-Sandy Springs-Roswell, GA",97.577
+"Atlantic City-Hammonton, NJ",100.552
+"Auburn-Opelika, AL",96.008
+"Augusta-Richmond County, GA-SC",94.438
+"Austin-Round Rock, TX",92.218
+"Bakersfield, CA",106.495
+"Baltimore-Columbia-Towson, MD",102.145
+"Bangor, ME",98.863
+"Barnstable Town, MA",99.460
+"Baton Rouge, LA",92.315
+"Battle Creek, MI",95.334
+"Bay City, MI",95.334
+"Beaumont-Port Arthur, TX",92.218
+"Beckley, WV",94.492
+"Bellingham, WA",105.615
+"Bend-Redmond, OR",105.966
+"Billings, MT",98.587
+"Binghamton, NY",100.791
+"Birmingham-Hoover, AL",96.008
+"Bismarck, ND",95.146
+"Blacksburg-Christiansburg-Radford, VA",94.976
+"Bloomington, IL",95.588
+"Bloomington, IN",95.068
+"Boise City, ID",99.305
+"Boston-Cambridge-Newton, MA-NH",102.602
+"Boulder, CO",98.110
+"Bowling Green, KY",96.237
+"Bremerton-Silverdale, WA",105.615
+"Bridgeport-Stamford-Norwalk, CT",100.401
+"Brownsville-Harlingen, TX",92.218
+"Brunswick, GA",94.456
+"Buffalo-Cheektowaga-Niagara Falls, NY",100.791
+"Burlington, NC",94.840
+"Burlington-South Burlington, VT",98.659
+"Canton-Massillon, OH",95.116
+"Cape Coral-Fort Myers, FL",94.594
+"Cape Girardeau, MO-IL",93.764
+"Carson City, NV",98.202
+"Casper, WY",97.109
+"Cedar Rapids, IA",93.345
+"Chambersburg-Waynesboro, PA",101.766
+"Champaign-Urbana, IL",95.588
+"Charleston, WV",94.492
+"Charleston-North Charleston, SC",94.403
+"Charlotte-Concord-Gastonia, NC-SC",94.776
+"Charlottesville, VA",94.976
+"Chattanooga, TN-GA",95.524
+"Cheyenne, WY",97.109
+"Chicago-Naperville-Elgin, IL-IN-WI",107.621
+"Chico, CA",106.495
+"Cincinnati, OH-KY-IN",95.051
+"Clarksville, TN-KY",95.852
+"Cleveland, TN",95.742
+"Coeur d'Alene, ID",99.305
+"College Station-Bryan, TX",92.218
+"Colorado Springs, CO",98.110
+"Columbia, MO",93.736
+"Columbia, SC",94.403
+"Columbus, GA-AL",94.498
+"Columbus, IN",95.068
+"Columbus, OH",95.116
+"Corpus Christi, TX",92.218
+"Corvallis, OR",105.966
+"Crestview-Fort Walton Beach-Destin, FL",94.594
+"Dallas-Fort Worth-Arlington, TX",100.003
+"Dalton, GA",94.456
+"Daphne-Fairhope-Foley, AL",96.008
+"Davenport-Moline-Rock Island, IA-IL",93.769
+"Decatur, AL",96.008
+"Decatur, IL",95.588
+"Deltona-Daytona Beach-Ormond Beach, FL",94.594
+"Denver-Aurora-Lakewood, CO",103.015
+"Des Moines-West Des Moines, IA",93.345
+"Detroit-Warren-Dearborn, MI",97.609
+"Dothan, AL",96.008
+"Dover, DE",94.309
+"Dubuque, IA",93.345
+"Duluth, MN-WI",94.713
+"Durham-Chapel Hill, NC",94.840
+"Eau Claire, WI",95.433
+"El Centro, CA",106.495
+"Elizabethtown-Fort Knox, KY",96.237
+"Elkhart-Goshen, IN",95.068
+"Elmira, NY",100.791
+"El Paso, TX",92.218
+"Erie, PA",101.766
+"Eugene, OR",105.966
+"Evansville, IN-KY",95.068
+"Fairbanks, AK",114.398
+"Fargo, ND-MN",95.094
+"Farmington, NM",97.486
+"Fayetteville, NC",94.840
+"Fayetteville-Springdale-Rogers, AR-MO",91.737
+"Flagstaff, AZ",98.127
+"Flint, MI",95.334
+"Florence, SC",94.403
+"Florence-Muscle Shoals, AL",96.008
+"Fond du Lac, WI",95.433
+"Fort Collins, CO",98.110
+"Fort Smith, AR-OK",91.747
+"Fort Wayne, IN",95.068
+"Fresno, CA",106.495
+"Gadsden, AL",96.008
+"Gainesville, FL",94.594
+"Gainesville, GA",94.456
+"Gettysburg, PA",101.766
+"Glens Falls, NY",100.791
+"Goldsboro, NC",94.840
+"Grand Forks, ND-MN",95.069
+"Grand Island, NE",94.041
+"Grand Junction, CO",98.110
+"Grand Rapids-Wyoming, MI",95.334
+"Grants Pass, OR",105.966
+"Great Falls, MT",98.587
+"Greeley, CO",98.110
+"Green Bay, WI",95.433
+"Greensboro-High Point, NC",94.840
+"Greenville, NC",94.840
+"Greenville-Anderson-Mauldin, SC",94.403
+"Gulfport-Biloxi-Pascagoula, MS",95.954
+"Hagerstown-Martinsburg, MD-WV",94.641
+"Hammond, LA",92.315
+"Hanford-Corcoran, CA",106.495
+"Harrisburg-Carlisle, PA",101.766
+"Harrisonburg, VA",94.976
+"Hartford-West Hartford-East Hartford, CT",100.401
+"Hattiesburg, MS",95.954
+"Hickory-Lenoir-Morganton, NC",94.840
+"Hilton Head Island-Bluffton-Beaufort, SC",94.403
+"Hinesville, GA",94.456
+"Homosassa Springs, FL",94.594
+"Hot Springs, AR",91.737
+"Houma-Thibodaux, LA",92.315
+"Houston-The Woodlands-Sugar Land, TX",99.158
+"Huntington-Ashland, WV-KY-OH",94.631
+"Huntsville, AL",96.008
+"Idaho Falls, ID",99.305
+"Indianapolis-Carmel-Anderson, IN",95.068
+"Iowa City, IA",93.345
+"Ithaca, NY",100.791
+"Jackson, MI",95.334
+"Jackson, MS",95.954
+"Jackson, TN",95.742
+"Jacksonville, FL",94.594
+"Jacksonville, NC",94.840
+"Janesville-Beloit, WI",95.433
+"Jefferson City, MO",93.736
+"Johnson City, TN",95.742
+"Johnstown, PA",101.766
+"Jonesboro, AR",91.737
+"Joplin, MO",93.727
+"Kahului-Wailuku-Lahaina, HI",113.685
+"Kalamazoo-Portage, MI",95.334
+"Kankakee, IL",95.588
+"Kansas City, MO-KS",93.691
+"Kennewick-Richland, WA",105.615
+"Killeen-Temple, TX",92.218
+"Kingsport-Bristol-Bristol, TN-VA",95.520
+"Kingston, NY",100.791
+"Knoxville, TN",95.742
+"Kokomo, IN",95.068
+"La Crosse-Onalaska, WI-MN",95.517
+"Lafayette, LA",92.315
+"Lafayette-West Lafayette, IN",95.068
+"Lake Charles, LA",92.315
+"Lake Havasu City-Kingman, AZ",98.127
+"Lakeland-Winter Haven, FL",94.594
+"Lancaster, PA",101.766
+"Lansing-East Lansing, MI",95.334
+"Laredo, TX",92.218
+"Las Cruces, NM",97.486
+"Las Vegas-Henderson-Paradise, NV",98.202
+"Lawrence, KS",93.635
+"Lawton, OK",91.807
+"Lebanon, PA",101.766
+"Lewiston, ID-WA",99.158
+"Lewiston-Auburn, ME",98.863
+"Lexington-Fayette, KY",96.237
+"Lima, OH",95.116
+"Lincoln, NE",94.041
+"Little Rock-North Little Rock-Conway, AR",91.737
+"Logan, UT-ID",101.212
+"Longview, TX",92.218
+"Longview, WA",105.615
+"Los Angeles-Long Beach-Anaheim, CA",101.663
+"Louisville/Jefferson County, KY-IN",96.205
+"Macon-Bibb County, GA",94.456
+"Madison, WI",95.433
+"Manchester-Nashua, NH",99.795
+"Manhattan, KS",93.635
+"Mankato-North Mankato, MN",94.848
+"Mansfield, OH",95.116
+"McAllen-Edinburg-Mission, TX",92.218
+"Medford, OR",105.966
+"Memphis, TN-MS-AR",95.767
+"Merced, CA",106.495
+"Miami-Fort Lauderdale-West Palm Beach, FL",104.085
+"Michigan City-La Porte, IN",95.068
+"Midland, MI",95.334
+"Midland, TX",92.218
+"Milwaukee-Waukesha-West Allis, WI",95.433
+"Minneapolis-St. Paul-Bloomington, MN-WI",108.280
+"Missoula, MT",98.587
+"Mobile, AL",96.008
+"Modesto, CA",106.495
+"Monroe, LA",92.315
+"Monroe, MI",95.334
+"Montgomery, AL",96.008
+"Morgantown, WV",94.492
+"Morristown, TN",95.742
+"Mount Vernon-Anacortes, WA",105.615
+"Muncie, IN",95.068
+"Muskegon, MI",95.334
+"Myrtle Beach-Conway-North Myrtle Beach, SC-NC",94.403
+"Napa, CA",106.495
+"Naples-Immokalee-Marco Island, FL",94.594
+"Nashville-Davidson--Murfreesboro--Franklin, TN",95.742
+"New Haven-Milford, CT",100.401
+"New Orleans-Metairie, LA",92.315
+"New York-Newark-Jersey City, NY-NJ-PA",111.203
+"Niles-Benton Harbor, MI",95.334
+"North Port-Sarasota-Bradenton, FL",94.594
+"Norwich-New London, CT",100.401
+"Ocala, FL",94.594
+"Odessa, TX",92.218
+"Ogden-Clearfield, UT",101.335
+"Oklahoma City, OK",91.807
+"Olympia-Tumwater, WA",105.615
+"Omaha-Council Bluffs, NE-IA",93.970
+"Orlando-Kissimmee-Sanford, FL",94.594
+"Oshkosh-Neenah, WI",95.433
+"Owensboro, KY",96.237
+"Oxnard-Thousand Oaks-Ventura, CA",106.495
+"Palm Bay-Melbourne-Titusville, FL",94.594
+"Panama City, FL",94.594
+"Parkersburg-Vienna, WV",94.492
+"Pensacola-Ferry Pass-Brent, FL",94.594
+"Peoria, IL",95.588
+"Philadelphia-Camden-Wilmington, PA-NJ-DE-MD",98.733
+"Phoenix-Mesa-Scottsdale, AZ",94.746
+"Pittsburgh, PA",101.766
+"Pittsfield, MA",99.460
+"Pocatello, ID",99.305
+"Portland-South Portland, ME",98.863
+"Portland-Vancouver-Hillsboro, OR-WA",105.906
+"Port St. Lucie, FL",94.594
+"Providence-Warwick, RI-MA",99.931
+"Provo-Orem, UT",101.335
+"Pueblo, CO",98.110
+"Punta Gorda, FL",94.594
+"Racine, WI",95.433
+"Raleigh, NC",94.840
+"Rapid City, SD",94.067
+"Reading, PA",101.766
+"Redding, CA",106.495
+"Reno, NV",98.202
+"Richmond, VA",94.976
+"Riverside-San Bernardino-Ontario, CA",104.525
+"Roanoke, VA",94.976
+"Rochester, MN",94.848
+"Rochester, NY",100.791
+"Rockford, IL",95.588
+"Rocky Mount, NC",94.840
+"Rome, GA",94.456
+"Sacramento--Roseville--Arden-Arcade, CA",106.495
+"Saginaw, MI",95.334
+"St. Cloud, MN",94.848
+"St. George, UT",101.335
+"St. Joseph, MO-KS",93.728
+"St. Louis, MO-IL",102.314
+"Salem, OR",105.966
+"Salinas, CA",106.495
+"Salisbury, MD-DE",94.864
+"Salt Lake City, UT",101.335
+"San Angelo, TX",92.218
+"San Antonio-New Braunfels, TX",92.218
+"San Diego-Carlsbad, CA",109.160
+"San Francisco-Oakland-Hayward, CA",104.560
+"San Jose-Sunnyvale-Santa Clara, CA",106.495
+"San Luis Obispo-Paso Robles-Arroyo Grande, CA",106.495
+"Santa Cruz-Watsonville, CA",106.495
+"Santa Fe, NM",97.486
+"Santa Maria-Santa Barbara, CA",106.495
+"Santa Rosa, CA",106.495
+"Savannah, GA",94.456
+"Scranton--Wilkes-Barre--Hazleton, PA",101.766
+"Seattle-Tacoma-Bellevue, WA",106.723
+"Sebastian-Vero Beach, FL",94.594
+"Sebring, FL",94.594
+"Sheboygan, WI",95.433
+"Sherman-Denison, TX",92.218
+"Shreveport-Bossier City, LA",92.315
+"Sierra Vista-Douglas, AZ",98.127
+"Sioux City, IA-NE-SD",93.532
+"Sioux Falls, SD",94.087
+"South Bend-Mishawaka, IN-MI",95.110
+"Spartanburg, SC",94.403
+"Spokane-Spokane Valley, WA",105.615
+"Springfield, IL",95.588
+"Springfield, MA",99.460
+"Springfield, MO",93.736
+"Springfield, OH",95.116
+"State College, PA",101.766
+"Staunton-Waynesboro, VA",94.976
+"Stockton-Lodi, CA",106.495
+"Sumter, SC",94.403
+"Syracuse, NY",100.791
+"Tallahassee, FL",94.594
+"Tampa-St. Petersburg-Clearwater, FL",98.953
+"Terre Haute, IN",95.068
+"Texarkana, TX-AR",92.048
+"Toledo, OH",95.116
+"Topeka, KS",93.635
+"Trenton, NJ",100.552
+"Tucson, AZ",98.127
+"Tulsa, OK",91.807
+"Tuscaloosa, AL",96.008
+"Tyler, TX",92.218
+"Urban Honolulu, HI",113.685
+"Utica-Rome, NY",100.791
+"Valdosta, GA",94.456
+"Vallejo-Fairfield, CA",106.495
+"Victoria, TX",92.218
+"Vineland-Bridgeton, NJ",100.552
+"Virginia Beach-Norfolk-Newport News, VA-NC",94.971
+"Visalia-Porterville, CA",106.495
+"Waco, TX",92.218
+"Walla Walla, WA",105.615
+"Warner Robins, GA",94.456
+"Washington-Arlington-Alexandria, DC-VA-MD-WV",105.145
+"Waterloo-Cedar Falls, IA",93.345
+"Watertown-Fort Drum, NY",100.791
+"Wausau, WI",95.433
+"Weirton-Steubenville, WV-OH",94.544
+"Wenatchee, WA",105.615
+"Wheeling, WV-OH",94.536
+"Wichita, KS",93.635
+"Wichita Falls, TX",92.218
+"Williamsport, PA",101.766
+"Wilmington, NC",94.840
+"Winchester, VA-WV",94.905
+"Winston-Salem, NC",94.840
+"Worcester, MA-CT",99.460
+"Yakima, WA",105.615
+"York-Hanover, PA",101.766
+"Youngstown-Warren-Boardman, OH-PA",95.116
+"Yuba City, CA",106.495
+"Yuma, AZ",98.127

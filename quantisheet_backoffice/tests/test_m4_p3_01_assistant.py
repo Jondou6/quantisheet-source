@@ -44,11 +44,11 @@ def _crew(office, job):
 
 
 def test_1_1_missing_time_last_week_on_job_matches_report(office, job,
-                                                          fake_ollama):
+                                                          fake_localrt):
     _crew(office, job)
     rep = timeentry.missing_time_report(office, "2026-10-17", job)
     assert rep == {"J. Ruiz": ["2026-10-14"], "T. Okafor": ["2026-10-15"]}
-    fake_ollama.reply = router(MISSING)
+    fake_localrt.reply = router(MISSING)
     a = assistant.ask(office, "Who hasn't turned in time for last week on "
                               "job 2611?")
     assert a["tool"] == "missing_time" and a["routed_by"] == "local model"
@@ -61,7 +61,7 @@ def test_1_1_missing_time_last_week_on_job_matches_report(office, job,
     assert q["model"] == "llama3.2:latest" or q["model"] == "llama3.2"
     assert q["model_version"].startswith("0123456789ab")
     # no worker name went to the model
-    sent = fake_ollama.sent_text()
+    sent = fake_localrt.sent_text()
     for n in ("Chen", "Ruiz", "Okafor", "Novak", "Ito"):
         assert n not in sent
 
@@ -88,9 +88,9 @@ def test_1_2_no_outbound_connection_but_localhost(office, job):
     del conftest.GUARD["net"][n:]
 
 
-def test_1_2_redirect_to_an_outside_host_is_refused(office, fake_ollama):
+def test_1_2_redirect_to_an_outside_host_is_refused(office, fake_localrt):
     """A local server answering 302 -> another host: not followed."""
-    fake_ollama.redirect_to = "http://203.0.113.9"
+    fake_localrt.redirect_to = "http://203.0.113.9"
     c = localai.Client()
     before = len(conftest.GUARD["net"])
     with pytest.raises(localai.AIUnavailable, match="redirect"):
@@ -100,7 +100,7 @@ def test_1_2_redirect_to_an_outside_host_is_refused(office, fake_ollama):
     assert c.available() is False
     assert len(conftest.GUARD["net"]) == before        # never connected
     assert all(p.startswith(("/api/", "/v1/")) for _, p, _ in
-               fake_ollama.requests)
+               fake_localrt.requests)
 
 
 def test_1_2_unplugged_with_no_model_says_unavailable(office, job):
@@ -159,11 +159,11 @@ def test_1_3_recode_4h_apply_then_undo_both_in_audit(office):
 RECODE_Q = "Recode 4 h from 03-3000 to 03-2000 for M. Chen on 2026-10-19"
 
 
-def test_1_3_recode_from_a_question_is_only_a_proposal(office, fake_ollama):
+def test_1_3_recode_from_a_question_is_only_a_proposal(office, fake_localrt):
     job = _job_with_2000(office)
     w = timeentry.add_worker(office, "M. Chen", "LAB")
     lid = timeentry.add_line(office, w, "2026-10-19", job, "03-3000", "8")
-    fake_ollama.reply = router({"recode": {
+    fake_localrt.reply = router({"recode": {
         "tool": "recode_time", "hours": "4", "from_code": "03-3000",
         "to_code": "03-2000", "worker": "[person]", "date": "2026-10-19"}})
     a = assistant.ask(office, RECODE_Q)
@@ -171,19 +171,19 @@ def test_1_3_recode_from_a_question_is_only_a_proposal(office, fake_ollama):
     assert "Read two ways" not in a["text"]
     assert office.db.get("time_lines", lid)["cost_code"] == "03-3000"
     assert [p["id"] for p in actions.pending(office)] == [a["action_id"]]
-    assert "M. Chen" not in fake_ollama.sent_text()
+    assert "M. Chen" not in fake_localrt.sent_text()
     actions.dismiss(office, a["action_id"], "no")
     assert actions.pending(office) == []
 
 
 def test_1_3_model_reading_wins_and_both_readings_are_shown(office,
-                                                            fake_ollama):
+                                                            fake_localrt):
     """When the model and the pattern read the hours differently the
     model's is used (it reads the whole sentence) and both are shown."""
     job = _job_with_2000(office)
     w = timeentry.add_worker(office, "M. Chen", "LAB")
     timeentry.add_line(office, w, "2026-10-19", job, "03-3000", "8")
-    fake_ollama.reply = router({"recode": {
+    fake_localrt.reply = router({"recode": {
         "tool": "recode_time", "hours": "2", "from_code": "03-3000",
         "to_code": "03-2000", "date": "2026-10-19"}})
     a = assistant.ask(office, RECODE_Q)

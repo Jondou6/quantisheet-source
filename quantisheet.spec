@@ -10,7 +10,7 @@ import os
 import sys
 from PyInstaller.utils.hooks import (collect_data_files,
                                      collect_dynamic_libs,
-                                     collect_submodules)
+                                     collect_submodules, copy_metadata)
 
 ROOT = SPECPATH            # folder containing this spec file
 
@@ -23,6 +23,11 @@ hidden += collect_submodules("ezdxf")      # DXF import/export
 hidden += collect_submodules("pptx")       # PowerPoint export
 hidden += collect_submodules("modulor")    # Generate Set drawing kernel
 hidden += collect_submodules("shapely")    # envelope / site takeoff geometry
+# the Cloud AI package is imported by name (app/ai/cloud.py), so PyInstaller
+# can't see it: its name comes from app/extnames.py
+sys.path.insert(0, ROOT)
+from app import extnames as _ext                     # noqa: E402
+hidden += collect_submodules(_ext.CLOUD_AI_SDK)
 hidden += ["manifold3d"]
 if sys.platform == "darwin":        # app/macstore.py imports it lazily
     hidden += ["Foundation", "AppKit", "objc", "certifi"]
@@ -33,6 +38,16 @@ hidden += ["PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
 # View > Read Aloud (Dec 10): Qt's speech part and its voices plugins
 # (SAPI / WinRT on Windows, AVSpeech on macOS, Speech Dispatcher on Linux)
 hidden += ["PySide6.QtTextToSpeech"]
+# Lily, Read Aloud's own British voice (Dec 11, app/readaloud_lily.py):
+# Kokoro run by onnxruntime, the words turned into sounds by espeak-ng
+# (its library and data are inside espeakng_loader), played through
+# Qt's QAudioSink. Her model is app/data/voice/kokoro-v1.0.int8.onnx,
+# fetched by tools/fetch_voice.py before the build (app/data is packed
+# whole, below); a build without it still works and reads with the
+# computer's own voice.
+hidden += ["PySide6.QtMultimedia", "kokoro_onnx", "onnxruntime",
+           "espeakng_loader"]
+hidden += collect_submodules("phonemizer")
 hidden += ["websockets", "websockets.asyncio.client",
            "websockets.asyncio.server", "websockets.legacy.server",
            "websockets.legacy.client"]
@@ -41,6 +56,9 @@ datas = []
 datas += collect_data_files("pyhanko")
 datas += collect_data_files("pyhanko_certvalidator")
 datas += collect_data_files("pptx")        # its default slide template
+datas += collect_data_files("kokoro_onnx")       # Lily: the sounds' numbers
+datas += collect_data_files("espeakng_loader")   # Lily: espeak-ng's data
+datas += copy_metadata("kokoro-onnx")            # it reads its own version
 # time zones travel with the program: a snap or a bare Linux has no zone
 # files of its own, and pyhanko asks for one as it loads
 try:
@@ -62,8 +80,8 @@ if os.path.exists(os.path.join(ROOT, "icon.ico")):  # sharp taskbar icon
     datas += [(os.path.join(ROOT, "icon.ico"), ".")]
 datas += [(os.path.join(ROOT, "app", "data"), os.path.join("app", "data"))]
 
-# research briefs, reviews, notes for Claude, private/ and Xactimate /
-# SageSure / EagleView material must never ship (review 0.12.35 #21):
+# research briefs, reviews, developer notes, private/ and claims-program /
+# roof-report material (tools/ship_check.py lists it) must never ship (review 0.12.35 #21):
 # stop the build if any is in what this spec packages
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import ship_check                                    # noqa: E402
@@ -93,8 +111,9 @@ elif not os.path.exists(icon_file):
 a = Analysis(
     [os.path.join(ROOT, "quantisheet.py")],
     pathex=[ROOT],
-    # manifold3d's wheel carries its own MSVC runtime DLL (Grok M11)
-    binaries=collect_dynamic_libs("manifold3d"),
+    # manifold3d's wheel carries its own MSVC runtime DLL (review M11)
+    binaries=(collect_dynamic_libs("manifold3d")
+              + collect_dynamic_libs("espeakng_loader")),   # Lily
     datas=datas,
     hiddenimports=hidden,
     hookspath=[],
@@ -224,7 +243,7 @@ if sys.platform == "darwin":
             "CFBundleDocumentTypes": [
                 {
                     # Editor, rank Default (Dec 7): Roger wants PDFs to
-                    # open in QuantiSheet instead of Acrobat. Finder > Get
+                    # open in QuantiSheet instead of another PDF reader. Finder > Get
                     # Info > Open with > Change All lists apps that declare
                     # the type; QuantiSheet edits and saves PDFs.
                     "CFBundleTypeName": "PDF Document",

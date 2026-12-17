@@ -1,4 +1,4 @@
-"""QuantiSheet as an MCP server (plan item 7): Claude and other AI
+"""QuantiSheet as an MCP server (plan item 7): Cloud AI and other AI
 assistants that speak the Model Context Protocol can read drawings,
 markups, takeoff quantities and the price database through QuantiSheet.
 
@@ -44,6 +44,7 @@ it reads any PDF path the assistant names, as the person running it
 could. The IT department's DisableAI policy turns it off.
 """
 import json
+import re
 import logging
 import os
 import sys
@@ -641,16 +642,16 @@ class Server:
 
 
 def _client_name(name):
-    """The assistant's name for the author line of what it changes:
-    "claude-ai" and "Claude Desktop" read "Claude"."""
+    """The assistant's name for the author line of what it changes, as
+    the assistant gives it, without a trailing "-ai", "Desktop" or "App":
+    "acme-ai" and "Acme Desktop" read "Acme"."""
     n = " ".join(str(name).split())[:40]
-    low = n.lower()
-    for key, nice in (("claude", "Claude"), ("chatgpt", "ChatGPT"),
-                      ("gemini", "Gemini"), ("copilot", "Copilot"),
-                      ("cursor", "Cursor")):
-        if key in low:
-            return nice
-    return n
+    while True:
+        m = re.sub(r"[-_ ]+(ai|desktop|app)$", "", n, flags=re.I)
+        if m == n or not m:
+            break
+        n = m
+    return n[:1].upper() + n[1:] if n.islower() else n
 
 
 def _result(mid, result):

@@ -22,16 +22,16 @@ DEFAULTS = {
     "rollup": "one_line",               # Q1 (Jon): one roll-up line per sub
     "approval": "whole",                # Q7: all-or-nothing per submission
     "approver_roles": ["admin", "pm"],  # Q7 (Jon): the PM approves
-    "review_msp_xer": True,             # Q6 (Jon): no real samples
+    "review_xmlsched_xer": True,             # Q6 (Jon): no real samples
     "sub_links": False,                 # Q8 (Jon): subs can't change logic
     "manual_entry_review": True,        # Q11 (Jon): yes, not preferred
     "ownership": "csi",                 # Q4 (Jon): by CSI code
     "csi_owners": {},                   # {"03 30 00": company} by hand
     "upload_links": {},                 # Q3: {company: Dropbox link}
     "web_upload": False,                # Q5 (Jon): Dropbox, no web page
-    "msp_field": "Text30",              # MS Project task field: master id
-    "xer_code": "QuantiSheet ID",       # P6 activity code type: master id
-    "mappings": {},                     # {company: {"msp:<UID>": _id}}
+    "xmlsched_field": "Text30",              # the scheduling program task field: master id
+    "xer_code": "QuantiSheet ID",       # XER activity code type: master id
+    "mappings": {},                     # {company: {"xmlsched:<UID>": _id}}
     "rev": 0,
     "issued": [],
 }

@@ -139,10 +139,10 @@ def test_survives_save_and_reopen(tmp_path):
 
 
 def test_flattened_export_shows_the_badge():
-    from app import acrobat
+    from app import pdfcore
     d = _doc()
     _add(d, "ai1")
-    acrobat.flatten(d)
+    pdfcore.flatten(d)
     assert "AI" in d[0].get_text()
     assert not list(d[0].annots() or [])
 

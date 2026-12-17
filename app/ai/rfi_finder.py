@@ -6,7 +6,7 @@ Two kinds of finding:
   to sheets not in the set, spec sections the drawings cite that the spec
   book doesn't contain, equipment tags shown on plans but missing from
   their schedule, and "TBD" / "by others" notes that leave scope open.
-* An AI review with the local Ollama model (nothing leaves the computer):
+* An AI review with the local the local AI runtime model (nothing leaves the computer):
   conflicts between plans and specs or between sheets, missing or unclear
   information. It works from text pulled out on the GUI thread, so the
   slow model call can run in the background.
@@ -367,8 +367,8 @@ def _ask_part(ask, prompt, n, total, out):
 
 def ai_review(plans, specs=None, ask=None, limit=None, max_chunks=12):
     """Findings from the local model. `ask(prompt) -> reply text` defaults
-    to Ollama in JSON mode (tests pass a stub)."""
-    ask = ask or (lambda p: review._ollama(p, json_mode=True))
+    to the local AI runtime in JSON mode (tests pass a stub)."""
+    ask = ask or (lambda p: review._localrt(p, json_mode=True))
     limit = limit or review.TEXT_LIMIT
     spec_digest = ""
     if specs:
@@ -410,7 +410,7 @@ def ai_review(plans, specs=None, ask=None, limit=None, max_chunks=12):
 def ai_review_specs(specs, ask=None, limit=None, max_chunks=SPEC_CHUNKS):
     """AI findings for a spec book open on its own. Reads up to
     max_chunks x limit characters; coverage() says how much that was."""
-    ask = ask or (lambda p: review._ollama(p, json_mode=True))
+    ask = ask or (lambda p: review._localrt(p, json_mode=True))
     limit = limit or review.TEXT_LIMIT
     out = Findings()
     parts = list(_chunks(specs, limit))[:max_chunks]

@@ -1,38 +1,43 @@
-"""Nothing a user sees compares QuantiSheet with another program (Jon,
-Oct 30, before the Store). Export and import names that say which
-program a file is for (Sage 300, QuickBooks IIF, HeavyBid, MS Project,
-P6, DXF, RSMeans, EagleView) stay - Jon: "exporting to you can leave",
-imports too. This checks every text in the program (not docstrings or
-comments) for programs we only ever compared ourselves with.
+"""No other program is named in QuantiSheet's code.
 
-Dec 9: Jon asked for a Procore link (budget export, RFI / submittal list
-import). Those commands and their help page name Procore as the program
-the file is for, in the files listed in PROCORE_FILES only; a text there
-that names any other program on the list still fails."""
+Oct 30 (Jon, before the Store): nothing a user sees compares QuantiSheet
+with another program. Dec 12 (Jon: "Make sure there no mention of other
+programs in the code", then "i think the names need to come out. Use code
+names as a reference if you need them for some reason"): the programs in
+tests/rival_names.py are not named anywhere - not in texts, comments,
+docstrings, identifiers, file names, tests, tools, the web app or the
+guides. The programs QuantiSheet exchanges files or data with go by code
+names (GC Portal, Model Cloud, Job Cost, Preset A...; the table is in
+app/extnames.py). Everyday programs stay (Jon: "just leave them all").
+
+What may still carry a real name, and why:
+* app/extnames.py, web_app/web-extnames.js and the back office's own
+  quantisheet_backoffice/extnames.py: the exact strings another
+  system needs (web addresses, the AI package and model ids, file-format
+  markers, the names saved settings and jobs used before Dec 12);
+* installer/policy and docs/IT_DEPLOYMENT.md, cloudflare/site/app-csp.txt:
+  host names an IT department or a browser must allow (generated from
+  app/extnames.py where they can be), only as host names;
+* the files that stop licensed or private material from shipping, or keep
+  tools out of Jon's price folders: they must match the real file and
+  folder names;
+* the install scripts that download the local AI runtime, and the one
+  developer tool that reports on the coding assistant installed on Jon's PC;
+* third-party code kept as it came (vendor/, the PDF.js and pdf-lib
+  builds) and county names in the climate-zone data.
+"""
 import ast
 import glob
 import os
 import re
+import subprocess
+
+import pytest
+
+import rival_names
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RIVALS = re.compile(r"\b(acrobat|bluebeam|revu|planswift|procore|togal|"
-                    r"stackct|on-?screen takeoff|foxit|stirling|trimble|"
-                    r"plangrid|buildertrend|kreo|drawboard)\b", re.I)
-
-
-PROCORE_FILES = {"app/procore_link.py", "app/procore_ui.py",
-                 "app/procore_api.py", "app/procore_api_ui.py",
-                 "app/policy.py", "app/legal.py",
-                 "installer/policy/QuantiSheet.admx",
-                 "installer/policy/en-US/QuantiSheet.adml",
-                 "app/mw_menus.py", "app/helpcenter.py", "app/pm/center.py"}
-_NOT_PROCORE = re.compile(RIVALS.pattern.replace("procore|", ""), re.I)
-
-
-def _rival(rel, text):
-    if rel.replace(os.sep, "/") in PROCORE_FILES:
-        return bool(_NOT_PROCORE.search(text))
-    return bool(RIVALS.search(text))
+PATTERN = rival_names.PATTERN
 
 
 def _texts(path):
@@ -48,35 +53,99 @@ def _texts(path):
             yield n.lineno, n.value
 
 
-def test_no_comparison_with_another_program_in_any_text():
+def test_no_program_named_in_any_text():
+    """The texts a user can see (every string in the program that isn't a
+    docstring), outside app/extnames.py."""
     bad = []
     for pkg in ("app", "quantisheet_claims", "quantisheet_backoffice"):
         for p in glob.glob(os.path.join(ROOT, pkg, "**", "*.py"),
                            recursive=True):
-            rel = os.path.relpath(p, ROOT)
-            if os.sep + "tests" + os.sep in p or "host_tests" in p or \
-                    rel.endswith("oldnames.py"):
+            rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
+            if "/tests/" in rel or "host_tests" in rel or \
+                    rel.endswith("/extnames.py") or rel == "app/extnames.py":
                 continue
             bad += [f"{rel}:{ln}: {t[:80]!r}" for ln, t in _texts(p)
-                    if _rival(rel, t)]
+                    if PATTERN.search(KEEP_LINE.sub("", t))]
     assert bad == []
 
 
-def test_procore_is_named_only_as_a_file_format():
-    assert _rival("app/estimate.py", "faster than Procore")
-    assert not _rival("app/procore_ui.py", "Export Budget to Procore")
-    assert _rival("app/procore_ui.py", "unlike Bluebeam or Procore")
+# files whose job needs the real names (see the docstring)
+SKIP_FILES = (
+    "tests/rival_names.py", "tests/test_no_rival_names.py",
+    "app/extnames.py", "web_app/web-extnames.js",
+    "quantisheet_backoffice/extnames.py",
+    # the Cloud AI package's own name, which pip needs
+    "requirements.txt",
+    # licensed / private material never ships; Jon's price folders
+    "tools/ship_check.py", "tests/test_ship_check.py",
+    "tools/aiken_eval.py", "tools/find_job_pdf.py", "tools/review_copy.py",
+    "installer/quantisheet.iss", "installer/quantisheet_server.iss",
+    "installer/quantisheet_claims.iss", ".gitignore",
+    # downloads and installs the local AI runtime; the coding assistant
+    "tools/install_deps.ps1", "tools/claude_code_info.py",
+    # not ours / data
+    "app/data/climate_zones_2021.json", "data/energy/pages.json",
+    "web_app/pdf-lib.min.js")
+SKIP_DIRS = ("vendor/", "browser_extension/pdfjs/")
+# where a host name may carry a name (it is the address to allow)
+HOST_FILES = ("installer/policy/en-US/QuantiSheet.adml",
+              "docs/IT_DEPLOYMENT.md", "cloudflare/site/app-csp.txt")
+HOST = re.compile(r"[\w*.-]+\.(?:com|net|ai)\b")
+# lines a file format or a licence needs as they are: PDF's own Adobe
+# character collections and their copyright notice, and the class names
+# inside a .btx tool set file that the importer reads, and a field of the
+# XML schedule format
+KEEP_LINE = re.compile(r"Adobe-(Identity|Japan|GB|CNS|Korea)|Registry \(Adobe\)|"
+                       r"CriticalSlackLimit|"
+                       r"Adobe Systems Incorporated|Adobe CMap|"
+                       r"Bluebeam\.PDF\.Annotations|adobe:ns|ns\.adobe\.com|"
+                       # macOS's own name for the PDF file type (Info.plist)
+                       r"com\\?\.adobe\\?\.pdf")
+TEXT_EXT = (".py", ".js", ".html", ".css", ".json", ".md", ".txt", ".adml",
+            ".admx", ".iss", ".bat", ".sh", ".spec", ".toml", ".ftl", ".xml",
+            ".yml", ".yaml", ".plist", ".swift", ".ps1", ".cfg", ".ini",
+            ".csv")
 
 
-def test_web_pages_and_help_files_too():
+def _files():
+    try:
+        out = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True,
+                             capture_output=True, text=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    return [f for f in out.split("\n") if f]
+
+
+def test_no_other_program_named_anywhere_in_the_code():
     bad = []
-    for ext in ("html", "js", "md", "txt", "adml", "iss"):
-        for p in glob.glob(os.path.join(ROOT, "app", "**", "*." + ext),
-                           recursive=True) + glob.glob(
-                os.path.join(ROOT, "installer", "**", "*." + ext),
-                recursive=True):
-            with open(p, encoding="utf-8", errors="replace") as f:
-                bad += [f"{os.path.relpath(p, ROOT)}:{i}" for i, ln in
-                        enumerate(f, 1)
-                        if _rival(os.path.relpath(p, ROOT), ln)]
+    for rel in _files():
+        if rel.startswith(SKIP_DIRS):
+            continue
+        if rel in SKIP_FILES:
+            continue
+        if PATTERN.search(rel):
+            bad.append(rel)
+        if not rel.endswith(TEXT_EXT):
+            continue
+        try:
+            with open(os.path.join(ROOT, rel), encoding="utf-8",
+                      errors="replace") as f:
+                for i, ln in enumerate(f, 1):
+                    if rel in HOST_FILES:
+                        ln = HOST.sub("", ln)
+                    if PATTERN.search(KEEP_LINE.sub("", ln)):
+                        bad.append(f"{rel}:{i}: {ln.strip()[:80]}")
+        except OSError:
+            continue
     assert bad == []
+
+
+def test_the_wire_file_keeps_its_promise():
+    """app/extnames.py names programs only in its strings and comments,
+    and nothing in it is shown on screen by itself: the labels it gives
+    are neutral."""
+    from app import extnames
+    for _id, label in extnames.CLOUD_AI_MODELS:
+        assert not PATTERN.search(label), label
+    for _id, label, _url in extnames.AI_PRESETS:
+        assert not PATTERN.search(label), label

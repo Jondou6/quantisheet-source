@@ -206,7 +206,7 @@ class RenderWorker:
 
     def forget_many(self, rids):
         """Drop the replies and tell the process not to draw them if it
-        hasn't started yet (Grok M10: paging 3 -> 11 used to draw all 8)."""
+        hasn't started yet (review M10: paging 3 -> 11 used to draw all 8)."""
         rids = [r for r in rids if r is not None]
         if not rids:
             return
@@ -272,7 +272,7 @@ class RenderWorker:
         # everyone still waiting gets "gone" (they draw it themselves) -
         # later, on the window thread, never in the middle of a request
         # Only the requests waiting right now: one made after a restart
-        # but before the timer fires must keep its real reply (Venice N-6)
+        # but before the timer fires must keep its real reply (review N-6)
         with self._lock:
             waiting, self._wait = self._wait, {}
         from PySide6.QtCore import QTimer
@@ -340,8 +340,7 @@ def release(path, wait=0.0):
 # ---- the pool (Dec 5) --------------------------------------------------------
 # A sheet you jump to is drawn in horizontal bands by several drawing
 # processes at once, and Find searches the set across them. One process
-# drew a whole 1,000-sheet set's sheet alone: 330 ms a jump on Roger's PC
-# against Revu's 210 ms. The helpers are the same drawing process; the
+# drew a whole 1,000-sheet set's sheet alone: 330 ms a jump on Roger's PC. The helpers are the same drawing process; the
 # first one (get()) still does everything else.
 
 def _pool_size():

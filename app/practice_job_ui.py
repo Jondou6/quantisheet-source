@@ -1,4 +1,4 @@
-"""Help > Practice Job: a 10-minute first job on a made-up plan (Venice
+"""Help > Practice Job: a 10-minute first job on a made-up plan (review
 #22/#23, Nov 4). The logic and the sandbox are practice_job.py (PR 9);
 this is the small step window that sits beside the plan. Each step says
 what to do; "Show Me" does it for you on the practice plan only."""

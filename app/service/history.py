@@ -129,7 +129,7 @@ def history(customer="", property_id="", records=None, orders=None,
     for i in invoices:
         events.append((i.get("date") or "", "Invoice",
                        f"{i['number']} {dmoney.fmt(i.get('total') or 0)}",
-                       "sent to Sage" if i.get("sage_sent") else ""))
+                       "sent to Job Cost" if i.get("jobcost_sent") else ""))
     for v in ref:
         events.append((v.get("date") or "", "Refrigerant",
                        f"{v.get('refrigerant', '')} added "

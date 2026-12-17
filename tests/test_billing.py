@@ -1,4 +1,4 @@
-"""Step 2 of the Venice modules: schedule of values, pay applications
+"""Step 2 of the outside-draft modules: schedule of values, pay applications
 (G702/G703), change orders PCO -> COR -> CO, lien waivers."""
 import os
 

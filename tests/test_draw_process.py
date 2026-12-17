@@ -258,7 +258,7 @@ def test_refresh_drops_counts_in_flight(qapp, drawer, tmp_path):
 
 
 def test_cancelled_renders_are_not_drawn(qapp, win, drawer, tmp_path):
-    """Grok M10: requests the window no longer wants are dropped, and the
+    """review M10: requests the window no longer wants are dropped, and the
     drawing process skips the ones it hasn't started."""
     d = fitz.open()
     for i in range(12):

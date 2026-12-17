@@ -1,4 +1,4 @@
-"""Scheduler: build a schedule like Microsoft Project, inside QuantiSheet,
+"""Scheduler: build a schedule inside QuantiSheet,
 with or without a drawing open.
 
 An editable grid on the left (ID, activity, duration, start, finish,
@@ -190,8 +190,8 @@ class Scheduler(QMainWindow):
         act("Set Baseline", self.baseline, None, "history")
         tb.addSeparator()
         act("Import", self.import_file, None, "import",
-            "Microsoft Project (XML) or Primavera P6 (XER)")
-        act("Export MS Project", self.export, None, "export")
+            "XML schedule or XER (XML or XER)")
+        act("Export the scheduling program", self.export, None, "export")
         act("Save PDF", self.pdf, None, "print",
             "The Gantt chart on 11x17 sheets")
         act("3-Week Lookahead", lambda: self.pdf(lookahead=True), None,
@@ -848,7 +848,8 @@ class Scheduler(QMainWindow):
                 _dt.date.today().isoformat()
             text, ok = QInputDialog.getText(
                 self, "Project Start", "Work can start on (MM/DD/YY):",
-                text=_dt.date.fromisoformat(cur).strftime("%m/%d/%y"))
+                text=(schedule._d(cur) or _dt.date.today()).strftime(
+                    "%m/%d/%y"))
             if not ok:
                 return None
             date = parse_date(text)
@@ -912,16 +913,15 @@ class Scheduler(QMainWindow):
     def import_file(self, path=None):
         if path is None:
             path, _ = QFileDialog.getOpenFileName(
-                self, "Import Schedule", "", "Schedules (*.xml *.xer);;"
-                "Microsoft Project XML (*.xml);;Primavera P6 (*.xer)")
+                self, "Import Schedule", "", schedule.IMPORT_FILTER)
         if not path:
             return 0
         self.checkpoint()
         ver = self.store.version
         try:
-            fn = schedule.import_xer if path.lower().endswith(".xer") \
-                else schedule.import_msproject
-            n = fn(self.store, path)
+            # XML schedule, XER-style XML or XER, by what is in the file; an
+            # .mpp is answered with how to save it as XML (Dec 12)
+            n = schedule.import_any(self.store, path)
         except Exception as ex:
             partial = self.store.version != ver
             if not partial:
@@ -940,10 +940,10 @@ class Scheduler(QMainWindow):
     def export(self, path=None):
         path = path or QFileDialog.getSaveFileName(
             self, "Export Schedule", f"{self.store.name}.xml",
-            "Microsoft Project XML (*.xml)")[0]
+            "XML schedule (*.xml)")[0]
         if not path:
             return None
-        schedule.export_msproject(self.store, path)
+        schedule.export_xmlsched(self.store, path)
         self.statusBar().showMessage(f"Exported {os.path.basename(path)}",
                                      4000)
         return path

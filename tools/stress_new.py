@@ -253,11 +253,11 @@ def main(argv):
     step("Ribbons and Field Mode", ribbons)
 
     def external():
-        from app import acrobat2, jobdata
+        from app import pdfcore2, jobdata
         w = holder["w"]
         doc = w._view.doc
         out = os.path.join(TMP, "external.pdf")
-        acrobat2.external_issue(doc, out)
+        pdfcore2.external_issue(doc, out)
         d2 = fitz.open(out)
         left = jobdata.describe(d2)
         d2.close()
@@ -280,7 +280,7 @@ def main(argv):
             f"(budget 300 MB, default {history.default_budget() / 2 ** 20:.0f})"
     step("Undo budget with full-set snapshots", undo_memory, slow=120)
 
-    def heavybid_bg():
+    def civilest_bg():
         from app import bg
         w = holder["w"]
         done = {}
@@ -295,7 +295,7 @@ def main(argv):
         bg.run = run
         try:
             t = time.time()
-            w.export_heavybid(folder=os.path.join(TMP, "hb"), soil="B")
+            w.export_civilest(folder=os.path.join(TMP, "hb"), soil="B")
             if not done.get("started"):
                 return "no civil pipe sheets with a scale in this set " \
                     "(nothing to export) - window didn't wait"
@@ -315,7 +315,7 @@ def main(argv):
         return f"{len(r.get('pipes') or [])} pipe groups, " \
             f"{len(r.get('structures') or [])} structures, worst UI " \
             f"stall {worst * 1000:.0f} ms"
-    step("HeavyBid takeoff in the background", heavybid_bg, slow=600)
+    step("Civil Estimating takeoff in the background", civilest_bg, slow=600)
 
     def close_window():
         w = holder["w"]

@@ -117,7 +117,7 @@ def test_close_up_architectural_scale_read_twice():
 
 def test_tesseract_page_mode_is_passed(monkeypatch):
     import subprocess
-    from app import acrobat
+    from app import pdfcore
     seen = {}
 
     class R:
@@ -127,9 +127,9 @@ def test_tesseract_page_mode_is_passed(monkeypatch):
         seen["cmd"] = cmd
         return R()
     monkeypatch.setattr(subprocess, "run", run)
-    acrobat._tess_tile("tess", "x.png", "eng", None, psm=6)
+    pdfcore._tess_tile("tess", "x.png", "eng", None, psm=6)
     assert seen["cmd"][seen["cmd"].index("--psm") + 1] == "6"
-    acrobat._tess_tile("tess", "x.png", "eng", None)
+    pdfcore._tess_tile("tess", "x.png", "eng", None)
     assert seen["cmd"][seen["cmd"].index("--psm") + 1] == "11"
 
 

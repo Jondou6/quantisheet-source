@@ -21,7 +21,7 @@ from app.collab import hub as hubmod
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "app", "collab", "web")
-PAGES = ("project.html", "sign.html", "bid.html")
+PAGES = ("project.html", "sign.html", "bid.html", "punch.html")
 
 
 def _page(name):

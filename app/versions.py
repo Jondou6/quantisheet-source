@@ -1,4 +1,5 @@
-"""Saved revisions of a PDF, kept in a folder beside it (<file>.versions)."""
+"""Saved revisions of a PDF, kept on this computer (the data folder,
+versions/<key>); before Dec 11 in a folder beside it (<file>.versions)."""
 import difflib
 import hashlib
 import json
@@ -12,10 +13,54 @@ import fitz
 log = logging.getLogger(__name__)
 
 
+LOCAL_DIR = "versions"
+
+
+def legacy_dir(path):
+    """Where versions were kept before Dec 11: a folder beside the PDF."""
+    return path + ".versions"
+
+
+def local_dir(path):
+    """This computer's folder for the saved versions of `path` (the data
+    folder, versions). Up to 20 whole copies per file don't belong in a
+    shared job folder (Dec 11)."""
+    from . import settings
+    p = os.path.normcase(os.path.abspath(path))
+    key = hashlib.sha1(p.encode("utf-8")).hexdigest()[:16]
+    return os.path.join(settings.DIR, LOCAL_DIR, key)
+
+
 def _vdir(path):
-    d = path + ".versions"
+    """The versions folder for `path`. A folder an older version left
+    beside the PDF is moved here the first time (its history is kept);
+    if it can't be moved it goes on being used where it is."""
+    d = local_dir(path)
+    old = legacy_dir(path)
+    if not os.path.isdir(d) and os.path.isdir(old):
+        import shutil
+        try:
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+            shutil.copytree(old, d + ".moving")
+            os.replace(d + ".moving", d)
+            shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            log.info("couldn't move %s to this computer", old,
+                     exc_info=True)
+            shutil.rmtree(d + ".moving", ignore_errors=True)
+            if not os.path.isdir(d):
+                return old
     os.makedirs(d, exist_ok=True)
     return d
+
+
+def find_dir(path):
+    """The versions folder for `path` if there is one (nothing is made
+    or moved), else None."""
+    for d in (local_dir(path), legacy_dir(path)):
+        if os.path.isdir(d):
+            return d
+    return None
 
 
 def _safe_name(name, default="main"):

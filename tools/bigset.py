@@ -207,7 +207,7 @@ def main(argv):
 
     # Dec 5: a jump measured to the sheet actually drawn (the line above
     # stops at the blank sheet when the drawing processes draw it), and
-    # Find in the app (every hit listed with its sheet), as Revu was timed
+    # Find in the app (every hit listed with its sheet)
     for i in range(min(pages, 4)):           # let the processes open it
         v.go_to(i)
     end = time.perf_counter() + 6

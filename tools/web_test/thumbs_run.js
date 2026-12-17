@@ -1,5 +1,5 @@
 // Dragging a page thumbnail in the side panel to move the page (Roger,
-// Dec 7, on his iPad: "drag a thumbnail to reorder, like Adobe"), tried in
+// Dec 7, on his iPad: "drag a thumbnail to reorder"), tried in
 // a real (headless) browser:
 //
 //     python3 tools/build_web_app.py DIR && node tools/web_test/thumbs_run.js DIR

@@ -109,6 +109,9 @@ TOOLS = {
     "trace_length": ("Trace Length", "click"),
     "trace_outline": ("Trace Outline", "points"),
     "count": ("Count", "click"),
+    # Dec 16 (a buyer's test: the web has Erase, the desktop only Select
+    # + Delete): a click takes one markup away, its outline lit first
+    "erase": ("Erase", "click"),
     "symbol": ("Count Symbol", "rect"),
     "symbol_sample": ("Box a Sample Symbol", "rect"),
     "missed_example": ("Box a Missed Copy", "rect"),
@@ -192,7 +195,7 @@ class _SnapRelay(QObject):
     ready = Signal(object)
 
 
-# Venice #17 (Nov 4): undo steps carry a name ("Undo Bulk Edit (412 items)")
+# review #17 (Nov 4): undo steps carry a name ("Undo Bulk Edit (412 items)")
 _UNDO_WORDS = (("delete_annot", "Delete"), ("add_redact", "Redaction"),
                ("set_measure", "Edit Measurements"), ("move_annot", "Move"),
                ("set_vertices", "Reshape"), ("set_annot", "Edit"),
@@ -211,6 +214,9 @@ def undo_name(kinds, n, given=None):
                                        for k in kinds) else "Edit"
     return f"{name} ({n} items)" if n > 1 and "(" not in name else name
 
+LAST_ZOOM = None                 # the zoom last picked, any tab (Dec 16)
+
+
 class PdfView(QWidget):
     """Shows one page and turns mouse drags into edits ("ops")."""
 
@@ -224,12 +230,14 @@ class PdfView(QWidget):
     zoom_requested = Signal(float, object)   # factor, widget point
     marquee_zoom = Signal(object)       # screen rect to zoom to
     rfi_requested = Signal()            # "Create RFI" on a markup
+    field_requested = Signal(str, str)  # "punch" / "walk", item or spot id
     view_menu = Signal(object)          # global point: right-click on paper
     want_tool = Signal(str)             # ask the window for a tool
     repeat_tool = Signal()              # Space: the last tool and item again
     number_key = Signal(int)            # 1-9: a Tool Chest tool (Nov 4)
     link_clicked = Signal(object)       # a link dict from page.get_links()
     redaction_failed = Signal(str)      # a redaction batch was rolled back
+    page_turned = Signal(int)           # go_to moved to another page
 
     def __init__(self, doc, path=None):
         super().__init__()
@@ -263,6 +271,7 @@ class PdfView(QWidget):
         self.count_group = "Count"
         self.dirty = False
         self.session = None
+        self.selection_changed.connect(self._hold_selection)
         self.on_change = None           # set by MainWindow
         self.recorder = Recorder()
         self.history = History(lambda: doc_bytes(self.doc),
@@ -557,6 +566,9 @@ class PdfView(QWidget):
         e.ignore()
 
     def leaveEvent(self, e):
+        if self._erase_hover is not None:
+            self._erase_hover = None
+            self.update()
         if self._snap_hit:
             self._snap_hit = None
             self.update()
@@ -802,6 +814,9 @@ class PdfView(QWidget):
         self._content = (key, self._gen)
         self._size = (W, H) if not self._full else (pix_w, pix_h)
         self.setFixedSize(*self._size)
+        sized = getattr(self, "on_sized", None)
+        if sized is not None:            # the page strip (a hidden window
+            sized()                      # gets no resize event)
         if self.snap_enabled and self._snap_cache is None:
             QTimer.singleShot(400, self._warm_snap)
         self._refresh_selection()
@@ -812,7 +827,7 @@ class PdfView(QWidget):
         self._changed()
 
     # ---- pages drawn ahead (page turns without waiting) ----------------
-    PREFETCH_KEEP = 6
+    PREFETCH_KEEP = 10             # continuous scrolling shows neighbours
 
     def _pf_key(self, page, pz):
         try:
@@ -833,6 +848,41 @@ class PdfView(QWidget):
         self._prefetched.move_to_end(key)
         while len(self._prefetched) > self.PREFETCH_KEEP:
             self._prefetched.popitem(last=False)
+        hook = getattr(self, "on_prefetched", None)
+        if hook is not None:              # the page strip repaints (Dec 16)
+            try:
+                hook(key[1])
+            except RuntimeError:
+                pass
+
+    # ---- pages around this one (continuous scrolling, Dec 16) ------------
+    def preview_zoom(self, p):
+        """The zoom page `p` is drawn ahead at (device pixels)."""
+        dpr = self._dpr()
+        try:
+            r = self.doc[p].rect
+            side = max(r.width, r.height) or 1
+        except Exception:
+            side = 1
+        return min(self.zoom * dpr, self.PREVIEW_PX * dpr / side)
+
+    def drawn_page(self, p, pz=None):
+        """The picture of page `p` drawn ahead at this zoom, or None."""
+        if pz is None:
+            pz = self.preview_zoom(p)
+        hit = self._prefetched.get(self._pf_key(p, pz))
+        return hit[0] if hit else None
+
+    def want_pages(self, pages):
+        """Draw these pages ahead (the ones scrolled into view around the
+        page being worked on)."""
+        self._wanted = [p for p in pages if 0 <= p < self.doc.page_count
+                        and p != self.page]
+        missing = [p for p in self._wanted
+                   if self.drawn_page(p) is None]
+        t = self._pf_timer
+        if missing and (not t.isActive() or t.remainingTime() > 15):
+            t.start(15)
 
     def _pf_forget(self):
         """Something changed: pages drawn ahead may be out of date."""
@@ -848,7 +898,7 @@ class PdfView(QWidget):
 
     def _drop_pending(self, keep=None):
         """Tell the drawing process we no longer want these (review M2,
-        Grok M10). `keep(key)` spares the ones still wanted."""
+        review M10). `keep(key)` spares the ones still wanted."""
         drop = {k: rid for k, rid in self._pf_pending.items()
                 if keep is None or not keep(k)}
         if drop:
@@ -865,7 +915,7 @@ class PdfView(QWidget):
     def stop_timers(self):
         """Stop every timer of this view (closing the tab): a prefetch or
         tile render firing after the document closed raised "document
-        closed" (Grok r5 #5)."""
+        closed" (review r5 #5)."""
         from PySide6.QtCore import QTimer as _T
         for t in self.findChildren(_T):
             t.stop()
@@ -984,6 +1034,8 @@ class PdfView(QWidget):
         if _t.monotonic() - when < self.PREFETCH_BOTH_AFTER:
             order = order[:1]
             self._pf_timer.start(int(self.PREFETCH_BOTH_AFTER * 1000))
+        wanted = [p for p in getattr(self, "_wanted", ()) if p not in order]
+        order = tuple(wanted) + tuple(order)
         for p in order:
             if not 0 <= p < self.doc.page_count:
                 continue
@@ -1077,6 +1129,105 @@ class PdfView(QWidget):
         self._remote = (page, x, y)
         self.update()
 
+    # ---- multi-estimator takeoff: markup locks (Dec 12) -----------------
+    # edits that change or remove a markup someone else may have selected
+    LOCKED_KINDS = {"delete_annot", "set_annot", "set_vertices",
+                    "set_measure", "set_captions"}
+
+    def _hold_selection(self):
+        """In Live Collaboration, lock the markups I have selected so
+        nobody else changes them while I do, and let go of the rest."""
+        s = self.session
+        if s is None or not hasattr(s, "hold") or self.doc is None:
+            return
+        items = []
+        try:
+            for ref in self.selected_refs():
+                for a in annotate.find_annots(self.pg, ref):
+                    r = fitz.Rect(a.rect)       # page (op) coordinates
+                    items.append((ref, [r.x0, r.y0, r.x1, r.y1]))
+                    break
+        except Exception:                                 # noqa: BLE001
+            log.debug("lock rects", exc_info=True)
+        taken = s.hold(self.page, items)
+        if taken:
+            self.status.emit(
+                f"{taken[0]['name']} is working on that markup - you can see "
+                "it but not change it until they're done")
+
+    def _lock_refusal(self, kind, payload):
+        """The message when `kind` would change a markup someone else
+        holds, else ""."""
+        s = self.session
+        if s is None or kind not in self.LOCKED_KINDS or \
+                not hasattr(s, "blocked"):
+            return ""
+        e = s.blocked(payload)
+        if not e:
+            return ""
+        return (f"Locked: {e['name']} is working on that markup. It frees "
+                "up when they click off it (or leave).")
+
+    def _claim_notice(self, page, group=None):
+        """Say so when someone else claimed this sheet (all of it, or the
+        trade `group` names). Returns the message, or ""."""
+        s = self.session
+        locks = getattr(s, "locks", None)
+        if locks is None:
+            return ""
+        from .collab.locks import claim_text
+        g = " ".join(str(group or "").split()).lower()
+        for e in locks.claims(page):
+            if e["holder"] == locks.me or locks.holder_of(e["key"]) is None:
+                continue
+            what = (e.get("what") or "").lower()
+            if group is not None and what and not (what in g or g and g in
+                                                   what):
+                continue
+            label = None
+            try:
+                label = self.doc[page].get_label() or None
+            except Exception:                             # noqa: BLE001
+                pass
+            msg = ("Heads up - claimed: " + claim_text(
+                e, lambda p, lab=label: lab or f"page {p + 1}"))
+            if group is not None:
+                key = (page, e["key"], e["holder"])
+                if getattr(self, "_claim_told", None) == key:
+                    return ""             # said once for this sheet
+                self._claim_told = key
+            self.status.emit(msg)
+            return msg
+        return ""
+
+    def _paint_locks(self, p):
+        s = self.session
+        if s is None or not hasattr(s, "locks"):
+            return
+        mine = set(s.locks.mine("markup:"))
+        for key in mine:
+            e = s.locks.entries.get(key) or {}
+            if e.get("page") == self.page and e.get("rect"):
+                p.setPen(QPen(QColor(0, 150, 80), 1.5, Qt.DashLine))
+                p.setBrush(Qt.NoBrush)
+                p.drawRect(self._q(annotate.from_page(
+                    self.pg, fitz.Rect(e["rect"]))).adjusted(-3, -3, 3, 3))
+        f = p.font()
+        f.setPointSizeF(8)
+        p.setFont(f)
+        for e in s.locks.others_on_page(self.page):
+            q = self._q(annotate.from_page(
+                self.pg, fitz.Rect(e["rect"]))).adjusted(-3, -3, 3, 3)
+            p.setPen(QPen(QColor(230, 120, 0), 2, Qt.DashLine))
+            p.setBrush(QColor(230, 120, 0, 28))
+            p.drawRect(q)
+            tag = "\U0001F512 " + e["name"]
+            w = p.fontMetrics().horizontalAdvance(tag) + 8
+            box = QRectF(q.left(), q.top() - 16, w, 15)
+            p.fillRect(box, QColor(230, 120, 0))
+            p.setPen(QColor(255, 255, 255))
+            p.drawText(box, Qt.AlignCenter, tag)
+
     # tools whose half-drawn shape is kept on a tool switch (r42 F01). Not
     # cut-outs (they subtract from an area), angles, traces of other kinds
     # or any non-drawing mode; Escape still throws a shape away (Chief Q3)
@@ -1096,6 +1247,9 @@ class PdfView(QWidget):
                 self._finish_points()
             except Exception:                             # noqa: BLE001
                 log.warning("pending shape not added", exc_info=True)
+        # Multi-Item Takeoff lasts until another tool is picked (the
+        # main window sets it again after this when it starts one)
+        self.multi_styles = None
         self.tool = tool
         zoombox.wheel_zoom_off(self)     # a scrolling wheel again
         self._drag = None
@@ -1177,6 +1331,10 @@ class PdfView(QWidget):
                     "replace or delete it")
         if self.tool in special:
             return special[self.tool]
+        if self.tool == "erase":
+            return ("Click a markup or measurement to erase it (its outline "
+                    "lights up first); Ctrl+Z puts it back; Esc puts the "
+                    "tool down")
         return HINTS[TOOLS.get(self.tool, ("", "select"))[1]]
 
     # ---- painting --------------------------------------------------------------
@@ -1522,6 +1680,11 @@ class PdfView(QWidget):
         # search results
         for r in self.search_hits:
             p.fillRect(self._q(r), QColor(255, 200, 0, 90))
+        if self._erase_hover is not None and self.tool == "erase":
+            p.setPen(QPen(QColor(220, 0, 0), 2, Qt.DashLine))
+            p.setBrush(QColor(220, 0, 0, 40))
+            p.drawRect(self._q(self._erase_hover).adjusted(-3, -3, 3, 3))
+            p.setBrush(Qt.NoBrush)
         for r in self.text_rects():
             p.fillRect(self._q(r).adjusted(-1, -1, 1, 1),
                        QColor(0, 120, 215, 80))
@@ -1653,6 +1816,7 @@ class PdfView(QWidget):
                 path.lineTo(self._q(q))
             p.drawPath(path)
         self._paint_snap(p)
+        self._paint_locks(p)
         # collaborator's cursor
         if self._remote and self._remote[0] == self.page:
             _, rx, ry = self._remote
@@ -1785,6 +1949,11 @@ class PdfView(QWidget):
             if self._pan_start(e):
                 e.accept()
                 return
+        if e.button() == Qt.LeftButton and getattr(self, "_space", False):
+            if self._pan_start(e):            # Space held: drag pans
+                self._space_used = True
+                e.accept()
+                return
         pt = self._sp(e.position())
         kind = TOOLS.get(self.tool, ("", "select"))[1]
         if e.button() == Qt.LeftButton and kind in ("rect", "line", "points"):
@@ -1880,9 +2049,21 @@ class PdfView(QWidget):
             self._stroke = [pt]
         self.update()
 
+    _erase_hover = None
+
     def mouseMoveEvent(self, e):
         if e.buttons():
             _mark_busy()
+        if self.tool == "erase" and not e.buttons():
+            try:
+                a = self.erase_target(self._sp(e.position()))
+            except Exception:                             # noqa: BLE001
+                a = None
+            r = annotate.from_page(self.pg, fitz.Rect(a.rect)) \
+                if a is not None else None
+            if r != self._erase_hover:
+                self._erase_hover = r
+                self.update()
         if getattr(self, "_mpan", None) is not None:
             self._pan_move(e)
             return
@@ -1939,9 +2120,11 @@ class PdfView(QWidget):
             self.session.send_cursor(self.page, pt.x, pt.y)
 
     def mouseReleaseEvent(self, e):
-        if e.button() == Qt.MiddleButton and \
+        if e.button() in (Qt.MiddleButton, Qt.LeftButton) and \
                 getattr(self, "_mpan", None) is not None:
             self._pan_end()
+            if getattr(self, "_space", False):
+                self.setCursor(Qt.OpenHandCursor)
             return
         if e.button() == Qt.RightButton and self._rzoom is not None:
             a, b = self._rzoom[0], self._sp(e.position())
@@ -2057,6 +2240,16 @@ class PdfView(QWidget):
 
     def keyPressEvent(self, e):
         k = e.key()
+        if k == Qt.Key_Space and not e.modifiers():
+            # hold Space and drag to pan, as PDF readers do (Dec 16); a tap
+            # still repeats the last tool (takeoff list #13)
+            if not e.isAutoRepeat():
+                self._space = True
+                self._space_used = False
+                if self._mpan is None:
+                    self.setCursor(Qt.OpenHandCursor)
+            e.accept()
+            return
         bar = self.measure_bar
         if bar is not None and self.tool in self.BAR_TOOLS and \
                 self.tool != "count" and e.text() and \
@@ -2083,6 +2276,12 @@ class PdfView(QWidget):
             if self._vdrag is not None or self._band is not None:
                 self._vdrag = self._band = None
                 self.update()
+            elif self._pts and not self._drag and not self._stroke and \
+                    self.esc_finishes(self.tool, len(self._pts)):
+                # Esc as in other takeoff programs (Dec 16, a buyer's test): the first Esc
+                # finishes the run or area with the points placed so far,
+                # as Enter does; the next Esc leaves the tool
+                self._finish_points()
             elif self._pts or self._drag or self._stroke:
                 self._pts, self._drag, self._stroke = [], None, []
                 self.update()
@@ -2129,11 +2328,26 @@ class PdfView(QWidget):
                 not self._pts and not self._drag:
             # Tool Chest tool n; 0 only counts as part of a typed number
             self.number_key.emit(k - Qt.Key_0)
-        elif k == Qt.Key_Space and not e.modifiers() and not self._pts and \
-                not self._drag and self.tool is None:
-            self.repeat_tool.emit()                  # takeoff list #13
         else:
             super().keyPressEvent(e)
+
+    def keyReleaseEvent(self, e):
+        if e.key() == Qt.Key_Space and not e.isAutoRepeat() and \
+                getattr(self, "_space", False):
+            self._space = False
+            self._pan_end()               # the tool's own cursor back
+            if not self._space_used and not self._pts and \
+                    not self._drag and self.tool is None:
+                self.repeat_tool.emit()              # takeoff list #13
+            e.accept()
+            return
+        super().keyReleaseEvent(e)
+
+    def focusOutEvent(self, e):
+        if getattr(self, "_space", False):    # Space let go elsewhere
+            self._space = False
+            self._pan_end()
+        super().focusOutEvent(e)
 
     def _second_press(self, e):
         """True when this press is the second of a double-click: within
@@ -3303,6 +3517,41 @@ class PdfView(QWidget):
         self._unpriced = None
         return self.apply_marks([mark])
 
+    def _rfi_menu_label(self):
+        """"Open RFI-004…" on a markup an RFI is linked to (a New RFI Here
+        pin), else "Create RFI From This Markup…"."""
+        try:
+            from . import rfilog
+            found = annotate.find_annots(self.pg, self.selected["ref"])
+            it = found and rfilog.item_for_annot(self.doc, self.page,
+                                                 found[0])
+            if it:
+                return f"Open {it['number']}…"
+        except Exception:                                 # noqa: BLE001
+            pass
+        return "Create RFI From This Markup…"
+
+    def _field_menu(self, m):
+        """"Open Punch Item P-004..." on a punch pin and "Open 360 Photo
+        V-001..." on a Site Walk pin (Dec 12, field pins)."""
+        try:
+            from . import qa, sitewalk
+            found = annotate.find_annots(self.pg, self.selected["ref"])
+            if not found:
+                return
+            p = qa.item_for_annot(self.doc, self.page, found[0])
+            if p:
+                m.addAction(f"Open Punch Item {p['id']}…",
+                            lambda pid=p["id"]:
+                            self.field_requested.emit("punch", pid))
+            sp = sitewalk.spot_for_annot(self.doc, self.page, found[0])
+            if sp:
+                m.addAction(f"Open 360 Photo {sp['spot']}…",
+                            lambda k=sp["spot"]:
+                            self.field_requested.emit("walk", k))
+        except Exception:                                 # noqa: BLE001
+            log.debug("field pin menu", exc_info=True)
+
     def _context_menu(self, global_pos):
         m = QMenu(self)
         a = self.selected
@@ -3356,7 +3605,8 @@ class PdfView(QWidget):
             m.addSeparator()
         m.addAction("Show Only This Item\tEsc to stop", self.isolate_selected)
         m.addAction("Add to Tool Chest…", self.add_to_chest.emit)
-        m.addAction("Create RFI From This Markup…", self.rfi_requested.emit)
+        m.addAction(self._rfi_menu_label(), self.rfi_requested.emit)
+        self._field_menu(m)
         props = self.selected_props()
         if props and props["takeoff"]:
             m.addAction("Set Typical Count…", self.ask_typical_count)
@@ -3389,6 +3639,15 @@ class PdfView(QWidget):
         """Apply one edit locally, share it, record it."""
         payload = _plain(payload)
         session = self.session
+        refuse = getattr(self, "_lock_refusal", None)
+        why = refuse(kind, payload) if refuse else ""
+        if why:                     # someone else is editing that markup
+            self.status.emit(why)
+            return False
+        notice = getattr(self, "_claim_notice", None)
+        if notice and session is not None and kind.startswith("add_") and \
+                isinstance(payload.get("measure"), dict):
+            notice(page, payload["measure"].get("group") or "")
         if session and hasattr(session, "prepare_op"):
             op = session.prepare_op(kind, page, **payload)
         elif session:
@@ -3449,9 +3708,117 @@ class PdfView(QWidget):
     needs_full_save = False
     redacted_words = frozenset()
 
+    # a test (or a macro) can answer the Rescale question: "rescale",
+    # "keep" or None for asking the person
+    rescale_answer = None
+
+    def scale_change_hits(self, marks):
+        """[(page, ref, pts, ppu)] - the length and area measurements a
+        page scale in `marks` would give another value: they were taken at
+        another scale. Measurements in a viewport keep the viewport's."""
+        from . import measure_extra
+        out = []
+        for pno, kind, payload in marks:
+            if kind != "set_scale" or not isinstance(payload, dict) or \
+                    "viewport" in payload or "delete_viewport" in payload:
+                continue
+            try:
+                ppu = float(payload.get("ppu"))
+            except (TypeError, ValueError):
+                continue
+            if ppu <= 0:
+                continue
+            new = {"ppu": ppu, "unit": payload.get("unit", "ft")}
+            if payload.get("ppu_y"):
+                new["ppu_y"] = payload["ppu_y"]
+                new["y_axis"] = payload.get("y_axis", "y")
+            pages = payload.get("pages")
+            pages = [int(i) for i in pages] if isinstance(pages, list) \
+                else [pno]
+            for pg in pages:
+                if not 0 <= pg < self.doc.page_count:
+                    continue
+                page = self.doc[pg]
+                vps = annotate.read_viewports(self.doc, pg)
+                for a in annotate.iter_annots(page):
+                    subj = (a.info or {}).get("subject", "")
+                    if not subj.startswith(annotate.TAKEOFF + ":") or \
+                            not a.vertices or \
+                            annotate.is_label(self.doc, a) or \
+                            annotate.is_hatch(self.doc, a) or \
+                            annotate.is_badge(self.doc, a) or \
+                            annotate.is_legend(self.doc, a):
+                        continue
+                    parts = (subj.split(":", 5) + [""] * 6)[:6]
+                    if parts[1] not in ("length", "area") or \
+                            parts[3] not in (new["unit"],
+                                             "sq " + new["unit"]):
+                        continue
+                    try:
+                        old = float(parts[2])
+                    except ValueError:
+                        continue
+                    pts = [fitz.Point(v) for v in a.vertices]
+                    sc = annotate.scale_at(self.doc, pg,
+                                           [(q.x, q.y) for q in pts],
+                                           viewports={pg: vps})
+                    if sc and sc.get("viewport"):
+                        continue
+                    real = takeoff.real_pts(pts, new)
+                    try:
+                        extra = measure_extra.read(self.doc, a)
+                        now = annotate._reshaped_value(parts[1], old, real,
+                                                       real, ppu, extra)
+                    except Exception:                     # noqa: BLE001
+                        continue
+                    if now is None or abs(now - old) <= \
+                            max(1e-3 * abs(old), 1e-6):
+                        continue
+                    out.append((pg, {"xref": a.xref},
+                                [[q.x, q.y] for q in pts], ppu))
+        return out
+
+    def ask_rescale(self, n):
+        """Rescale, keep or None (cancelled), for `n` measurements taken
+        at another scale (Dec 16, a buyer's test; other takeoff programs ask too)."""
+        if self.rescale_answer in ("rescale", "keep"):
+            return self.rescale_answer
+        box = QMessageBox(self)
+        box.setWindowTitle("Rescale Existing Measurements?")
+        box.setText(f"{n} measurement{'s' if n != 1 else ''} on "
+                    f"{'these pages' if n != 1 else 'this page'} "
+                    f"{'were' if n != 1 else 'was'} taken at another "
+                    "scale.")
+        box.setInformativeText("Rescale them to the new scale, or keep "
+                               "their values? Undo takes either back.")
+        yes = box.addButton("Rescale", QMessageBox.AcceptRole)
+        keep = box.addButton("Keep", QMessageBox.NoRole)
+        box.addButton(QMessageBox.Cancel)
+        box.setDefaultButton(keep)
+        box.exec()
+        b = box.clickedButton()
+        return "rescale" if b is yes else "keep" if b is keep else None
+
     def apply_marks(self, marks):
         """Apply (page, kind, payload) marks as one undoable step."""
         marks = list(marks)
+        if any(k == "set_scale" for _p, k, _pl in marks) and \
+                not any(k == "set_vertices" for _p, k, _pl in marks):
+            # a new scale where measurements were taken at another: ask
+            # (rescale them in the same step, or keep their values)
+            try:
+                hits = self.scale_change_hits(marks)
+            except Exception:                             # noqa: BLE001
+                log.exception("checking measurements for a scale change")
+                hits = []
+            if hits:
+                how = self.ask_rescale(len(hits))
+                if how is None:
+                    return 0
+                if how == "rescale":
+                    marks = marks + [(pg, "set_vertices",
+                                      {**ref, "pts": pts, "ppu": ppu})
+                                     for pg, ref, pts, ppu in hits]
         if any(k == "add_redact" for _p, k, _pl in marks):
             return self._redact_marks(marks)
         if self.method_hint:
@@ -3619,7 +3986,7 @@ class PdfView(QWidget):
             self.needs_full_save = True
             self.redacted_words = frozenset(set(self.redacted_words) | under)
         if n:
-            # Venice #17: named, and undoable until the file is saved
+            # review #17: named, and undoable until the file is saved
             self.history.snapshot(label=(
                 f"Redaction ({len(areas)} areas)" if len(areas) > 1 else
                 "Redaction") if areas else undo_name(
@@ -3917,6 +4284,18 @@ class PdfView(QWidget):
             return self._measure_circle(tool, pa, pb)
         return 0
 
+    # the click-by-click tools whose points Esc finishes (as Enter does)
+    # when there are enough of them; too few, and Esc drops them
+    ESC_FINISHES = {"measure_polylength": 2, "measure_wall": 2,
+                    "add_polyline": 2, "measure_area": 3,
+                    "measure_cutout": 3, "measure_volume": 3,
+                    "add_polygon": 3, "trace_outline": 3}
+
+    @classmethod
+    def esc_finishes(cls, tool, n):
+        need = cls.ESC_FINISHES.get(tool)
+        return need is not None and n >= need
+
     def commit_points(self, tool, pts):
         need = 3 if tool in ("measure_area", "measure_cutout",
                              "measure_volume", "measure_angle",
@@ -4036,6 +4415,9 @@ class PdfView(QWidget):
                 self, "Takeoff", "Set the scale for this page first "
                 "(Takeoff > Set Scale, then drag along a known dimension).")
             return 0
+        multi = getattr(self, "multi_styles", None)
+        if multi and mtype in ("length", "area", "volume"):
+            return self._measure_multi(mtype, ppts, sc, extra, multi)
         payload = self._measure_payload(mtype, ppts, sc, extra)
         if payload is None:
             return 0
@@ -4044,6 +4426,45 @@ class PdfView(QWidget):
                                self._styled(kind, payload))])
         if n:
             self.status.emit(f"Measured {payload['label']}")
+        return n
+
+    def _measure_multi(self, mtype, ppts, sc, extra, styles):
+        """Multi-Item Takeoff (multi_item.py): the shape just drawn, taken
+        off once per item picked, each with its own name, colour and Tool
+        Chest settings - all in one undo step."""
+        from . import multi_item
+        drawn = "length" if mtype == "length" else "area"
+        take, skipped = multi_item.plan(drawn, styles)
+        keep = self.style
+        marks, names = [], []
+        try:
+            for st, kind, close in take:
+                self.style = dict(st)
+                pts = list(ppts) + [ppts[0]] if close else list(ppts)
+                depth = None
+                if kind == "volume" and st.get("depth"):
+                    got = takeoff.parse_length(str(st["depth"]))
+                    if got and got[0] > 0:
+                        depth = takeoff.convert(got[0], got[1], sc["unit"])
+                payload = self._measure_payload(
+                    kind, pts, sc, extra if kind == mtype else None,
+                    depth=depth)
+                if payload is None:
+                    continue                 # a volume's depth cancelled
+                k = payload.pop("_kind")
+                if close and k == "add_line":
+                    k = "add_polyline"
+                marks.append((self.page, k, self._styled(k, payload)))
+                names.append(payload["label"])
+        finally:
+            self.style = keep
+        n = self.apply_marks(marks) if marks else 0
+        if n:
+            msg = f"Measured {len(names)} items: " + "; ".join(names)
+            if skipped:
+                msg += (" (an area item needs an outline: "
+                        f"{', '.join(skipped)} left out)")
+            self.status.emit(msg)
         return n
 
     def tool_extra(self):
@@ -4557,7 +4978,36 @@ class PdfView(QWidget):
         return found, missed
 
     # ---- commit: clicks and pen -----------------------------------------------------------
+    def erase_target(self, pt):
+        """The markup Erase would take at a screen point: a measurement's
+        label or hatch stands for the measurement itself."""
+        a = self.annot_at(pt)
+        if a is None:
+            return None
+        if self._selectable(a):
+            return a
+        tag = annotate.tag_of(a)
+        if not tag:
+            return None
+        for x in annotate.iter_annots(self.pg):
+            if annotate.tag_of(x) == tag and self._selectable(x):
+                return x
+        return None
+
+    def erase_at(self, pt):
+        a = self.erase_target(pt)
+        self._erase_hover = None
+        if a is None:
+            self.update()
+            return 0
+        self.select(None)
+        n = self.apply_marks([(self.page, "delete_annot", annotate.ref(a))])
+        self.update()
+        return n
+
     def commit_click(self, tool, pt):
+        if tool == "erase":
+            return self.erase_at(pt)
         pp = annotate.to_page(self.pg, pt)
         if tool == "add_note":
             text, ok = QInputDialog.getMultiLineText(self, "Sticky Note",
@@ -4954,8 +5404,10 @@ class PdfView(QWidget):
             return 0
         self.selected = None
         self.multi = []
-        return self.apply_marks([(self.page, "delete_annot", r)
-                                 for r in refs])
+        n = self.apply_marks([(self.page, "delete_annot", r)
+                              for r in refs])
+        self._hold_selection()          # nothing selected: locks let go
+        return n
 
     def move_selected(self, dx, dy):
         if not self.selected:
@@ -5229,7 +5681,7 @@ class PdfView(QWidget):
     # ---- navigation -------------------------------------------------------------
     def go_to(self, page):
         if 0 <= page < self.doc.page_count and page != self.page:
-            # pages left behind: don't keep drawing them (Grok M10); the
+            # pages left behind: don't keep drawing them (review M10); the
             # new page and its neighbours stay on order
             self._drop_pending(keep=lambda k: abs(k[1] - page) <= 1)
             from .panels import mark_busy
@@ -5244,6 +5696,10 @@ class PdfView(QWidget):
             self.multi = []
             self._pts, self._drag = [], None
             self._render()
+            self.page_turned.emit(page)
+            if self.session is not None:     # live takeoff (Dec 12)
+                self._hold_selection()
+                self._claim_notice(page)
 
     def next_page(self):
         self.go_to(self.page + 1)
@@ -5252,7 +5708,9 @@ class PdfView(QWidget):
         self.go_to(self.page - 1)
 
     def set_zoom(self, zoom):
+        global LAST_ZOOM
         self.zoom = max(0.2, min(8.0, zoom))
+        LAST_ZOOM = self.zoom            # Open PDFs At › Last Zoom Used
         self._render(zoom_only=True)
 
 

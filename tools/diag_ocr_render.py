@@ -15,14 +15,14 @@ sys.path.insert(0, ROOT)
 
 def main(a):
     import fitz
-    from app import acrobat, aitakeoff as ait, ocr as ocr_mod
+    from app import pdfcore, aitakeoff as ait, ocr as ocr_mod
     doc = fitz.open(sorted(glob.glob(os.path.join(ROOT, a[0])))[0])
     pno = int(a[1]) - 1 if len(a) > 1 else sorted(ait.ocr_needed(doc))[0]
     page = doc[pno]
-    dpi = acrobat.ocr_dpi(page)
+    dpi = pdfcore.ocr_dpi(page)
     zoom = dpi / 72.0
-    tile = acrobat.TILE_PX / zoom
-    ov = acrobat.TILE_OVERLAP / zoom
+    tile = pdfcore.TILE_PX / zoom
+    ov = pdfcore.TILE_OVERLAP / zoom
     R = page.rect
     clips = []
     y = R.y0
@@ -70,8 +70,8 @@ def main(a):
         t = time.time()
         n = 0
         for i in range(min(4, len(pixes))):
-            n += len(acrobat._tess_tile(exe, os.path.join(d, f"t{i}.{ext}"),
-                                        "eng", acrobat.tessdata_dir()))
+            n += len(pdfcore._tess_tile(exe, os.path.join(d, f"t{i}.{ext}"),
+                                        "eng", pdfcore.tessdata_dir()))
         print(f"tesseract on 4 {ext} tiles, one at a time: "
               f"{time.time() - t:.2f}s ({n} words)")
     print("pixmap resolution:", pixes[0].xres, pixes[0].yres)
@@ -85,7 +85,7 @@ def main(a):
                                 "stdout", "-l", "eng", "--psm", "11"] +
                                extra + ["tsv"], capture_output=True,
                                env=dict(os.environ, OMP_THREAD_LIMIT="1",
-                                        TESSDATA_PREFIX=acrobat.tessdata_dir()
+                                        TESSDATA_PREFIX=pdfcore.tessdata_dir()
                                         or ""))
             outs.append(r.stdout)
         same += outs[0] == outs[1]

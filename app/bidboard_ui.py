@@ -19,7 +19,7 @@ COLS = [("project", "Project"), ("gc", "GC"), ("trade", "Trade"),
         ("due", "Due"), ("due_time", "Time"), ("job_walk", "Job walk"),
         ("rfi_due", "Questions due"), ("estimator", "Estimator"),
         ("status", "Status"), ("amount", "Our bid"), ("_go", "Go / no-go"),
-        ("_same", "Same project?")]
+        ("_same", "Same project?"), ("_met", "Met client")]
 STATUS_BG = {"Won": "#cdf0cd", "Lost": "#ffcdcd", "Declined": "#e6e6e6",
              "Submitted": "#c8e6ff", "Accepted": "#fff1bd"}
 EDIT = [("project", "Project *"), ("gc", "GC (who invited us)"),
@@ -52,7 +52,7 @@ class OpportunityDialog(QDialog):
         self.items = items
         self.setWindowTitle("Opportunity" if opp and opp.get("id")
                             else "New Opportunity")
-        self.resize(560, 560)
+        self.resize(560, 660)
         v = QVBoxLayout(self)
         if found is not None:
             names = dict(EDIT)
@@ -77,6 +77,29 @@ class OpportunityDialog(QDialog):
         self.status.addItems(B.STATUSES)
         self.status.setCurrentText(self.opp.get("status") or "Undecided")
         f.addRow("Status", self.status)
+        # Dec 11 (bid-hit ratio): public or private work, and why a lost
+        # bid was lost - both feed the hit rate
+        self.sector = QComboBox()
+        self.sector.addItems([""] + list(B.SECTORS))
+        self.sector.setCurrentText(self.opp.get("sector") or "")
+        self.sector.setToolTip("Public or private work - the hit rate is "
+                               "shown for each")
+        f.insertRow(3, "Public or private", self.sector)
+        self.lost_reason = QComboBox()
+        self.lost_reason.addItems([""] + list(B.LOST_REASONS))
+        self.lost_reason.setCurrentText(self.opp.get("lost_reason") or "")
+        self.lost_note = QLineEdit(self.opp.get("lost_note") or "")
+        self.lost_note.setPlaceholderText(
+            "e.g. 4% over the low bid; they wanted a March start")
+        f.addRow("If lost: why", self.lost_reason)
+        f.addRow("If lost: note", self.lost_note)
+
+        def lost_rows(_i=0):
+            on = self.status.currentText() == "Lost"
+            for w_ in (self.lost_reason, self.lost_note):
+                w_.setEnabled(on)
+        self.status.currentIndexChanged.connect(lost_rows)
+        lost_rows()
         self.links = QPlainTextEdit(self.opp.get("plan_links") or "")
         self.links.setMaximumHeight(60)
         f.addRow("Plan links", self.links)
@@ -166,6 +189,9 @@ class OpportunityDialog(QDialog):
         for key, _l in EDIT:
             o[key] = self.w[key].text()
         o["status"] = self.status.currentText()
+        o["sector"] = self.sector.currentText()
+        o["lost_reason"] = self.lost_reason.currentText()
+        o["lost_note"] = self.lost_note.text()
         o["plan_links"] = self.links.toPlainText()
         o["notes"] = self.notes.toPlainText()
         return o
@@ -199,6 +225,66 @@ class OpportunityDialog(QDialog):
                 "<br>Save again to keep both (they will be shown as the "
                 "same project), or Cancel.")
             return None
+        self.saved = B.save(o)
+        self.accept()
+        return self.saved
+
+
+class MeetingDialog(QDialog):
+    """Dec 11: notes from the meeting with the person who decides - the
+    four things that aren't in the invitation - kept with the bid."""
+
+    def __init__(self, opp, parent=None):
+        super().__init__(parent)
+        self.opp = opp
+        self.setWindowTitle(f"Client Meeting - {opp['project']}")
+        self.resize(560, 520)
+        v = QVBoxLayout(self)
+        lab = QLabel("Meet the person who decides, face to face if you "
+                     "can, and ask what the invitation doesn't say. The "
+                     "answers stay with this bid; use them in your "
+                     "proposal.")
+        lab.setWordWrap(True)
+        v.addWidget(lab)
+        f = QFormLayout()
+        old = opp.get("meeting") or {}
+        self.w = {}
+        for key, q in B.MEETING:
+            if key in ("with", "date"):
+                e = QLineEdit(old.get(key) or "")
+                if key == "date":
+                    e.setPlaceholderText("2026-12-04 or 12/4/2026")
+            else:
+                e = QPlainTextEdit(old.get(key) or "")
+                e.setMaximumHeight(64)
+                e.setTabChangesFocus(True)
+            self.w[key] = e
+            f.addRow(q, e)
+        f.setRowWrapPolicy(QFormLayout.WrapAllRows)
+        v.addLayout(f)
+        bb = QDialogButtonBox(QDialogButtonBox.Save |
+                              QDialogButtonBox.Cancel)
+        cp = bb.addButton("Copy Notes", QDialogButtonBox.ActionRole)
+        cp.setToolTip("Copy the notes, to paste into a proposal or email")
+        cp.clicked.connect(lambda: self.copy())
+        bb.accepted.connect(self.save)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+        self.saved = None
+
+    def values(self):
+        return {k: (e.text() if isinstance(e, QLineEdit)
+                    else e.toPlainText()) for k, e in self.w.items()}
+
+    def copy(self):
+        from PySide6.QtWidgets import QApplication
+        text = B.meeting_text({"meeting": self.values()})
+        QApplication.clipboard().setText(text)
+        return text
+
+    def save(self):
+        o = dict(self.opp)
+        o["meeting"] = self.values()
         self.saved = B.save(o)
         self.accept()
         return self.saved
@@ -361,8 +447,15 @@ class BidBoard(QDialog):
                  "is not changed"),
                 ("Paste Email Text…", self.from_text,
                  "Paste the text of an invitation"),
+                ("Bid Network…", self.from_bc,
+                 "Bring in your Bid Network Bid Board: its export "
+                 "file (.csv or .xlsx), or sync with your Model Cloud "
+                 "sign-in. Nothing is sent to Bid Network"),
                 ("Edit…", self.edit, ""),
                 ("Go / No-Go…", self.go, "Checklist, score, your decision"),
+                ("Client Meeting…", self.meeting,
+                 "Notes from meeting the decision maker: what matters "
+                 "most, how bids are judged, who else is bidding"),
                 ("Set Status…", self.set_status, ""),
                 ("Not the Same Project", self.not_same,
                  "The selected row was matched to another by mistake"),
@@ -420,7 +513,35 @@ class BidBoard(QDialog):
             ["Estimator", "Open bids", "Due within 7 days", "Next due"])
         sv.addWidget(self.load_t, 1)
         tabs.addTab(sw, "Results")
-        for t in (self.by_gc, self.by_month, self.load_t):
+        # ---- hit rate (Dec 11): by GC, public / private, trade, state,
+        # estimator, month or size - and why we lost
+        hw = QWidget()
+        hv = QVBoxLayout(hw)
+        hh = QHBoxLayout()
+        hh.addWidget(QLabel("<b>Hit rate by</b>"))
+        self.hit_by = QComboBox()
+        for key, label in B.BY:
+            self.hit_by.addItem(label, key)
+        self.hit_by.currentIndexChanged.connect(lambda _i: self.fill_hit())
+        hh.addWidget(self.hit_by)
+        hh.addWidget(QLabel("Hit rate = won ÷ (won + lost). Waiting and "
+                            "declined bids are shown, not counted."))
+        hh.addStretch(1)
+        hv.addLayout(hh)
+        self.hit_t = QTableWidget(0, 7)
+        self.hit_t.setHorizontalHeaderLabels(
+            ["Group", "Won", "Lost", "Hit rate", "Waiting", "Declined",
+             "Won $"])
+        hv.addWidget(self.hit_t, 2)
+        hv.addWidget(QLabel("<b>Why we lost</b> (Set Status > Lost asks "
+                            "the reason)"))
+        self.lost_t = QTableWidget(0, 4)
+        self.lost_t.setHorizontalHeaderLabels(
+            ["Reason", "Lost", "Share", "Our bids $"])
+        hv.addWidget(self.lost_t, 1)
+        tabs.addTab(hw, "Hit Rate")
+        for t in (self.by_gc, self.by_month, self.load_t, self.hit_t,
+                  self.lost_t):
             t.setEditTriggers(QTableWidget.NoEditTriggers)
             t.horizontalHeader().setSectionResizeMode(0,
                                                       QHeaderView.Stretch)
@@ -458,8 +579,13 @@ class BidBoard(QDialog):
                 elif key == "_same":
                     text = f"#{same[o['id']][0]}: {same[o['id']][1]}" \
                         if o["id"] in same else ""
+                elif key == "_met":
+                    m = o.get("meeting") or {}
+                    text = "" if not m else (m.get("date") or "Yes")
                 elif key == "amount":
                     text = _money(o["amount"])
+                elif key == "status" and o.get("lost_reason"):
+                    text = f"Lost ({o['lost_reason'].lower()})"
                 else:
                     text = o.get(key) or ""
                 it = QTableWidgetItem(text)
@@ -515,7 +641,38 @@ class BidBoard(QDialog):
             for c, text in enumerate((x["estimator"], x["open"], x["due_7"],
                                       x["next_due"])):
                 self.load_t.setItem(r, c, QTableWidgetItem(str(text)))
+        self.fill_hit()
         return rows
+
+    def fill_hit(self):
+        rows = B.hit_rate(self.items, self.hit_by.currentData() or "gc")
+        self.hit_t.setRowCount(len(rows))
+        for r, x in enumerate(rows):
+            for c, text in enumerate((
+                    x["label"], x["won"], x["lost"],
+                    "not enough yet" if x["rate"] is None
+                    else f"{x['rate']:g}%", x["pending"], x["declined"],
+                    _money(x["won_amount"]))):
+                self.hit_t.setItem(r, c, QTableWidgetItem(str(text)))
+        lost = B.lost_reasons(self.items)
+        self.lost_t.setRowCount(len(lost))
+        for r, x in enumerate(lost):
+            for c, text in enumerate((x["reason"], x["n"],
+                                      f"{x['pct']:g}%",
+                                      _money(x["amount"]))):
+                self.lost_t.setItem(r, c, QTableWidgetItem(str(text)))
+        return rows
+
+    def meeting(self, show=True):
+        o = self._need()
+        if o is None:
+            return None
+        dlg = MeetingDialog(o, self)
+        if show:
+            if dlg.exec() == QDialog.Accepted:
+                self.refresh(o["id"])
+            return dlg.saved
+        return dlg
 
     def current(self):
         r = self.table.currentRow()
@@ -577,6 +734,55 @@ class BidBoard(QDialog):
         draft, found = bidinvite.parse(text=text)
         return self.add(draft, found, show)
 
+    def from_bc(self, how=None, path=None, show=True):
+        """Bid Network's Bid Board into ours (Dec 12): from its
+        export file, or synced through the Model Cloud sign-in. Ones already
+        here are brought up to date, not added twice."""
+        from . import bcimport
+        if how is None:
+            how, ok = QInputDialog.getItem(
+                self, "Bid Network", "Bring in your Bid Network "
+                "invitations:", ["From an Exported File (.csv or .xlsx)…",
+                                 "Sync with My Model Cloud Sign-In"], 0, False)
+            if not ok:
+                return None
+            how = "sync" if how.startswith("Sync") else "file"
+        skipped = 0
+        try:
+            if how == "file":
+                if path is None:
+                    path, _f = QFileDialog.getOpenFileName(
+                        self, "Bid Network Bid Board Export", "",
+                        "Bid Board export (*.csv *.xlsx);;All files (*)")
+                    if not path:
+                        return None
+                drafts, skipped = bcimport.read_table(path)
+            else:
+                from . import mcloud
+                if not mcloud.signed_in():
+                    QMessageBox.information(
+                        self, self.windowTitle(),
+                        "Sign in to Model Cloud first (Project > Model Cloud "
+                        "Link). The same sign-in reads your Bid Network "
+                        "Bid Board; it needs the Bid Network's paid Bid "
+                        "Board.")
+                    return None
+                drafts = bcimport.fetch()
+        except B.BoardError as e:
+            QMessageBox.information(self, self.windowTitle(), str(e))
+            return None
+        except Exception as e:                            # noqa: BLE001
+            QMessageBox.warning(self, self.windowTitle(),
+                                f"Bid Network couldn't be read: {e}")
+            return None
+        done = bcimport.merge(drafts)
+        self.refresh()
+        msg = bcimport.summary(done, skipped)
+        self.note.setText(msg)
+        if show:
+            QMessageBox.information(self, self.windowTitle(), msg)
+        return done
+
     def go(self, show=True):
         o = self._need()
         if o is None:
@@ -588,10 +794,12 @@ class BidBoard(QDialog):
             return dlg.result_opp
         return dlg
 
-    def set_status(self, status=None, amount=None):
+    def set_status(self, status=None, amount=None, lost_reason=None,
+                   lost_note=None):
         o = self._need()
         if o is None:
             return None
+        ask = status is None
         if status is None:
             status, ok = QInputDialog.getItem(
                 self, "Status", o["project"], list(B.STATUSES),
@@ -603,8 +811,27 @@ class BidBoard(QDialog):
                     self, "Our Bid", "Our bid $ (leave blank to skip):")
                 if not ok:
                     return None
+        if ask and status == "Lost":
+            # Dec 11: why - it totals on the Hit Rate tab and the
+            # Estimating Dashboard
+            names = ["(skip)"] + list(B.LOST_REASONS)
+            pick, ok = QInputDialog.getItem(
+                self, "Why Was It Lost?", o["project"], names,
+                names.index(o.get("lost_reason"))
+                if o.get("lost_reason") in names else 0, False)
+            if not ok:
+                return None
+            lost_reason = "" if pick == "(skip)" else pick
+            if lost_reason:
+                lost_note, ok = QInputDialog.getText(
+                    self, "Why Was It Lost?",
+                    "A note (leave blank to skip), e.g. how far over the "
+                    "low bid:", text=o.get("lost_note") or "")
+                if not ok:
+                    return None
         try:
-            got = B.set_status(o["id"], status, amount or None)
+            got = B.set_status(o["id"], status, amount or None,
+                               lost_reason, lost_note)
         except B.BoardError as e:
             QMessageBox.warning(self, self.windowTitle(), str(e))
             return None
@@ -667,4 +894,6 @@ def show(win=None):
     dlg = BidBoard(win)
     dlg.setAttribute(Qt.WA_DeleteOnClose)
     dlg.show()
+    if win is not None:
+        win._bid_board_dlg = dlg      # the Sync Folder refreshes it (Dec 12)
     return dlg

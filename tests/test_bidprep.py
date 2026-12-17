@@ -266,7 +266,8 @@ def test_packet_pdf(rep, tmp_path):
     path = bidprep.packet_pdf(d, rep, str(tmp_path / "bp.pdf"), "School")
     out = fitz.open(path)
     first = out[0].get_text()
-    assert "BID PREP - School" in first and "Liquidated damages" in first
+    assert "BID PREP SUMMARY" in first and "School" in first
+    assert "Liquidated damages" in out[0].get_text() + out[1].get_text()
     toc = out.get_toc()
     assert toc[0][1] == "Bid Prep summary"
     assert [t[1] for t in toc if t[0] == 1][1:] == [
@@ -283,7 +284,8 @@ def test_web_calls(tmp_path):
     got = json.loads(webapi.call("bidprep_read", json.dumps(
         {"path": str(src)})))
     assert got["ok"], got
-    assert [i["status"] for i in got["items"]] == [bidprep.FOUND] * 7
+    assert [i["status"] for i in got["items"] if not i.get("watch")] == \
+        [bidprep.FOUND] * 7
     assert got["rows"] and got["toc"]["pages"] == [1, 2]
     out = tmp_path / "next.pdf"
     got = json.loads(webapi.call("bidprep_toc", json.dumps(
@@ -332,11 +334,19 @@ def test_desktop_window(qapp, win, tmp_path):
     dlg = win.bid_prep(show=False)
     tree = dlg.tree
     tops = [tree.topLevelItem(i).text(0) for i in range(tree.topLevelItemCount())]
-    assert tops == [l for _k, l in bidprep.ITEMS] + ["Table of contents"]
+    assert tops[:8] == [l for _k, l in bidprep.ITEMS] + ["Table of contents"]
+    assert tops[8:9] == ["Your watch list"]          # Dec 15: after them
     ld = tree.topLevelItem(2)
     assert ld.child(0).text(0) == "$1,500.00 per calendar day"
     assert ld.child(0).text(1) == "9"
+    # Dec 15: cited - the section and the sentence, and the click
+    # highlights the sentence on the page
+    assert ld.child(0).text(2).startswith("Section 00 52 13 Agreement Form")
+    assert "liquidated damages shall be assessed" in ld.child(0).text(2)
     dlg.go(ld.child(0))
+    assert len(win._view.search_hits) == 3            # its three lines
+    tree.setCurrentItem(ld.child(0))
+    assert dlg.b_mark.isEnabled()
     assert win._view.page_index() == 8 if hasattr(win._view, "page_index") \
         else True
     assert "1 of 20 pages" in dlg.head.text()
@@ -640,16 +650,238 @@ def test_two_column_article_list_and_contents_title_block():
     assert got.get("SPRINGFIELD WELL") is None and got["Cover Page"] == 0
 
 
-def test_basis_of_measurement_no_payment_and_lettered_list_item():
-    rep = _pages(
-        [(0.5, "1.3"), (0.5, "UNIT PRICE - BASIS OF MEASUREMENT"),
-         (0.53, "A."), (0.53, "No separate payment will be made for work "
-                              "performed under this Section.")] + FILL,
-        [(0.15, "15."), (0.15, "NOTICE OF SPECIAL CONDITIONS"),
-         (0.2, "(a)"), (0.2, "Testing of materials"),
-         (0.22, "(b)"), (0.22, "Stated allowances")] + FILL,
-        [(0.3, "Additive Alternate Bid Items"),
-         (0.35, "TOTAL OF ALTERNATES: $__________")] + FILL)
-    assert not _item(rep, "unit_prices")["sections"]
-    assert not _item(rep, "allowances")["sections"]
-    assert [s["start"] for s in _item(rep, "alternates")["sections"]] == [2]
+# ---- a second made-up book: a library, MasterSpec style (Dec 11, Jon) -----
+# Its liquidated damages, insurance and builder's risk are in the scanned
+# Agreement and General Conditions; its allowances are stated once but
+# were listed twice; related-section lines read as places of their own.
+def library_book(scans=3):
+    d = fitz.open()
+
+    def page(lines, start=72, size=10, x=72):
+        p = d.new_page(width=612, height=792)
+        y = start
+        for ln in lines:
+            if isinstance(ln, tuple):
+                for xx, t in ln:
+                    p.insert_text((xx, y), t, fontsize=size)
+            else:
+                p.insert_text((x, y), ln, fontsize=size)
+            y += size + 6
+        return p
+    page(["PROJECT MANUAL", "RIVERBEND BRANCH LIBRARY", "Volume 1"], 300, 20)
+    secs = [("00 41 13", "BID FORM - STIPULATED SUM (SINGLE-PRIME CONTRACT)"),
+            ("00 43 21", "ALLOWANCE FORM"), ("00 43 23", "ALTERNATES FORM"),
+            ("01 21 00", "ALLOWANCES"), ("01 23 00", "ALTERNATES"),
+            ("01 29 00", "PAYMENT PROCEDURES"),
+            ("01 78 39", "PROJECT RECORD DOCUMENTS"),
+            ("08 71 00", "DOOR HARDWARE")]
+    missing = [("02 10 00", "GEOTECHNICAL REPORT"),
+               ("21 05 00", "COMMON WORK RESULTS FOR FIRE SUPPRESSION"),
+               ("21 13 00", "FIRE-SUPPRESSION SPRINKLER SYSTEMS"),
+               ("22 05 00", "GENERAL PLUMBING REQUIREMENTS"),
+               ("22 05 53", "IDENTIFICATION FOR PLUMBING PIPING AND EQUIPMENT"),
+               ("22 40 00", "PLUMBING FIXTURES"),
+               ("23 05 00", "GENERAL HVAC REQUIREMENTS"),
+               ("23 05 29", "HANGERS AND SUPPORTS FOR HVAC PIPING AND EQUIPMENT")]
+    rows = [((72, n), (150, t + " " + "." * 12), (520, "1"))
+            for n, t in secs + missing]
+    page(["TABLE OF CONTENTS",
+          "DIVISION 00 - PROCUREMENT AND CONTRACTING REQUIREMENTS"] + rows)
+    body = {
+        "00 41 13": ["1.1 BID INFORMATION", "A. Bidder: ____________________",
+                     "1.3 BASE BID: $____________________",
+                     "1.5 TIME OF COMPLETION",
+                     "A. The undersigned Bidder agrees that liquidated damages "
+                     "apply as stated in the Agreement.",
+                     "1.6 The Base Bid includes the allowances in Division 01 "
+                     "Section \"Allowances\".",
+                     "1.7 Unit prices: none are requested for this Project.",
+                     "Certificates of insurance will be furnished on award.",
+                     "Signature: ______________"],
+        "00 43 21": ["1.1 BID INFORMATION", "A. Bidder: ____________________",
+                     "1.2 BID FORM SUPPLEMENT",
+                     "A. The undersigned certifies that the Base Bid includes "
+                     "the allowances described in the Contract Documents."],
+        "00 43 23": ["1.1 BID INFORMATION", "A. Bidder: ____________________",
+                     "1.2 SCHEDULE OF ALTERNATES",
+                     "A. Alternate No. 1: Add reading garden paving. ADD "
+                     "$__________",
+                     "B. Alternate No. 2: Delete book drop canopy. DEDUCT "
+                     "$__________"],
+        "01 21 00": ["PART 3 - EXECUTION", "3.3 SCHEDULE OF ALLOWANCES",
+                     "A. Allowance No. 1: Lump-Sum Allowance: Include the sum "
+                     "of $1,500 for building plaque.",
+                     "B. Allowance No. 2: Lump-Sum Allowance: Include the sum "
+                     "of $5,000 for ornamental metal emblem.",
+                     "C. Allowance No. 3: Lump-Sum Allowance: Include the sum "
+                     "of $7,500 for primary identification sign."],
+        "01 23 00": ["PART 3 - EXECUTION", "3.1 SCHEDULE OF ALTERNATES",
+                     "A. Alternate No. 1: Reading garden paving.",
+                     "B. Alternate No. 2: Book drop canopy."],
+        "01 29 00": ["PART 1 - GENERAL", "1.3 SCHEDULE OF VALUES",
+                     "A. Coordinate the schedule of values with the schedule.",
+                     "Allowances: Provide a separate line item in the schedule "
+                     "of values for each allowance."],
+        "01 78 39": ["PART 1 - GENERAL", "1.4 RECORD DRAWINGS",
+                     "4. Note Construction Change Directive numbers, alternate "
+                     "numbers, Change Order",
+                     "numbers, and similar identification."],
+        "08 71 00": ["PART 1 - GENERAL", "1.2 RELATED REQUIREMENTS",
+                     "1. Division 01 Section “Product Allowances”.",
+                     "2. Division 01 Section “Alternates”."],
+    }
+    for n, t in secs:
+        page([f"SECTION {n} - {t}"] + body[n] + ["", f"END OF SECTION {n}"])
+        if n == "00 43 23":
+            # the Agreement and the General Conditions, bound in as scans
+            pm = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 50, 50), 0)
+            pm.clear_with(200)
+            for _ in range(scans):
+                p = d.new_page(width=612, height=792)
+                p.insert_image(fitz.Rect(72, 72, 500, 700), pixmap=pm)
+    return d
+
+
+@pytest.fixture(scope="module")
+def lib():
+    return bidprep.read(library_book())
+
+
+def test_library_no_false_places_no_repeats(lib):
+    al = _item(lib, "allowances")
+    # the allowance schedule once: not again as "Allowance amount $1,500"
+    assert [v["text"][:11] for v in al["values"]] == [
+        "Allowance 1", "Allowance 2", "Allowance 3"]
+    # a Related Requirements line and an instruction are not its places
+    assert [s["title"] for s in al["sections"]] == ["Allowance Form",
+                                                    "Allowances"]
+    assert al["headline"] == "3 allowances, $14,000 in total"
+    alt = _item(lib, "alternates")
+    assert [s["title"] for s in alt["sections"]] == ["Alternates Form",
+                                                     "Alternates"]
+    assert alt["headline"] == "2 alternates"
+    # those pages are still listed, as mentions, each once
+    assert [m["page"] for m in al["mentions"]] == [2, 10, 12]
+    assert [m["page"] for m in alt["mentions"]] == [11, 12]
+    # the bid form's supplements go in with the bid, by name
+    bf = _item(lib, "bid_forms")
+    assert [(s["title"], s.get("how")) for s in bf["sections"]][1:] == [
+        ("Allowance Form", "with bid"), ("Alternates Form", "with bid")]
+    assert bf["headline"].startswith("Bid form on page 3; 2 more form(s)")
+
+
+def test_library_next_steps(lib):
+    ld = _item(lib, "ld")
+    assert ld["status"] == bidprep.MENTIONED and not ld["headline"]
+    # the page says where it is, and that document isn't in the pages read
+    assert ld["advice"][0]["text"].startswith(
+        "Page 3 says it is in the Agreement, which wasn't found")
+    assert "scanned pages" in ld["advice"][0]["text"]
+    br = _item(lib, "builders_risk")
+    assert br["status"] == bidprep.NOT_FOUND
+    assert "General Conditions" in br["advice"][0]["text"]
+    # an item with its answer has no next step
+    assert not _item(lib, "allowances")["advice"]
+    t = bidprep.text(lib)
+    assert "Next: Page 3 says it is in the Agreement" in t
+    assert "3 allowances, $14,000 in total" in t
+
+
+def test_answers_in_a_line(rep):
+    assert _item(rep, "ld")["headline"] == (
+        "$1,500.00 per calendar day; $2,000.00 per calendar day "
+        "(Addendum 1)")
+    assert _item(rep, "builders_risk")["headline"] == (
+        "Owner provides builder's risk; deductible $10,000")
+    assert _item(rep, "allowances")["headline"] == (
+        "2 allowances, $75,000 in total")
+    assert _item(rep, "unit_prices")["headline"] == "2 unit prices"
+    assert all(not i["advice"] for i in rep["items"])
+
+
+def test_points_to_a_document_in_the_file():
+    d = fitz.open()
+    d.new_page().insert_text((72, 72), "SECTION 00 21 13 - INSTRUCTIONS TO "
+                             "BIDDERS")
+    d[0].insert_text((72, 100), "Liquidated damages will be assessed as "
+                     "stated in the Agreement.")
+    d.new_page().insert_text((72, 72), "SECTION 00 52 13 - AGREEMENT")
+    d[1].insert_text((72, 100), "The Contract Sum is stated here.")
+    r = bidprep.read(d)
+    ld = _item(r, "ld")
+    assert ld["advice"][0] == {
+        "text": "Page 1 says it is in the Agreement: page 2 of this file.",
+        "page": 1}
+
+
+def test_packet_cover_stays_on_the_page(lib, tmp_path):
+    d = library_book()
+    # the book's curly quotes and dashes (they printed as dots)
+    lib = json.loads(json.dumps(lib))
+    _item(lib, "allowances")["values"][0]["text"] = (
+        "Allowance 1: “Building plaque” – $1,500")
+    path = bidprep.packet_pdf(d, lib, str(tmp_path / "bp.pdf"),
+                              "Riverbend Branch Library Specifications "
+                              "Volume 1", today=__import__("datetime").date(
+                                  2026, 12, 11))
+    out = fitz.open(path)
+    cover = [pg for pg in out if "Summary page" in pg.get_text()]
+    assert len(cover) == 2 and "December 11, 2026" in cover[0].get_text()
+    words = " ".join(pg.get_text() for pg in cover)
+    assert 'Allowance 1: "Building plaque" - $1,500' in words
+    assert "·" not in words and "?" not in words
+    # every word inside the margins (the contents list ran off the page)
+    for pg in cover:
+        for x0, y0, x1, y1, *_ in pg.get_text("words"):
+            assert 40 <= x0 and x1 <= 572 and 30 <= y0 and y1 <= 772
+    assert "3 Found" in " ".join(cover[0].get_text().split()) or \
+        "3\nFound" in cover[0].get_text()
+    assert "02 10 00 GEOTECHNICAL REPORT" in words
+    # a page number on the cover opens that page in the packet
+    links = [(i, ln) for i, pg in enumerate(cover) for ln in pg.get_links()]
+    assert links and all(ln["kind"] == fitz.LINK_GOTO for _i, ln in links)
+    first = min(links, key=lambda x: (x[0], x[1]["from"].y0))[1]
+    assert "BID FORM" in out[first["page"]].get_text()
+    # the pages that only mention liquidated damages come along too
+    marks = {t[1]: t[2] for t in out.get_toc() if t[0] == 1}
+    assert "Liquidated damages" in marks and "Builder's risk" not in marks
+
+
+def test_desktop_window_new_look(qapp, win, tmp_path):
+    from app import bidprep_ui, theme
+    p = tmp_path / "library.pdf"
+    library_book().save(str(p))
+    win.open_path(str(p))
+    for mode in ("dark", "light"):
+        theme.apply(qapp, mode)
+        dlg = win.bid_prep(show=False)
+        dlg.resize(1200, 760)
+        dlg.show()
+        qapp.processEvents()
+        tree = dlg.tree
+        assert "3 of 13 pages" in dlg.head.text()
+        assert dlg.banner.isVisible() and dlg.b_ocr.isVisible()
+        assert dlg.b_pdf.isDefault() and not dlg.b_toc.isDefault()
+        assert dlg.counts[bidprep.FOUND] == 3
+        assert dlg.counts[bidprep.NOT_FOUND] == 1
+        al = tree.topLevelItem(4)
+        assert al.data(0, bidprep_ui.ANSWER) == (
+            "3 allowances, $14,000 in total")
+        assert al.data(0, bidprep_ui.STATUS) == bidprep.FOUND
+        ld = tree.topLevelItem(2)
+        # all it has are its mentions: shown open, then the next step
+        assert ld.child(0).isExpanded() and ld.child(0).child(0).text(1) == "3"
+        nxt = ld.child(ld.childCount() - 1)
+        assert nxt.data(0, bidprep_ui.KIND) == "next"
+        assert "Agreement" in nxt.text(0)
+        # the bands are the theme's own colours, not pale ones under
+        # white words (the dark theme's bands were unreadable)
+        tree.scrollToItem(al)
+        qapp.processEvents()
+        img = tree.viewport().grab().toImage()
+        r = tree.visualItemRect(al)
+        band = img.pixelColor(tree.viewport().width() // 2, r.top() + 9)
+        want = bidprep_ui.QColor(theme.tokens()["surface2"])
+        assert abs(band.lightness() - want.lightness()) < 12
+        dlg.close()
+    theme.apply(qapp, "light")

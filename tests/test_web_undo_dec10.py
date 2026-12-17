@@ -1,5 +1,5 @@
 """Undo and Redo for edits in QuantiSheet on the web (Dec 10: the phone and
-tablet had none; Bluebeam's phone apps do). tools/web_test/undo_run.js
+tablet had none; other PDF programs' phone apps do). tools/web_test/undo_run.js
 plays it in a browser at desktop, phone and tablet size; these check the
 parts are in place without one."""
 import os

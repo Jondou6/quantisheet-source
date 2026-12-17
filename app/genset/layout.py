@@ -44,7 +44,7 @@ def footprint(gross_sf, building_type, ratio=None, min_ratio=1.0):
     ratio = max(min_ratio, min(3.0, ratio))
     w = _r2(math.sqrt(gross_sf * ratio))
     # keep inside 120 x 80 ft by changing the proportions, not refusing
-    # (Venice M-3: 8,000 SF commercial at 2:1 needs 126 ft)
+    # (review M-3: 8,000 SF commercial at 2:1 needs 126 ft)
     if w > max_w:
         w = max_w
     d = _r2(gross_sf / w)
@@ -57,7 +57,7 @@ def footprint(gross_sf, building_type, ratio=None, min_ratio=1.0):
     return float(w), float(d)
 
 
-# ---- zoned plan (Grok review M1/M2) -------------------------------------
+# ---- zoned plan (review M1/M2) -------------------------------------
 # The main room and the other shared rooms fill one end; the private rooms
 # sit in rows along a hall in the other end, so every bedroom has an
 # outside wall (a window) and every private room opens onto the hall -
@@ -106,8 +106,8 @@ def _zoned(order, W, D, t):
     else:
         # the first arrangement that fits: rooms on one side of the hall
         # (shallow buildings) or both sides (deep ones), then the same with
-        # a narrower shared end - before anything is left out (Venice M1).
-        # Two rows only when both get rooms (Venice M3: no empty row).
+        # a narrower shared end - before anything is left out (review M1).
+        # Two rows only when both get rooms (review M3: no empty row).
         tries = []
         for pub_w in (MIN_PUBLIC_W, 10.0):
             for single in ((True, False) if Di < 24.0 else (False, True)):
@@ -265,7 +265,7 @@ MIN_DOOR = 2.0            # ft: the narrowest door v1 will draw
 
 def _door_spot(occupied, wall, L, width, latch=0.75):
     """(along, width) for a door on a wall L long: toward one end when
-    there is room, both ends clear by 0.5 ft (Venice S-1), never on top of
+    there is room, both ends clear by 0.5 ft (review S-1), never on top of
     another opening. None when it can't fit. `latch`: the wall wanted
     beside the door at the near end (office / retail: 18 in. past the
     latch plus the partition, ADA 404.2.4.1)."""
@@ -459,7 +459,7 @@ def build_level(placed, W, D, bt, warnings, level_no=1, entry=True,
                 parent[nb] = cur
                 q.append(nb)
     # 4: still cut off - through any shared wall a narrow door fits in
-    # (Venice M-1: two rooms that only touch each other used to get two
+    # (review M-1: two rooms that only touch each other used to get two
     # doors on the same spot and stay unreachable)
     narrow = {r["id"]: sorted(b for (a, b), (_w, L) in pair_wall.items()
                               if a == r["id"] and L >= MIN_DOOR + 1.0)
@@ -678,7 +678,7 @@ def _make_once(fields):
         if (b_ and int(b_) > 6) or (ba_ and int(ba_) > 4):
             warnings.append("v1 draws at most 6 bedrooms and 4 baths; "
                             "the rest were left out")
-    # room sizes written in the brief (Grok S2)
+    # room sizes written in the brief (review S2)
     sizes = fields.get("room_sizes") or []
     asked = sum(sf * c for _k, sf, c in sizes)
     if asked and asked > 1.3 * gross:
@@ -693,7 +693,7 @@ def _make_once(fields):
                             f"program has {len(free)}.")
         for r in free[:count]:
             r["target_sf"] = float(sf)
-    # names read off a sketch go to the room of the same kind (Venice N:
+    # names read off a sketch go to the room of the same kind (review N:
     # they used to be handed out in order, one room off)
     unused = []
     for n in [n for n in (fields.get("room_names") or []) if n]:
@@ -747,7 +747,7 @@ def _make_once(fields):
                       "restroom": 4, "bath": 5, "bed": 6}
 
         def last_of_kind(r):
-            # a house keeps one bedroom and one bath (Venice M1)
+            # a house keeps one bedroom and one bath (review M1)
             return r["type"] in ("bed", "bath") and sum(
                 x["type"] == r["type"] for x in program) == 1
         cand = [r for r in program[1:] if r["type"] not in PUBLIC and
@@ -767,7 +767,7 @@ def _make_once(fields):
     rooms, walls, openings = build_level(placed, W, D, bt, warnings)
     plan = _assemble(fields, bt, occ, gross, W, D, walls, rooms, openings,
                      warnings)
-    plan["dropped"] = list(dropped)        # Venice review M13: not prose
+    plan["dropped"] = list(dropped)        # review M13: not prose
     return plan
 
 
@@ -834,7 +834,7 @@ def _assemble(fields, bt, occ, gross, W, D, walls, rooms, openings,
 
 def _side_hall_windows(W, D, stair, levels_):
     """A side hall has a whole outside wall of its own: a window on each
-    floor, past the top of the stair (Venice review N10: it was a blind
+    floor, past the top of the stair (review N10: it was a blind
     wall)."""
     t = EXT_T / 2
     for rooms, openings in levels_:

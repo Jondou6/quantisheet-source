@@ -69,7 +69,7 @@ the live files):
 
        export_pdf(draft, path)       # Gantt + table + basis narrative
        export_pmxml(draft, path)     # PMXML schedule (.xml)
-       export_mspdi(draft, path)     # MSPDI schedule (.xml)
+       export_xmlsched_di(draft, path)     # MSPDI schedule (.xml)
        export_xlsx(draft, path)      # activities, float, WBS
 
 7. ``app/main_window.py`` ``ai_schedule`` can keep calling
@@ -97,8 +97,8 @@ def export_pmxml(*a, **k):
     return _fn(*a, **k)
 
 
-def export_mspdi(*a, **k):
-    from .export_xml import export_mspdi as _fn
+def export_xmlsched_di(*a, **k):
+    from .export_xml import export_xmlsched_di as _fn
     return _fn(*a, **k)
 
 
@@ -112,6 +112,6 @@ __all__ = [
     "apply_to_store",
     "export_pdf",
     "export_pmxml",
-    "export_mspdi",
+    "export_xmlsched_di",
     "export_xlsx",
 ]

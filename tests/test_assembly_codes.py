@@ -22,15 +22,15 @@ def test_read_codes_text_and_components(tmp_path, ext):
     assert a["components"][0]["activity"] == "00100.01"
 
 
-def test_round_trip_through_heavybid_export(tmp_path):
+def test_round_trip_through_civilest_export(tmp_path):
     from app import civil_export as ce
     L = lib(tmp_path)
-    bids, acts, res = ac.to_heavybid(L, {"00100": 40, "00200": 3})
+    bids, acts, res = ac.to_civilest(L, {"00100": 40, "00200": 3})
     assert ce.check_codes(bids, acts, res)["ok"]
     out = tmp_path / "hb"
     out.mkdir()
     ce.write_biditems_xlsx(str(out / "b.xlsx"), bids)
-    back = ac.from_heavybid(bids, acts, res)
+    back = ac.from_civilest(bids, acts, res)
     assert set(back) == {"00100", "00200"}
     a = back["00100"]
     assert [c["type"] for c in a["components"]] == ["L", "M", "E"]

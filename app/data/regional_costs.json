@@ -1,0 +1,8147 @@
+{
+ "format": 1,
+ "name": "QuantiSheet Regional Cost Database",
+ "version": "2026.12.1",
+ "published": "2026-12-12",
+ "national": {
+  "materials": 1.0,
+  "labor": 1.0,
+  "equipment": 1.0
+ },
+ "sources": {
+  "materials": "U.S. Bureau of Economic Analysis, Regional Price Parities, goods, 2025 (released Dec 2026), states and metro areas, US = 1.00 (fred.stlouisfed.org series {ST}RPPGOOD)",
+  "equipment": "Same as materials (BEA goods index)",
+  "labor": "U.S. Bureau of Labor Statistics, Occupational Employment and Wage Statistics, May 2025: each state's median hourly wage for 17 construction occupations against the US median; the state's labor factor is the middle ratio. A metro area takes its state's labor factor.",
+  "note": "Free public data. Bare cost factors against national = 1.00; no licensed cost guide data."
+ },
+ "states": {
+  "Alabama": {
+   "abbr": "AL",
+   "materials": 0.9599,
+   "labor": 0.8086,
+   "equipment": 0.9599,
+   "trades": {
+    "Abatement Worker": 0.8086,
+    "Apprentice": 0.8086,
+    "Carpenter": 0.796,
+    "Cement Finisher": 0.7844,
+    "Drywall Hanger": 0.8147,
+    "Electrician": 0.8815,
+    "Elevator Constructor": 0.8086,
+    "Fence Erector": 0.8086,
+    "Floor Layer": 0.8086,
+    "Glazier": 0.7977,
+    "HVAC Mechanic": 0.793,
+    "Helper": 0.8086,
+    "Insulator": 0.8086,
+    "Ironworker": 0.9023,
+    "Laborer": 0.7829,
+    "Landscaper": 0.8086,
+    "Low Voltage Tech": 0.8086,
+    "Mason": 0.8001,
+    "Mason Tender": 0.8086,
+    "Millwright": 0.8086,
+    "Operator": 0.7936,
+    "Painter": 0.8893,
+    "Paving Operator": 0.8086,
+    "Pile Driver": 0.8086,
+    "Pipelayer": 0.8086,
+    "Plumber": 0.9198,
+    "Plumber Helper": 0.8086,
+    "Project Manager": 0.8432,
+    "Rodman": 0.8086,
+    "Roofer": 0.824,
+    "Sheet Metal Worker": 0.7691,
+    "Sprinkler Fitter": 0.9198,
+    "Superintendent": 0.8024,
+    "Taper": 0.8086,
+    "Telecom Tech": 0.8086,
+    "Tile Setter": 0.8086,
+    "Truck Driver": 0.889,
+    "Welder": 0.8086
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Alaska": {
+   "abbr": "AK",
+   "materials": 1.1186,
+   "labor": 1.2506,
+   "equipment": 1.1186,
+   "trades": {
+    "Abatement Worker": 1.2506,
+    "Apprentice": 1.2506,
+    "Carpenter": 1.2194,
+    "Cement Finisher": 1.4405,
+    "Drywall Hanger": 1.2506,
+    "Electrician": 1.4154,
+    "Elevator Constructor": 1.2506,
+    "Fence Erector": 1.2506,
+    "Floor Layer": 1.2506,
+    "Glazier": 1.1039,
+    "HVAC Mechanic": 1.2693,
+    "Helper": 1.2506,
+    "Insulator": 1.2506,
+    "Ironworker": 1.2263,
+    "Laborer": 1.2317,
+    "Landscaper": 1.2506,
+    "Low Voltage Tech": 1.2506,
+    "Mason": 1.2506,
+    "Mason Tender": 1.2506,
+    "Millwright": 1.2506,
+    "Operator": 1.2999,
+    "Painter": 1.2345,
+    "Paving Operator": 1.2506,
+    "Pile Driver": 1.2506,
+    "Pipelayer": 1.2506,
+    "Plumber": 1.4721,
+    "Plumber Helper": 1.2506,
+    "Project Manager": 1.2106,
+    "Rodman": 1.2506,
+    "Roofer": 1.2041,
+    "Sheet Metal Worker": 1.5308,
+    "Sprinkler Fitter": 1.4721,
+    "Superintendent": 1.278,
+    "Taper": 1.2506,
+    "Telecom Tech": 1.2506,
+    "Tile Setter": 1.2506,
+    "Truck Driver": 1.1955,
+    "Welder": 1.2506
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Cement Finisher blended (small BLS sample)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Arizona": {
+   "abbr": "AZ",
+   "materials": 0.9567,
+   "labor": 0.9733,
+   "equipment": 0.9567,
+   "trades": {
+    "Abatement Worker": 0.9733,
+    "Apprentice": 0.9733,
+    "Carpenter": 0.9674,
+    "Cement Finisher": 1.0332,
+    "Drywall Hanger": 0.8535,
+    "Electrician": 0.9664,
+    "Elevator Constructor": 0.9733,
+    "Fence Erector": 0.9733,
+    "Floor Layer": 0.9733,
+    "Glazier": 0.9909,
+    "HVAC Mechanic": 0.9737,
+    "Helper": 0.9733,
+    "Insulator": 0.9733,
+    "Ironworker": 0.946,
+    "Laborer": 0.9885,
+    "Landscaper": 0.9733,
+    "Low Voltage Tech": 0.9733,
+    "Mason": 0.9538,
+    "Mason Tender": 0.9733,
+    "Millwright": 0.9733,
+    "Operator": 1.0125,
+    "Painter": 0.9768,
+    "Paving Operator": 0.9733,
+    "Pile Driver": 0.9733,
+    "Pipelayer": 0.9733,
+    "Plumber": 0.9729,
+    "Plumber Helper": 0.9733,
+    "Project Manager": 0.9975,
+    "Rodman": 0.9733,
+    "Roofer": 0.854,
+    "Sheet Metal Worker": 0.8132,
+    "Sprinkler Fitter": 0.9729,
+    "Superintendent": 0.9828,
+    "Taper": 0.9733,
+    "Telecom Tech": 0.9733,
+    "Tile Setter": 0.9733,
+    "Truck Driver": 0.9904,
+    "Welder": 0.9733
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Arkansas": {
+   "abbr": "AR",
+   "materials": 0.9177,
+   "labor": 0.7798,
+   "equipment": 0.9177,
+   "trades": {
+    "Abatement Worker": 0.7798,
+    "Apprentice": 0.7798,
+    "Carpenter": 0.7885,
+    "Cement Finisher": 0.811,
+    "Drywall Hanger": 0.7561,
+    "Electrician": 0.7765,
+    "Elevator Constructor": 0.7798,
+    "Fence Erector": 0.7798,
+    "Floor Layer": 0.7798,
+    "Glazier": 0.7832,
+    "HVAC Mechanic": 0.7886,
+    "Helper": 0.7798,
+    "Insulator": 0.7798,
+    "Ironworker": 0.725,
+    "Laborer": 0.7983,
+    "Landscaper": 0.7798,
+    "Low Voltage Tech": 0.7798,
+    "Mason": 0.8868,
+    "Mason Tender": 0.7798,
+    "Millwright": 0.7798,
+    "Operator": 0.7439,
+    "Painter": 0.8118,
+    "Paving Operator": 0.7798,
+    "Pile Driver": 0.7798,
+    "Pipelayer": 0.7798,
+    "Plumber": 0.7626,
+    "Plumber Helper": 0.7798,
+    "Project Manager": 0.7507,
+    "Rodman": 0.7798,
+    "Roofer": 0.8563,
+    "Sheet Metal Worker": 0.7415,
+    "Sprinkler Fitter": 0.7626,
+    "Superintendent": 0.7663,
+    "Taper": 0.7798,
+    "Telecom Tech": 0.7798,
+    "Tile Setter": 0.7798,
+    "Truck Driver": 0.8794,
+    "Welder": 0.7798
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "California": {
+   "abbr": "CA",
+   "materials": 1.0462,
+   "labor": 1.1737,
+   "equipment": 1.0462,
+   "trades": {
+    "Abatement Worker": 1.1737,
+    "Apprentice": 1.1737,
+    "Carpenter": 1.2534,
+    "Cement Finisher": 1.1,
+    "Drywall Hanger": 1.1179,
+    "Electrician": 1.2054,
+    "Elevator Constructor": 1.1737,
+    "Fence Erector": 1.1737,
+    "Floor Layer": 1.1737,
+    "Glazier": 1.1221,
+    "HVAC Mechanic": 1.1892,
+    "Helper": 1.1737,
+    "Insulator": 1.1737,
+    "Ironworker": 1.2167,
+    "Laborer": 1.2789,
+    "Landscaper": 1.1737,
+    "Low Voltage Tech": 1.1737,
+    "Mason": 1.1115,
+    "Mason Tender": 1.1737,
+    "Millwright": 1.1737,
+    "Operator": 1.4559,
+    "Painter": 1.1949,
+    "Paving Operator": 1.1737,
+    "Pile Driver": 1.1737,
+    "Pipelayer": 1.1737,
+    "Plumber": 1.1415,
+    "Plumber Helper": 1.1737,
+    "Project Manager": 1.1581,
+    "Rodman": 1.1737,
+    "Roofer": 1.1475,
+    "Sheet Metal Worker": 1.2393,
+    "Sprinkler Fitter": 1.1415,
+    "Superintendent": 1.2223,
+    "Taper": 1.1737,
+    "Telecom Tech": 1.1737,
+    "Tile Setter": 1.1737,
+    "Truck Driver": 1.0273,
+    "Welder": 1.1737
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Colorado": {
+   "abbr": "CO",
+   "materials": 1.0079,
+   "labor": 1.0418,
+   "equipment": 1.0079,
+   "trades": {
+    "Abatement Worker": 1.0418,
+    "Apprentice": 1.0418,
+    "Carpenter": 1.0374,
+    "Cement Finisher": 1.0646,
+    "Drywall Hanger": 1.0484,
+    "Electrician": 0.9849,
+    "Elevator Constructor": 1.0418,
+    "Fence Erector": 1.0418,
+    "Floor Layer": 1.0418,
+    "Glazier": 1.0922,
+    "HVAC Mechanic": 1.0689,
+    "Helper": 1.0418,
+    "Insulator": 1.0418,
+    "Ironworker": 0.937,
+    "Laborer": 1.0163,
+    "Landscaper": 1.0418,
+    "Low Voltage Tech": 1.0418,
+    "Mason": 1.0502,
+    "Mason Tender": 1.0418,
+    "Millwright": 1.0418,
+    "Operator": 1.0462,
+    "Painter": 1.0724,
+    "Paving Operator": 1.0418,
+    "Pile Driver": 1.0418,
+    "Pipelayer": 1.0418,
+    "Plumber": 0.9912,
+    "Plumber Helper": 1.0418,
+    "Project Manager": 1.0857,
+    "Rodman": 1.0418,
+    "Roofer": 0.9336,
+    "Sheet Metal Worker": 0.9367,
+    "Sprinkler Fitter": 0.9912,
+    "Superintendent": 1.0164,
+    "Taper": 1.0418,
+    "Telecom Tech": 1.0418,
+    "Tile Setter": 1.0418,
+    "Truck Driver": 1.049,
+    "Welder": 1.0418
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Connecticut": {
+   "abbr": "CT",
+   "materials": 1.004,
+   "labor": 1.1372,
+   "equipment": 1.004,
+   "trades": {
+    "Abatement Worker": 1.1372,
+    "Apprentice": 1.1372,
+    "Carpenter": 1.0577,
+    "Cement Finisher": 1.0285,
+    "Drywall Hanger": 1.0265,
+    "Electrician": 1.2271,
+    "Elevator Constructor": 1.1372,
+    "Fence Erector": 1.1372,
+    "Floor Layer": 1.1372,
+    "Glazier": 1.1184,
+    "HVAC Mechanic": 1.2557,
+    "Helper": 1.1372,
+    "Insulator": 1.1372,
+    "Ironworker": 0.994,
+    "Laborer": 1.237,
+    "Landscaper": 1.1372,
+    "Low Voltage Tech": 1.1372,
+    "Mason": 1.0937,
+    "Mason Tender": 1.1372,
+    "Millwright": 1.1372,
+    "Operator": 1.3155,
+    "Painter": 1.184,
+    "Paving Operator": 1.1372,
+    "Pile Driver": 1.1372,
+    "Pipelayer": 1.1372,
+    "Plumber": 1.2116,
+    "Plumber Helper": 1.1372,
+    "Project Manager": 1.0888,
+    "Rodman": 1.1372,
+    "Roofer": 1.1197,
+    "Sheet Metal Worker": 1.2743,
+    "Sprinkler Fitter": 1.2116,
+    "Superintendent": 1.1546,
+    "Taper": 1.1372,
+    "Telecom Tech": 1.1372,
+    "Tile Setter": 1.1372,
+    "Truck Driver": 1.0316,
+    "Welder": 1.1372
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Delaware": {
+   "abbr": "DE",
+   "materials": 0.9662,
+   "labor": 1.0082,
+   "equipment": 0.9662,
+   "trades": {
+    "Abatement Worker": 1.0082,
+    "Apprentice": 1.0082,
+    "Carpenter": 0.9773,
+    "Cement Finisher": 1.0004,
+    "Drywall Hanger": 0.8514,
+    "Electrician": 1.0082,
+    "Elevator Constructor": 1.0082,
+    "Fence Erector": 1.0082,
+    "Floor Layer": 1.0082,
+    "Glazier": 1.0082,
+    "HVAC Mechanic": 1.0215,
+    "Helper": 1.0082,
+    "Insulator": 1.0082,
+    "Ironworker": 0.9529,
+    "Laborer": 0.9665,
+    "Landscaper": 1.0082,
+    "Low Voltage Tech": 1.0082,
+    "Mason": 1.0713,
+    "Mason Tender": 1.0082,
+    "Millwright": 1.0082,
+    "Operator": 0.9691,
+    "Painter": 1.1848,
+    "Paving Operator": 1.0082,
+    "Pile Driver": 1.0082,
+    "Pipelayer": 1.0082,
+    "Plumber": 1.0143,
+    "Plumber Helper": 1.0082,
+    "Project Manager": 1.1492,
+    "Rodman": 1.0082,
+    "Roofer": 1.0724,
+    "Sheet Metal Worker": 0.9946,
+    "Sprinkler Fitter": 1.0143,
+    "Superintendent": 1.0148,
+    "Taper": 1.0082,
+    "Telecom Tech": 1.0082,
+    "Tile Setter": 1.0082,
+    "Truck Driver": 0.9823,
+    "Welder": 1.0082
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Glazier estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "District of Columbia": {
+   "abbr": "DC",
+   "materials": 1.0691,
+   "labor": 1.1068,
+   "equipment": 1.0691,
+   "trades": {
+    "Abatement Worker": 1.1068,
+    "Apprentice": 1.1068,
+    "Carpenter": 1.0189,
+    "Cement Finisher": 1.0817,
+    "Drywall Hanger": 1.1068,
+    "Electrician": 1.2498,
+    "Elevator Constructor": 1.1068,
+    "Fence Erector": 1.1068,
+    "Floor Layer": 1.1068,
+    "Glazier": 1.3735,
+    "HVAC Mechanic": 1.3832,
+    "Helper": 1.1068,
+    "Insulator": 1.1068,
+    "Ironworker": 0.9755,
+    "Laborer": 1.0613,
+    "Landscaper": 1.1068,
+    "Low Voltage Tech": 1.1068,
+    "Mason": 1.0372,
+    "Mason Tender": 1.1068,
+    "Millwright": 1.1068,
+    "Operator": 1.2464,
+    "Painter": 1.2046,
+    "Paving Operator": 1.1068,
+    "Pile Driver": 1.1068,
+    "Pipelayer": 1.1068,
+    "Plumber": 1.3452,
+    "Plumber Helper": 1.1068,
+    "Project Manager": 1.0995,
+    "Rodman": 1.1068,
+    "Roofer": 1.1141,
+    "Sheet Metal Worker": 1.1068,
+    "Sprinkler Fitter": 1.3452,
+    "Superintendent": 1.0828,
+    "Taper": 1.1068,
+    "Telecom Tech": 1.1068,
+    "Tile Setter": 1.1068,
+    "Truck Driver": 1.0944,
+    "Welder": 1.1068
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Drywall Hanger estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber blended (small BLS sample)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Sheet Metal Worker estimated (not published for the state)",
+    "Sprinkler Fitter blended (small BLS sample)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Florida": {
+   "abbr": "FL",
+   "materials": 0.9774,
+   "labor": 0.8561,
+   "equipment": 0.9774,
+   "trades": {
+    "Abatement Worker": 0.8561,
+    "Apprentice": 0.8561,
+    "Carpenter": 0.8235,
+    "Cement Finisher": 0.8537,
+    "Drywall Hanger": 0.8309,
+    "Electrician": 0.9059,
+    "Elevator Constructor": 0.8561,
+    "Fence Erector": 0.8561,
+    "Floor Layer": 0.8561,
+    "Glazier": 0.824,
+    "HVAC Mechanic": 0.9287,
+    "Helper": 0.8561,
+    "Insulator": 0.8561,
+    "Ironworker": 0.8873,
+    "Laborer": 0.9342,
+    "Landscaper": 0.8561,
+    "Low Voltage Tech": 0.8561,
+    "Mason": 0.8493,
+    "Mason Tender": 0.8561,
+    "Millwright": 0.8561,
+    "Operator": 0.8252,
+    "Painter": 0.9621,
+    "Paving Operator": 0.8561,
+    "Pile Driver": 0.8561,
+    "Pipelayer": 0.8561,
+    "Plumber": 0.8295,
+    "Plumber Helper": 0.8561,
+    "Project Manager": 0.9839,
+    "Rodman": 0.8561,
+    "Roofer": 0.8585,
+    "Sheet Metal Worker": 0.8034,
+    "Sprinkler Fitter": 0.8295,
+    "Superintendent": 0.9485,
+    "Taper": 0.8561,
+    "Telecom Tech": 0.8561,
+    "Tile Setter": 0.8561,
+    "Truck Driver": 0.8634,
+    "Welder": 0.8561
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Georgia": {
+   "abbr": "GA",
+   "materials": 0.9648,
+   "labor": 0.8966,
+   "equipment": 0.9648,
+   "trades": {
+    "Abatement Worker": 0.8966,
+    "Apprentice": 0.8966,
+    "Carpenter": 0.8146,
+    "Cement Finisher": 0.811,
+    "Drywall Hanger": 0.9887,
+    "Electrician": 0.923,
+    "Elevator Constructor": 0.8966,
+    "Fence Erector": 0.8966,
+    "Floor Layer": 0.8966,
+    "Glazier": 0.7595,
+    "HVAC Mechanic": 0.9243,
+    "Helper": 0.8966,
+    "Insulator": 0.8966,
+    "Ironworker": 0.7661,
+    "Laborer": 0.827,
+    "Landscaper": 0.8966,
+    "Low Voltage Tech": 0.8966,
+    "Mason": 0.8152,
+    "Mason Tender": 0.8966,
+    "Millwright": 0.8966,
+    "Operator": 0.7999,
+    "Painter": 0.9785,
+    "Paving Operator": 0.8966,
+    "Pile Driver": 0.8966,
+    "Pipelayer": 0.8966,
+    "Plumber": 0.8966,
+    "Plumber Helper": 0.8966,
+    "Project Manager": 0.9636,
+    "Rodman": 0.8966,
+    "Roofer": 0.8469,
+    "Sheet Metal Worker": 0.9192,
+    "Sprinkler Fitter": 0.8966,
+    "Superintendent": 0.9815,
+    "Taper": 0.8966,
+    "Telecom Tech": 0.8966,
+    "Tile Setter": 0.8966,
+    "Truck Driver": 0.973,
+    "Welder": 0.8966
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Hawaii": {
+   "abbr": "HI",
+   "materials": 1.1368,
+   "labor": 1.3945,
+   "equipment": 1.1368,
+   "trades": {
+    "Abatement Worker": 1.3945,
+    "Apprentice": 1.3945,
+    "Carpenter": 1.408,
+    "Cement Finisher": 1.6819,
+    "Drywall Hanger": 1.779,
+    "Electrician": 1.5267,
+    "Elevator Constructor": 1.3945,
+    "Fence Erector": 1.3945,
+    "Floor Layer": 1.3945,
+    "Glazier": 1.4158,
+    "HVAC Mechanic": 1.073,
+    "Helper": 1.3945,
+    "Insulator": 1.3945,
+    "Ironworker": 1.5908,
+    "Laborer": 1.6359,
+    "Landscaper": 1.3945,
+    "Low Voltage Tech": 1.3945,
+    "Mason": 1.2755,
+    "Mason Tender": 1.3945,
+    "Millwright": 1.3945,
+    "Operator": 1.6649,
+    "Painter": 1.3811,
+    "Paving Operator": 1.3945,
+    "Pile Driver": 1.3945,
+    "Pipelayer": 1.3945,
+    "Plumber": 1.2237,
+    "Plumber Helper": 1.3945,
+    "Project Manager": 1.1212,
+    "Rodman": 1.3945,
+    "Roofer": 1.0747,
+    "Sheet Metal Worker": 1.5591,
+    "Sprinkler Fitter": 1.2237,
+    "Superintendent": 1.2842,
+    "Taper": 1.3945,
+    "Telecom Tech": 1.3945,
+    "Tile Setter": 1.3945,
+    "Truck Driver": 1.2074,
+    "Welder": 1.3945
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Operator blended (small BLS sample)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Truck Driver blended (small BLS sample)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Idaho": {
+   "abbr": "ID",
+   "materials": 0.994,
+   "labor": 0.9674,
+   "equipment": 0.994,
+   "trades": {
+    "Abatement Worker": 0.9674,
+    "Apprentice": 0.9674,
+    "Carpenter": 0.8585,
+    "Cement Finisher": 0.9894,
+    "Drywall Hanger": 0.743,
+    "Electrician": 0.997,
+    "Elevator Constructor": 0.9674,
+    "Fence Erector": 0.9674,
+    "Floor Layer": 0.9674,
+    "Glazier": 1.0485,
+    "HVAC Mechanic": 0.9219,
+    "Helper": 0.9674,
+    "Insulator": 0.9674,
+    "Ironworker": 1.159,
+    "Laborer": 0.996,
+    "Landscaper": 0.9674,
+    "Low Voltage Tech": 0.9674,
+    "Mason": 1.0064,
+    "Mason Tender": 0.9674,
+    "Millwright": 0.9674,
+    "Operator": 1.0306,
+    "Painter": 0.9086,
+    "Paving Operator": 0.9674,
+    "Pile Driver": 0.9674,
+    "Pipelayer": 0.9674,
+    "Plumber": 0.821,
+    "Plumber Helper": 0.9674,
+    "Project Manager": 0.9097,
+    "Rodman": 0.9674,
+    "Roofer": 1.0424,
+    "Sheet Metal Worker": 0.7503,
+    "Sprinkler Fitter": 0.821,
+    "Superintendent": 0.9453,
+    "Taper": 0.9674,
+    "Telecom Tech": 0.9674,
+    "Tile Setter": 0.9674,
+    "Truck Driver": 1.0025,
+    "Welder": 0.9674
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Illinois": {
+   "abbr": "IL",
+   "materials": 1.0467,
+   "labor": 1.3472,
+   "equipment": 1.0467,
+   "trades": {
+    "Abatement Worker": 1.3472,
+    "Apprentice": 1.3472,
+    "Carpenter": 1.3043,
+    "Cement Finisher": 1.371,
+    "Drywall Hanger": 1.0724,
+    "Electrician": 1.5757,
+    "Elevator Constructor": 1.3472,
+    "Fence Erector": 1.3472,
+    "Floor Layer": 1.3472,
+    "Glazier": 1.0835,
+    "HVAC Mechanic": 1.2687,
+    "Helper": 1.3472,
+    "Insulator": 1.3472,
+    "Ironworker": 1.6226,
+    "Laborer": 1.2877,
+    "Landscaper": 1.3472,
+    "Low Voltage Tech": 1.3472,
+    "Mason": 1.4483,
+    "Mason Tender": 1.3472,
+    "Millwright": 1.3472,
+    "Operator": 1.6327,
+    "Painter": 1.24,
+    "Paving Operator": 1.3472,
+    "Pile Driver": 1.3472,
+    "Pipelayer": 1.3472,
+    "Plumber": 1.5667,
+    "Plumber Helper": 1.3472,
+    "Project Manager": 1.1482,
+    "Rodman": 1.3472,
+    "Roofer": 1.4053,
+    "Sheet Metal Worker": 1.4019,
+    "Sprinkler Fitter": 1.5667,
+    "Superintendent": 1.3233,
+    "Taper": 1.3472,
+    "Telecom Tech": 1.3472,
+    "Tile Setter": 1.3472,
+    "Truck Driver": 1.0287,
+    "Welder": 1.3472
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Project Manager blended (small BLS sample)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Indiana": {
+   "abbr": "IN",
+   "materials": 0.9624,
+   "labor": 1.0506,
+   "equipment": 0.9624,
+   "trades": {
+    "Abatement Worker": 1.0506,
+    "Apprentice": 1.0506,
+    "Carpenter": 1.0381,
+    "Cement Finisher": 1.0748,
+    "Drywall Hanger": 0.8454,
+    "Electrician": 1.0839,
+    "Elevator Constructor": 1.0506,
+    "Fence Erector": 1.0506,
+    "Floor Layer": 1.0506,
+    "Glazier": 1.055,
+    "HVAC Mechanic": 0.9905,
+    "Helper": 1.0506,
+    "Insulator": 1.0506,
+    "Ironworker": 1.1173,
+    "Laborer": 1.0622,
+    "Landscaper": 1.0506,
+    "Low Voltage Tech": 1.0506,
+    "Mason": 1.1768,
+    "Mason Tender": 1.0506,
+    "Millwright": 1.0506,
+    "Operator": 1.3294,
+    "Painter": 1.0173,
+    "Paving Operator": 1.0506,
+    "Pile Driver": 1.0506,
+    "Pipelayer": 1.0506,
+    "Plumber": 1.1963,
+    "Plumber Helper": 1.0506,
+    "Project Manager": 0.9253,
+    "Rodman": 1.0506,
+    "Roofer": 1.0462,
+    "Sheet Metal Worker": 1.0364,
+    "Sprinkler Fitter": 1.1963,
+    "Superintendent": 1.0328,
+    "Taper": 1.0506,
+    "Telecom Tech": 1.0506,
+    "Tile Setter": 1.0506,
+    "Truck Driver": 1.0284,
+    "Welder": 1.0506
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Iowa": {
+   "abbr": "IA",
+   "materials": 0.9335,
+   "labor": 1.0016,
+   "equipment": 0.9335,
+   "trades": {
+    "Abatement Worker": 1.0016,
+    "Apprentice": 1.0016,
+    "Carpenter": 0.953,
+    "Cement Finisher": 1.0212,
+    "Drywall Hanger": 0.8659,
+    "Electrician": 0.9631,
+    "Elevator Constructor": 1.0016,
+    "Fence Erector": 1.0016,
+    "Floor Layer": 1.0016,
+    "Glazier": 1.0044,
+    "HVAC Mechanic": 0.9945,
+    "Helper": 1.0016,
+    "Insulator": 1.0016,
+    "Ironworker": 1.2329,
+    "Laborer": 1.0287,
+    "Landscaper": 1.0016,
+    "Low Voltage Tech": 1.0016,
+    "Mason": 1.1175,
+    "Mason Tender": 1.0016,
+    "Millwright": 1.0016,
+    "Operator": 1.008,
+    "Painter": 1.0063,
+    "Paving Operator": 1.0016,
+    "Pile Driver": 1.0016,
+    "Pipelayer": 1.0016,
+    "Plumber": 1.0016,
+    "Plumber Helper": 1.0016,
+    "Project Manager": 0.8634,
+    "Rodman": 1.0016,
+    "Roofer": 0.8777,
+    "Sheet Metal Worker": 1.0754,
+    "Sprinkler Fitter": 1.0016,
+    "Superintendent": 0.9826,
+    "Taper": 1.0016,
+    "Telecom Tech": 1.0016,
+    "Tile Setter": 1.0016,
+    "Truck Driver": 0.9904,
+    "Welder": 1.0016
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Kansas": {
+   "abbr": "KS",
+   "materials": 0.9364,
+   "labor": 0.9523,
+   "equipment": 0.9364,
+   "trades": {
+    "Abatement Worker": 0.9523,
+    "Apprentice": 0.9523,
+    "Carpenter": 0.9406,
+    "Cement Finisher": 0.9143,
+    "Drywall Hanger": 0.8147,
+    "Electrician": 1.0421,
+    "Elevator Constructor": 0.9523,
+    "Fence Erector": 0.9523,
+    "Floor Layer": 0.9523,
+    "Glazier": 0.8251,
+    "HVAC Mechanic": 0.9911,
+    "Helper": 0.9523,
+    "Insulator": 0.9523,
+    "Ironworker": 0.9327,
+    "Laborer": 0.9515,
+    "Landscaper": 0.9523,
+    "Low Voltage Tech": 0.9523,
+    "Mason": 0.9531,
+    "Mason Tender": 0.9523,
+    "Millwright": 0.9523,
+    "Operator": 0.8624,
+    "Painter": 0.9213,
+    "Paving Operator": 0.9523,
+    "Pile Driver": 0.9523,
+    "Pipelayer": 0.9523,
+    "Plumber": 1.0225,
+    "Plumber Helper": 0.9523,
+    "Project Manager": 1.0507,
+    "Rodman": 0.9523,
+    "Roofer": 0.8514,
+    "Sheet Metal Worker": 1.0141,
+    "Sprinkler Fitter": 1.0225,
+    "Superintendent": 0.9607,
+    "Taper": 0.9523,
+    "Telecom Tech": 0.9523,
+    "Tile Setter": 0.9523,
+    "Truck Driver": 1.005,
+    "Welder": 0.9523
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Drywall Hanger blended (small BLS sample)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Kentucky": {
+   "abbr": "KY",
+   "materials": 0.9602,
+   "labor": 0.9609,
+   "equipment": 0.9602,
+   "trades": {
+    "Abatement Worker": 0.9609,
+    "Apprentice": 0.9609,
+    "Carpenter": 0.8698,
+    "Cement Finisher": 0.8807,
+    "Drywall Hanger": 0.8203,
+    "Electrician": 0.945,
+    "Elevator Constructor": 0.9609,
+    "Fence Erector": 0.9609,
+    "Floor Layer": 0.9609,
+    "Glazier": 0.8604,
+    "HVAC Mechanic": 0.9608,
+    "Helper": 0.9609,
+    "Insulator": 0.9609,
+    "Ironworker": 1.0205,
+    "Laborer": 0.97,
+    "Landscaper": 0.9609,
+    "Low Voltage Tech": 0.9609,
+    "Mason": 0.9628,
+    "Mason Tender": 0.9609,
+    "Millwright": 0.9609,
+    "Operator": 0.9653,
+    "Painter": 0.9739,
+    "Paving Operator": 0.9609,
+    "Pile Driver": 0.9609,
+    "Pipelayer": 0.9609,
+    "Plumber": 1.0055,
+    "Plumber Helper": 0.9609,
+    "Project Manager": 0.8437,
+    "Rodman": 0.9609,
+    "Roofer": 0.8469,
+    "Sheet Metal Worker": 0.9818,
+    "Sprinkler Fitter": 1.0055,
+    "Superintendent": 0.9196,
+    "Taper": 0.9609,
+    "Telecom Tech": 0.9609,
+    "Tile Setter": 0.9609,
+    "Truck Driver": 0.961,
+    "Welder": 0.9609
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Louisiana": {
+   "abbr": "LA",
+   "materials": 0.9233,
+   "labor": 0.9021,
+   "equipment": 0.9233,
+   "trades": {
+    "Abatement Worker": 0.9021,
+    "Apprentice": 0.9021,
+    "Carpenter": 0.8242,
+    "Cement Finisher": 0.8625,
+    "Drywall Hanger": 0.8048,
+    "Electrician": 0.974,
+    "Elevator Constructor": 0.9021,
+    "Fence Erector": 0.9021,
+    "Floor Layer": 0.9021,
+    "Glazier": 0.8262,
+    "HVAC Mechanic": 0.9615,
+    "Helper": 0.9021,
+    "Insulator": 0.9021,
+    "Ironworker": 1.0964,
+    "Laborer": 0.8111,
+    "Landscaper": 0.9021,
+    "Low Voltage Tech": 0.9021,
+    "Mason": 0.9247,
+    "Mason Tender": 0.9021,
+    "Millwright": 0.9021,
+    "Operator": 0.8638,
+    "Painter": 0.9394,
+    "Paving Operator": 0.9021,
+    "Pile Driver": 0.9021,
+    "Pipelayer": 0.9021,
+    "Plumber": 0.9984,
+    "Plumber Helper": 0.9021,
+    "Project Manager": 0.9568,
+    "Rodman": 0.9021,
+    "Roofer": 0.8795,
+    "Sheet Metal Worker": 0.8142,
+    "Sprinkler Fitter": 0.9984,
+    "Superintendent": 0.943,
+    "Taper": 0.9021,
+    "Telecom Tech": 0.9021,
+    "Tile Setter": 0.9021,
+    "Truck Driver": 0.8411,
+    "Welder": 0.9021
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Maine": {
+   "abbr": "ME",
+   "materials": 0.9886,
+   "labor": 0.9844,
+   "equipment": 0.9886,
+   "trades": {
+    "Abatement Worker": 0.9844,
+    "Apprentice": 0.9844,
+    "Carpenter": 1.0261,
+    "Cement Finisher": 0.9767,
+    "Drywall Hanger": 1.0198,
+    "Electrician": 1.1929,
+    "Elevator Constructor": 0.9844,
+    "Fence Erector": 0.9844,
+    "Floor Layer": 0.9844,
+    "Glazier": 0.8371,
+    "HVAC Mechanic": 1.0355,
+    "Helper": 0.9844,
+    "Insulator": 0.9844,
+    "Ironworker": 0.9838,
+    "Laborer": 0.985,
+    "Landscaper": 0.9844,
+    "Low Voltage Tech": 0.9844,
+    "Mason": 0.836,
+    "Mason Tender": 0.9844,
+    "Millwright": 0.9844,
+    "Operator": 0.9378,
+    "Painter": 1.2,
+    "Paving Operator": 0.9844,
+    "Pile Driver": 0.9844,
+    "Pipelayer": 0.9844,
+    "Plumber": 1.0033,
+    "Plumber Helper": 0.9844,
+    "Project Manager": 0.9573,
+    "Rodman": 0.9844,
+    "Roofer": 0.9043,
+    "Sheet Metal Worker": 1.0054,
+    "Sprinkler Fitter": 1.0033,
+    "Superintendent": 0.9672,
+    "Taper": 0.9844,
+    "Telecom Tech": 0.9844,
+    "Tile Setter": 0.9844,
+    "Truck Driver": 0.973,
+    "Welder": 0.9844
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason blended (small BLS sample)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Maryland": {
+   "abbr": "MD",
+   "materials": 1.0262,
+   "labor": 1.0251,
+   "equipment": 1.0262,
+   "trades": {
+    "Abatement Worker": 1.0251,
+    "Apprentice": 1.0251,
+    "Carpenter": 1.0395,
+    "Cement Finisher": 0.9113,
+    "Drywall Hanger": 0.928,
+    "Electrician": 1.1629,
+    "Elevator Constructor": 1.0251,
+    "Fence Erector": 1.0251,
+    "Floor Layer": 1.0251,
+    "Glazier": 1.0492,
+    "HVAC Mechanic": 1.148,
+    "Helper": 1.0251,
+    "Insulator": 1.0251,
+    "Ironworker": 1.1428,
+    "Laborer": 0.9965,
+    "Landscaper": 1.0251,
+    "Low Voltage Tech": 1.0251,
+    "Mason": 0.9501,
+    "Mason Tender": 1.0251,
+    "Millwright": 1.0251,
+    "Operator": 1.0261,
+    "Painter": 0.9945,
+    "Paving Operator": 1.0251,
+    "Pile Driver": 1.0251,
+    "Pipelayer": 1.0251,
+    "Plumber": 1.0251,
+    "Plumber Helper": 1.0251,
+    "Project Manager": 1.1161,
+    "Rodman": 1.0251,
+    "Roofer": 1.0841,
+    "Sheet Metal Worker": 1.0125,
+    "Sprinkler Fitter": 1.0251,
+    "Superintendent": 0.9857,
+    "Taper": 1.0251,
+    "Telecom Tech": 1.0251,
+    "Tile Setter": 1.0251,
+    "Truck Driver": 1.0124,
+    "Welder": 1.0251
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Massachusetts": {
+   "abbr": "MA",
+   "materials": 1.0168,
+   "labor": 1.2751,
+   "equipment": 1.0168,
+   "trades": {
+    "Abatement Worker": 1.2751,
+    "Apprentice": 1.2751,
+    "Carpenter": 1.2418,
+    "Cement Finisher": 1.1197,
+    "Drywall Hanger": 1.1797,
+    "Electrician": 1.2567,
+    "Elevator Constructor": 1.2751,
+    "Fence Erector": 1.2751,
+    "Floor Layer": 1.2751,
+    "Glazier": 1.5207,
+    "HVAC Mechanic": 1.267,
+    "Helper": 1.2751,
+    "Insulator": 1.2751,
+    "Ironworker": 1.6001,
+    "Laborer": 1.3451,
+    "Landscaper": 1.2751,
+    "Low Voltage Tech": 1.2751,
+    "Mason": 1.5283,
+    "Mason Tender": 1.2751,
+    "Millwright": 1.2751,
+    "Operator": 1.2832,
+    "Painter": 1.1642,
+    "Paving Operator": 1.2751,
+    "Pile Driver": 1.2751,
+    "Pipelayer": 1.2751,
+    "Plumber": 1.4718,
+    "Plumber Helper": 1.2751,
+    "Project Manager": 1.261,
+    "Rodman": 1.2751,
+    "Roofer": 1.3126,
+    "Sheet Metal Worker": 1.3285,
+    "Sprinkler Fitter": 1.4718,
+    "Superintendent": 1.2244,
+    "Taper": 1.2751,
+    "Telecom Tech": 1.2751,
+    "Tile Setter": 1.2751,
+    "Truck Driver": 1.0748,
+    "Welder": 1.2751
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Glazier blended (small BLS sample)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Ironworker blended (small BLS sample)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Michigan": {
+   "abbr": "MI",
+   "materials": 0.9637,
+   "labor": 1.0237,
+   "equipment": 0.9637,
+   "trades": {
+    "Abatement Worker": 1.0237,
+    "Apprentice": 1.0237,
+    "Carpenter": 1.0185,
+    "Cement Finisher": 1.05,
+    "Drywall Hanger": 0.9919,
+    "Electrician": 1.207,
+    "Elevator Constructor": 1.0237,
+    "Fence Erector": 1.0237,
+    "Floor Layer": 1.0237,
+    "Glazier": 0.9246,
+    "HVAC Mechanic": 0.9976,
+    "Helper": 1.0237,
+    "Insulator": 1.0237,
+    "Ironworker": 1.001,
+    "Laborer": 1.0521,
+    "Landscaper": 1.0237,
+    "Low Voltage Tech": 1.0237,
+    "Mason": 1.0221,
+    "Mason Tender": 1.0237,
+    "Millwright": 1.0237,
+    "Operator": 1.0473,
+    "Painter": 1.0253,
+    "Paving Operator": 1.0237,
+    "Pile Driver": 1.0237,
+    "Pipelayer": 1.0237,
+    "Plumber": 1.2573,
+    "Plumber Helper": 1.0237,
+    "Project Manager": 0.8978,
+    "Rodman": 1.0237,
+    "Roofer": 1.0739,
+    "Sheet Metal Worker": 1.0438,
+    "Sprinkler Fitter": 1.2573,
+    "Superintendent": 0.9784,
+    "Taper": 1.0237,
+    "Telecom Tech": 1.0237,
+    "Tile Setter": 1.0237,
+    "Truck Driver": 0.9752,
+    "Welder": 1.0237
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Minnesota": {
+   "abbr": "MN",
+   "materials": 1.0362,
+   "labor": 1.2292,
+   "equipment": 1.0362,
+   "trades": {
+    "Abatement Worker": 1.2292,
+    "Apprentice": 1.2292,
+    "Carpenter": 1.0721,
+    "Cement Finisher": 1.1722,
+    "Drywall Hanger": 1.0399,
+    "Electrician": 1.237,
+    "Elevator Constructor": 1.2292,
+    "Fence Erector": 1.2292,
+    "Floor Layer": 1.2292,
+    "Glazier": 1.1585,
+    "HVAC Mechanic": 1.2516,
+    "Helper": 1.2292,
+    "Insulator": 1.2292,
+    "Ironworker": 1.5186,
+    "Laborer": 1.2785,
+    "Landscaper": 1.2292,
+    "Low Voltage Tech": 1.2292,
+    "Mason": 1.5326,
+    "Mason Tender": 1.2292,
+    "Millwright": 1.2292,
+    "Operator": 1.3218,
+    "Painter": 1.1596,
+    "Paving Operator": 1.2292,
+    "Pile Driver": 1.2292,
+    "Pipelayer": 1.2292,
+    "Plumber": 1.4799,
+    "Plumber Helper": 1.2292,
+    "Project Manager": 1.0733,
+    "Rodman": 1.2292,
+    "Roofer": 1.3437,
+    "Sheet Metal Worker": 1.1807,
+    "Sprinkler Fitter": 1.4799,
+    "Superintendent": 1.2215,
+    "Taper": 1.2292,
+    "Telecom Tech": 1.2292,
+    "Tile Setter": 1.2292,
+    "Truck Driver": 1.0571,
+    "Welder": 1.2292
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Mississippi": {
+   "abbr": "MS",
+   "materials": 0.9595,
+   "labor": 0.8054,
+   "equipment": 0.9595,
+   "trades": {
+    "Abatement Worker": 0.8054,
+    "Apprentice": 0.8054,
+    "Carpenter": 0.8032,
+    "Cement Finisher": 0.7713,
+    "Drywall Hanger": 0.6333,
+    "Electrician": 0.9631,
+    "Elevator Constructor": 0.8054,
+    "Fence Erector": 0.8054,
+    "Floor Layer": 0.8054,
+    "Glazier": 0.644,
+    "HVAC Mechanic": 0.7982,
+    "Helper": 0.8054,
+    "Insulator": 0.8054,
+    "Ironworker": 0.8075,
+    "Laborer": 0.8001,
+    "Landscaper": 0.8054,
+    "Low Voltage Tech": 0.8054,
+    "Mason": 0.7857,
+    "Mason Tender": 0.8054,
+    "Millwright": 0.8054,
+    "Operator": 0.7919,
+    "Painter": 0.9069,
+    "Paving Operator": 0.8054,
+    "Pile Driver": 0.8054,
+    "Pipelayer": 0.8054,
+    "Plumber": 0.8696,
+    "Plumber Helper": 0.8054,
+    "Project Manager": 0.8656,
+    "Rodman": 0.8054,
+    "Roofer": 0.8109,
+    "Sheet Metal Worker": 0.8011,
+    "Sprinkler Fitter": 0.8696,
+    "Superintendent": 0.8373,
+    "Taper": 0.8054,
+    "Telecom Tech": 0.8054,
+    "Tile Setter": 0.8054,
+    "Truck Driver": 0.884,
+    "Welder": 0.8054
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Missouri": {
+   "abbr": "MO",
+   "materials": 0.9678,
+   "labor": 1.0411,
+   "equipment": 0.9678,
+   "trades": {
+    "Abatement Worker": 1.0411,
+    "Apprentice": 1.0411,
+    "Carpenter": 1.0045,
+    "Cement Finisher": 1.0766,
+    "Drywall Hanger": 1.0621,
+    "Electrician": 1.0352,
+    "Elevator Constructor": 1.0411,
+    "Fence Erector": 1.0411,
+    "Floor Layer": 1.0411,
+    "Glazier": 0.9012,
+    "HVAC Mechanic": 0.9826,
+    "Helper": 1.0411,
+    "Insulator": 1.0411,
+    "Ironworker": 1.2333,
+    "Laborer": 1.2039,
+    "Landscaper": 1.0411,
+    "Low Voltage Tech": 1.0411,
+    "Mason": 1.165,
+    "Mason Tender": 1.0411,
+    "Millwright": 1.0411,
+    "Operator": 1.0111,
+    "Painter": 1.1642,
+    "Paving Operator": 1.0411,
+    "Pile Driver": 1.0411,
+    "Pipelayer": 1.0411,
+    "Plumber": 1.047,
+    "Plumber Helper": 1.0411,
+    "Project Manager": 0.9761,
+    "Rodman": 1.0411,
+    "Roofer": 0.8762,
+    "Sheet Metal Worker": 1.0286,
+    "Sprinkler Fitter": 1.047,
+    "Superintendent": 1.0953,
+    "Taper": 1.0411,
+    "Telecom Tech": 1.0411,
+    "Tile Setter": 1.0411,
+    "Truck Driver": 0.9305,
+    "Welder": 1.0411
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Montana": {
+   "abbr": "MT",
+   "materials": 0.9859,
+   "labor": 1.0248,
+   "equipment": 0.9859,
+   "trades": {
+    "Abatement Worker": 1.0248,
+    "Apprentice": 1.0248,
+    "Carpenter": 0.9712,
+    "Cement Finisher": 1.081,
+    "Drywall Hanger": 1.0208,
+    "Electrician": 1.2146,
+    "Elevator Constructor": 1.0248,
+    "Fence Erector": 1.0248,
+    "Floor Layer": 1.0248,
+    "Glazier": 0.8648,
+    "HVAC Mechanic": 0.9976,
+    "Helper": 1.0248,
+    "Insulator": 1.0248,
+    "Ironworker": 1.0736,
+    "Laborer": 1.0574,
+    "Landscaper": 1.0248,
+    "Low Voltage Tech": 1.0248,
+    "Mason": 0.9019,
+    "Mason Tender": 1.0248,
+    "Millwright": 1.0248,
+    "Operator": 1.0288,
+    "Painter": 1.1802,
+    "Paving Operator": 1.0248,
+    "Pile Driver": 1.0248,
+    "Pipelayer": 1.0248,
+    "Plumber": 1.2533,
+    "Plumber Helper": 1.0248,
+    "Project Manager": 0.9086,
+    "Rodman": 1.0248,
+    "Roofer": 1.0649,
+    "Sheet Metal Worker": 0.9939,
+    "Sprinkler Fitter": 1.2533,
+    "Superintendent": 0.9625,
+    "Taper": 1.0248,
+    "Telecom Tech": 1.0248,
+    "Tile Setter": 1.0248,
+    "Truck Driver": 1.0039,
+    "Welder": 1.0248
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Nebraska": {
+   "abbr": "NE",
+   "materials": 0.9404,
+   "labor": 0.9564,
+   "equipment": 0.9404,
+   "trades": {
+    "Abatement Worker": 0.9564,
+    "Apprentice": 0.9564,
+    "Carpenter": 0.8307,
+    "Cement Finisher": 0.8683,
+    "Drywall Hanger": 0.8253,
+    "Electrician": 0.9625,
+    "Elevator Constructor": 0.9564,
+    "Fence Erector": 0.9564,
+    "Floor Layer": 0.9564,
+    "Glazier": 0.8794,
+    "HVAC Mechanic": 0.9809,
+    "Helper": 0.9564,
+    "Insulator": 0.9564,
+    "Ironworker": 1.0431,
+    "Laborer": 1.0026,
+    "Landscaper": 0.9564,
+    "Low Voltage Tech": 0.9564,
+    "Mason": 0.9849,
+    "Mason Tender": 0.9564,
+    "Millwright": 0.9564,
+    "Operator": 0.975,
+    "Painter": 0.9571,
+    "Paving Operator": 0.9564,
+    "Pile Driver": 0.9564,
+    "Pipelayer": 0.9564,
+    "Plumber": 0.9557,
+    "Plumber Helper": 0.9564,
+    "Project Manager": 0.8768,
+    "Rodman": 0.9564,
+    "Roofer": 0.8383,
+    "Sheet Metal Worker": 1.0427,
+    "Sprinkler Fitter": 0.9557,
+    "Superintendent": 0.9456,
+    "Taper": 0.9564,
+    "Telecom Tech": 0.9564,
+    "Tile Setter": 0.9564,
+    "Truck Driver": 0.9957,
+    "Welder": 0.9564
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Nevada": {
+   "abbr": "NV",
+   "materials": 0.982,
+   "labor": 0.999,
+   "equipment": 0.982,
+   "trades": {
+    "Abatement Worker": 0.999,
+    "Apprentice": 0.999,
+    "Carpenter": 1.0299,
+    "Cement Finisher": 1.0741,
+    "Drywall Hanger": 0.887,
+    "Electrician": 1.1643,
+    "Elevator Constructor": 0.999,
+    "Fence Erector": 0.999,
+    "Floor Layer": 0.999,
+    "Glazier": 0.8673,
+    "HVAC Mechanic": 0.9918,
+    "Helper": 0.999,
+    "Insulator": 0.999,
+    "Ironworker": 0.9957,
+    "Laborer": 1.0393,
+    "Landscaper": 0.999,
+    "Low Voltage Tech": 0.999,
+    "Mason": 0.9766,
+    "Mason Tender": 0.999,
+    "Millwright": 0.999,
+    "Operator": 1.1928,
+    "Painter": 1.1415,
+    "Paving Operator": 0.999,
+    "Pile Driver": 0.999,
+    "Pipelayer": 0.999,
+    "Plumber": 0.9658,
+    "Plumber Helper": 0.999,
+    "Project Manager": 1.0024,
+    "Rodman": 0.999,
+    "Roofer": 0.9216,
+    "Sheet Metal Worker": 0.7563,
+    "Sprinkler Fitter": 0.9658,
+    "Superintendent": 1.026,
+    "Taper": 0.999,
+    "Telecom Tech": 0.999,
+    "Tile Setter": 0.999,
+    "Truck Driver": 1.0624,
+    "Welder": 0.999
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "New Hampshire": {
+   "abbr": "NH",
+   "materials": 1.0067,
+   "labor": 1.0351,
+   "equipment": 1.0067,
+   "trades": {
+    "Abatement Worker": 1.0351,
+    "Apprentice": 1.0351,
+    "Carpenter": 1.0103,
+    "Cement Finisher": 0.9507,
+    "Drywall Hanger": 1.0515,
+    "Electrician": 0.9944,
+    "Elevator Constructor": 1.0351,
+    "Fence Erector": 1.0351,
+    "Floor Layer": 1.0351,
+    "Glazier": 1.031,
+    "HVAC Mechanic": 1.2107,
+    "Helper": 1.0351,
+    "Insulator": 1.0351,
+    "Ironworker": 0.9546,
+    "Laborer": 1.0605,
+    "Landscaper": 1.0351,
+    "Low Voltage Tech": 1.0351,
+    "Mason": 1.0767,
+    "Mason Tender": 1.0351,
+    "Millwright": 1.0351,
+    "Operator": 1.0393,
+    "Painter": 1.0055,
+    "Paving Operator": 1.0351,
+    "Pile Driver": 1.0351,
+    "Pipelayer": 1.0351,
+    "Plumber": 1.0473,
+    "Plumber Helper": 1.0351,
+    "Project Manager": 1.1243,
+    "Rodman": 1.0351,
+    "Roofer": 1.0792,
+    "Sheet Metal Worker": 0.9677,
+    "Sprinkler Fitter": 1.0473,
+    "Superintendent": 1.0164,
+    "Taper": 1.0351,
+    "Telecom Tech": 1.0351,
+    "Tile Setter": 1.0351,
+    "Truck Driver": 1.028,
+    "Welder": 1.0351
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "New Jersey": {
+   "abbr": "NJ",
+   "materials": 1.0846,
+   "labor": 1.233,
+   "equipment": 1.0846,
+   "trades": {
+    "Abatement Worker": 1.233,
+    "Apprentice": 1.233,
+    "Carpenter": 1.0567,
+    "Cement Finisher": 1.077,
+    "Drywall Hanger": 1.2739,
+    "Electrician": 1.2225,
+    "Elevator Constructor": 1.233,
+    "Fence Erector": 1.233,
+    "Floor Layer": 1.233,
+    "Glazier": 1.242,
+    "HVAC Mechanic": 1.2203,
+    "Helper": 1.233,
+    "Insulator": 1.233,
+    "Ironworker": 1.5183,
+    "Laborer": 1.3592,
+    "Landscaper": 1.233,
+    "Low Voltage Tech": 1.233,
+    "Mason": 1.2397,
+    "Mason Tender": 1.233,
+    "Millwright": 1.233,
+    "Operator": 1.4979,
+    "Painter": 1.1996,
+    "Paving Operator": 1.233,
+    "Pile Driver": 1.233,
+    "Pipelayer": 1.233,
+    "Plumber": 1.2263,
+    "Plumber Helper": 1.233,
+    "Project Manager": 1.2022,
+    "Rodman": 1.233,
+    "Roofer": 1.382,
+    "Sheet Metal Worker": 1.5025,
+    "Sprinkler Fitter": 1.2263,
+    "Superintendent": 1.3204,
+    "Taper": 1.233,
+    "Telecom Tech": 1.233,
+    "Tile Setter": 1.233,
+    "Truck Driver": 1.0841,
+    "Welder": 1.233
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Ironworker blended (small BLS sample)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "New Mexico": {
+   "abbr": "NM",
+   "materials": 0.9749,
+   "labor": 0.9092,
+   "equipment": 0.9749,
+   "trades": {
+    "Abatement Worker": 0.9092,
+    "Apprentice": 0.9092,
+    "Carpenter": 0.9859,
+    "Cement Finisher": 0.8636,
+    "Drywall Hanger": 0.9146,
+    "Electrician": 0.924,
+    "Elevator Constructor": 0.9092,
+    "Fence Erector": 0.9092,
+    "Floor Layer": 0.9092,
+    "Glazier": 0.8225,
+    "HVAC Mechanic": 0.8241,
+    "Helper": 0.9092,
+    "Insulator": 0.9092,
+    "Ironworker": 0.9092,
+    "Laborer": 0.8147,
+    "Landscaper": 0.9092,
+    "Low Voltage Tech": 0.9092,
+    "Mason": 0.7241,
+    "Mason Tender": 0.9092,
+    "Millwright": 0.9092,
+    "Operator": 0.8687,
+    "Painter": 0.936,
+    "Paving Operator": 0.9092,
+    "Pile Driver": 0.9092,
+    "Pipelayer": 0.9092,
+    "Plumber": 0.9632,
+    "Plumber Helper": 0.9092,
+    "Project Manager": 0.9092,
+    "Rodman": 0.9092,
+    "Roofer": 0.8173,
+    "Sheet Metal Worker": 0.9179,
+    "Sprinkler Fitter": 0.9632,
+    "Superintendent": 0.9401,
+    "Taper": 0.9092,
+    "Telecom Tech": 0.9092,
+    "Tile Setter": 0.9092,
+    "Truck Driver": 0.8613,
+    "Welder": 0.9092
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Ironworker estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "New York": {
+   "abbr": "NY",
+   "materials": 1.0814,
+   "labor": 1.2017,
+   "equipment": 1.0814,
+   "trades": {
+    "Abatement Worker": 1.2017,
+    "Apprentice": 1.2017,
+    "Carpenter": 1.194,
+    "Cement Finisher": 1.1233,
+    "Drywall Hanger": 1.0399,
+    "Electrician": 1.2462,
+    "Elevator Constructor": 1.2017,
+    "Fence Erector": 1.2017,
+    "Floor Layer": 1.2017,
+    "Glazier": 1.082,
+    "HVAC Mechanic": 1.2199,
+    "Helper": 1.2017,
+    "Insulator": 1.2017,
+    "Ironworker": 1.4751,
+    "Laborer": 1.1867,
+    "Landscaper": 1.2017,
+    "Low Voltage Tech": 1.2017,
+    "Mason": 1.3586,
+    "Mason Tender": 1.2017,
+    "Millwright": 1.2017,
+    "Operator": 1.353,
+    "Painter": 1.2059,
+    "Paving Operator": 1.2017,
+    "Pile Driver": 1.2017,
+    "Pipelayer": 1.2017,
+    "Plumber": 1.2149,
+    "Plumber Helper": 1.2017,
+    "Project Manager": 1.3511,
+    "Rodman": 1.2017,
+    "Roofer": 1.191,
+    "Sheet Metal Worker": 1.1935,
+    "Sprinkler Fitter": 1.2149,
+    "Superintendent": 1.1976,
+    "Taper": 1.2017,
+    "Telecom Tech": 1.2017,
+    "Tile Setter": 1.2017,
+    "Truck Driver": 1.0582,
+    "Welder": 1.2017
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "North Carolina": {
+   "abbr": "NC",
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484,
+   "trades": {
+    "Abatement Worker": 0.8814,
+    "Apprentice": 0.8814,
+    "Carpenter": 0.8108,
+    "Cement Finisher": 0.8205,
+    "Drywall Hanger": 0.7649,
+    "Electrician": 0.8989,
+    "Elevator Constructor": 0.8814,
+    "Fence Erector": 0.8814,
+    "Floor Layer": 0.8814,
+    "Glazier": 0.809,
+    "HVAC Mechanic": 0.9386,
+    "Helper": 0.8814,
+    "Insulator": 0.8814,
+    "Ironworker": 0.7763,
+    "Laborer": 0.9488,
+    "Landscaper": 0.8814,
+    "Low Voltage Tech": 0.8814,
+    "Mason": 0.8038,
+    "Mason Tender": 0.8814,
+    "Millwright": 0.8814,
+    "Operator": 0.8238,
+    "Painter": 0.8931,
+    "Paving Operator": 0.8814,
+    "Pile Driver": 0.8814,
+    "Pipelayer": 0.8814,
+    "Plumber": 0.8947,
+    "Plumber Helper": 0.8814,
+    "Project Manager": 0.9275,
+    "Rodman": 0.8814,
+    "Roofer": 0.8841,
+    "Sheet Metal Worker": 0.8209,
+    "Sprinkler Fitter": 0.8947,
+    "Superintendent": 0.942,
+    "Taper": 0.8814,
+    "Telecom Tech": 0.8814,
+    "Tile Setter": 0.8814,
+    "Truck Driver": 0.8787,
+    "Welder": 0.8814
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "North Dakota": {
+   "abbr": "ND",
+   "materials": 0.9515,
+   "labor": 1.0394,
+   "equipment": 0.9515,
+   "trades": {
+    "Abatement Worker": 1.0394,
+    "Apprentice": 1.0394,
+    "Carpenter": 0.9557,
+    "Cement Finisher": 1.012,
+    "Drywall Hanger": 0.9025,
+    "Electrician": 1.0398,
+    "Elevator Constructor": 1.0394,
+    "Fence Erector": 1.0394,
+    "Floor Layer": 1.0394,
+    "Glazier": 1.0827,
+    "HVAC Mechanic": 1.2209,
+    "Helper": 1.0394,
+    "Insulator": 1.0394,
+    "Ironworker": 1.3082,
+    "Laborer": 1.041,
+    "Landscaper": 1.0394,
+    "Low Voltage Tech": 1.0394,
+    "Mason": 1.2866,
+    "Mason Tender": 1.0394,
+    "Millwright": 1.0394,
+    "Operator": 1.0382,
+    "Painter": 1.1107,
+    "Paving Operator": 1.0394,
+    "Pile Driver": 1.0394,
+    "Pipelayer": 1.0394,
+    "Plumber": 0.9964,
+    "Plumber Helper": 1.0394,
+    "Project Manager": 0.8877,
+    "Rodman": 1.0394,
+    "Roofer": 1.0777,
+    "Sheet Metal Worker": 1.0549,
+    "Sprinkler Fitter": 0.9964,
+    "Superintendent": 1.0182,
+    "Taper": 1.0394,
+    "Telecom Tech": 1.0394,
+    "Tile Setter": 1.0394,
+    "Truck Driver": 1.039,
+    "Welder": 1.0394
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Drywall Hanger blended (small BLS sample)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Ohio": {
+   "abbr": "OH",
+   "materials": 0.9511,
+   "labor": 1.0245,
+   "equipment": 0.9511,
+   "trades": {
+    "Abatement Worker": 1.0245,
+    "Apprentice": 1.0245,
+    "Carpenter": 1.0041,
+    "Cement Finisher": 1.1047,
+    "Drywall Hanger": 1.0424,
+    "Electrician": 1.024,
+    "Elevator Constructor": 1.0245,
+    "Fence Erector": 1.0245,
+    "Floor Layer": 1.0245,
+    "Glazier": 1.0547,
+    "HVAC Mechanic": 1.0249,
+    "Helper": 1.0245,
+    "Insulator": 1.0245,
+    "Ironworker": 1.1902,
+    "Laborer": 1.1898,
+    "Landscaper": 1.0245,
+    "Low Voltage Tech": 1.0245,
+    "Mason": 1.1419,
+    "Mason Tender": 1.0245,
+    "Millwright": 1.0245,
+    "Operator": 1.0848,
+    "Painter": 1.0008,
+    "Paving Operator": 1.0245,
+    "Pile Driver": 1.0245,
+    "Pipelayer": 1.0245,
+    "Plumber": 0.9928,
+    "Plumber Helper": 1.0245,
+    "Project Manager": 0.8869,
+    "Rodman": 1.0245,
+    "Roofer": 0.8908,
+    "Sheet Metal Worker": 1.2104,
+    "Sprinkler Fitter": 0.9928,
+    "Superintendent": 0.9958,
+    "Taper": 1.0245,
+    "Telecom Tech": 1.0245,
+    "Tile Setter": 1.0245,
+    "Truck Driver": 1.0199,
+    "Welder": 1.0245
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Oklahoma": {
+   "abbr": "OK",
+   "materials": 0.9181,
+   "labor": 0.8553,
+   "equipment": 0.9181,
+   "trades": {
+    "Abatement Worker": 0.8553,
+    "Apprentice": 0.8553,
+    "Carpenter": 0.7744,
+    "Cement Finisher": 0.8026,
+    "Drywall Hanger": 0.7819,
+    "Electrician": 0.9654,
+    "Elevator Constructor": 0.8553,
+    "Fence Erector": 0.8553,
+    "Floor Layer": 0.8553,
+    "Glazier": 0.7952,
+    "HVAC Mechanic": 0.9434,
+    "Helper": 0.8553,
+    "Insulator": 0.8553,
+    "Ironworker": 0.7594,
+    "Laborer": 0.835,
+    "Landscaper": 0.8553,
+    "Low Voltage Tech": 0.8553,
+    "Mason": 0.8149,
+    "Mason Tender": 0.8553,
+    "Millwright": 0.8553,
+    "Operator": 0.8013,
+    "Painter": 0.9091,
+    "Paving Operator": 0.8553,
+    "Pile Driver": 0.8553,
+    "Pipelayer": 0.8553,
+    "Plumber": 0.9087,
+    "Plumber Helper": 0.8553,
+    "Project Manager": 0.8757,
+    "Rodman": 0.8553,
+    "Roofer": 0.788,
+    "Sheet Metal Worker": 1.0623,
+    "Sprinkler Fitter": 0.9087,
+    "Superintendent": 0.9138,
+    "Taper": 0.8553,
+    "Telecom Tech": 0.8553,
+    "Tile Setter": 0.8553,
+    "Truck Driver": 0.928,
+    "Welder": 0.8553
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Oregon": {
+   "abbr": "OR",
+   "materials": 1.0597,
+   "labor": 1.2143,
+   "equipment": 1.0597,
+   "trades": {
+    "Abatement Worker": 1.2143,
+    "Apprentice": 1.2143,
+    "Carpenter": 1.0381,
+    "Cement Finisher": 1.2021,
+    "Drywall Hanger": 1.2478,
+    "Electrician": 1.4088,
+    "Elevator Constructor": 1.2143,
+    "Fence Erector": 1.2143,
+    "Floor Layer": 1.2143,
+    "Glazier": 1.242,
+    "HVAC Mechanic": 1.0317,
+    "Helper": 1.2143,
+    "Insulator": 1.2143,
+    "Ironworker": 1.5302,
+    "Laborer": 1.079,
+    "Landscaper": 1.2143,
+    "Low Voltage Tech": 1.2143,
+    "Mason": 1.2789,
+    "Mason Tender": 1.2143,
+    "Millwright": 1.2143,
+    "Operator": 1.2265,
+    "Painter": 0.9899,
+    "Paving Operator": 1.2143,
+    "Pile Driver": 1.2143,
+    "Pipelayer": 1.2143,
+    "Plumber": 1.5214,
+    "Plumber Helper": 1.2143,
+    "Project Manager": 1.1429,
+    "Rodman": 1.2143,
+    "Roofer": 1.0638,
+    "Sheet Metal Worker": 1.1935,
+    "Sprinkler Fitter": 1.5214,
+    "Superintendent": 1.2897,
+    "Taper": 1.2143,
+    "Telecom Tech": 1.2143,
+    "Tile Setter": 1.2143,
+    "Truck Driver": 1.0571,
+    "Welder": 1.2143
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Electrician blended (small BLS sample)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Pennsylvania": {
+   "abbr": "PA",
+   "materials": 1.0066,
+   "labor": 1.034,
+   "equipment": 1.0066,
+   "trades": {
+    "Abatement Worker": 1.034,
+    "Apprentice": 1.034,
+    "Carpenter": 0.9801,
+    "Cement Finisher": 1.0806,
+    "Drywall Hanger": 1.0378,
+    "Electrician": 1.0698,
+    "Elevator Constructor": 1.034,
+    "Fence Erector": 1.034,
+    "Floor Layer": 1.034,
+    "Glazier": 1.0302,
+    "HVAC Mechanic": 1.0228,
+    "Helper": 1.034,
+    "Insulator": 1.034,
+    "Ironworker": 1.3217,
+    "Laborer": 1.0481,
+    "Landscaper": 1.034,
+    "Low Voltage Tech": 1.034,
+    "Mason": 1.1195,
+    "Mason Tender": 1.034,
+    "Millwright": 1.034,
+    "Operator": 1.0111,
+    "Painter": 1.0552,
+    "Paving Operator": 1.034,
+    "Pile Driver": 1.034,
+    "Pipelayer": 1.034,
+    "Plumber": 1.0672,
+    "Plumber Helper": 1.034,
+    "Project Manager": 0.9414,
+    "Rodman": 1.034,
+    "Roofer": 1.0053,
+    "Sheet Metal Worker": 0.9936,
+    "Sprinkler Fitter": 1.0672,
+    "Superintendent": 1.0203,
+    "Taper": 1.034,
+    "Telecom Tech": 1.034,
+    "Tile Setter": 1.034,
+    "Truck Driver": 0.9989,
+    "Welder": 1.034
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Rhode Island": {
+   "abbr": "RI",
+   "materials": 1.0016,
+   "labor": 1.1042,
+   "equipment": 1.0016,
+   "trades": {
+    "Abatement Worker": 1.1042,
+    "Apprentice": 1.1042,
+    "Carpenter": 1.0045,
+    "Cement Finisher": 1.104,
+    "Drywall Hanger": 0.9518,
+    "Electrician": 1.1725,
+    "Elevator Constructor": 1.1042,
+    "Fence Erector": 1.1042,
+    "Floor Layer": 1.1042,
+    "Glazier": 1.0802,
+    "HVAC Mechanic": 1.1043,
+    "Helper": 1.1042,
+    "Insulator": 1.1042,
+    "Ironworker": 1.3352,
+    "Laborer": 1.2145,
+    "Landscaper": 1.1042,
+    "Low Voltage Tech": 1.1042,
+    "Mason": 1.2762,
+    "Mason Tender": 1.1042,
+    "Millwright": 1.1042,
+    "Operator": 1.0625,
+    "Painter": 0.8421,
+    "Paving Operator": 1.1042,
+    "Pile Driver": 1.1042,
+    "Pipelayer": 1.1042,
+    "Plumber": 1.1989,
+    "Plumber Helper": 1.1042,
+    "Project Manager": 0.9045,
+    "Rodman": 1.1042,
+    "Roofer": 1.1118,
+    "Sheet Metal Worker": 1.0535,
+    "Sprinkler Fitter": 1.1989,
+    "Superintendent": 1.2337,
+    "Taper": 1.1042,
+    "Telecom Tech": 1.1042,
+    "Tile Setter": 1.1042,
+    "Truck Driver": 1.0266,
+    "Welder": 1.1042
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Drywall Hanger blended (small BLS sample)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Ironworker blended (small BLS sample)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "South Carolina": {
+   "abbr": "SC",
+   "materials": 0.944,
+   "labor": 0.8455,
+   "equipment": 0.944,
+   "trades": {
+    "Abatement Worker": 0.8455,
+    "Apprentice": 0.8455,
+    "Carpenter": 0.8365,
+    "Cement Finisher": 0.8657,
+    "Drywall Hanger": 0.7695,
+    "Electrician": 0.9296,
+    "Elevator Constructor": 0.8455,
+    "Fence Erector": 0.8455,
+    "Floor Layer": 0.8455,
+    "Glazier": 0.8874,
+    "HVAC Mechanic": 0.9281,
+    "Helper": 0.8455,
+    "Insulator": 0.8455,
+    "Ironworker": 0.8085,
+    "Laborer": 0.9113,
+    "Landscaper": 0.8455,
+    "Low Voltage Tech": 0.8455,
+    "Mason": 0.7888,
+    "Mason Tender": 0.8455,
+    "Millwright": 0.8455,
+    "Operator": 0.8176,
+    "Painter": 0.8269,
+    "Paving Operator": 0.8455,
+    "Pile Driver": 0.8455,
+    "Pipelayer": 0.8455,
+    "Plumber": 0.8455,
+    "Plumber Helper": 0.8455,
+    "Project Manager": 0.9403,
+    "Rodman": 0.8455,
+    "Roofer": 0.8255,
+    "Sheet Metal Worker": 0.8078,
+    "Sprinkler Fitter": 0.8455,
+    "Superintendent": 0.943,
+    "Taper": 0.8455,
+    "Telecom Tech": 0.8455,
+    "Tile Setter": 0.8455,
+    "Truck Driver": 0.8719,
+    "Welder": 0.8455
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "South Dakota": {
+   "abbr": "SD",
+   "materials": 0.9407,
+   "labor": 0.9394,
+   "equipment": 0.9407,
+   "trades": {
+    "Abatement Worker": 0.9394,
+    "Apprentice": 0.9394,
+    "Carpenter": 0.7946,
+    "Cement Finisher": 0.8271,
+    "Drywall Hanger": 0.8292,
+    "Electrician": 0.9714,
+    "Elevator Constructor": 0.9394,
+    "Fence Erector": 0.9394,
+    "Floor Layer": 0.9394,
+    "Glazier": 0.8258,
+    "HVAC Mechanic": 1.0061,
+    "Helper": 0.9394,
+    "Insulator": 0.9394,
+    "Ironworker": 0.9089,
+    "Laborer": 0.97,
+    "Landscaper": 0.9394,
+    "Low Voltage Tech": 0.9394,
+    "Mason": 0.9719,
+    "Mason Tender": 0.9394,
+    "Millwright": 0.9394,
+    "Operator": 0.9941,
+    "Painter": 0.9747,
+    "Paving Operator": 0.9394,
+    "Pile Driver": 0.9394,
+    "Pipelayer": 0.9394,
+    "Plumber": 0.8093,
+    "Plumber Helper": 0.9394,
+    "Project Manager": 1.0295,
+    "Rodman": 0.9394,
+    "Roofer": 0.8608,
+    "Sheet Metal Worker": 0.7735,
+    "Sprinkler Fitter": 0.8093,
+    "Superintendent": 0.9721,
+    "Taper": 0.9394,
+    "Telecom Tech": 0.9394,
+    "Tile Setter": 0.9394,
+    "Truck Driver": 1.0007,
+    "Welder": 0.9394
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Tennessee": {
+   "abbr": "TN",
+   "materials": 0.9574,
+   "labor": 0.9141,
+   "equipment": 0.9574,
+   "trades": {
+    "Abatement Worker": 0.9141,
+    "Apprentice": 0.9141,
+    "Carpenter": 0.8393,
+    "Cement Finisher": 0.8406,
+    "Drywall Hanger": 0.8062,
+    "Electrician": 0.9668,
+    "Elevator Constructor": 0.9141,
+    "Fence Erector": 0.9141,
+    "Floor Layer": 0.9141,
+    "Glazier": 0.8517,
+    "HVAC Mechanic": 0.9096,
+    "Helper": 0.9141,
+    "Insulator": 0.9141,
+    "Ironworker": 0.9042,
+    "Laborer": 0.955,
+    "Landscaper": 0.9141,
+    "Low Voltage Tech": 0.9141,
+    "Mason": 1.0278,
+    "Mason Tender": 0.9141,
+    "Millwright": 0.9141,
+    "Operator": 0.8687,
+    "Painter": 0.8749,
+    "Paving Operator": 0.9141,
+    "Pile Driver": 0.9141,
+    "Pipelayer": 0.9141,
+    "Plumber": 0.9185,
+    "Plumber Helper": 0.9141,
+    "Project Manager": 0.9584,
+    "Rodman": 0.9141,
+    "Roofer": 0.8244,
+    "Sheet Metal Worker": 0.9576,
+    "Sprinkler Fitter": 0.9185,
+    "Superintendent": 0.9321,
+    "Taper": 0.9141,
+    "Telecom Tech": 0.9141,
+    "Tile Setter": 0.9141,
+    "Truck Driver": 0.9996,
+    "Welder": 0.9141
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Texas": {
+   "abbr": "TX",
+   "materials": 0.962,
+   "labor": 0.8801,
+   "equipment": 0.962,
+   "trades": {
+    "Abatement Worker": 0.8801,
+    "Apprentice": 0.8801,
+    "Carpenter": 0.8073,
+    "Cement Finisher": 0.8333,
+    "Drywall Hanger": 0.8076,
+    "Electrician": 0.9269,
+    "Elevator Constructor": 0.8801,
+    "Fence Erector": 0.8801,
+    "Floor Layer": 0.8801,
+    "Glazier": 0.8364,
+    "HVAC Mechanic": 0.9468,
+    "Helper": 0.8801,
+    "Insulator": 0.8801,
+    "Ironworker": 0.8323,
+    "Laborer": 0.8619,
+    "Landscaper": 0.8801,
+    "Low Voltage Tech": 0.8801,
+    "Mason": 0.9079,
+    "Mason Tender": 0.8801,
+    "Millwright": 0.8801,
+    "Operator": 0.8429,
+    "Painter": 0.9204,
+    "Paving Operator": 0.8801,
+    "Pile Driver": 0.8801,
+    "Pipelayer": 0.8801,
+    "Plumber": 0.9381,
+    "Plumber Helper": 0.8801,
+    "Project Manager": 0.8824,
+    "Rodman": 0.8801,
+    "Roofer": 0.8304,
+    "Sheet Metal Worker": 0.8778,
+    "Sprinkler Fitter": 0.9381,
+    "Superintendent": 0.9326,
+    "Taper": 0.8801,
+    "Telecom Tech": 0.8801,
+    "Tile Setter": 0.8801,
+    "Truck Driver": 0.9599,
+    "Welder": 0.8801
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Utah": {
+   "abbr": "UT",
+   "materials": 1.0133,
+   "labor": 0.9686,
+   "equipment": 1.0133,
+   "trades": {
+    "Abatement Worker": 0.9686,
+    "Apprentice": 0.9686,
+    "Carpenter": 0.8644,
+    "Cement Finisher": 0.9898,
+    "Drywall Hanger": 0.8659,
+    "Electrician": 0.9812,
+    "Elevator Constructor": 0.9686,
+    "Fence Erector": 0.9686,
+    "Floor Layer": 0.9686,
+    "Glazier": 0.902,
+    "HVAC Mechanic": 0.9628,
+    "Helper": 0.9686,
+    "Insulator": 0.9686,
+    "Ironworker": 0.9281,
+    "Laborer": 0.9876,
+    "Landscaper": 0.9686,
+    "Low Voltage Tech": 0.9686,
+    "Mason": 0.9729,
+    "Mason Tender": 0.9686,
+    "Millwright": 0.9686,
+    "Operator": 1.0146,
+    "Painter": 0.9322,
+    "Paving Operator": 0.9686,
+    "Pile Driver": 0.9686,
+    "Pipelayer": 0.9686,
+    "Plumber": 0.9703,
+    "Plumber Helper": 0.9686,
+    "Project Manager": 0.915,
+    "Rodman": 0.9686,
+    "Roofer": 0.878,
+    "Sheet Metal Worker": 1.0219,
+    "Sprinkler Fitter": 0.9703,
+    "Superintendent": 0.9669,
+    "Taper": 0.9686,
+    "Telecom Tech": 0.9686,
+    "Tile Setter": 0.9686,
+    "Truck Driver": 1.0341,
+    "Welder": 0.9686
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Vermont": {
+   "abbr": "VT",
+   "materials": 0.9866,
+   "labor": 1.017,
+   "equipment": 0.9866,
+   "trades": {
+    "Abatement Worker": 1.017,
+    "Apprentice": 1.017,
+    "Carpenter": 1.0302,
+    "Cement Finisher": 1.0726,
+    "Drywall Hanger": 1.0152,
+    "Electrician": 1.0036,
+    "Elevator Constructor": 1.017,
+    "Fence Erector": 1.017,
+    "Floor Layer": 1.017,
+    "Glazier": 1.0583,
+    "HVAC Mechanic": 1.0188,
+    "Helper": 1.017,
+    "Insulator": 1.017,
+    "Ironworker": 0.8863,
+    "Laborer": 1.0309,
+    "Landscaper": 1.017,
+    "Low Voltage Tech": 1.017,
+    "Mason": 0.9592,
+    "Mason Tender": 1.017,
+    "Millwright": 1.017,
+    "Operator": 0.9833,
+    "Painter": 1.0754,
+    "Paving Operator": 1.017,
+    "Pile Driver": 1.017,
+    "Pipelayer": 1.017,
+    "Plumber": 0.9746,
+    "Plumber Helper": 1.017,
+    "Project Manager": 0.8998,
+    "Rodman": 1.017,
+    "Roofer": 1.0653,
+    "Sheet Metal Worker": 0.9424,
+    "Sprinkler Fitter": 0.9746,
+    "Superintendent": 1.0323,
+    "Taper": 1.017,
+    "Telecom Tech": 1.017,
+    "Tile Setter": 1.017,
+    "Truck Driver": 1.0376,
+    "Welder": 1.017
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Virginia": {
+   "abbr": "VA",
+   "materials": 0.9932,
+   "labor": 0.9513,
+   "equipment": 0.9932,
+   "trades": {
+    "Abatement Worker": 0.9513,
+    "Apprentice": 0.9513,
+    "Carpenter": 0.9193,
+    "Cement Finisher": 0.8935,
+    "Drywall Hanger": 0.9474,
+    "Electrician": 0.9954,
+    "Elevator Constructor": 0.9513,
+    "Fence Erector": 0.9513,
+    "Floor Layer": 0.9513,
+    "Glazier": 1.0383,
+    "HVAC Mechanic": 0.9792,
+    "Helper": 0.9513,
+    "Insulator": 0.9513,
+    "Ironworker": 0.9599,
+    "Laborer": 0.9241,
+    "Landscaper": 0.9513,
+    "Low Voltage Tech": 0.9513,
+    "Mason": 0.8801,
+    "Mason Tender": 0.9513,
+    "Millwright": 0.9513,
+    "Operator": 0.9548,
+    "Painter": 0.9608,
+    "Paving Operator": 0.9513,
+    "Pile Driver": 0.9513,
+    "Pipelayer": 0.9513,
+    "Plumber": 0.9478,
+    "Plumber Helper": 0.9513,
+    "Project Manager": 1.0358,
+    "Rodman": 0.9513,
+    "Roofer": 0.8735,
+    "Sheet Metal Worker": 0.8448,
+    "Sprinkler Fitter": 0.9478,
+    "Superintendent": 0.9841,
+    "Taper": 0.9513,
+    "Telecom Tech": 0.9513,
+    "Tile Setter": 0.9513,
+    "Truck Driver": 0.9698,
+    "Welder": 0.9513
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Washington": {
+   "abbr": "WA",
+   "materials": 1.0628,
+   "labor": 1.2703,
+   "equipment": 1.0628,
+   "trades": {
+    "Abatement Worker": 1.2703,
+    "Apprentice": 1.2703,
+    "Carpenter": 1.2249,
+    "Cement Finisher": 1.3597,
+    "Drywall Hanger": 1.2411,
+    "Electrician": 1.5069,
+    "Elevator Constructor": 1.2703,
+    "Fence Erector": 1.2703,
+    "Floor Layer": 1.2703,
+    "Glazier": 1.1713,
+    "HVAC Mechanic": 1.2404,
+    "Helper": 1.2703,
+    "Insulator": 1.2703,
+    "Ironworker": 1.4927,
+    "Laborer": 1.2246,
+    "Landscaper": 1.2703,
+    "Low Voltage Tech": 1.2703,
+    "Mason": 1.3391,
+    "Mason Tender": 1.2703,
+    "Millwright": 1.2703,
+    "Operator": 1.3648,
+    "Painter": 1.2076,
+    "Paving Operator": 1.2703,
+    "Pile Driver": 1.2703,
+    "Pipelayer": 1.2703,
+    "Plumber": 1.2703,
+    "Plumber Helper": 1.2703,
+    "Project Manager": 1.3486,
+    "Rodman": 1.2703,
+    "Roofer": 1.0942,
+    "Sheet Metal Worker": 1.5947,
+    "Sprinkler Fitter": 1.2703,
+    "Superintendent": 1.3712,
+    "Taper": 1.2703,
+    "Telecom Tech": 1.2703,
+    "Tile Setter": 1.2703,
+    "Truck Driver": 1.1043,
+    "Welder": 1.2703
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Ironworker blended (small BLS sample)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "West Virginia": {
+   "abbr": "WV",
+   "materials": 0.9479,
+   "labor": 0.8931,
+   "equipment": 0.9479,
+   "trades": {
+    "Abatement Worker": 0.8931,
+    "Apprentice": 0.8931,
+    "Carpenter": 0.8043,
+    "Cement Finisher": 0.9113,
+    "Drywall Hanger": 0.8931,
+    "Electrician": 1.0257,
+    "Elevator Constructor": 0.8931,
+    "Fence Erector": 0.8931,
+    "Floor Layer": 0.8931,
+    "Glazier": 0.8728,
+    "HVAC Mechanic": 0.8009,
+    "Helper": 0.8931,
+    "Insulator": 0.8931,
+    "Ironworker": 1.1445,
+    "Laborer": 0.9051,
+    "Landscaper": 0.8931,
+    "Low Voltage Tech": 0.8931,
+    "Mason": 0.7499,
+    "Mason Tender": 0.8931,
+    "Millwright": 0.8931,
+    "Operator": 0.8568,
+    "Painter": 0.8952,
+    "Paving Operator": 0.8931,
+    "Pile Driver": 0.8931,
+    "Pipelayer": 0.8931,
+    "Plumber": 0.8931,
+    "Plumber Helper": 0.8931,
+    "Project Manager": 0.8327,
+    "Rodman": 0.8931,
+    "Roofer": 0.9231,
+    "Sheet Metal Worker": 1.0324,
+    "Sprinkler Fitter": 0.8931,
+    "Superintendent": 1.0018,
+    "Taper": 0.8931,
+    "Telecom Tech": 0.8931,
+    "Tile Setter": 0.8931,
+    "Truck Driver": 0.8439,
+    "Welder": 0.8931
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Drywall Hanger estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Sheet Metal Worker blended (small BLS sample)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Wisconsin": {
+   "abbr": "WI",
+   "materials": 0.96,
+   "labor": 1.1101,
+   "equipment": 0.96,
+   "trades": {
+    "Abatement Worker": 1.1101,
+    "Apprentice": 1.1101,
+    "Carpenter": 1.0182,
+    "Cement Finisher": 1.127,
+    "Drywall Hanger": 1.0176,
+    "Electrician": 1.2113,
+    "Elevator Constructor": 1.1101,
+    "Fence Erector": 1.1101,
+    "Floor Layer": 1.1101,
+    "Glazier": 1.0933,
+    "HVAC Mechanic": 1.0116,
+    "Helper": 1.1101,
+    "Insulator": 1.1101,
+    "Ironworker": 1.2945,
+    "Laborer": 1.1902,
+    "Landscaper": 1.1101,
+    "Low Voltage Tech": 1.1101,
+    "Mason": 1.2896,
+    "Mason Tender": 1.1101,
+    "Millwright": 1.1101,
+    "Operator": 1.2575,
+    "Painter": 1.0139,
+    "Paving Operator": 1.1101,
+    "Pile Driver": 1.1101,
+    "Pipelayer": 1.1101,
+    "Plumber": 1.2729,
+    "Plumber Helper": 1.1101,
+    "Project Manager": 0.9931,
+    "Rodman": 1.1101,
+    "Roofer": 1.0709,
+    "Sheet Metal Worker": 1.2582,
+    "Sprinkler Fitter": 1.2729,
+    "Superintendent": 1.0679,
+    "Taper": 1.1101,
+    "Telecom Tech": 1.1101,
+    "Tile Setter": 1.1101,
+    "Truck Driver": 0.9996,
+    "Welder": 1.1101
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Ironworker blended (small BLS sample)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  },
+  "Wyoming": {
+   "abbr": "WY",
+   "materials": 0.9711,
+   "labor": 0.9654,
+   "equipment": 0.9711,
+   "trades": {
+    "Abatement Worker": 0.9654,
+    "Apprentice": 0.9654,
+    "Carpenter": 0.9385,
+    "Cement Finisher": 1.0252,
+    "Drywall Hanger": 0.7466,
+    "Electrician": 1.2044,
+    "Elevator Constructor": 0.9654,
+    "Fence Erector": 0.9654,
+    "Floor Layer": 0.9654,
+    "Glazier": 0.9643,
+    "HVAC Mechanic": 0.8967,
+    "Helper": 0.9654,
+    "Insulator": 0.9654,
+    "Ironworker": 0.7565,
+    "Laborer": 0.9766,
+    "Landscaper": 0.9654,
+    "Low Voltage Tech": 0.9654,
+    "Mason": 0.9665,
+    "Mason Tender": 0.9654,
+    "Millwright": 0.9654,
+    "Operator": 1.0518,
+    "Painter": 0.9558,
+    "Paving Operator": 0.9654,
+    "Pile Driver": 0.9654,
+    "Pipelayer": 0.9654,
+    "Plumber": 0.9785,
+    "Plumber Helper": 0.9654,
+    "Project Manager": 0.803,
+    "Rodman": 0.9654,
+    "Roofer": 0.8236,
+    "Sheet Metal Worker": 0.9505,
+    "Sprinkler Fitter": 0.9785,
+    "Superintendent": 0.9792,
+    "Taper": 0.9654,
+    "Telecom Tech": 0.9654,
+    "Tile Setter": 0.9654,
+    "Truck Driver": 1.0284,
+    "Welder": 0.9654
+   },
+   "flags": [
+    "Abatement Worker estimated (not published for the state)",
+    "Apprentice estimated (not published for the state)",
+    "Elevator Constructor estimated (not published for the state)",
+    "Fence Erector estimated (not published for the state)",
+    "Floor Layer estimated (not published for the state)",
+    "Helper estimated (not published for the state)",
+    "Insulator estimated (not published for the state)",
+    "Landscaper estimated (not published for the state)",
+    "Low Voltage Tech estimated (not published for the state)",
+    "Mason Tender estimated (not published for the state)",
+    "Millwright estimated (not published for the state)",
+    "Paving Operator estimated (not published for the state)",
+    "Pile Driver estimated (not published for the state)",
+    "Pipelayer estimated (not published for the state)",
+    "Plumber Helper estimated (not published for the state)",
+    "Rodman estimated (not published for the state)",
+    "Taper estimated (not published for the state)",
+    "Telecom Tech estimated (not published for the state)",
+    "Tile Setter estimated (not published for the state)",
+    "Welder estimated (not published for the state)"
+   ]
+  }
+ },
+ "metros": [
+  {
+   "name": "Abilene, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Abilene"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Akron, OH",
+   "states": [
+    "OH"
+   ],
+   "cities": [
+    "Akron"
+   ],
+   "materials": 0.9512,
+   "labor": 1.0245,
+   "equipment": 0.9512
+  },
+  {
+   "name": "Albany, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Albany"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Albany, OR",
+   "states": [
+    "OR"
+   ],
+   "cities": [
+    "Albany"
+   ],
+   "materials": 1.0597,
+   "labor": 1.2143,
+   "equipment": 1.0597
+  },
+  {
+   "name": "Albany-Schenectady-Troy, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Albany",
+    "Schenectady",
+    "Troy"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "Albuquerque, NM",
+   "states": [
+    "NM"
+   ],
+   "cities": [
+    "Albuquerque"
+   ],
+   "materials": 0.9749,
+   "labor": 0.9092,
+   "equipment": 0.9749
+  },
+  {
+   "name": "Alexandria, LA",
+   "states": [
+    "LA"
+   ],
+   "cities": [
+    "Alexandria"
+   ],
+   "materials": 0.9232,
+   "labor": 0.9021,
+   "equipment": 0.9232
+  },
+  {
+   "name": "Allentown-Bethlehem-Easton, PA-NJ",
+   "states": [
+    "PA",
+    "NJ"
+   ],
+   "cities": [
+    "Allentown",
+    "Bethlehem",
+    "Easton"
+   ],
+   "materials": 1.0161,
+   "labor": 1.034,
+   "equipment": 1.0161
+  },
+  {
+   "name": "Altoona, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Altoona"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Amarillo, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Amarillo"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Ames, IA",
+   "states": [
+    "IA"
+   ],
+   "cities": [
+    "Ames"
+   ],
+   "materials": 0.9335,
+   "labor": 1.0016,
+   "equipment": 0.9335
+  },
+  {
+   "name": "Anchorage, AK",
+   "states": [
+    "AK"
+   ],
+   "cities": [
+    "Anchorage"
+   ],
+   "materials": 1.144,
+   "labor": 1.2506,
+   "equipment": 1.144
+  },
+  {
+   "name": "Ann Arbor, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Ann Arbor"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Anniston-Oxford-Jacksonville, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Anniston",
+    "Oxford",
+    "Jacksonville"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Appleton, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Appleton"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "Asheville, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Asheville"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Athens-Clarke County, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Athens",
+    "Clarke County"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Atlanta-Sandy Springs-Roswell, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Atlanta",
+    "Sandy Springs",
+    "Roswell"
+   ],
+   "materials": 0.9758,
+   "labor": 0.8966,
+   "equipment": 0.9758
+  },
+  {
+   "name": "Atlantic City-Hammonton, NJ",
+   "states": [
+    "NJ"
+   ],
+   "cities": [
+    "Atlantic City",
+    "Hammonton"
+   ],
+   "materials": 1.0055,
+   "labor": 1.233,
+   "equipment": 1.0055
+  },
+  {
+   "name": "Auburn-Opelika, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Auburn",
+    "Opelika"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Augusta-Richmond County, GA-SC",
+   "states": [
+    "GA",
+    "SC"
+   ],
+   "cities": [
+    "Augusta",
+    "Richmond County"
+   ],
+   "materials": 0.9444,
+   "labor": 0.8966,
+   "equipment": 0.9444
+  },
+  {
+   "name": "Austin-Round Rock, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Austin",
+    "Round Rock"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Bakersfield, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Bakersfield"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Baltimore-Columbia-Towson, MD",
+   "states": [
+    "MD"
+   ],
+   "cities": [
+    "Baltimore",
+    "Columbia",
+    "Towson"
+   ],
+   "materials": 1.0214,
+   "labor": 1.0251,
+   "equipment": 1.0214
+  },
+  {
+   "name": "Bangor, ME",
+   "states": [
+    "ME"
+   ],
+   "cities": [
+    "Bangor"
+   ],
+   "materials": 0.9886,
+   "labor": 0.9844,
+   "equipment": 0.9886
+  },
+  {
+   "name": "Barnstable Town, MA",
+   "states": [
+    "MA"
+   ],
+   "cities": [
+    "Barnstable Town"
+   ],
+   "materials": 0.9946,
+   "labor": 1.2751,
+   "equipment": 0.9946
+  },
+  {
+   "name": "Baton Rouge, LA",
+   "states": [
+    "LA"
+   ],
+   "cities": [
+    "Baton Rouge"
+   ],
+   "materials": 0.9232,
+   "labor": 0.9021,
+   "equipment": 0.9232
+  },
+  {
+   "name": "Battle Creek, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Battle Creek"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Bay City, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Bay City"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Beaumont-Port Arthur, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Beaumont",
+    "Port Arthur"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Beckley, WV",
+   "states": [
+    "WV"
+   ],
+   "cities": [
+    "Beckley"
+   ],
+   "materials": 0.9449,
+   "labor": 0.8931,
+   "equipment": 0.9449
+  },
+  {
+   "name": "Bellingham, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Bellingham"
+   ],
+   "materials": 1.0561,
+   "labor": 1.2703,
+   "equipment": 1.0561
+  },
+  {
+   "name": "Bend-Redmond, OR",
+   "states": [
+    "OR"
+   ],
+   "cities": [
+    "Bend",
+    "Redmond"
+   ],
+   "materials": 1.0597,
+   "labor": 1.2143,
+   "equipment": 1.0597
+  },
+  {
+   "name": "Billings, MT",
+   "states": [
+    "MT"
+   ],
+   "cities": [
+    "Billings"
+   ],
+   "materials": 0.9859,
+   "labor": 1.0248,
+   "equipment": 0.9859
+  },
+  {
+   "name": "Binghamton, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Binghamton"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "Birmingham-Hoover, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Birmingham",
+    "Hoover"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Bismarck, ND",
+   "states": [
+    "ND"
+   ],
+   "cities": [
+    "Bismarck"
+   ],
+   "materials": 0.9515,
+   "labor": 1.0394,
+   "equipment": 0.9515
+  },
+  {
+   "name": "Blacksburg-Christiansburg-Radford, VA",
+   "states": [
+    "VA"
+   ],
+   "cities": [
+    "Blacksburg",
+    "Christiansburg",
+    "Radford"
+   ],
+   "materials": 0.9498,
+   "labor": 0.9513,
+   "equipment": 0.9498
+  },
+  {
+   "name": "Bloomington, IL",
+   "states": [
+    "IL"
+   ],
+   "cities": [
+    "Bloomington"
+   ],
+   "materials": 0.9559,
+   "labor": 1.3472,
+   "equipment": 0.9559
+  },
+  {
+   "name": "Bloomington, IN",
+   "states": [
+    "IN"
+   ],
+   "cities": [
+    "Bloomington"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Boise City, ID",
+   "states": [
+    "ID"
+   ],
+   "cities": [
+    "Boise City"
+   ],
+   "materials": 0.9931,
+   "labor": 0.9674,
+   "equipment": 0.9931
+  },
+  {
+   "name": "Boston-Cambridge-Newton, MA-NH",
+   "states": [
+    "MA",
+    "NH"
+   ],
+   "cities": [
+    "Boston",
+    "Cambridge",
+    "Newton"
+   ],
+   "materials": 1.026,
+   "labor": 1.2751,
+   "equipment": 1.026
+  },
+  {
+   "name": "Boulder, CO",
+   "states": [
+    "CO"
+   ],
+   "cities": [
+    "Boulder"
+   ],
+   "materials": 0.9811,
+   "labor": 1.0418,
+   "equipment": 0.9811
+  },
+  {
+   "name": "Bowling Green, KY",
+   "states": [
+    "KY"
+   ],
+   "cities": [
+    "Bowling Green"
+   ],
+   "materials": 0.9624,
+   "labor": 0.9609,
+   "equipment": 0.9624
+  },
+  {
+   "name": "Bremerton-Silverdale, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Bremerton",
+    "Silverdale"
+   ],
+   "materials": 1.0561,
+   "labor": 1.2703,
+   "equipment": 1.0561
+  },
+  {
+   "name": "Bridgeport-Stamford-Norwalk, CT",
+   "states": [
+    "CT"
+   ],
+   "cities": [
+    "Bridgeport",
+    "Stamford",
+    "Norwalk"
+   ],
+   "materials": 1.004,
+   "labor": 1.1372,
+   "equipment": 1.004
+  },
+  {
+   "name": "Brownsville-Harlingen, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Brownsville",
+    "Harlingen"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Brunswick, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Brunswick"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Buffalo-Cheektowaga-Niagara Falls, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Buffalo",
+    "Cheektowaga",
+    "Niagara Falls"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "Burlington, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Burlington"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Burlington-South Burlington, VT",
+   "states": [
+    "VT"
+   ],
+   "cities": [
+    "Burlington",
+    "South Burlington"
+   ],
+   "materials": 0.9866,
+   "labor": 1.017,
+   "equipment": 0.9866
+  },
+  {
+   "name": "Canton-Massillon, OH",
+   "states": [
+    "OH"
+   ],
+   "cities": [
+    "Canton",
+    "Massillon"
+   ],
+   "materials": 0.9512,
+   "labor": 1.0245,
+   "equipment": 0.9512
+  },
+  {
+   "name": "Cape Coral-Fort Myers, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Cape Coral",
+    "Fort Myers"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Cape Girardeau, MO-IL",
+   "states": [
+    "MO",
+    "IL"
+   ],
+   "cities": [
+    "Cape Girardeau"
+   ],
+   "materials": 0.9376,
+   "labor": 1.0411,
+   "equipment": 0.9376
+  },
+  {
+   "name": "Carson City, NV",
+   "states": [
+    "NV"
+   ],
+   "cities": [
+    "Carson City"
+   ],
+   "materials": 0.982,
+   "labor": 0.999,
+   "equipment": 0.982
+  },
+  {
+   "name": "Casper, WY",
+   "states": [
+    "WY"
+   ],
+   "cities": [
+    "Casper"
+   ],
+   "materials": 0.9711,
+   "labor": 0.9654,
+   "equipment": 0.9711
+  },
+  {
+   "name": "Cedar Rapids, IA",
+   "states": [
+    "IA"
+   ],
+   "cities": [
+    "Cedar Rapids"
+   ],
+   "materials": 0.9335,
+   "labor": 1.0016,
+   "equipment": 0.9335
+  },
+  {
+   "name": "Chambersburg-Waynesboro, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Chambersburg",
+    "Waynesboro"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Champaign-Urbana, IL",
+   "states": [
+    "IL"
+   ],
+   "cities": [
+    "Champaign",
+    "Urbana"
+   ],
+   "materials": 0.9559,
+   "labor": 1.3472,
+   "equipment": 0.9559
+  },
+  {
+   "name": "Charleston, WV",
+   "states": [
+    "WV"
+   ],
+   "cities": [
+    "Charleston"
+   ],
+   "materials": 0.9449,
+   "labor": 0.8931,
+   "equipment": 0.9449
+  },
+  {
+   "name": "Charleston-North Charleston, SC",
+   "states": [
+    "SC"
+   ],
+   "cities": [
+    "Charleston",
+    "North Charleston"
+   ],
+   "materials": 0.944,
+   "labor": 0.8455,
+   "equipment": 0.944
+  },
+  {
+   "name": "Charlotte-Concord-Gastonia, NC-SC",
+   "states": [
+    "NC",
+    "SC"
+   ],
+   "cities": [
+    "Charlotte",
+    "Concord",
+    "Gastonia"
+   ],
+   "materials": 0.9478,
+   "labor": 0.8814,
+   "equipment": 0.9478
+  },
+  {
+   "name": "Charlottesville, VA",
+   "states": [
+    "VA"
+   ],
+   "cities": [
+    "Charlottesville"
+   ],
+   "materials": 0.9498,
+   "labor": 0.9513,
+   "equipment": 0.9498
+  },
+  {
+   "name": "Chattanooga, TN-GA",
+   "states": [
+    "TN",
+    "GA"
+   ],
+   "cities": [
+    "Chattanooga"
+   ],
+   "materials": 0.9552,
+   "labor": 0.9141,
+   "equipment": 0.9552
+  },
+  {
+   "name": "Cheyenne, WY",
+   "states": [
+    "WY"
+   ],
+   "cities": [
+    "Cheyenne"
+   ],
+   "materials": 0.9711,
+   "labor": 0.9654,
+   "equipment": 0.9711
+  },
+  {
+   "name": "Chicago-Naperville-Elgin, IL-IN-WI",
+   "states": [
+    "IL",
+    "IN",
+    "WI"
+   ],
+   "cities": [
+    "Chicago",
+    "Naperville",
+    "Elgin"
+   ],
+   "materials": 1.0762,
+   "labor": 1.3472,
+   "equipment": 1.0762
+  },
+  {
+   "name": "Chico, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Chico"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Cincinnati, OH-KY-IN",
+   "states": [
+    "OH",
+    "KY",
+    "IN"
+   ],
+   "cities": [
+    "Cincinnati"
+   ],
+   "materials": 0.9505,
+   "labor": 1.0245,
+   "equipment": 0.9505
+  },
+  {
+   "name": "Clarksville, TN-KY",
+   "states": [
+    "TN",
+    "KY"
+   ],
+   "cities": [
+    "Clarksville"
+   ],
+   "materials": 0.9585,
+   "labor": 0.9141,
+   "equipment": 0.9585
+  },
+  {
+   "name": "Cleveland, TN",
+   "states": [
+    "TN"
+   ],
+   "cities": [
+    "Cleveland"
+   ],
+   "materials": 0.9574,
+   "labor": 0.9141,
+   "equipment": 0.9574
+  },
+  {
+   "name": "Coeur d'Alene, ID",
+   "states": [
+    "ID"
+   ],
+   "cities": [
+    "Coeur d'Alene"
+   ],
+   "materials": 0.9931,
+   "labor": 0.9674,
+   "equipment": 0.9931
+  },
+  {
+   "name": "College Station-Bryan, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "College Station",
+    "Bryan"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Colorado Springs, CO",
+   "states": [
+    "CO"
+   ],
+   "cities": [
+    "Colorado Springs"
+   ],
+   "materials": 0.9811,
+   "labor": 1.0418,
+   "equipment": 0.9811
+  },
+  {
+   "name": "Columbia, MO",
+   "states": [
+    "MO"
+   ],
+   "cities": [
+    "Columbia"
+   ],
+   "materials": 0.9374,
+   "labor": 1.0411,
+   "equipment": 0.9374
+  },
+  {
+   "name": "Columbia, SC",
+   "states": [
+    "SC"
+   ],
+   "cities": [
+    "Columbia"
+   ],
+   "materials": 0.944,
+   "labor": 0.8455,
+   "equipment": 0.944
+  },
+  {
+   "name": "Columbus, GA-AL",
+   "states": [
+    "GA",
+    "AL"
+   ],
+   "cities": [
+    "Columbus"
+   ],
+   "materials": 0.945,
+   "labor": 0.8966,
+   "equipment": 0.945
+  },
+  {
+   "name": "Columbus, IN",
+   "states": [
+    "IN"
+   ],
+   "cities": [
+    "Columbus"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Columbus, OH",
+   "states": [
+    "OH"
+   ],
+   "cities": [
+    "Columbus"
+   ],
+   "materials": 0.9512,
+   "labor": 1.0245,
+   "equipment": 0.9512
+  },
+  {
+   "name": "Corpus Christi, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Corpus Christi"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Corvallis, OR",
+   "states": [
+    "OR"
+   ],
+   "cities": [
+    "Corvallis"
+   ],
+   "materials": 1.0597,
+   "labor": 1.2143,
+   "equipment": 1.0597
+  },
+  {
+   "name": "Crestview-Fort Walton Beach-Destin, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Crestview",
+    "Fort Walton Beach",
+    "Destin"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Dallas-Fort Worth-Arlington, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Dallas",
+    "Fort Worth",
+    "Arlington"
+   ],
+   "materials": 1.0,
+   "labor": 0.8801,
+   "equipment": 1.0
+  },
+  {
+   "name": "Dalton, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Dalton"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Daphne-Fairhope-Foley, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Daphne",
+    "Fairhope",
+    "Foley"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Davenport-Moline-Rock Island, IA-IL",
+   "states": [
+    "IA",
+    "IL"
+   ],
+   "cities": [
+    "Davenport",
+    "Moline",
+    "Rock Island"
+   ],
+   "materials": 0.9377,
+   "labor": 1.0016,
+   "equipment": 0.9377
+  },
+  {
+   "name": "Decatur, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Decatur"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Decatur, IL",
+   "states": [
+    "IL"
+   ],
+   "cities": [
+    "Decatur"
+   ],
+   "materials": 0.9559,
+   "labor": 1.3472,
+   "equipment": 0.9559
+  },
+  {
+   "name": "Deltona-Daytona Beach-Ormond Beach, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Deltona",
+    "Daytona Beach",
+    "Ormond Beach"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Denver-Aurora-Lakewood, CO",
+   "states": [
+    "CO"
+   ],
+   "cities": [
+    "Denver",
+    "Aurora",
+    "Lakewood"
+   ],
+   "materials": 1.0301,
+   "labor": 1.0418,
+   "equipment": 1.0301
+  },
+  {
+   "name": "Des Moines-West Des Moines, IA",
+   "states": [
+    "IA"
+   ],
+   "cities": [
+    "Des Moines",
+    "West Des Moines"
+   ],
+   "materials": 0.9335,
+   "labor": 1.0016,
+   "equipment": 0.9335
+  },
+  {
+   "name": "Detroit-Warren-Dearborn, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Detroit",
+    "Warren",
+    "Dearborn"
+   ],
+   "materials": 0.9761,
+   "labor": 1.0237,
+   "equipment": 0.9761
+  },
+  {
+   "name": "Dothan, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Dothan"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Dover, DE",
+   "states": [
+    "DE"
+   ],
+   "cities": [
+    "Dover"
+   ],
+   "materials": 0.9431,
+   "labor": 1.0082,
+   "equipment": 0.9431
+  },
+  {
+   "name": "Dubuque, IA",
+   "states": [
+    "IA"
+   ],
+   "cities": [
+    "Dubuque"
+   ],
+   "materials": 0.9335,
+   "labor": 1.0016,
+   "equipment": 0.9335
+  },
+  {
+   "name": "Duluth, MN-WI",
+   "states": [
+    "MN",
+    "WI"
+   ],
+   "cities": [
+    "Duluth"
+   ],
+   "materials": 0.9471,
+   "labor": 1.2292,
+   "equipment": 0.9471
+  },
+  {
+   "name": "Durham-Chapel Hill, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Durham",
+    "Chapel Hill"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Eau Claire, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Eau Claire"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "El Centro, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "El Centro"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Elizabethtown-Fort Knox, KY",
+   "states": [
+    "KY"
+   ],
+   "cities": [
+    "Elizabethtown",
+    "Fort Knox"
+   ],
+   "materials": 0.9624,
+   "labor": 0.9609,
+   "equipment": 0.9624
+  },
+  {
+   "name": "Elkhart-Goshen, IN",
+   "states": [
+    "IN"
+   ],
+   "cities": [
+    "Elkhart",
+    "Goshen"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Elmira, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Elmira"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "El Paso, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "El Paso"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Erie, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Erie"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Eugene, OR",
+   "states": [
+    "OR"
+   ],
+   "cities": [
+    "Eugene"
+   ],
+   "materials": 1.0597,
+   "labor": 1.2143,
+   "equipment": 1.0597
+  },
+  {
+   "name": "Evansville, IN-KY",
+   "states": [
+    "IN",
+    "KY"
+   ],
+   "cities": [
+    "Evansville"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Fairbanks, AK",
+   "states": [
+    "AK"
+   ],
+   "cities": [
+    "Fairbanks"
+   ],
+   "materials": 1.144,
+   "labor": 1.2506,
+   "equipment": 1.144
+  },
+  {
+   "name": "Fargo, ND-MN",
+   "states": [
+    "ND",
+    "MN"
+   ],
+   "cities": [
+    "Fargo"
+   ],
+   "materials": 0.9509,
+   "labor": 1.0394,
+   "equipment": 0.9509
+  },
+  {
+   "name": "Farmington, NM",
+   "states": [
+    "NM"
+   ],
+   "cities": [
+    "Farmington"
+   ],
+   "materials": 0.9749,
+   "labor": 0.9092,
+   "equipment": 0.9749
+  },
+  {
+   "name": "Fayetteville, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Fayetteville"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Fayetteville-Springdale-Rogers, AR-MO",
+   "states": [
+    "AR",
+    "MO"
+   ],
+   "cities": [
+    "Fayetteville",
+    "Springdale",
+    "Rogers"
+   ],
+   "materials": 0.9174,
+   "labor": 0.7798,
+   "equipment": 0.9174
+  },
+  {
+   "name": "Flagstaff, AZ",
+   "states": [
+    "AZ"
+   ],
+   "cities": [
+    "Flagstaff"
+   ],
+   "materials": 0.9813,
+   "labor": 0.9733,
+   "equipment": 0.9813
+  },
+  {
+   "name": "Flint, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Flint"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Florence, SC",
+   "states": [
+    "SC"
+   ],
+   "cities": [
+    "Florence"
+   ],
+   "materials": 0.944,
+   "labor": 0.8455,
+   "equipment": 0.944
+  },
+  {
+   "name": "Florence-Muscle Shoals, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Florence",
+    "Muscle Shoals"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Fond du Lac, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Fond du Lac"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "Fort Collins, CO",
+   "states": [
+    "CO"
+   ],
+   "cities": [
+    "Fort Collins"
+   ],
+   "materials": 0.9811,
+   "labor": 1.0418,
+   "equipment": 0.9811
+  },
+  {
+   "name": "Fort Smith, AR-OK",
+   "states": [
+    "AR",
+    "OK"
+   ],
+   "cities": [
+    "Fort Smith"
+   ],
+   "materials": 0.9175,
+   "labor": 0.7798,
+   "equipment": 0.9175
+  },
+  {
+   "name": "Fort Wayne, IN",
+   "states": [
+    "IN"
+   ],
+   "cities": [
+    "Fort Wayne"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Fresno, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Fresno"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Gadsden, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Gadsden"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Gainesville, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Gainesville"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Gainesville, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Gainesville"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Gettysburg, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Gettysburg"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Glens Falls, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Glens Falls"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "Goldsboro, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Goldsboro"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Grand Forks, ND-MN",
+   "states": [
+    "ND",
+    "MN"
+   ],
+   "cities": [
+    "Grand Forks"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0394,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Grand Island, NE",
+   "states": [
+    "NE"
+   ],
+   "cities": [
+    "Grand Island"
+   ],
+   "materials": 0.9404,
+   "labor": 0.9564,
+   "equipment": 0.9404
+  },
+  {
+   "name": "Grand Junction, CO",
+   "states": [
+    "CO"
+   ],
+   "cities": [
+    "Grand Junction"
+   ],
+   "materials": 0.9811,
+   "labor": 1.0418,
+   "equipment": 0.9811
+  },
+  {
+   "name": "Grand Rapids-Wyoming, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Grand Rapids",
+    "Wyoming"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Grants Pass, OR",
+   "states": [
+    "OR"
+   ],
+   "cities": [
+    "Grants Pass"
+   ],
+   "materials": 1.0597,
+   "labor": 1.2143,
+   "equipment": 1.0597
+  },
+  {
+   "name": "Great Falls, MT",
+   "states": [
+    "MT"
+   ],
+   "cities": [
+    "Great Falls"
+   ],
+   "materials": 0.9859,
+   "labor": 1.0248,
+   "equipment": 0.9859
+  },
+  {
+   "name": "Greeley, CO",
+   "states": [
+    "CO"
+   ],
+   "cities": [
+    "Greeley"
+   ],
+   "materials": 0.9811,
+   "labor": 1.0418,
+   "equipment": 0.9811
+  },
+  {
+   "name": "Green Bay, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Green Bay"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "Greensboro-High Point, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Greensboro",
+    "High Point"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Greenville, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Greenville"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Greenville-Anderson-Mauldin, SC",
+   "states": [
+    "SC"
+   ],
+   "cities": [
+    "Greenville",
+    "Anderson",
+    "Mauldin"
+   ],
+   "materials": 0.944,
+   "labor": 0.8455,
+   "equipment": 0.944
+  },
+  {
+   "name": "Gulfport-Biloxi-Pascagoula, MS",
+   "states": [
+    "MS"
+   ],
+   "cities": [
+    "Gulfport",
+    "Biloxi",
+    "Pascagoula"
+   ],
+   "materials": 0.9595,
+   "labor": 0.8054,
+   "equipment": 0.9595
+  },
+  {
+   "name": "Hagerstown-Martinsburg, MD-WV",
+   "states": [
+    "MD",
+    "WV"
+   ],
+   "cities": [
+    "Hagerstown",
+    "Martinsburg"
+   ],
+   "materials": 0.9464,
+   "labor": 1.0251,
+   "equipment": 0.9464
+  },
+  {
+   "name": "Hammond, LA",
+   "states": [
+    "LA"
+   ],
+   "cities": [
+    "Hammond"
+   ],
+   "materials": 0.9232,
+   "labor": 0.9021,
+   "equipment": 0.9232
+  },
+  {
+   "name": "Hanford-Corcoran, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Hanford",
+    "Corcoran"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Harrisburg-Carlisle, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Harrisburg",
+    "Carlisle"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Harrisonburg, VA",
+   "states": [
+    "VA"
+   ],
+   "cities": [
+    "Harrisonburg"
+   ],
+   "materials": 0.9498,
+   "labor": 0.9513,
+   "equipment": 0.9498
+  },
+  {
+   "name": "Hartford-West Hartford-East Hartford, CT",
+   "states": [
+    "CT"
+   ],
+   "cities": [
+    "Hartford",
+    "West Hartford",
+    "East Hartford"
+   ],
+   "materials": 1.004,
+   "labor": 1.1372,
+   "equipment": 1.004
+  },
+  {
+   "name": "Hattiesburg, MS",
+   "states": [
+    "MS"
+   ],
+   "cities": [
+    "Hattiesburg"
+   ],
+   "materials": 0.9595,
+   "labor": 0.8054,
+   "equipment": 0.9595
+  },
+  {
+   "name": "Hickory-Lenoir-Morganton, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Hickory",
+    "Lenoir",
+    "Morganton"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Hilton Head Island-Bluffton-Beaufort, SC",
+   "states": [
+    "SC"
+   ],
+   "cities": [
+    "Hilton Head Island",
+    "Bluffton",
+    "Beaufort"
+   ],
+   "materials": 0.944,
+   "labor": 0.8455,
+   "equipment": 0.944
+  },
+  {
+   "name": "Hinesville, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Hinesville"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Homosassa Springs, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Homosassa Springs"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Hot Springs, AR",
+   "states": [
+    "AR"
+   ],
+   "cities": [
+    "Hot Springs"
+   ],
+   "materials": 0.9174,
+   "labor": 0.7798,
+   "equipment": 0.9174
+  },
+  {
+   "name": "Houma-Thibodaux, LA",
+   "states": [
+    "LA"
+   ],
+   "cities": [
+    "Houma",
+    "Thibodaux"
+   ],
+   "materials": 0.9232,
+   "labor": 0.9021,
+   "equipment": 0.9232
+  },
+  {
+   "name": "Houston-The Woodlands-Sugar Land, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Houston",
+    "The Woodlands",
+    "Sugar Land"
+   ],
+   "materials": 0.9916,
+   "labor": 0.8801,
+   "equipment": 0.9916
+  },
+  {
+   "name": "Huntington-Ashland, WV-KY-OH",
+   "states": [
+    "WV",
+    "KY",
+    "OH"
+   ],
+   "cities": [
+    "Huntington",
+    "Ashland"
+   ],
+   "materials": 0.9463,
+   "labor": 0.8931,
+   "equipment": 0.9463
+  },
+  {
+   "name": "Huntsville, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Huntsville"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Idaho Falls, ID",
+   "states": [
+    "ID"
+   ],
+   "cities": [
+    "Idaho Falls"
+   ],
+   "materials": 0.9931,
+   "labor": 0.9674,
+   "equipment": 0.9931
+  },
+  {
+   "name": "Indianapolis-Carmel-Anderson, IN",
+   "states": [
+    "IN"
+   ],
+   "cities": [
+    "Indianapolis",
+    "Carmel",
+    "Anderson"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Iowa City, IA",
+   "states": [
+    "IA"
+   ],
+   "cities": [
+    "Iowa City"
+   ],
+   "materials": 0.9335,
+   "labor": 1.0016,
+   "equipment": 0.9335
+  },
+  {
+   "name": "Ithaca, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Ithaca"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "Jackson, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Jackson"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Jackson, MS",
+   "states": [
+    "MS"
+   ],
+   "cities": [
+    "Jackson"
+   ],
+   "materials": 0.9595,
+   "labor": 0.8054,
+   "equipment": 0.9595
+  },
+  {
+   "name": "Jackson, TN",
+   "states": [
+    "TN"
+   ],
+   "cities": [
+    "Jackson"
+   ],
+   "materials": 0.9574,
+   "labor": 0.9141,
+   "equipment": 0.9574
+  },
+  {
+   "name": "Jacksonville, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Jacksonville"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Jacksonville, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Jacksonville"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Janesville-Beloit, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Janesville",
+    "Beloit"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "Jefferson City, MO",
+   "states": [
+    "MO"
+   ],
+   "cities": [
+    "Jefferson City"
+   ],
+   "materials": 0.9374,
+   "labor": 1.0411,
+   "equipment": 0.9374
+  },
+  {
+   "name": "Johnson City, TN",
+   "states": [
+    "TN"
+   ],
+   "cities": [
+    "Johnson City"
+   ],
+   "materials": 0.9574,
+   "labor": 0.9141,
+   "equipment": 0.9574
+  },
+  {
+   "name": "Johnstown, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Johnstown"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Jonesboro, AR",
+   "states": [
+    "AR"
+   ],
+   "cities": [
+    "Jonesboro"
+   ],
+   "materials": 0.9174,
+   "labor": 0.7798,
+   "equipment": 0.9174
+  },
+  {
+   "name": "Joplin, MO",
+   "states": [
+    "MO"
+   ],
+   "cities": [
+    "Joplin"
+   ],
+   "materials": 0.9373,
+   "labor": 1.0411,
+   "equipment": 0.9373
+  },
+  {
+   "name": "Kahului-Wailuku-Lahaina, HI",
+   "states": [
+    "HI"
+   ],
+   "cities": [
+    "Kahului",
+    "Wailuku",
+    "Lahaina"
+   ],
+   "materials": 1.1368,
+   "labor": 1.3945,
+   "equipment": 1.1368
+  },
+  {
+   "name": "Kalamazoo-Portage, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Kalamazoo",
+    "Portage"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Kankakee, IL",
+   "states": [
+    "IL"
+   ],
+   "cities": [
+    "Kankakee"
+   ],
+   "materials": 0.9559,
+   "labor": 1.3472,
+   "equipment": 0.9559
+  },
+  {
+   "name": "Kansas City, MO-KS",
+   "states": [
+    "MO",
+    "KS"
+   ],
+   "cities": [
+    "Kansas City"
+   ],
+   "materials": 0.9369,
+   "labor": 1.0411,
+   "equipment": 0.9369
+  },
+  {
+   "name": "Kennewick-Richland, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Kennewick",
+    "Richland"
+   ],
+   "materials": 1.0561,
+   "labor": 1.2703,
+   "equipment": 1.0561
+  },
+  {
+   "name": "Killeen-Temple, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Killeen",
+    "Temple"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Kingsport-Bristol-Bristol, TN-VA",
+   "states": [
+    "TN",
+    "VA"
+   ],
+   "cities": [
+    "Kingsport",
+    "Bristol",
+    "Bristol"
+   ],
+   "materials": 0.9552,
+   "labor": 0.9141,
+   "equipment": 0.9552
+  },
+  {
+   "name": "Kingston, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Kingston"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "Knoxville, TN",
+   "states": [
+    "TN"
+   ],
+   "cities": [
+    "Knoxville"
+   ],
+   "materials": 0.9574,
+   "labor": 0.9141,
+   "equipment": 0.9574
+  },
+  {
+   "name": "Kokomo, IN",
+   "states": [
+    "IN"
+   ],
+   "cities": [
+    "Kokomo"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "La Crosse-Onalaska, WI-MN",
+   "states": [
+    "WI",
+    "MN"
+   ],
+   "cities": [
+    "La Crosse",
+    "Onalaska"
+   ],
+   "materials": 0.9552,
+   "labor": 1.1101,
+   "equipment": 0.9552
+  },
+  {
+   "name": "Lafayette, LA",
+   "states": [
+    "LA"
+   ],
+   "cities": [
+    "Lafayette"
+   ],
+   "materials": 0.9232,
+   "labor": 0.9021,
+   "equipment": 0.9232
+  },
+  {
+   "name": "Lafayette-West Lafayette, IN",
+   "states": [
+    "IN"
+   ],
+   "cities": [
+    "Lafayette",
+    "West Lafayette"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Lake Charles, LA",
+   "states": [
+    "LA"
+   ],
+   "cities": [
+    "Lake Charles"
+   ],
+   "materials": 0.9232,
+   "labor": 0.9021,
+   "equipment": 0.9232
+  },
+  {
+   "name": "Lake Havasu City-Kingman, AZ",
+   "states": [
+    "AZ"
+   ],
+   "cities": [
+    "Lake Havasu City",
+    "Kingman"
+   ],
+   "materials": 0.9813,
+   "labor": 0.9733,
+   "equipment": 0.9813
+  },
+  {
+   "name": "Lakeland-Winter Haven, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Lakeland",
+    "Winter Haven"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Lancaster, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Lancaster"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Lansing-East Lansing, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Lansing",
+    "East Lansing"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Laredo, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Laredo"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Las Cruces, NM",
+   "states": [
+    "NM"
+   ],
+   "cities": [
+    "Las Cruces"
+   ],
+   "materials": 0.9749,
+   "labor": 0.9092,
+   "equipment": 0.9749
+  },
+  {
+   "name": "Las Vegas-Henderson-Paradise, NV",
+   "states": [
+    "NV"
+   ],
+   "cities": [
+    "Las Vegas",
+    "Henderson",
+    "Paradise"
+   ],
+   "materials": 0.982,
+   "labor": 0.999,
+   "equipment": 0.982
+  },
+  {
+   "name": "Lawrence, KS",
+   "states": [
+    "KS"
+   ],
+   "cities": [
+    "Lawrence"
+   ],
+   "materials": 0.9364,
+   "labor": 0.9523,
+   "equipment": 0.9364
+  },
+  {
+   "name": "Lawton, OK",
+   "states": [
+    "OK"
+   ],
+   "cities": [
+    "Lawton"
+   ],
+   "materials": 0.9181,
+   "labor": 0.8553,
+   "equipment": 0.9181
+  },
+  {
+   "name": "Lebanon, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Lebanon"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Lewiston, ID-WA",
+   "states": [
+    "ID",
+    "WA"
+   ],
+   "cities": [
+    "Lewiston"
+   ],
+   "materials": 0.9916,
+   "labor": 0.9674,
+   "equipment": 0.9916
+  },
+  {
+   "name": "Lewiston-Auburn, ME",
+   "states": [
+    "ME"
+   ],
+   "cities": [
+    "Lewiston",
+    "Auburn"
+   ],
+   "materials": 0.9886,
+   "labor": 0.9844,
+   "equipment": 0.9886
+  },
+  {
+   "name": "Lexington-Fayette, KY",
+   "states": [
+    "KY"
+   ],
+   "cities": [
+    "Lexington",
+    "Fayette"
+   ],
+   "materials": 0.9624,
+   "labor": 0.9609,
+   "equipment": 0.9624
+  },
+  {
+   "name": "Lima, OH",
+   "states": [
+    "OH"
+   ],
+   "cities": [
+    "Lima"
+   ],
+   "materials": 0.9512,
+   "labor": 1.0245,
+   "equipment": 0.9512
+  },
+  {
+   "name": "Lincoln, NE",
+   "states": [
+    "NE"
+   ],
+   "cities": [
+    "Lincoln"
+   ],
+   "materials": 0.9404,
+   "labor": 0.9564,
+   "equipment": 0.9404
+  },
+  {
+   "name": "Little Rock-North Little Rock-Conway, AR",
+   "states": [
+    "AR"
+   ],
+   "cities": [
+    "Little Rock",
+    "North Little Rock",
+    "Conway"
+   ],
+   "materials": 0.9174,
+   "labor": 0.7798,
+   "equipment": 0.9174
+  },
+  {
+   "name": "Logan, UT-ID",
+   "states": [
+    "UT",
+    "ID"
+   ],
+   "cities": [
+    "Logan"
+   ],
+   "materials": 1.0121,
+   "labor": 0.9686,
+   "equipment": 1.0121
+  },
+  {
+   "name": "Longview, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Longview"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Longview, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Longview"
+   ],
+   "materials": 1.0561,
+   "labor": 1.2703,
+   "equipment": 1.0561
+  },
+  {
+   "name": "Los Angeles-Long Beach-Anaheim, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Los Angeles",
+    "Long Beach",
+    "Anaheim"
+   ],
+   "materials": 1.0166,
+   "labor": 1.1737,
+   "equipment": 1.0166
+  },
+  {
+   "name": "Louisville/Jefferson County, KY-IN",
+   "states": [
+    "KY",
+    "IN"
+   ],
+   "cities": [
+    "Louisville",
+    "Jefferson County"
+   ],
+   "materials": 0.962,
+   "labor": 0.9609,
+   "equipment": 0.962
+  },
+  {
+   "name": "Macon-Bibb County, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Macon",
+    "Bibb County"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Madison, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Madison"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "Manchester-Nashua, NH",
+   "states": [
+    "NH"
+   ],
+   "cities": [
+    "Manchester",
+    "Nashua"
+   ],
+   "materials": 0.998,
+   "labor": 1.0351,
+   "equipment": 0.998
+  },
+  {
+   "name": "Manhattan, KS",
+   "states": [
+    "KS"
+   ],
+   "cities": [
+    "Manhattan"
+   ],
+   "materials": 0.9364,
+   "labor": 0.9523,
+   "equipment": 0.9364
+  },
+  {
+   "name": "Mankato-North Mankato, MN",
+   "states": [
+    "MN"
+   ],
+   "cities": [
+    "Mankato",
+    "North Mankato"
+   ],
+   "materials": 0.9485,
+   "labor": 1.2292,
+   "equipment": 0.9485
+  },
+  {
+   "name": "Mansfield, OH",
+   "states": [
+    "OH"
+   ],
+   "cities": [
+    "Mansfield"
+   ],
+   "materials": 0.9512,
+   "labor": 1.0245,
+   "equipment": 0.9512
+  },
+  {
+   "name": "McAllen-Edinburg-Mission, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "McAllen",
+    "Edinburg",
+    "Mission"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Medford, OR",
+   "states": [
+    "OR"
+   ],
+   "cities": [
+    "Medford"
+   ],
+   "materials": 1.0597,
+   "labor": 1.2143,
+   "equipment": 1.0597
+  },
+  {
+   "name": "Memphis, TN-MS-AR",
+   "states": [
+    "TN",
+    "MS",
+    "AR"
+   ],
+   "cities": [
+    "Memphis"
+   ],
+   "materials": 0.9577,
+   "labor": 0.9141,
+   "equipment": 0.9577
+  },
+  {
+   "name": "Merced, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Merced"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Miami-Fort Lauderdale-West Palm Beach, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Miami",
+    "Fort Lauderdale",
+    "West Palm Beach"
+   ],
+   "materials": 1.0408,
+   "labor": 0.8561,
+   "equipment": 1.0408
+  },
+  {
+   "name": "Michigan City-La Porte, IN",
+   "states": [
+    "IN"
+   ],
+   "cities": [
+    "Michigan City",
+    "La Porte"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Midland, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Midland"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Midland, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Midland"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Milwaukee-Waukesha-West Allis, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Milwaukee",
+    "Waukesha",
+    "West Allis"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "Minneapolis-St. Paul-Bloomington, MN-WI",
+   "states": [
+    "MN",
+    "WI"
+   ],
+   "cities": [
+    "Minneapolis",
+    "St. Paul",
+    "Bloomington"
+   ],
+   "materials": 1.0828,
+   "labor": 1.2292,
+   "equipment": 1.0828
+  },
+  {
+   "name": "Missoula, MT",
+   "states": [
+    "MT"
+   ],
+   "cities": [
+    "Missoula"
+   ],
+   "materials": 0.9859,
+   "labor": 1.0248,
+   "equipment": 0.9859
+  },
+  {
+   "name": "Mobile, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Mobile"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Modesto, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Modesto"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Monroe, LA",
+   "states": [
+    "LA"
+   ],
+   "cities": [
+    "Monroe"
+   ],
+   "materials": 0.9232,
+   "labor": 0.9021,
+   "equipment": 0.9232
+  },
+  {
+   "name": "Monroe, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Monroe"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Montgomery, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Montgomery"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Morgantown, WV",
+   "states": [
+    "WV"
+   ],
+   "cities": [
+    "Morgantown"
+   ],
+   "materials": 0.9449,
+   "labor": 0.8931,
+   "equipment": 0.9449
+  },
+  {
+   "name": "Morristown, TN",
+   "states": [
+    "TN"
+   ],
+   "cities": [
+    "Morristown"
+   ],
+   "materials": 0.9574,
+   "labor": 0.9141,
+   "equipment": 0.9574
+  },
+  {
+   "name": "Mount Vernon-Anacortes, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Mount Vernon",
+    "Anacortes"
+   ],
+   "materials": 1.0561,
+   "labor": 1.2703,
+   "equipment": 1.0561
+  },
+  {
+   "name": "Muncie, IN",
+   "states": [
+    "IN"
+   ],
+   "cities": [
+    "Muncie"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Muskegon, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Muskegon"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "Myrtle Beach-Conway-North Myrtle Beach, SC-NC",
+   "states": [
+    "SC",
+    "NC"
+   ],
+   "cities": [
+    "Myrtle Beach",
+    "Conway",
+    "North Myrtle Beach"
+   ],
+   "materials": 0.944,
+   "labor": 0.8455,
+   "equipment": 0.944
+  },
+  {
+   "name": "Napa, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Napa"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Naples-Immokalee-Marco Island, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Naples",
+    "Immokalee",
+    "Marco Island"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Nashville-Davidson--Murfreesboro--Franklin, TN",
+   "states": [
+    "TN"
+   ],
+   "cities": [
+    "Nashville",
+    "Davidson",
+    "Murfreesboro",
+    "Franklin"
+   ],
+   "materials": 0.9574,
+   "labor": 0.9141,
+   "equipment": 0.9574
+  },
+  {
+   "name": "New Haven-Milford, CT",
+   "states": [
+    "CT"
+   ],
+   "cities": [
+    "New Haven",
+    "Milford"
+   ],
+   "materials": 1.004,
+   "labor": 1.1372,
+   "equipment": 1.004
+  },
+  {
+   "name": "New Orleans-Metairie, LA",
+   "states": [
+    "LA"
+   ],
+   "cities": [
+    "New Orleans",
+    "Metairie"
+   ],
+   "materials": 0.9232,
+   "labor": 0.9021,
+   "equipment": 0.9232
+  },
+  {
+   "name": "New York-Newark-Jersey City, NY-NJ-PA",
+   "states": [
+    "NY",
+    "NJ",
+    "PA"
+   ],
+   "cities": [
+    "New York",
+    "Newark",
+    "Jersey City"
+   ],
+   "materials": 1.112,
+   "labor": 1.2017,
+   "equipment": 1.112
+  },
+  {
+   "name": "Niles-Benton Harbor, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Niles",
+    "Benton Harbor"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "North Port-Sarasota-Bradenton, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "North Port",
+    "Sarasota",
+    "Bradenton"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Norwich-New London, CT",
+   "states": [
+    "CT"
+   ],
+   "cities": [
+    "Norwich",
+    "New London"
+   ],
+   "materials": 1.004,
+   "labor": 1.1372,
+   "equipment": 1.004
+  },
+  {
+   "name": "Ocala, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Ocala"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Odessa, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Odessa"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Ogden-Clearfield, UT",
+   "states": [
+    "UT"
+   ],
+   "cities": [
+    "Ogden",
+    "Clearfield"
+   ],
+   "materials": 1.0133,
+   "labor": 0.9686,
+   "equipment": 1.0133
+  },
+  {
+   "name": "Oklahoma City, OK",
+   "states": [
+    "OK"
+   ],
+   "cities": [
+    "Oklahoma City"
+   ],
+   "materials": 0.9181,
+   "labor": 0.8553,
+   "equipment": 0.9181
+  },
+  {
+   "name": "Olympia-Tumwater, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Olympia",
+    "Tumwater"
+   ],
+   "materials": 1.0561,
+   "labor": 1.2703,
+   "equipment": 1.0561
+  },
+  {
+   "name": "Omaha-Council Bluffs, NE-IA",
+   "states": [
+    "NE",
+    "IA"
+   ],
+   "cities": [
+    "Omaha",
+    "Council Bluffs"
+   ],
+   "materials": 0.9397,
+   "labor": 0.9564,
+   "equipment": 0.9397
+  },
+  {
+   "name": "Orlando-Kissimmee-Sanford, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Orlando",
+    "Kissimmee",
+    "Sanford"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Oshkosh-Neenah, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Oshkosh",
+    "Neenah"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "Owensboro, KY",
+   "states": [
+    "KY"
+   ],
+   "cities": [
+    "Owensboro"
+   ],
+   "materials": 0.9624,
+   "labor": 0.9609,
+   "equipment": 0.9624
+  },
+  {
+   "name": "Oxnard-Thousand Oaks-Ventura, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Oxnard",
+    "Thousand Oaks",
+    "Ventura"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Palm Bay-Melbourne-Titusville, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Palm Bay",
+    "Melbourne",
+    "Titusville"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Panama City, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Panama City"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Parkersburg-Vienna, WV",
+   "states": [
+    "WV"
+   ],
+   "cities": [
+    "Parkersburg",
+    "Vienna"
+   ],
+   "materials": 0.9449,
+   "labor": 0.8931,
+   "equipment": 0.9449
+  },
+  {
+   "name": "Pensacola-Ferry Pass-Brent, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Pensacola",
+    "Ferry Pass",
+    "Brent"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Peoria, IL",
+   "states": [
+    "IL"
+   ],
+   "cities": [
+    "Peoria"
+   ],
+   "materials": 0.9559,
+   "labor": 1.3472,
+   "equipment": 0.9559
+  },
+  {
+   "name": "Philadelphia-Camden-Wilmington, PA-NJ-DE-MD",
+   "states": [
+    "PA",
+    "NJ",
+    "DE",
+    "MD"
+   ],
+   "cities": [
+    "Philadelphia",
+    "Camden",
+    "Wilmington"
+   ],
+   "materials": 0.9873,
+   "labor": 1.034,
+   "equipment": 0.9873
+  },
+  {
+   "name": "Phoenix-Mesa-Scottsdale, AZ",
+   "states": [
+    "AZ"
+   ],
+   "cities": [
+    "Phoenix",
+    "Mesa",
+    "Scottsdale"
+   ],
+   "materials": 0.9475,
+   "labor": 0.9733,
+   "equipment": 0.9475
+  },
+  {
+   "name": "Pittsburgh, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Pittsburgh"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Pittsfield, MA",
+   "states": [
+    "MA"
+   ],
+   "cities": [
+    "Pittsfield"
+   ],
+   "materials": 0.9946,
+   "labor": 1.2751,
+   "equipment": 0.9946
+  },
+  {
+   "name": "Pocatello, ID",
+   "states": [
+    "ID"
+   ],
+   "cities": [
+    "Pocatello"
+   ],
+   "materials": 0.9931,
+   "labor": 0.9674,
+   "equipment": 0.9931
+  },
+  {
+   "name": "Portland-South Portland, ME",
+   "states": [
+    "ME"
+   ],
+   "cities": [
+    "Portland",
+    "South Portland"
+   ],
+   "materials": 0.9886,
+   "labor": 0.9844,
+   "equipment": 0.9886
+  },
+  {
+   "name": "Portland-Vancouver-Hillsboro, OR-WA",
+   "states": [
+    "OR",
+    "WA"
+   ],
+   "cities": [
+    "Portland",
+    "Vancouver",
+    "Hillsboro"
+   ],
+   "materials": 1.0591,
+   "labor": 1.2143,
+   "equipment": 1.0591
+  },
+  {
+   "name": "Port St. Lucie, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Port St. Lucie"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Providence-Warwick, RI-MA",
+   "states": [
+    "RI",
+    "MA"
+   ],
+   "cities": [
+    "Providence",
+    "Warwick"
+   ],
+   "materials": 0.9993,
+   "labor": 1.1042,
+   "equipment": 0.9993
+  },
+  {
+   "name": "Provo-Orem, UT",
+   "states": [
+    "UT"
+   ],
+   "cities": [
+    "Provo",
+    "Orem"
+   ],
+   "materials": 1.0133,
+   "labor": 0.9686,
+   "equipment": 1.0133
+  },
+  {
+   "name": "Pueblo, CO",
+   "states": [
+    "CO"
+   ],
+   "cities": [
+    "Pueblo"
+   ],
+   "materials": 0.9811,
+   "labor": 1.0418,
+   "equipment": 0.9811
+  },
+  {
+   "name": "Punta Gorda, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Punta Gorda"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Racine, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Racine"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "Raleigh, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Raleigh"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Rapid City, SD",
+   "states": [
+    "SD"
+   ],
+   "cities": [
+    "Rapid City"
+   ],
+   "materials": 0.9407,
+   "labor": 0.9394,
+   "equipment": 0.9407
+  },
+  {
+   "name": "Reading, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Reading"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Redding, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Redding"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Reno, NV",
+   "states": [
+    "NV"
+   ],
+   "cities": [
+    "Reno"
+   ],
+   "materials": 0.982,
+   "labor": 0.999,
+   "equipment": 0.982
+  },
+  {
+   "name": "Richmond, VA",
+   "states": [
+    "VA"
+   ],
+   "cities": [
+    "Richmond"
+   ],
+   "materials": 0.9498,
+   "labor": 0.9513,
+   "equipment": 0.9498
+  },
+  {
+   "name": "Riverside-San Bernardino-Ontario, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Riverside",
+    "San Bernardino",
+    "Ontario"
+   ],
+   "materials": 1.0453,
+   "labor": 1.1737,
+   "equipment": 1.0453
+  },
+  {
+   "name": "Roanoke, VA",
+   "states": [
+    "VA"
+   ],
+   "cities": [
+    "Roanoke"
+   ],
+   "materials": 0.9498,
+   "labor": 0.9513,
+   "equipment": 0.9498
+  },
+  {
+   "name": "Rochester, MN",
+   "states": [
+    "MN"
+   ],
+   "cities": [
+    "Rochester"
+   ],
+   "materials": 0.9485,
+   "labor": 1.2292,
+   "equipment": 0.9485
+  },
+  {
+   "name": "Rochester, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Rochester"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "Rockford, IL",
+   "states": [
+    "IL"
+   ],
+   "cities": [
+    "Rockford"
+   ],
+   "materials": 0.9559,
+   "labor": 1.3472,
+   "equipment": 0.9559
+  },
+  {
+   "name": "Rocky Mount, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Rocky Mount"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Rome, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Rome"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Sacramento--Roseville--Arden-Arcade, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Sacramento",
+    "Roseville",
+    "Arden",
+    "Arcade"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Saginaw, MI",
+   "states": [
+    "MI"
+   ],
+   "cities": [
+    "Saginaw"
+   ],
+   "materials": 0.9533,
+   "labor": 1.0237,
+   "equipment": 0.9533
+  },
+  {
+   "name": "St. Cloud, MN",
+   "states": [
+    "MN"
+   ],
+   "cities": [
+    "St. Cloud"
+   ],
+   "materials": 0.9485,
+   "labor": 1.2292,
+   "equipment": 0.9485
+  },
+  {
+   "name": "St. George, UT",
+   "states": [
+    "UT"
+   ],
+   "cities": [
+    "St. George"
+   ],
+   "materials": 1.0133,
+   "labor": 0.9686,
+   "equipment": 1.0133
+  },
+  {
+   "name": "St. Joseph, MO-KS",
+   "states": [
+    "MO",
+    "KS"
+   ],
+   "cities": [
+    "St. Joseph"
+   ],
+   "materials": 0.9373,
+   "labor": 1.0411,
+   "equipment": 0.9373
+  },
+  {
+   "name": "St. Louis, MO-IL",
+   "states": [
+    "MO",
+    "IL"
+   ],
+   "cities": [
+    "St. Louis"
+   ],
+   "materials": 1.0231,
+   "labor": 1.0411,
+   "equipment": 1.0231
+  },
+  {
+   "name": "Salem, OR",
+   "states": [
+    "OR"
+   ],
+   "cities": [
+    "Salem"
+   ],
+   "materials": 1.0597,
+   "labor": 1.2143,
+   "equipment": 1.0597
+  },
+  {
+   "name": "Salinas, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Salinas"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Salisbury, MD-DE",
+   "states": [
+    "MD",
+    "DE"
+   ],
+   "cities": [
+    "Salisbury"
+   ],
+   "materials": 0.9486,
+   "labor": 1.0251,
+   "equipment": 0.9486
+  },
+  {
+   "name": "Salt Lake City, UT",
+   "states": [
+    "UT"
+   ],
+   "cities": [
+    "Salt Lake City"
+   ],
+   "materials": 1.0133,
+   "labor": 0.9686,
+   "equipment": 1.0133
+  },
+  {
+   "name": "San Angelo, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "San Angelo"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "San Antonio-New Braunfels, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "San Antonio",
+    "New Braunfels"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "San Diego-Carlsbad, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "San Diego",
+    "Carlsbad"
+   ],
+   "materials": 1.0916,
+   "labor": 1.1737,
+   "equipment": 1.0916
+  },
+  {
+   "name": "San Francisco-Oakland-Hayward, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "San Francisco",
+    "Oakland",
+    "Hayward"
+   ],
+   "materials": 1.0456,
+   "labor": 1.1737,
+   "equipment": 1.0456
+  },
+  {
+   "name": "San Jose-Sunnyvale-Santa Clara, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "San Jose",
+    "Sunnyvale",
+    "Santa Clara"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "San Luis Obispo-Paso Robles-Arroyo Grande, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "San Luis Obispo",
+    "Paso Robles",
+    "Arroyo Grande"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Santa Cruz-Watsonville, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Santa Cruz",
+    "Watsonville"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Santa Fe, NM",
+   "states": [
+    "NM"
+   ],
+   "cities": [
+    "Santa Fe"
+   ],
+   "materials": 0.9749,
+   "labor": 0.9092,
+   "equipment": 0.9749
+  },
+  {
+   "name": "Santa Maria-Santa Barbara, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Santa Maria",
+    "Santa Barbara"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Santa Rosa, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Santa Rosa"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Savannah, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Savannah"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Scranton--Wilkes-Barre--Hazleton, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Scranton",
+    "Wilkes",
+    "Barre",
+    "Hazleton"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Seattle-Tacoma-Bellevue, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Seattle",
+    "Tacoma",
+    "Bellevue"
+   ],
+   "materials": 1.0672,
+   "labor": 1.2703,
+   "equipment": 1.0672
+  },
+  {
+   "name": "Sebastian-Vero Beach, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Sebastian",
+    "Vero Beach"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Sebring, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Sebring"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Sheboygan, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Sheboygan"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "Sherman-Denison, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Sherman",
+    "Denison"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Shreveport-Bossier City, LA",
+   "states": [
+    "LA"
+   ],
+   "cities": [
+    "Shreveport",
+    "Bossier City"
+   ],
+   "materials": 0.9232,
+   "labor": 0.9021,
+   "equipment": 0.9232
+  },
+  {
+   "name": "Sierra Vista-Douglas, AZ",
+   "states": [
+    "AZ"
+   ],
+   "cities": [
+    "Sierra Vista",
+    "Douglas"
+   ],
+   "materials": 0.9813,
+   "labor": 0.9733,
+   "equipment": 0.9813
+  },
+  {
+   "name": "Sioux City, IA-NE-SD",
+   "states": [
+    "IA",
+    "NE",
+    "SD"
+   ],
+   "cities": [
+    "Sioux City"
+   ],
+   "materials": 0.9353,
+   "labor": 1.0016,
+   "equipment": 0.9353
+  },
+  {
+   "name": "Sioux Falls, SD",
+   "states": [
+    "SD"
+   ],
+   "cities": [
+    "Sioux Falls"
+   ],
+   "materials": 0.9409,
+   "labor": 0.9394,
+   "equipment": 0.9409
+  },
+  {
+   "name": "South Bend-Mishawaka, IN-MI",
+   "states": [
+    "IN",
+    "MI"
+   ],
+   "cities": [
+    "South Bend",
+    "Mishawaka"
+   ],
+   "materials": 0.9511,
+   "labor": 1.0506,
+   "equipment": 0.9511
+  },
+  {
+   "name": "Spartanburg, SC",
+   "states": [
+    "SC"
+   ],
+   "cities": [
+    "Spartanburg"
+   ],
+   "materials": 0.944,
+   "labor": 0.8455,
+   "equipment": 0.944
+  },
+  {
+   "name": "Spokane-Spokane Valley, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Spokane",
+    "Spokane Valley"
+   ],
+   "materials": 1.0561,
+   "labor": 1.2703,
+   "equipment": 1.0561
+  },
+  {
+   "name": "Springfield, IL",
+   "states": [
+    "IL"
+   ],
+   "cities": [
+    "Springfield"
+   ],
+   "materials": 0.9559,
+   "labor": 1.3472,
+   "equipment": 0.9559
+  },
+  {
+   "name": "Springfield, MA",
+   "states": [
+    "MA"
+   ],
+   "cities": [
+    "Springfield"
+   ],
+   "materials": 0.9946,
+   "labor": 1.2751,
+   "equipment": 0.9946
+  },
+  {
+   "name": "Springfield, MO",
+   "states": [
+    "MO"
+   ],
+   "cities": [
+    "Springfield"
+   ],
+   "materials": 0.9374,
+   "labor": 1.0411,
+   "equipment": 0.9374
+  },
+  {
+   "name": "Springfield, OH",
+   "states": [
+    "OH"
+   ],
+   "cities": [
+    "Springfield"
+   ],
+   "materials": 0.9512,
+   "labor": 1.0245,
+   "equipment": 0.9512
+  },
+  {
+   "name": "State College, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "State College"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Staunton-Waynesboro, VA",
+   "states": [
+    "VA"
+   ],
+   "cities": [
+    "Staunton",
+    "Waynesboro"
+   ],
+   "materials": 0.9498,
+   "labor": 0.9513,
+   "equipment": 0.9498
+  },
+  {
+   "name": "Stockton-Lodi, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Stockton",
+    "Lodi"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Sumter, SC",
+   "states": [
+    "SC"
+   ],
+   "cities": [
+    "Sumter"
+   ],
+   "materials": 0.944,
+   "labor": 0.8455,
+   "equipment": 0.944
+  },
+  {
+   "name": "Syracuse, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Syracuse"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "Tallahassee, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Tallahassee"
+   ],
+   "materials": 0.9459,
+   "labor": 0.8561,
+   "equipment": 0.9459
+  },
+  {
+   "name": "Tampa-St. Petersburg-Clearwater, FL",
+   "states": [
+    "FL"
+   ],
+   "cities": [
+    "Tampa",
+    "St. Petersburg",
+    "Clearwater"
+   ],
+   "materials": 0.9895,
+   "labor": 0.8561,
+   "equipment": 0.9895
+  },
+  {
+   "name": "Terre Haute, IN",
+   "states": [
+    "IN"
+   ],
+   "cities": [
+    "Terre Haute"
+   ],
+   "materials": 0.9507,
+   "labor": 1.0506,
+   "equipment": 0.9507
+  },
+  {
+   "name": "Texarkana, TX-AR",
+   "states": [
+    "TX",
+    "AR"
+   ],
+   "cities": [
+    "Texarkana"
+   ],
+   "materials": 0.9205,
+   "labor": 0.8801,
+   "equipment": 0.9205
+  },
+  {
+   "name": "Toledo, OH",
+   "states": [
+    "OH"
+   ],
+   "cities": [
+    "Toledo"
+   ],
+   "materials": 0.9512,
+   "labor": 1.0245,
+   "equipment": 0.9512
+  },
+  {
+   "name": "Topeka, KS",
+   "states": [
+    "KS"
+   ],
+   "cities": [
+    "Topeka"
+   ],
+   "materials": 0.9364,
+   "labor": 0.9523,
+   "equipment": 0.9364
+  },
+  {
+   "name": "Trenton, NJ",
+   "states": [
+    "NJ"
+   ],
+   "cities": [
+    "Trenton"
+   ],
+   "materials": 1.0055,
+   "labor": 1.233,
+   "equipment": 1.0055
+  },
+  {
+   "name": "Tucson, AZ",
+   "states": [
+    "AZ"
+   ],
+   "cities": [
+    "Tucson"
+   ],
+   "materials": 0.9813,
+   "labor": 0.9733,
+   "equipment": 0.9813
+  },
+  {
+   "name": "Tulsa, OK",
+   "states": [
+    "OK"
+   ],
+   "cities": [
+    "Tulsa"
+   ],
+   "materials": 0.9181,
+   "labor": 0.8553,
+   "equipment": 0.9181
+  },
+  {
+   "name": "Tuscaloosa, AL",
+   "states": [
+    "AL"
+   ],
+   "cities": [
+    "Tuscaloosa"
+   ],
+   "materials": 0.9601,
+   "labor": 0.8086,
+   "equipment": 0.9601
+  },
+  {
+   "name": "Tyler, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Tyler"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Urban Honolulu, HI",
+   "states": [
+    "HI"
+   ],
+   "cities": [
+    "Urban Honolulu"
+   ],
+   "materials": 1.1368,
+   "labor": 1.3945,
+   "equipment": 1.1368
+  },
+  {
+   "name": "Utica-Rome, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Utica",
+    "Rome"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "Valdosta, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Valdosta"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Vallejo-Fairfield, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Vallejo",
+    "Fairfield"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Victoria, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Victoria"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Vineland-Bridgeton, NJ",
+   "states": [
+    "NJ"
+   ],
+   "cities": [
+    "Vineland",
+    "Bridgeton"
+   ],
+   "materials": 1.0055,
+   "labor": 1.233,
+   "equipment": 1.0055
+  },
+  {
+   "name": "Virginia Beach-Norfolk-Newport News, VA-NC",
+   "states": [
+    "VA",
+    "NC"
+   ],
+   "cities": [
+    "Virginia Beach",
+    "Norfolk",
+    "Newport News"
+   ],
+   "materials": 0.9497,
+   "labor": 0.9513,
+   "equipment": 0.9497
+  },
+  {
+   "name": "Visalia-Porterville, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Visalia",
+    "Porterville"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Waco, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Waco"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Walla Walla, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Walla Walla"
+   ],
+   "materials": 1.0561,
+   "labor": 1.2703,
+   "equipment": 1.0561
+  },
+  {
+   "name": "Warner Robins, GA",
+   "states": [
+    "GA"
+   ],
+   "cities": [
+    "Warner Robins"
+   ],
+   "materials": 0.9446,
+   "labor": 0.8966,
+   "equipment": 0.9446
+  },
+  {
+   "name": "Washington-Arlington-Alexandria, DC-VA-MD-WV",
+   "states": [
+    "DC",
+    "VA",
+    "MD",
+    "WV"
+   ],
+   "cities": [
+    "Washington",
+    "Arlington",
+    "Alexandria"
+   ],
+   "materials": 1.0514,
+   "labor": 1.1068,
+   "equipment": 1.0514
+  },
+  {
+   "name": "Waterloo-Cedar Falls, IA",
+   "states": [
+    "IA"
+   ],
+   "cities": [
+    "Waterloo",
+    "Cedar Falls"
+   ],
+   "materials": 0.9335,
+   "labor": 1.0016,
+   "equipment": 0.9335
+  },
+  {
+   "name": "Watertown-Fort Drum, NY",
+   "states": [
+    "NY"
+   ],
+   "cities": [
+    "Watertown",
+    "Fort Drum"
+   ],
+   "materials": 1.0079,
+   "labor": 1.2017,
+   "equipment": 1.0079
+  },
+  {
+   "name": "Wausau, WI",
+   "states": [
+    "WI"
+   ],
+   "cities": [
+    "Wausau"
+   ],
+   "materials": 0.9543,
+   "labor": 1.1101,
+   "equipment": 0.9543
+  },
+  {
+   "name": "Weirton-Steubenville, WV-OH",
+   "states": [
+    "WV",
+    "OH"
+   ],
+   "cities": [
+    "Weirton",
+    "Steubenville"
+   ],
+   "materials": 0.9454,
+   "labor": 0.8931,
+   "equipment": 0.9454
+  },
+  {
+   "name": "Wenatchee, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Wenatchee"
+   ],
+   "materials": 1.0561,
+   "labor": 1.2703,
+   "equipment": 1.0561
+  },
+  {
+   "name": "Wheeling, WV-OH",
+   "states": [
+    "WV",
+    "OH"
+   ],
+   "cities": [
+    "Wheeling"
+   ],
+   "materials": 0.9454,
+   "labor": 0.8931,
+   "equipment": 0.9454
+  },
+  {
+   "name": "Wichita, KS",
+   "states": [
+    "KS"
+   ],
+   "cities": [
+    "Wichita"
+   ],
+   "materials": 0.9364,
+   "labor": 0.9523,
+   "equipment": 0.9364
+  },
+  {
+   "name": "Wichita Falls, TX",
+   "states": [
+    "TX"
+   ],
+   "cities": [
+    "Wichita Falls"
+   ],
+   "materials": 0.9222,
+   "labor": 0.8801,
+   "equipment": 0.9222
+  },
+  {
+   "name": "Williamsport, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "Williamsport"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Wilmington, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Wilmington"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Winchester, VA-WV",
+   "states": [
+    "VA",
+    "WV"
+   ],
+   "cities": [
+    "Winchester"
+   ],
+   "materials": 0.9491,
+   "labor": 0.9513,
+   "equipment": 0.9491
+  },
+  {
+   "name": "Winston-Salem, NC",
+   "states": [
+    "NC"
+   ],
+   "cities": [
+    "Winston",
+    "Salem"
+   ],
+   "materials": 0.9484,
+   "labor": 0.8814,
+   "equipment": 0.9484
+  },
+  {
+   "name": "Worcester, MA-CT",
+   "states": [
+    "MA",
+    "CT"
+   ],
+   "cities": [
+    "Worcester"
+   ],
+   "materials": 0.9946,
+   "labor": 1.2751,
+   "equipment": 0.9946
+  },
+  {
+   "name": "Yakima, WA",
+   "states": [
+    "WA"
+   ],
+   "cities": [
+    "Yakima"
+   ],
+   "materials": 1.0561,
+   "labor": 1.2703,
+   "equipment": 1.0561
+  },
+  {
+   "name": "York-Hanover, PA",
+   "states": [
+    "PA"
+   ],
+   "cities": [
+    "York",
+    "Hanover"
+   ],
+   "materials": 1.0177,
+   "labor": 1.034,
+   "equipment": 1.0177
+  },
+  {
+   "name": "Youngstown-Warren-Boardman, OH-PA",
+   "states": [
+    "OH",
+    "PA"
+   ],
+   "cities": [
+    "Youngstown",
+    "Warren",
+    "Boardman"
+   ],
+   "materials": 0.9512,
+   "labor": 1.0245,
+   "equipment": 0.9512
+  },
+  {
+   "name": "Yuba City, CA",
+   "states": [
+    "CA"
+   ],
+   "cities": [
+    "Yuba City"
+   ],
+   "materials": 1.065,
+   "labor": 1.1737,
+   "equipment": 1.065
+  },
+  {
+   "name": "Yuma, AZ",
+   "states": [
+    "AZ"
+   ],
+   "cities": [
+    "Yuma"
+   ],
+   "materials": 0.9813,
+   "labor": 0.9733,
+   "equipment": 0.9813
+  }
+ ]
+}

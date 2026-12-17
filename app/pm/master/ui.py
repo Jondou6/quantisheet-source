@@ -196,7 +196,7 @@ class EntryDialog(QDialog):
 
 
 class MapDialog(QDialog):
-    """Map a sub's unmatched MS Project / P6 rows to its own master
+    """Map a sub's unmatched the scheduling program / XER rows to its own master
     activities (or Ignore), once; the mapping is kept for later cycles."""
     NONE = "(leave unmatched)"
     IGNORE = "Ignore"
@@ -742,7 +742,7 @@ class MasterScheduleWindow(QDialog):
             path, _ = QFileDialog.getOpenFileName(
                 self, "Add schedule update", "",
                 "Schedule updates (*.xlsx *.xml *.xer *.pdf);;QuantiSheet "
-                "template (*.xlsx);;MS Project XML (*.xml);;P6 XER (*.xer);;"
+                "template (*.xlsx);;XML schedule (*.xml);;XER (*.xer);;"
                 "Schedule printout (*.pdf)")
             if not path:
                 return None

@@ -2,7 +2,7 @@
 PDF page, so Area / Length / Count measure real feet on it (paving,
 grading, clearing, sidewalks, existing conditions).
 
-Decisions (Jon, Oct 19 2026, on the Venice aerial review):
+Decisions (Jon, Oct 19 2026, on the aerial review):
 * OK adds the page to the open plan set, right after the current sheet
   (a new tab only when no set is open).
 * The page is stored at 1 ft per pixel, smoothly enlarged from the ~2 ft
@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog,
 from . import aerial, settings
 
 FT_PER_DEG_LAT = 364609.0          # 111.13 km per degree of latitude
-                                   # (was 364,000: Venice N6)
+                                   # (was 364,000: review N6)
 PREVIEW_PX = 640
 
 # OK's whole job (find, download, crop, layers) gets this long, then a
@@ -115,7 +115,7 @@ def preview_png(lat, lon, width_ft):
     return png
 
 
-AREA_X = 3            # the photo covers 3x the chosen width (Venice A1)
+AREA_X = 3            # the photo covers 3x the chosen width (review A1)
 
 
 def fetch_area(lat0, lon0, center_ft, view_ft, get_source=None):
@@ -934,7 +934,7 @@ def add_to_set(mw, data, title, view=None, after=None):
                             "Added the aerial photo page after sheet "
                             f"{after + 1}")
     finally:
-        src.close()                          # Venice N7
+        src.close()                          # review N7
     if n:
         v.go_to(after + 1)
     return "set"

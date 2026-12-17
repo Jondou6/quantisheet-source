@@ -35,7 +35,12 @@ FIELDS = [("code", "Code / CSI"), ("desc", "Description"), ("unit", "Unit"),
           ("material", "Material $"), ("labor", "Labor $"),
           ("equipment", "Equipment $"), ("hours", "Hours (labor hrs/unit)"),
           ("output", "Labor Output (units/day)"), ("total", "Total $"),
-          ("crew", "Crew")]
+          ("crew", "Crew"),
+          # labor unit manuals (Dec 16): hours under three working
+          # conditions, and hours given per 100 or per 1,000 units
+          ("hours_difficult", "Hours, difficult"),
+          ("hours_very", "Hours, very difficult"),
+          ("per", "Hours are per (E / C / M)")]
 LABELS = dict(FIELDS)
 # header words that usually mean each field (lower case, exact first)
 GUESS = {
@@ -51,13 +56,22 @@ GUESS = {
                   "equipment cost", "bare equipment"],
     "hours": ["hours", "labor hours", "labour hours", "man-hours",
               "manhours", "man hours", "mh", "hrs", "hours/unit",
-              "labor hrs"],
+              "labor hrs", "normal", "hours normal", "normal hours",
+              "labor units", "labor unit"],
     "output": ["labor output", "output", "daily output", "production",
                "units/day", "units per day"],
     "total": ["total", "total cost", "unit cost", "bare total",
               "total $"],
     "crew": ["crew"],
+    "hours_difficult": ["difficult", "hours difficult", "difficult hours",
+                        "diff"],
+    "hours_very": ["very difficult", "hours very difficult",
+                   "very difficult hours", "v. difficult", "vdiff"],
+    "per": ["per", "unit factor", "per unit", "e/c/m"],
 }
+# working conditions a labor unit manual prices: which Hours column is used
+CONDITIONS = {"normal": "hours", "difficult": "hours_difficult",
+              "very difficult": "hours_very"}
 PREVIEW_ROWS = 20
 
 
@@ -67,6 +81,14 @@ def read(path):
                                        ".tsv")):
         raise ValueError("Pick an Excel workbook (.xlsx) or a CSV file.")
     return costbook.read_sheet(path)
+
+
+def _cond_ok(field, word, head):
+    if "difficult" not in head:
+        return True
+    if field == "hours_difficult":
+        return "very" not in head
+    return field == "hours_very" and "very" in head
 
 
 def guess_mapping(head):
@@ -80,7 +102,10 @@ def guess_mapping(head):
             for w in words:
                 hit = next((i for i, h in enumerate(low) if i not in used and
                             (h == w if exact else
-                             (len(w) > 3 and w in h))), None)
+                             (len(w) > 3 and w in h and
+                              # "Very difficult" is not "Difficult" or
+                              # the normal Hours
+                              _cond_ok(field, w, h)))), None)
                 if hit is not None:
                     out[field] = hit
                     used.add(hit)
@@ -136,6 +161,22 @@ def normalize_code(raw, lines=False):
     return c if c and c[:2] in csi.DIVISIONS else ""
 
 
+def section_code(section, index):
+    """A line number under the CSI `section` ("26 05 19" or "26 05
+    19.13") for a file row with no code of its own (labor unit manuals
+    list items, not codes): "26 05 19.00 0007" for the 7th data row, so
+    the same file gives the same codes again; '' when `section` isn't a
+    CSI section."""
+    c = csi.parse_code(costbook.code_text(section))
+    if not c or c[:2] not in csi.DIVISIONS:
+        return ""
+    base, _, sub = c.partition(".")
+    if len(base.split()) != 3:
+        return ""
+    return line_number(f"{base}.{(sub or '00')[:2].zfill(2)} "
+                       f"{index + 1:04d}")
+
+
 def _cell(row, mapping, field):
     i = mapping.get(field)
     if i is None or i < 0 or i >= len(row):
@@ -151,11 +192,34 @@ def mapped(row, mapping):
     return {f: _cell(row, mapping, f) for f, _ in FIELDS}
 
 
-def labor_hours(vals, crew_size=1, hours_per_day=8, labor_rate=None):
-    """(hours per unit as Decimal, how): Hours, else Labor Output, else
-    Labor $ / labor rate; (0, '') when there's nothing to go on."""
+def per_units(v):
+    """How many units a labor unit's hours are for: E (each) 1, C 100,
+    M 1,000 (the labor unit manuals' letters), or a number ("100",
+    "per 100"); 1 when blank or not understood."""
+    t = str(v or "").strip().lower().replace("per", "").replace(",", "")
+    t = t.strip()
+    if t in ("", "e", "ea", "each"):
+        return Decimal(1)
+    if t in ("c", "hundred"):
+        return Decimal(100)
+    if t in ("m", "thousand"):
+        return Decimal(1000)
+    n = D(t)
+    return n if n > 0 else Decimal(1)
+
+
+def labor_hours(vals, crew_size=1, hours_per_day=8, labor_rate=None,
+                condition="normal"):
+    """(hours per unit as Decimal, how): Hours (the column for the
+    working `condition` when the file has one, divided by Per when hours
+    are per 100 or 1,000 units), else Labor Output, else Labor $ / labor
+    rate; (0, '') when there's nothing to go on."""
+    col = CONDITIONS.get(condition or "normal", "hours")
+    if col != "hours" and not _blank(vals.get(col)):
+        return D(vals[col]) / per_units(vals.get("per")), "hours " + \
+            condition
     if not _blank(vals.get("hours")):
-        return D(vals["hours"]), "hours"
+        return D(vals["hours"]) / per_units(vals.get("per")), "hours"
     out = D(vals.get("output"))
     if out > 0:
         return costbook.hours_from_output(out, crew_size, hours_per_day), \
@@ -175,9 +239,12 @@ def preview(head, rows, mapping, n=PREVIEW_ROWS, **opts):
     for i, r in enumerate(rows[:n]):
         v = mapped(r, mapping)
         code = normalize_code(v["code"], has_line_numbers(head, mapping))
+        if not code and _blank(v["code"]) and opts.get("section"):
+            code = section_code(opts["section"], i)
         hours, how = labor_hours(v, opts.get("crew_size", 1),
                                  opts.get("hours_per_day", 8),
-                                 opts.get("labor_rate"))
+                                 opts.get("labor_rate"),
+                                 opts.get("condition") or "normal")
         out.append(dict(v, row=i + 2, raw_code=v["code"], code=code,
                         hours=f"{hours.normalize():f}" if hours else "",
                         hours_from=how,
@@ -191,11 +258,13 @@ def today():
 
 def build(head, rows, mapping, name, source, edition="", imported=None,
           crew_size=1, hours_per_day=8, labor_rate=None, fixes=None,
-          skip=None, file_name=""):
+          skip=None, file_name="", condition="normal", section=""):
     """The book and what happened: {"book": costbook.Book, "imported":
     [codes], "needs_code": [{"index", "row", "code", "desc"}],
     "warnings": [...]}. `fixes` = {row index: code typed for it}; `skip` =
-    row indexes left out."""
+    row indexes left out. `condition`: which Hours column a labor unit
+    file's hours come from (CONDITIONS); `section`: a CSI section whose
+    line numbers rows with no code get (section_code)."""
     name = str(name or "").strip()
     source = str(source or "").strip()
     edition = str(edition or "").strip()
@@ -203,8 +272,11 @@ def build(head, rows, mapping, name, source, edition="", imported=None,
         raise ValueError("Give the book a name.")
     if not source:
         raise ValueError("Type where the prices came from (Source).")
-    if "code" not in mapping:
-        raise ValueError("Map the Code / CSI column.")
+    if "code" not in mapping and not section_code(section, 0):
+        raise ValueError("Map the Code / CSI column, or give the CSI "
+                         "section the rows go under.")
+    if (condition or "normal") not in CONDITIONS:
+        raise ValueError(f"Unknown working condition: {condition}")
     imported = imported or today()
     fixes, skip = dict(fixes or {}), set(skip or ())
     note = (f"Imported {imported} from {file_name or 'your file'}: source "
@@ -224,11 +296,14 @@ def build(head, rows, mapping, name, source, edition="", imported=None,
             continue
         raw = fixes.get(i, v["code"])
         code = normalize_code(raw, lines)
+        if not code and _blank(raw) and section:
+            code = section_code(section, i)
         if not code:
             needs.append({"index": i, "row": i + 2, "code": str(raw),
                           "desc": v["desc"]})
             continue
-        hours, how = labor_hours(v, crew_size, hours_per_day, labor_rate)
+        hours, how = labor_hours(v, crew_size, hours_per_day, labor_rate,
+                                 condition or "normal")
         if not how and not _blank(v["labor"]) and D(v["labor"]):
             warnings.append(f"row {i + 2} ({code}): Labor $ "
                             f"{v['labor']} not turned into hours - map "
@@ -247,7 +322,9 @@ def build(head, rows, mapping, name, source, edition="", imported=None,
                  equipment=float(eqp),
                  desc=v["desc"] or csi.division_title(code),
                  source=source, edition=edition, imported=imported,
-                 license=pricedb.LOCAL_ONLY, basis="imported")
+                 license=pricedb.LOCAL_ONLY,
+                 basis=f"imported, {condition} hours"
+                 if how == "hours " + str(condition) else "imported")
         done.append(code)
     return {"book": book, "imported": done, "needs_code": needs,
             "warnings": warnings}

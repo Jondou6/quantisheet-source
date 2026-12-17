@@ -20,6 +20,25 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "DIR", str(tmp_path / "cfg"))
     monkeypatch.setattr(settings, "PATH", str(tmp_path / "cfg" / "s.json"))
     monkeypatch.setattr(settings, "_cache", None)
+    # the starter book as it was before it priced every state (Dec 12):
+    # these tests add a state it doesn't have
+    import json
+    src = os.path.join(costbook.SHIPPED, BOOK + ".json")
+    with open(src, encoding="utf-8") as f:
+        data = json.load(f)
+    keep = {"Florida", "Georgia", "New Jersey", "North Carolina",
+            "Pennsylvania", "South Carolina", "Tennessee", "Virginia",
+            "national"}
+    for k in ("rates", "index", "materials_index"):
+        if isinstance(data.get(k), dict):
+            data[k] = {n: v for n, v in data[k].items() if n in keep}
+    if isinstance(data.get("regions"), dict):
+        data["regions"] = {n: v for n, v in data["regions"].items()
+                           if n in keep}
+    shipped = tmp_path / "shipped"
+    shipped.mkdir()
+    (shipped / (BOOK + ".json")).write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(costbook, "SHIPPED", str(shipped))
 
 
 def fake_post(level=0.9, drop=(), odd=None, calls=None):

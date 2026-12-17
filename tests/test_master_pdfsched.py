@@ -1,5 +1,5 @@
 """Master Schedule: a sub's update sent as a schedule printed to PDF
-(P6 and MS Project layouts, like Jon's examples). Made-up data only."""
+(XER and the scheduling program layouts, like Jon's examples). Made-up data only."""
 import datetime as dt
 import os
 
@@ -13,40 +13,40 @@ from app.pm.master import apply                                   # noqa: E402
 from app.pm.master.formats import pdfsched                        # noqa: E402
 from r39_master_fixtures import ACME, act, make_store             # noqa: E402
 
-# column x of each heading on the made-up P6 printout
-P6 = {"id": 30, "name": 110, "orig": 330, "rem": 380, "start": 430,
+# column x of each heading on the made-up XER printout
+XER = {"id": 30, "name": 110, "orig": 330, "rem": 380, "start": 430,
       "finish": 510}
 
 
-def _p6_pdf(path, rows, data_date="05-Nov-26"):
+def _xer_pdf(path, rows, data_date="05-Nov-26"):
     doc = fitz.open()
     pg = doc.new_page(width=1200, height=600)
 
     def put(x, y, t):
         pg.insert_text((x, y), t, fontsize=7)
-    put(P6["id"], 40, "Activity ID")
-    put(P6["name"], 40, "Activity Name")
-    put(P6["orig"], 40, "Original")
-    put(P6["rem"], 40, "Remaining")
-    put(P6["start"], 40, "Start")
-    put(P6["finish"], 40, "Finish")
-    put(P6["orig"], 48, "Duration")
-    put(P6["rem"], 48, "Duration")
+    put(XER["id"], 40, "Activity ID")
+    put(XER["name"], 40, "Activity Name")
+    put(XER["orig"], 40, "Original")
+    put(XER["rem"], 40, "Remaining")
+    put(XER["start"], 40, "Start")
+    put(XER["finish"], 40, "Finish")
+    put(XER["orig"], 48, "Duration")
+    put(XER["rem"], 48, "Duration")
     y = 70
     for r in rows:
         if r.get("band"):
             put(40, y, r["band"])                 # a WBS band: no ID
-            put(P6["orig"], y, "30")
-            put(P6["rem"], y, "20")
-            put(P6["start"], y, "02-Nov-26 A")
-            put(P6["finish"], y, "30-Nov-26")
+            put(XER["orig"], y, "30")
+            put(XER["rem"], y, "20")
+            put(XER["start"], y, "02-Nov-26 A")
+            put(XER["finish"], y, "30-Nov-26")
         else:
-            put(P6["id"], y, r["id"])
-            put(P6["name"], y, r["name"])
-            put(P6["orig"], y, str(r["orig"]))
-            put(P6["rem"], y, str(r["rem"]))
-            put(P6["start"], y, r["start"])
-            put(P6["finish"], y, r["finish"])
+            put(XER["id"], y, r["id"])
+            put(XER["name"], y, r["name"])
+            put(XER["orig"], y, str(r["orig"]))
+            put(XER["rem"], y, str(r["rem"]))
+            put(XER["start"], y, r["start"])
+            put(XER["finish"], y, r["finish"])
             put(700, y, r["name"])                # the bar label: ignored
         y += 14
     put(900, 580, f"Data Date: {data_date}")
@@ -59,8 +59,8 @@ def s(tmp_path, monkeypatch):
     return make_store(tmp_path, monkeypatch)
 
 
-def test_p6_printout_is_read_and_matched(s, tmp_path):
-    p = _p6_pdf(tmp_path / "acme.pdf", [
+def test_xer_printout_is_read_and_matched(s, tmp_path):
+    p = _xer_pdf(tmp_path / "acme.pdf", [
         {"band": "Electrical"},
         {"id": "A0002", "name": "Rough-in electrical", "orig": 5, "rem": 2,
          "start": "04-Nov-26 A", "finish": "09-Nov-26"},
@@ -113,17 +113,17 @@ def test_ms_project_printout_layout_skips_summary_tasks():
                   _w(560, y, b)]
         y += 12
     parsed = pdfsched.read_pages([words])
-    assert parsed["layout"] == "msp"
+    assert parsed["layout"] == "xmlsched"
     acts = pdfsched.activities(parsed)
     assert [r["id"] for r in acts] == ["2", "3"]       # 1 is a summary
     assert acts[1]["orig"] == 10 and acts[1]["finish"] == dt.date(2025, 6,
                                                                   15)
 
 
-def test_p6_dates_and_wrapped_names():
-    assert pdfsched.p6_date("16-Jun-25") == dt.date(2025, 6, 16)
-    assert pdfsched.p6_date("05-Jan-26*") == dt.date(2026, 1, 5)
-    assert pdfsched.msp_date("6/2/25") == dt.date(2025, 6, 2)
+def test_xer_dates_and_wrapped_names():
+    assert pdfsched.xer_date("16-Jun-25") == dt.date(2025, 6, 16)
+    assert pdfsched.xer_date("05-Jan-26*") == dt.date(2026, 1, 5)
+    assert pdfsched.xmlsched_date("6/2/25") == dt.date(2025, 6, 2)
     words = [_w(10, 20, "Activity"), _w(60, 20, "ID"),
              _w(100, 20, "Activity"), _w(150, 20, "Name"),
              _w(300, 20, "Original"), _w(350, 20, "Remaining"),
@@ -154,7 +154,7 @@ def test_approve_lines_preview_and_delay_log(s, tmp_path):
     """Approve only some activities' changes; before/after rows; an
     applied update that slips work goes to the Delay Log once."""
     from app.pm.master import extras, model
-    p = _p6_pdf(tmp_path / "acme2.pdf", [
+    p = _xer_pdf(tmp_path / "acme2.pdf", [
         {"id": "A0002", "name": "Rough-in electrical", "orig": 9, "rem": 6,
          "start": "04-Nov-26 A", "finish": "13-Nov-26"},
         {"id": "A0005", "name": "Trim electrical", "orig": 5, "rem": 5,
@@ -179,7 +179,7 @@ def test_approve_lines_preview_and_delay_log(s, tmp_path):
     assert model.label(out)
 
 
-def test_p6_calendar_days_off_read_from_clndr_data():
+def test_xer_calendar_days_off_read_from_clndr_data():
     from app.pm.master.formats import xer
     data = ("(0||CalendarData()((0||DaysOfWeek()())(0||Exceptions()("
             "(0||0(d|46352)())(0||1(d|46353)()))))")

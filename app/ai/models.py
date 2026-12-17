@@ -1,7 +1,7 @@
 """What this PC already has installed for the local AI, and whether a
 bigger model would fit.
 
-Ollama's model list is read from its HTTP API on this computer only.
+the local AI runtime's model list is read from its HTTP API on this computer only.
 Any other address is refused before a connection is opened. Nothing in
 this module downloads a model: there is no request other than the model
 list, and `download_warning` only returns text for the caller to show.
@@ -32,7 +32,7 @@ __all__ = [
     "WARN_BYTES",
     "TAGS_TIMEOUT",
     "NotLocalError",
-    "OllamaError",
+    "LocalRuntimeError",
     "InstalledModel",
     "DiskSpace",
     "SizeAdvice",
@@ -50,25 +50,25 @@ __all__ = [
 
 
 class NotLocalError(ValueError):
-    """The address is not Ollama on this PC. Nothing was contacted."""
+    """The address is not the local AI runtime on this PC. Nothing was contacted."""
 
 
-class OllamaError(RuntimeError):
-    """Ollama on this PC did not return a model list. Nothing was downloaded."""
+class LocalRuntimeError(RuntimeError):
+    """the local AI runtime on this PC did not return a model list. Nothing was downloaded."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """A 30x answer is refused. Following it could leave this PC."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise OllamaError(
-            "Ollama tried to send the model list to another address. "
+        raise LocalRuntimeError(
+            "the local AI runtime tried to send the model list to another address. "
             "That was refused. Nothing was downloaded.")
 
 
 class InstalledModel:
-    """One model Ollama says is installed. `size_bytes` is the size
-    Ollama reported for it (0 is not used: a missing size is an error)."""
+    """One model the local AI runtime says is installed. `size_bytes` is the size
+    the local AI runtime reported for it (0 is not used: a missing size is an error)."""
 
     def __init__(self, name, size_bytes, digest="", parameter_size="",
                  quantization="", family="", modified_at=""):
@@ -189,27 +189,27 @@ def check_local(host):
     """
     if not isinstance(host, str):
         raise NotLocalError(
-            "The model list only talks to Ollama on this PC.")
+            "The model list only talks to the local AI runtime on this PC.")
     raw = host.strip()
     if (not raw or any(ord(c) < 32 or ord(c) == 127 for c in raw)
             or any(c in raw for c in " @\\")):
         raise NotLocalError(
-            "The model list only talks to Ollama on this PC.")
+            "The model list only talks to the local AI runtime on this PC.")
     try:
         parsed = urllib.parse.urlparse(raw)
         port = parsed.port
     except ValueError:
         raise NotLocalError(
-            "The model list only talks to Ollama on this PC.") from None
+            "The model list only talks to the local AI runtime on this PC.") from None
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise NotLocalError(
-            "The model list only talks to Ollama on this PC.")
+            "The model list only talks to the local AI runtime on this PC.")
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise NotLocalError(
-            "The model list only talks to Ollama on this PC.")
+            "The model list only talks to the local AI runtime on this PC.")
     if parsed.path not in ("", "/"):
         raise NotLocalError(
-            "The model list only talks to Ollama on this PC. "
+            "The model list only talks to the local AI runtime on this PC. "
             "Pass the host, not a path.")
     name = parsed.hostname
     if not _is_this_pc(name):
@@ -235,7 +235,7 @@ def it_host():
     import re
     v = str(v).strip()
     # a base path is fine (an AI server behind a reverse proxy:
-    # http://ai.example.test/ollama); a user name or query isn't
+    # http://ai.example.test/ai); a user name or query isn't
     if not re.match(r"^https?://[^/\s@?#]+(?:/[^\s@?#]*)?$", v):
         raise NotLocalError("The AI server your IT department named isn't "
                             "a plain http(s) address.")
@@ -244,7 +244,7 @@ def it_host():
 
 def _origin(url):
     """(scheme, host, port) of a URL, port filled in for http/https - the
-    policy host may carry a base path the caller didn't repeat (Venice
+    policy host may carry a base path the caller didn't repeat (review
     N7). User info is left out of the comparison: the policy host can't
     carry any (it_host refuses it), and a caller's URL with user info
     matches the same host without it (F5-6). http and https are different origins on purpose: a policy
@@ -262,28 +262,28 @@ def _origin(url):
 
 
 def list_installed(host=DEFAULT_HOST, timeout=TAGS_TIMEOUT):
-    """Models Ollama has installed on this PC, in the order it listed them.
+    """Models the local AI runtime has installed on this PC, in the order it listed them.
 
-    Each item is an InstalledModel. The size is what Ollama reported.
+    Each item is an InstalledModel. The size is what the local AI runtime reported.
     Raises NotLocalError for a host that is not this PC (no connection is
-    opened) and OllamaError when Ollama does not answer. Never downloads.
-    Two different cases (Venice, Nov 9 - F5-2):
+    opened) and LocalRuntimeError when the local AI runtime does not answer. Never downloads.
+    Two different cases (review, Nov 9 - F5-2):
     - an AIHost policy value that isn't a plain http(s) address (mistyped)
-      makes every call fail with OllamaError, this PC's included, until IT
+      makes every call fail with LocalRuntimeError, this PC's included, until IT
       fixes it - on purpose: with a policy set, a silent fallback could
       list a different AI than the review uses (P4-9);
     - a valid policy, and a host that is neither it nor this PC: that is
       NotLocalError, as without a policy ("not local, don't retry").
     """
     # the host asked for, checked: this PC, or exactly the AI server your
-    # IT department named (Venice, Nov 9 - F3: the argument was ignored
+    # IT department named (review, Nov 9 - F3: the argument was ignored
     # whenever a policy host was set)
     try:
         pol = it_host()
     except NotLocalError as e:
         # a mistyped policy value is a message, from every caller
-        # (Venice, Nov 9 - N7)
-        raise OllamaError(str(e) + " Ask your IT department to check the "
+        # (review, Nov 9 - N7)
+        raise LocalRuntimeError(str(e) + " Ask your IT department to check the "
                           "AIHost setting.") from e
     h = str(host or "").strip().rstrip("/")
     base = pol if pol and (h in ("", pol) or
@@ -296,20 +296,20 @@ def list_installed(host=DEFAULT_HOST, timeout=TAGS_TIMEOUT):
     try:
         data = json.loads(raw)
     except ValueError as e:
-        raise OllamaError(
-            "Ollama's reply was not a model list. Nothing was downloaded."
+        raise LocalRuntimeError(
+            "the local AI runtime's reply was not a model list. Nothing was downloaded."
         ) from e
     if not isinstance(data, dict) or not isinstance(data.get("models"), list):
-        raise OllamaError(
-            "Ollama's reply was not a model list. Nothing was downloaded.")
+        raise LocalRuntimeError(
+            "the local AI runtime's reply was not a model list. Nothing was downloaded.")
     return [_model(item) for item in data["models"]]
 
 
 def disk_use(models):
-    """Bytes the models occupy, added up from the sizes Ollama reported.
+    """Bytes the models occupy, added up from the sizes the local AI runtime reported.
 
     This is the sum of those reported sizes, not a second look at the
-    Ollama folder (manifests and copies are not counted again).
+    the local AI runtime folder (manifests and copies are not counted again).
     """
     total = 0
     for model in models:
@@ -322,13 +322,13 @@ def disk_use(models):
 def free_disk(path=None):
     """Free space on the drive that holds `path` (the home folder if omitted).
 
-    Returns a DiskSpace. Raises OllamaError when the path is not there.
+    Returns a DiskSpace. Raises LocalRuntimeError when the path is not there.
     """
     if path is None:
         path = os.path.expanduser("~")
     path = os.fspath(path)
     if not os.path.exists(path):
-        raise OllamaError(
+        raise LocalRuntimeError(
             f"Can't check free disk space: {path} is not there.")
     usage = shutil.disk_usage(path)
     return DiskSpace(os.path.abspath(path), int(usage.total), int(usage.free))
@@ -493,16 +493,16 @@ def _get(url, timeout):
     try:
         with opener.open(request, timeout=timeout) as response:
             return _read_capped(response)
-    except OllamaError:
+    except LocalRuntimeError:
         raise
     except urllib.error.HTTPError as e:
-        raise OllamaError(
-            f"Ollama on this PC returned an error ({e.code}) for the "
+        raise LocalRuntimeError(
+            f"the local AI runtime on this PC returned an error ({e.code}) for the "
             "model list. Nothing was downloaded.") from e
     except (urllib.error.URLError, TimeoutError, ConnectionError,
             OSError) as e:
-        raise OllamaError(
-            "Can't reach Ollama on this PC. Start it and try again. "
+        raise LocalRuntimeError(
+            "Can't reach the local AI runtime on this PC. Start it and try again. "
             "Nothing was downloaded.") from e
 
 
@@ -515,8 +515,8 @@ def _read_capped(response):
             break
         total += len(block)
         if total > MAX_BODY:
-            raise OllamaError(
-                "Ollama's model list was far too large to trust. "
+            raise LocalRuntimeError(
+                "the local AI runtime's model list was far too large to trust. "
                 "Nothing was downloaded.")
         chunks.append(block)
     return b"".join(chunks)
@@ -524,18 +524,18 @@ def _read_capped(response):
 
 def _model(item):
     if not isinstance(item, dict):
-        raise OllamaError(
-            "Ollama's model list has an entry that isn't a model.")
+        raise LocalRuntimeError(
+            "the local AI runtime's model list has an entry that isn't a model.")
     name = item.get("name") or item.get("model") or ""
     if not isinstance(name, str) or not name.strip():
-        raise OllamaError(
-            "Ollama's model list has an entry with no name.")
+        raise LocalRuntimeError(
+            "the local AI runtime's model list has an entry with no name.")
     name = name.strip()
     if "size" not in item:
-        raise OllamaError(f"Ollama didn't say how big {name} is.")
+        raise LocalRuntimeError(f"the local AI runtime didn't say how big {name} is.")
     size = item["size"]
     if isinstance(size, bool) or not isinstance(size, int) or size < 0:
-        raise OllamaError(f"Ollama reported a bad size for {name}.")
+        raise LocalRuntimeError(f"the local AI runtime reported a bad size for {name}.")
     details = item.get("details") or {}
     if not isinstance(details, dict):
         details = {}
@@ -579,11 +579,11 @@ def _windows_ram_bytes():
     kernel.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(MEMORYSTATUSEX)]
     kernel.GlobalMemoryStatusEx.restype = ctypes.c_int
     if not kernel.GlobalMemoryStatusEx(ctypes.byref(status)):
-        raise OllamaError(
+        raise LocalRuntimeError(
             "Windows didn't report how much memory this PC has.")
     total = int(status.ullTotalPhys)
     if total <= 0:
-        raise OllamaError("Windows reported no installed memory.")
+        raise LocalRuntimeError("Windows reported no installed memory.")
     return total
 
 
@@ -596,5 +596,5 @@ def _posix_ram_bytes():
     if not isinstance(pages, int) or not isinstance(size, int):
         pages = size = -1
     if pages <= 0 or size <= 0:
-        raise OllamaError("This PC's memory size could not be read.")
+        raise LocalRuntimeError("This PC's memory size could not be read.")
     return pages * size

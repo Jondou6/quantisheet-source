@@ -1,4 +1,4 @@
-// The service desk on QuantiSheet on the web: the desktop's 19 service
+// The service desk on QuantiSheet on the web: the desktop's 24 service
 // windows, opened with no PDF; records kept in this browser.
 // Jobs in QuantiSheet on the web (stage W2), tried in a real (headless)
 // browser:
@@ -74,7 +74,7 @@ const srv = http.createServer((q, r) => {
   await page.waitForFunction(() => document.querySelectorAll('#qsCalc .rows.svc button').length > 0 || /didn.t work/.test((document.querySelector('#qsCalc .msg') || {}).textContent || ''),
     null, { timeout: 120000 }).catch(() => {});
   const tools = await page.$$eval('#qsCalc .rows.svc button[data-tool^=svc_]', (b) => b.map((x) => [x.dataset.tool, x.textContent]));
-  say(tools.length === 19, tools.length + ' service tools, with no PDF open: ' + tools.map((t) => t[1]).join(', '));
+  say(tools.length === 24, tools.length + ' service tools, with no PDF open: ' + tools.map((t) => t[1]).join(', '));
   // every one opens
   const bad = [];
   for (const [name, label] of tools) {
@@ -167,6 +167,32 @@ const srv = http.createServer((q, r) => {
   await page.waitForSelector('#qsCalc[data-dialog=svc_workorder] .rows .tbl', { timeout: 60000 }).catch(() => {});
   say(/Made-up Customer LLC/.test(await page.textContent('#qsCalc .rows .tbl').catch(() => '')), 'the work order is still there after a reload (kept in this browser)');
   await page.click('#qsCalc [data-x=close]');
+  // Customer Campaigns (Dec 12): the customer from the work order, an
+  // email address set here, a ready-made campaign, and Email Next opens
+  // the email in this device's own mail app (a mailto: link)
+  await page.evaluate(() => window.QSCalc.openDialog('svc_campaigns'));
+  await page.waitForSelector('#qsCalc[data-dialog=svc_campaigns] .rows .tbl', { timeout: 60000 }).catch(() => {});
+  say(/Made-up Customer LLC/.test(await page.textContent('#qsCalc .rows .tbl').catch(() => '')),
+      'Customer Campaigns lists the customer from the work order: ' + (await page.textContent('#qsCalc .msg').catch(() => '')));
+  const crow = page.locator('#qsCalc .rows .tbl :text("Made-up Customer LLC")').first();
+  if (await crow.count()) { await crow.click(); await page.waitForTimeout(400); }
+  await page.click('#qsCalc .rows button:text-is("Set Email…")');
+  await page.waitForSelector('#qsCalc .ask input', { timeout: 30000 }).catch(() => {});
+  await page.fill('#qsCalc .ask input', 'customer@example.com');
+  await page.click('#qsCalc .ask button.go');
+  await page.waitForTimeout(800);
+  say(/customer@example\.com/.test(await page.textContent('#qsCalc .rows .tbl').catch(() => '')), 'Set Email puts the address on the customer');
+  await page.click('#qsCalc .rows button:text-is("New Campaign")');
+  await page.waitForTimeout(800);
+  const subj = await page.$$eval('#qsCalc .rows input', (i) => i.map((x) => x.value).join(' | '));
+  say(/tune-up/i.test(subj), 'New Campaign fills in the ready-made tune-up message');
+  await page.click('#qsCalc .rows button:text-is("Email Next (mail app)")');
+  await page.waitForTimeout(1000);
+  const opened = mailto.concat(await page.$$eval('#qsCalc .msg a', (a) => a.map((x) => x.href)));
+  const camp = opened.find((u) => u.startsWith('mailto:customer@example.com?subject='));
+  say(!!camp && /Hi%20Made-up%20Customer%20LLC/.test(camp), 'Email Next opens the email in the mail app, filled in: ' + (camp || JSON.stringify(opened)).slice(0, 120));
+  say(/is open in your mail app/.test(await page.textContent('#qsCalc').catch(() => '')), 'and says it is open and how many are left');
+  await page.click('#qsCalc [data-x=close]');
   // with a PDF open: the Service button, and the Service group in More tools
   await page.setInputFiles('#fileInput', WORK + '/Made-up Job J-3.pdf');
   await page.waitForSelector('#qsWebService', { state: 'attached', timeout: 30000 }).catch(() => {});
@@ -175,7 +201,7 @@ const srv = http.createServer((q, r) => {
   await page.click('#qsWebEstimate');
   await page.waitForFunction(() => document.querySelector('#qsEst [data-x=more] optgroup[label=Service]'), null, { timeout: 60000 }).catch(() => {});
   const nsvc = await page.$$eval('#qsEst [data-x=more] optgroup[label=Service] option', (o) => o.length).catch(() => 0);
-  say(nsvc === 19, 'Estimate > More tools has a Service group: ' + nsvc);
+  say(nsvc === 24, 'Estimate > More tools has a Service group: ' + nsvc);
   // phone: the service list fits
   await page.click('#qsEst [data-x=close]').catch(() => {});
   await page.setViewportSize({ width: 390, height: 800 });

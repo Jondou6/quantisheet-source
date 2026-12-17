@@ -99,13 +99,11 @@ class PageNav(QFrame):
         if v is None or v.doc.page_count == 0:
             return
         n = max(0, min(v.doc.page_count - 1, n))
-        down = n > v.page
         if n != v.page:
             v.go_to(n)
-        bar = self.win._scroll.verticalScrollBar() if self.win._scroll \
-            else None
-        if bar is not None:
-            bar.setValue(bar.minimum() if down or n == 0 else bar.minimum())
+        tab = self.win._scroll
+        if tab is not None:
+            tab.to_page_top()
         self.sync()
 
     def first(self):

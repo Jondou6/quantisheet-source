@@ -1,4 +1,4 @@
-"""Straighten Scanned Pages (Dec 10: PDF-XChange has Correct Scan; Check
+"""Straighten Scanned Pages (Dec 10: other PDF programs straighten scans; Check
 Scan Quality only said a page was tilted). Every scan here is made up: a
 drawn sheet of notes turned a known angle and put on a page as a picture,
 the way a scanner would."""

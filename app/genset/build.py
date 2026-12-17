@@ -269,7 +269,7 @@ def build_set(plan, out_path, ask_notes=None, use_ai=True, dxf=False):
     out_path = os.path.abspath(out_path)
     side = os.path.splitext(out_path)[0] + ".genset.json"
     # the plan file first, written to a temp file and moved into place, so
-    # the PDF and its plan are never out of step (Venice M-5)
+    # the PDF and its plan are never out of step (review M-5)
     tmp = side + ".tmp"
     try:
         with open(tmp, "w", encoding="utf-8") as f:

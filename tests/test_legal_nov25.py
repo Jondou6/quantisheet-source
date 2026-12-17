@@ -34,14 +34,16 @@ def test_privacy_names_everything_that_can_leave_the_computer():
         if setting in ("DisableUpdateCheck", "DisableErrorReports"):
             continue                      # shown in the team copy's part
         key = {"aerial": "Site and address lookups", "weather": "Weather",
-               "rates": "BLS", "docusign": "DocuSign", "dropbox": "Dropbox",
+               "rates": "BLS", "esignsvc": "the signature service", "dropbox": "Dropbox",
+               "gcportal": "GC Portal Link", "mcloud": "Model Cloud Link",
+               "teamchat": "Team Chat",
                "quantilink": "QuantiLink", "ai": "AI features",
                "packages": "Package status",
-               "procore": "Procore link",
                "review": "Reviews with people outside the office",
                "accounting": "Accounting and supplier links",
-               "cloudai": "Claude with your own key",
-               "clouddrives": "OneDrive, SharePoint and Google Drive"}[cat]
+               "clouddrives": "OneDrive, SharePoint and Google Drive",
+               "cloudai": "Cloud AI with your own key",
+               "usagestats": "Share Anonymous Usage Statistics"}[cat]
         assert key in p, cat
 
 

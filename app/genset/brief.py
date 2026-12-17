@@ -25,9 +25,8 @@ def _host():
         from ..ai import review
         return policy.get("AIHost") or review.HOST
     except Exception:                                     # noqa: BLE001
-        import os
-        return os.environ.get("QUANTISHEET_OLLAMA_HOST",
-                              "http://localhost:11434")
+        from .. import extnames
+        return extnames.env("QUANTISHEET_AI_HOST", "http://localhost:11434")
 
 
 def ai_up(timeout=2):
@@ -137,7 +136,7 @@ def regex_fields(text):
         f["gross_sf"] = best
     if sizes:
         f["room_sizes"] = sizes
-    # "three bedrooms", "two baths" (Fable review N8)
+    # "three bedrooms", "two baths" (review N8)
     t = re.sub(r"\b(one|two|three|four|five|six)(?=[\s-]+(?:bed|bath))",
                lambda m_: str(("one", "two", "three", "four", "five",
                                "six").index(m_.group(1).lower()) + 1), t,
@@ -223,7 +222,7 @@ _inflight = []           # AI threads that timed out but are still running
 
 def ai_busy():
     """Is an earlier AI call still running? (A timed-out call can't be
-    stopped; don't pile another one on top - Venice M-6.)"""
+    stopped; don't pile another one on top - review M-6.)"""
     _inflight[:] = [t for t in _inflight if t.is_alive()]
     return bool(_inflight)
 
@@ -242,7 +241,7 @@ def _ai_fields(text, ask=None, timeout=AI_TIMEOUT, bt_hint=None):
                 out["raw"] = ask(PROMPT + text)
             else:
                 from ..ai import review
-                out["raw"] = review._ollama(PROMPT + text, json_mode=True)
+                out["raw"] = review._localrt(PROMPT + text, json_mode=True)
         except Exception as e:                            # noqa: BLE001
             out["err"] = e
     th = threading.Thread(target=run, daemon=True)
@@ -321,7 +320,7 @@ def parse(text, form=None, ask=None, use_ai=True):
                 if re.search(r"\b(sf|sq|square|ft)", (text or "").lower()):
                     warnings.append("Gross SF read by the local AI - "
                                     "confirm it.")
-                else:            # the AI may not make up a size (Grok M4)
+                else:            # the AI may not make up a size (review M4)
                     got.pop("gross_sf")
             for k, v in got.items():
                 f.setdefault(k, v)            # the regex pass wins over AI

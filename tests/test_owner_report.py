@@ -736,11 +736,11 @@ def test_ai_draft_progress_falls_back(store):
     rep = report(store)
 
     def broken(prompt):
-        raise RuntimeError("Can't reach Ollama.")
+        raise RuntimeError("Can't reach the local AI runtime.")
     orp.ai_draft_progress(store, rep, ask=broken)
     assert [b["src"] for b in rep["progress"]] == [
         "DL-0001", "DL-0001", "DL-0001", "DL-0002", "DL-0001"]
-    assert "Ollama" in rep["ai"]["fallback"]
+    assert "the local AI runtime" in rep["ai"]["fallback"]
     rep2 = report(store)
     orp.ai_draft_progress(store, rep2, ask=lambda p: "not json at all")
     assert len(rep2["progress"]) == 5 and rep2["ai"]["fallback"]

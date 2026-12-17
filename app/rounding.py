@@ -1,4 +1,4 @@
-"""How QuantiSheet rounds, in one place (Venice #15/#16, Nov 4).
+"""How QuantiSheet rounds, in one place (review #15/#16, Nov 4).
 
 Quantities add up in exact decimals: each markup's value is taken as
 shown (0.1 is 0.1, not 0.1000000000000000055), so the total never depends

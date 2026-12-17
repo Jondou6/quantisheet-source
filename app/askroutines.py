@@ -157,16 +157,21 @@ def import_file(path):
     return " ".join(str(name).split())[:60]
 
 
-def run(questions, chunks, ask=None, use_ai=True, progress=None, k=4):
+def run(questions, chunks, ask=None, use_ai=True, progress=None, k=4,
+        facts=None):
     """Ask every question. Returns [{question, answer, ai, error, hits}].
-    progress(i, n, question) may return False to stop."""
+    progress(i, n, question) may return False to stop. `facts`: the open
+    book's bid facts - a question about one gets the answer Bid Prep
+    shows (askproject.answer)."""
     out = []
     qs = clean_questions(questions)
     for i, q in enumerate(qs):
         if progress and progress(i, len(qs), q) is False:
             break
-        res = askproject.answer(q, chunks, ask=ask, use_ai=use_ai, k=k)
+        res = askproject.answer(q, chunks, ask=ask, use_ai=use_ai, k=k,
+                                facts=facts)
         out.append({"question": q, "answer": res.get("answer") or "",
+                    "direct": res.get("direct"),
                     "ai": bool(res.get("ai")),
                     "error": res.get("error") or "",
                     "hits": res.get("hits") or []})
@@ -184,6 +189,22 @@ def report_text(name, results, job=""):
     for i, r in enumerate(results, 1):
         lines.append(f"{i}. {r['question']}")
         hits = r["hits"]
+        d = r.get("direct")
+        if d and d.get("fact"):
+            # answer · page · badge, each fact asked for on its own line
+            for x in [d] + [m for m in d["more"] if m["kind"] != "also"]:
+                ans = d["headline"] + "." if x is d else x["value"]
+                lines.append("   " + " · ".join(
+                    b for b in (ans, x["where"], x["badge"]) if b))
+            if d["kind"] in ("missing", "check") and d["detail"]:
+                lines.append(f"   {d['detail']}")
+            if d["quote"]:
+                lines.append(f"   \"{_short(d['quote'])}\"")
+            lines.append("")
+            continue
+        found = askproject.direct_text(d)
+        if found and d["kind"] != "closest":
+            lines.append(f"   {found}")
         if r["ai"] and r["answer"]:
             lines.append(f"   Answer (AI, check the sources): {r['answer']}")
         elif not hits:
@@ -195,21 +216,53 @@ def report_text(name, results, job=""):
         for j, h in enumerate(hits[:3], 1):
             lines.append(f"   [{j}] {h['where']}: {_short(h['text'])}")
         lines.append("")
-    found = sum(1 for r in results if r["hits"])
-    lines.append(f"{found} of {len(results)} questions found something. "
-                 "Answers come only from the project's own documents; "
-                 "check each against its source.")
+    lines.append(counts_text(results) + " Answers come only from the "
+                 "project's own documents; check each against its source.")
     return "\n".join(lines)
+
+
+def counts(results):
+    """How the run came out: {"answered", "blank", "check", "missing"}.
+    A question is answered when the documents state it - a passage that
+    only shares its words is not an answer."""
+    out = {"answered": 0, "blank": 0, "check": 0, "missing": 0}
+    for r in results:
+        d = r.get("direct")
+        kind = d["kind"] if d else "missing"
+        if kind == "value" or (r.get("ai") and r.get("answer") and
+                               kind in ("closest", "missing")):
+            out["answered"] += 1
+        elif kind == "blank":
+            out["blank"] += 1
+        elif kind in ("check", "closest"):
+            out["check"] += 1
+        else:
+            out["missing"] += 1
+    return out
+
+
+def counts_text(results):
+    c = counts(results)
+    return (f"{len(results)} question{'s' if len(results) != 1 else ''}: "
+            f"{c['answered']} answered, {c['blank']} for you to fill in, "
+            f"{c['check']} to check, {c['missing']} not in the documents.")
 
 
 def spoken(result):
     """What to say out loud for one answer: the AI's answer without its
-    [1] marks, else the best passage."""
+    [1] marks, else the answer read from the documents, else the best
+    passage."""
     if result.get("ai") and result.get("answer"):
         return re.sub(r"\s*\[\d+\]", "", result["answer"]).strip()
     hits = result.get("hits") or []
     if not hits:
-        return result.get("answer") or "Nothing in the project documents " \
-            "matches that."
+        d = result.get("direct")
+        if d and d.get("fact"):
+            return askproject.direct_text(d).replace(": ", ", ", 1)
+        return result.get("answer") or askproject.NOT_FOUND
+    d = result.get("direct")
+    if d and d["kind"] != "closest":
+        # "Contract time, 240 calendar days": a colon is read as a stop
+        return askproject.direct_text(d).replace(": ", ", ", 1)
     return f"The best match, from {hits[0]['where']}: " + \
-        _short(hits[0]["text"], 500)
+        _short(hits[0].get("quote") or hits[0]["text"], 500)

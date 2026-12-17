@@ -38,10 +38,10 @@ def _ocr_text(page, words=None):
     sheet is shown - Nov 19: rotated sheets were read sideways), or ''.
     `words`: the page's [(Rect, text)] already OCR'd (Nov 25: read for
     the whole set at once)."""
-    from . import acrobat
+    from . import pdfcore
     if words is None:
         try:
-            words = acrobat.ocr_page_words(page)
+            words = pdfcore.ocr_page_words(page)
         except Exception as e:                # no tesseract, timeout...
             log.info("autoscale OCR skipped: %s", e)
             return ""
@@ -120,8 +120,8 @@ def _dimension_words(words):
 
 
 def _sparse(page):
-    from . import acrobat
-    return acrobat.sparse_text(page)
+    from . import pdfcore
+    return pdfcore.sparse_text(page)
 
 
 # an engineering scale as OCR leaves it: SCALE: 1"=20', SCALE 1 = 20,
@@ -404,10 +404,11 @@ def _ocr_clip_text(page, clip, dpi=ZOOM_DPI, psm=11):
     import os
     import tempfile
     import fitz
-    from . import acrobat, ocr as ocr_mod
-    exe = ocr_mod.find_tesseract()
-    if not exe:
+    from . import pdfcore, ocr_engine
+    eng = ocr_engine.engine()
+    if not eng:
         return ""
+    exe = ocr_engine.program() if eng == "tesseract" else None
     # the OCR layer's words sit where the sheet shows them; the sheet's
     # own text on a turned page is in its unturned frame - try both
     tries = [fitz.Rect(clip) & page.rect]
@@ -425,8 +426,10 @@ def _ocr_clip_text(page, clip, dpi=ZOOM_DPI, psm=11):
         os.close(fd)
         try:
             pix.save(png)
-            words = acrobat._tess_tile(exe, png, "eng",
-                                       acrobat.tessdata_dir(), psm=psm)
+            words = ocr_engine.read_tile(eng, exe, png, "eng",
+                                         pdfcore.tessdata_dir(), psm=psm,
+                                         dpi=dpi if eng == "builtin"
+                                         else None)
         except Exception as e:                            # noqa: BLE001
             log.info("close-up OCR skipped: %s", e)
             continue
@@ -586,9 +589,9 @@ def detect(doc, pages=None, use_ocr=True, progress=None):
     ocr_words = {}
     need = [p for p in pages if pre[p][5]]
     if need:
-        from . import acrobat
+        from . import pdfcore
         try:
-            ocr_words = acrobat.ocr_pages_words(doc, need)
+            ocr_words = pdfcore.ocr_pages_words(doc, need)
         except Exception as e:                # no tesseract, timeout...
             log.info("autoscale OCR skipped: %s", e)
             ocr_words = {p: [] for p in need}

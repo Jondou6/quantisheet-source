@@ -10,11 +10,11 @@ sys.path.insert(0, ROOT)
 
 def main(a):
     import fitz
-    from app import acrobat, aitakeoff as ait, autoscale as asc
+    from app import pdfcore, aitakeoff as ait, autoscale as asc
     doc = fitz.open(sorted(glob.glob(os.path.join(ROOT, a[0])))[0])
     p = int(a[1]) - 1
     if p in ait.ocr_needed(doc):
-        acrobat.make_searchable(doc, [p], vertical=True)
+        pdfcore.make_searchable(doc, [p], vertical=True)
     page = doc[p]
     print("rotation", page.rotation, "rect", page.rect)
     for w in page.get_text("words"):

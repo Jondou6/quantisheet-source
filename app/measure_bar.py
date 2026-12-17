@@ -86,11 +86,29 @@ def set_segment(pts, value, cal, angle=None):
     return list(pts[:-1]) + [fitz.Point(a.x + ux * L, a.y + uy * L)]
 
 
+def _status_items(doc):
+    """totals_items() for the status bar's job total, read once per edit
+    (the viewer bumps the edit counter on every change): the status bar
+    asks after each click, sometimes twice, and on a job with 10,000
+    measurements each read checks every sheet (Dec 11). It only shows a
+    number; anything else that totals reads the document itself."""
+    key = annotate.edit_count(doc)
+    got = getattr(doc, "_qs_status_items", None)
+    if got is not None and got[0] == key:
+        return got[1]
+    items = annotate.totals_items(doc)
+    try:
+        doc._qs_status_items = (key, items)
+    except Exception:                                     # noqa: BLE001
+        pass
+    return items
+
+
 def job_total(doc, mtype, unit=None, group=None):
     """Sum of the document's takeoff of one type (length/area/count),
     optionally one group / unit. Counts honour multipliers."""
     total = 0.0
-    for it in annotate.totals_items(doc):
+    for it in _status_items(doc):
         if it["type"] != mtype:
             continue
         if group is not None and it.get("group") != group:

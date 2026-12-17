@@ -183,6 +183,19 @@ def _ink_check(gray, x, y, t, level=170):
     return found, explained
 
 
+# A symbol under about 20 pt across on the page (40 px at the 2x the
+# search renders at) is checked more strictly: see find_symbols.
+SMALL_PX = 40
+SMALL_EXPLAINED = 0.8
+
+
+def _is_small(t):
+    ys, xs = np.where(t < 170)
+    if not len(ys):
+        return False
+    return max(ys.max() - ys.min(), xs.max() - xs.min()) + 1 < SMALL_PX
+
+
 MAX_CANDIDATES = 4000      # per page and orientation
 MAX_HITS = 1500            # per page: more means the symbol is too plain
 
@@ -257,6 +270,7 @@ def find_symbols(doc, template_bytes, threshold=0.8, pages=None,
                 cands.append((float(res[y, x]), x, y, tw, th, id(t)))
         cands.sort(reverse=True)
         by_id = {id(t): t for t in uniq}
+        small = {id(t): _is_small(t) for t in uniq}
         kept = []
         for sc, x, y, tw, th, tid in cands:     # non-maximum suppression
             cx, cy = x + tw / 2, y + th / 2
@@ -264,10 +278,22 @@ def find_symbols(doc, template_bytes, threshold=0.8, pages=None,
                        abs(cy - k[1]) >= max(th, k[3]) / 2 for k in kept):
                 continue
             if verify:
-                found, explained = _ink_check(gray, x, y, by_id[tid])
-                if found < 0.9 or explained < 0.55:
-                    continue
-                sc = round(min(1.0, (sc + found) / 2), 3)
+                t = by_id[tid]
+                found, explained = _ink_check(gray, x, y, t)
+                if small.get(tid):
+                    # a small symbol (a downlight, a sprinkler head) is a
+                    # few strokes: a circle or a corner of something else
+                    # passes the loose check, so its ink and the
+                    # candidate's must match closely both ways, and the
+                    # score counts both (chief's buyer test, Dec 16:
+                    # downlights over-counted, troffers right)
+                    if found < 0.93 or explained < SMALL_EXPLAINED:
+                        continue
+                    sc = round(min(1.0, (sc + found + explained) / 3), 3)
+                else:
+                    if found < 0.9 or explained < 0.55:
+                        continue
+                    sc = round(min(1.0, (sc + found) / 2), 3)
             kept.append((cx, cy, tw, th, sc, x, y))
         if len(kept) > MAX_HITS:
             continue                   # too plain to count reliably
@@ -441,7 +467,7 @@ def review_marks(accepted, group="Count", doc=None, color=(1, 0, 0)):
 try:
     from PySide6.QtCore import Qt, Signal
     from PySide6.QtGui import QColor, QIcon, QImage, QPixmap
-    from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
+    from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
                                    QListWidget, QListWidgetItem, QPushButton,
                                    QVBoxLayout)
 except ImportError:
@@ -484,6 +510,18 @@ if QDialog is not None:
                 b.clicked.connect(lambda _=False, v=val: self.set_all(v))
                 row.addWidget(b)
             row.addStretch()
+            # how sure a copy must be to start accepted (chief's buyer
+            # test, Dec 16: small symbols over-counted)
+            row.addWidget(QLabel("Accept at"))
+            self.sure = QComboBox()
+            for v in (95, 90, 85, 80):
+                self.sure.addItem(f"{v}% and up", v / 100)
+            self.sure.setCurrentIndex(1)
+            self.sure.setToolTip("Copies this sure or more start accepted; "
+                                 "the rest are amber to check")
+            self.sure.currentIndexChanged.connect(
+                lambda _i: self.accept_at(self.sure.currentData()))
+            row.addWidget(self.sure)
             lay.addLayout(row)
             bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
             bb.accepted.connect(self.accept)
@@ -508,6 +546,18 @@ if QDialog is not None:
             rv = sum(1 for h in self.hits if h["band"] != "high")
             self.info.setText(f"{n} of {len(self.hits)} accepted - {rv} need a look "
                               "(amber). Only accepted ones are counted.")
+
+        def accept_at(self, level):
+            """Accepted: the hits at or above `level`; amber: the rest."""
+            self.list.blockSignals(True)
+            for i, h in enumerate(self.hits):
+                h["band"] = "high" if h["score"] >= level - 1e-9 else "review"
+                it = self.list.item(i)
+                it.setCheckState(Qt.Checked if h["band"] == "high" else Qt.Unchecked)
+                it.setBackground(QColor("#ffffff") if h["band"] == "high"
+                                 else QColor("#fff3cd"))
+            self.list.blockSignals(False)
+            self._count()
 
         def set_all(self, on):
             for i in range(self.list.count()):

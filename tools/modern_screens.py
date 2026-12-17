@@ -1,4 +1,4 @@
-"""Screenshots of the modern (Acrobat-style) layout for review.
+"""Screenshots of the modern layout for review.
 
     python tools/modern_screens.py [OUT_DIR] [PDF]
 """

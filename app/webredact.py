@@ -27,10 +27,11 @@ import re
 
 import fitz
 
-from . import acrobat, redaction
+from . import pdfcore, redaction
+from .dmoney import c2 as _c2
 
-# the pattern names, in the desktop's order (acrobat.PATTERNS)
-KINDS = ["Words or phrases"] + list(acrobat.PATTERNS) + ["Regular expression"]
+# the pattern names, in the desktop's order (pdfcore.PATTERNS)
+KINDS = ["Words or phrases"] + list(pdfcore.PATTERNS) + ["Regular expression"]
 MAX_HITS = 5000
 MIN_WORD = redaction.MIN_WORD
 
@@ -79,15 +80,15 @@ def patterns():
 def find(path, kind="Words or phrases", text="", whole_word=False,
          case=False):
     """Every match, as the desktop's Search & Redact finds them
-    (acrobat.find_for_redaction: same patterns, same card-number check):
+    (pdfcore.find_for_redaction: same patterns, same card-number check):
     {"hits": [{"page": 0-based, "rect": [x0, y0, x1, y1] PDF space}],
      "pages": how many pages have one, "more": True if cut at MAX_HITS}."""
     doc = _open(path, searching=True)
     try:
         if kind == "Words or phrases":
             q = dict(text=text or "", whole_word=bool(whole_word))
-        elif kind in acrobat.PATTERNS:
-            q = dict(pattern=acrobat.PATTERNS[kind])
+        elif kind in pdfcore.PATTERNS:
+            q = dict(pattern=pdfcore.PATTERNS[kind])
         elif kind == "Regular expression":
             if not (text or "").strip():
                 return {"hits": [], "pages": 0, "more": False}
@@ -99,7 +100,7 @@ def find(path, kind="Words or phrases", text="", whole_word=False,
         else:
             raise ValueError(f"Unknown search: {kind}")
         hits, more = [], False
-        for pno, r in acrobat.find_for_redaction(doc, case=bool(case), **q):
+        for pno, r in pdfcore.find_for_redaction(doc, case=bool(case), **q):
             if len(hits) >= MAX_HITS:
                 more = True
                 break
@@ -259,13 +260,33 @@ def apply(path, out, boxes):
                 markups += _redact_page(doc, page, rects, fill)
                 page = doc[pno]
             areas += [(pno, r) for r, _f in by_page[pno]]
-        # written in full: no earlier revision (with the words) kept inside
+        # Dec 16 (a buyer's test: a box on the practice drawing plus Find &
+        # Redact wouldn't save): a redacted word that is also in the
+        # document's own title or subject was "still in the file". Words
+        # the properties held before are reported as showing elsewhere,
+        # like words still printed outside the boxes, not a failed proof
+        props = _props_words(doc, words)
         from . import safeio
         doc.save(out, garbage=max(1, safeio.gc_level(doc)), deflate=True,
                  incremental=False)
     finally:
         doc.close()
-    return prove(out, areas, words, markups)
+    return prove(out, areas, words, markups, props)
+
+
+def _props_words(doc, words):
+    """The `words` already in the document's properties or XMP."""
+    rx = _rx(words)
+    if rx is None:
+        return set()
+    low = {w.lower(): w for w in words}
+    text = " ".join(str(v) for v in (doc.metadata or {}).values())
+    try:
+        text += " " + (doc.get_xml_metadata() or "")
+    except Exception:                                     # noqa: BLE001
+        pass
+    return {low.get(m.group(1).lower(), m.group(1))
+            for m in rx.finditer(text)}
 
 
 # ---- the words, anywhere in the written file ---------------------------------
@@ -391,7 +412,7 @@ def leaks(path, words, visible=()):
     return {k: sorted(v) for k, v in found.items()}
 
 
-def prove(out, areas, words, markups=0):
+def prove(out, areas, words, markups=0, props=()):
     """Read the written file back and prove the boxes are clean and the
     words gone; raise if not (the page then saves nothing)."""
     saved = fitz.open(out)
@@ -402,6 +423,7 @@ def prove(out, areas, words, markups=0):
     finally:
         saved.close()
     bad = redaction.failures(results)
+    visible = set(visible) | set(props or ())
     left = leaks(out, words, visible)
     if bad or left or len(results) != len(areas):
         lines = [r.describe() for r in bad[:5]]
@@ -422,3 +444,53 @@ def prove(out, areas, words, markups=0):
             # for the page's second reader (PDF.js): the words that were
             # under the boxes, which it must not find on those pages
             "words": sorted(words)[:2000]}
+
+
+# ---- Edit text: the old words out, not under a white box (Dec 16) -----------
+
+def strip_text(path, out, boxes):
+    """Take the text inside `boxes` ([{"page", "rect" PDF space}]) out of
+    the page's content - only text: line art and pictures stay. For Edit
+    text on the web, where the editor couldn't take a changed line's old
+    words out itself (a buyer found them still in the file under a white
+    box). Written in full to `out` and read back: -> {"out", "stripped":
+    [index of each box now clear], "left": [index still holding text]}."""
+    doc = _open(path)
+    try:
+        by_page = {}
+        for i, b in enumerate(boxes or []):
+            pno = int(b["page"])
+            if not 0 <= pno < doc.page_count:
+                continue
+            r = to_op(doc[pno], b["rect"])
+            if r.is_empty:
+                continue
+            by_page.setdefault(pno, []).append((i, r))
+        for pno, items in by_page.items():
+            page = doc[pno]
+            for _i, r in items:
+                page.add_redact_annot(r, fill=False, cross_out=False)
+            page.apply_redactions(
+                images=redaction._const("PDF_REDACT_IMAGE_NONE", 0),
+                graphics=redaction._const("PDF_REDACT_LINE_ART_NONE", 0),
+                text=redaction._const("PDF_REDACT_TEXT_REMOVE", 0))
+        from . import safeio
+        doc.save(out, garbage=max(1, safeio.gc_level(doc)), deflate=True,
+                 incremental=False)
+    finally:
+        doc.close()
+    saved = fitz.open(out)
+    stripped, left = [], []
+    try:
+        for pno, items in by_page.items():
+            page = saved[pno]
+            words = page.get_text("words")
+            for i, r in items:
+                inner = fitz.Rect(r) + (1, 1, -1, -1)
+                hit = any(inner.contains(fitz.Point((w[0] + w[2]) / 2,
+                                                    (w[1] + w[3]) / 2))
+                          for w in words)
+                (left if hit else stripped).append(i)
+    finally:
+        saved.close()
+    return {"out": out, "stripped": sorted(stripped), "left": sorted(left)}

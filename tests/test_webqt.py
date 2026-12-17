@@ -43,7 +43,7 @@ want = calc.concrete("slab", 1, 5.0, length=20, width=20, thick_in=4)
 out["want"] = round(want["cy_with_waste"], 2)
 print(json.dumps(out))
 """, tmp_path)
-    assert len(got) == 14
+    assert len(got) == 17                 # + Electrical, Ductwork (Dec 12), Haul (Dec 15)
     for name, v in got.items():
         if name == "want":
             continue
@@ -305,7 +305,7 @@ out["download"] = [(d["name"], d["type"], os.path.getsize(d["path"])) for d in s
 out["kept"] = sorted(n for n in os.listdir(settings.DIR) if "work" in n.lower() or "service" in n.lower())
 print(json.dumps(out))
 """, tmp_path)
-    assert got["n"] == 19
+    assert got["n"] == 24          # + Dispatch Calendar, Technician Day, Reminders & Reviews, Online Booking & Payments, Customer Campaigns (Dec 12)
     bad = {k: v for k, v in got["open"].items() if not (v[0] and v[1] > 1)}
     assert not bad, bad
     assert got["ticket"][1:3] == ["Made-up Customer LLC", "1 Made-up St"], got["ticket"]
@@ -364,3 +364,141 @@ print(json.dumps(out))
     assert subject.startswith("Invoice ") and "Made-up Customer LLC" in subject and has_total
     assert office == "office@example.com"
     assert got["mark"] and got["after"]
+
+
+def test_the_assembly_builder_on_the_web_packs_parts_and_tmpl(tmp_path):
+    """Dec 11 (Jon: "yes" to the template program gap): on the web and phones the
+    Assembly Library installs trade packs, the editor adds parts from the
+    Parts Library (pick, then Add - there's no dragging on a phone), and
+    Import Takeoff Templates takes a .zip of the Templates folder (a browser can't
+    pick a folder)."""
+    import io
+    import zipfile
+    from test_webapi import _path
+    from test_assembly_builder import make_templates
+    job = _path(tmp_path)
+    root = make_templates(str(tmp_path / "Templates"))
+    zp = str(tmp_path / "templates.zip")
+    with zipfile.ZipFile(zp, "w") as z:
+        for d, _, files in os.walk(root):
+            for f in files:
+                full = os.path.join(d, f)
+                z.write(full, os.path.relpath(full, root))
+    got = _run("""
+from app import webapi
+call = lambda n, **a: json.loads(webapi.call(n, json.dumps(a)))
+out = {}
+btn = lambda s, t: [r for r in s["rows"] if r["kind"] == "button" and r["text"].startswith(t)][0]
+s = call("dlg_open", name="assemblies", path=%r)
+s = call("dlg_set", id=btn(s, "Assembly Library")["id"], value=True)
+s = call("dlg_set", id=btn(s, "Trade Packs")["id"], value=True)
+out["packs"] = [s["depth"], s["title"], [r["text"][:9] for r in s["rows"] if r["kind"] == "check"]]
+s = call("dlg_set", id=btn(s, "Install")["id"], value=True)
+out["installed"] = [s["depth"], s["title"], [n["text"][:30] for n in s.get("notes", [])]]
+lst = [r for r in s["rows"] if r["kind"] == "list"][0]
+out["listed"] = any(o.strip().startswith("Carpet Tile 24") for o in lst["options"])
+i = [k for k, o in enumerate(lst["options"]) if o.strip().startswith("Carpet Tile 24")][0]
+s = call("dlg_set", id=lst["id"], value=i)
+s = call("dlg_set", id=btn(s, "Edit")["id"], value=True)
+out["editor"] = [s["depth"], s["title"]]
+tables = [r for r in s["rows"] if r["kind"] == "table"]
+n_before = len(tables[1]["rows"])
+search = [r for r in s["rows"] if r.get("placeholder", "").startswith("Search parts")][0]
+s = call("dlg_set", id=search["id"], value="thinset")
+plist = [r for r in s["rows"] if r["kind"] == "list"][0]
+out["found"] = plist["options"][:1]
+s = call("dlg_set", id=plist["id"], value=0)
+s = call("dlg_set", id=btn(s, "Add to Assembly")["id"], value=True)
+tables = [r for r in s["rows"] if r["kind"] == "table"]
+out["added"] = [len(tables[1]["rows"]) - n_before, tables[1]["rows"][-1][0]["text"]]
+s = call("dlg_set", id=btn(s, "OK")["id"], value=True)
+out["saved"] = [s["ok"], s["depth"]]
+s = call("dlg_set", id=btn(s, "Import Takeoff Templates")["id"], value=True)
+out["ask"] = (s.get("ask") or {}).get("kind")
+s = call("dlg_answer", value=%r)
+out["imported"] = [s["ok"], [n["text"][:40] for n in s.get("notes", [])]]
+lst = [r for r in s["rows"] if r["kind"] == "list"][0]
+out["ps_listed"] = any("Made-up Partition" in o for o in lst["options"])
+print(json.dumps(out))
+""" % (job, zp), tmp_path)
+    assert got["packs"][0] == 2 and got["packs"][1] == "Trade Packs", got
+    assert len(got["packs"][2]) == 5, got           # 4 packs + Replace
+    assert got["installed"][0] == 1 and got["listed"], got
+    assert got["editor"][0] == 2, got
+    assert got["found"] and got["found"][0].startswith("Thinset"), got
+    assert got["added"] == [1, "Thinset (50 lb bag)"], got
+    assert got["saved"] == [True, 1], got
+    assert got["ask"] == "file", got
+    assert got["imported"][0] and any("Added 3 assemblies" in n
+                                      for n in got["imported"][1]), got
+    assert got["ps_listed"], got
+
+
+def test_the_service_desk_windows_run_on_the_web(tmp_path):
+    """Dec 12 (Jon: "yes" to the service desk features): on the web the Dispatch
+    Calendar shows the week as a table and moves a ticket from the picker;
+    Technician Day clocks in with the location the page got from the
+    phone; a text opens as an sms: link the page hands to Messages; the
+    booking page downloads; pay links say they're made on a computer."""
+    got = _run("""
+import os
+from app import webapi
+from app.service import workorder, schedule
+call = lambda n, **a: json.loads(webapi.call(n, json.dumps(a)))
+by = lambda s, k, t: [r for r in s["rows"] if r["kind"] == k and (r.get("text") or r.get("placeholder") or r.get("label") or "").startswith(t)][0]
+store = workorder.load()
+a = workorder.add(store, customer="Pat Example", site="1 Made-up Rd", complaint="No heat")
+b = workorder.add(store, customer="Lee Example", site="2 Made-up Rd", complaint="Leak")
+schedule.move(store, a, "Made-up Tech", "2026-12-14", start="9")
+schedule.set_location(store, a, "41.08, -81.52")
+workorder.save(store)
+out = {}
+s = call("dlg_open", name="svc_calendar")
+wk = [r for r in s["rows"] if r["kind"] == "date" and r["label"] == "Week of"][0]
+s = call("dlg_set", id=wk["id"], value="2026-12-14")
+tbl = [r for r in s["rows"] if r["kind"] == "table"][0]
+out["week"] = [[c["text"] for c in row][:1] for row in tbl["rows"]]
+tk = [r for r in s["rows"] if r["kind"] == "choice" and r["label"] == "Ticket"][0]
+s = call("dlg_set", id=tk["id"], value=[i for i, o in enumerate(tk["options"]) if "Lee Example" in o][0])
+tech = [r for r in s["rows"] if r["kind"] == "combo" and r["label"] == "Tech"][0]
+s = call("dlg_set", id=tech["id"], value="Made-up Tech")
+s = call("dlg_set", id=by(s, "button", "Move / save")["id"], value=True)
+out["moved"] = workorder.get(workorder.load(), b)["tech"]
+s = call("dlg_set", id=by(s, "button", "Directions")["id"], value=True)
+out["links"] = s.get("links")
+
+s = call("dlg_open", name="svc_techday")
+me = [r for r in s["rows"] if r["kind"] == "combo" and r["label"] == "I am"][0]
+s = call("dlg_set", id=me["id"], value="Made-up Tech")
+fix = by(s, "text", "Filled from this phone")
+day = [r for r in s["rows"] if r["kind"] == "date"][0]
+s = call("dlg_set", id=day["id"], value="2026-12-14")
+tbl = [r for r in s["rows"] if r["kind"] == "table"][0]
+out["stops"] = len(tbl["rows"])
+s = call("dlg_set", id=tbl["id"], value={"r": 0, "c": 0})
+s = call("dlg_set", id=fix["id"], value="41.0801, -81.5201, 9")
+s = call("dlg_set", id=by(s, "button", "Clock in")["id"], value=True)
+p = workorder.get(workorder.load(), a)["clock"][0]
+out["gps"] = [p["in_gps"]["lat"], p["in_gps"]["acc"], p.get("flag")]
+
+s = call("dlg_open", name="svc_messages")
+out["msg_rows"] = len([r for r in s["rows"] if r["kind"] == "table"][0]["rows"])
+
+s = call("dlg_open", name="svc_online", tab=1)
+out["pay_note"] = any("made in QuantiSheet on a computer" in (r.get("text") or "") for r in s["rows"])
+out["no_key"] = not any("the card processor secret key" in (r.get("placeholder") or "") for r in s["rows"])
+s = call("dlg_open", name="svc_online")
+em = by(s, "text", "Email booking requests")
+s = call("dlg_set", id=em["id"], value="office@example.com")
+s = call("dlg_set", id=by(s, "button", "Save booking page")["id"], value=True)
+out["page"] = [d["name"] for d in s.get("downloads", [])]
+print(json.dumps(out))
+""", tmp_path)
+    assert got["week"][0] == ["Unassigned"] and ["Made-up Tech"] in got["week"], got
+    assert got["moved"] == "Made-up Tech"
+    assert got["links"] and got["links"][0].startswith("https://www.google.com/maps/dir/")
+    assert got["stops"] == 2          # Pat at 9, and Lee moved onto that day above
+    assert got["gps"] == [41.0801, 9, None], got
+    assert got["msg_rows"] >= 0
+    assert got["pay_note"] and got["no_key"]
+    assert got["page"] == ["booking.html"]

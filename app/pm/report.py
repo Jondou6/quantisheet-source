@@ -386,7 +386,7 @@ def list_pdf(store, key, recs, path, title=None):
 
 
 def list_xlsx(store, key, recs, path):
-    from ..acrobat import write_xlsx
+    from ..pdfcore import write_xlsx
     t = schema.TOOLS[key]
     simple = [f for f in t["fields"] if f["type"] not in
               ("lines", "thread", "attachments")]

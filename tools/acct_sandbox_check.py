@@ -1,20 +1,20 @@
 """Try the live accounting and supplier links against the real services
 (their free developer sandboxes, or production) from a terminal.
 
-    python tools/acct_sandbox_check.py quickbooks KEYS_FOLDER [--production]
+    python tools/acct_sandbox_check.py books KEYS_FOLDER [--production]
     python tools/acct_sandbox_check.py abc KEYS_FOLDER [--production] [WORDS]
     python tools/acct_sandbox_check.py acumatica KEYS_FOLDER
 
 KEYS_FOLDER holds your own app's keys as small text files:
-  quickbooks  client_id.txt, client_secret.txt, and either
-              refresh_token.txt + realm_id.txt (from Intuit's OAuth 2.0
-              Playground), or redirect_uri.txt (then it prints the
+  books  client_id.txt, client_secret.txt, and either
+              refresh_token.txt + realm_id.txt (from the service's OAuth
+              2.0 Playground), or redirect_uri.txt (then it prints the
               sign-in address and asks for the address you land on)
   abc         client_id.txt, client_secret.txt
   acumatica   url.txt, user.txt, password.txt, and tenant.txt if needed
 
-It only reads. Nothing is saved (a new QuickBooks refresh token, which
-Intuit hands out now and then, is written back to refresh_token.txt so
+It only reads. Nothing is saved (a new Books Online refresh token, which
+the service hands out now and then, is written back to refresh_token.txt so
 the folder keeps working), and no key, code, token or password is ever
 printed.
 """
@@ -37,8 +37,8 @@ def _read(folder, name, default=None):
         return default
 
 
-def quickbooks(folder, production, ask, out):
-    from app import acct_qbo as qbo
+def books(folder, production, ask, out):
+    from app import acct_books as qbo
     c = qbo.Client(client_id=_read(folder, "client_id.txt"),
                    secret=_read(folder, "client_secret.txt"),
                    sandbox=not production,
@@ -74,7 +74,7 @@ def quickbooks(folder, production, ask, out):
     if j is None:
         out("No customer has a cost line marked for it.")
     else:
-        recs, problems = acctlink.costs(rows, "QuickBooks")
+        recs, problems = acctlink.costs(rows, "Books Online")
         out(f"Cost lines for {j['name']}: {len(rows)}; as Direct Costs: "
             f"{len(recs)}, problems: {len(problems)}")
         for r in recs[:5]:
@@ -156,13 +156,13 @@ def main(argv=None, ask=input, out=print):
     argv = list(sys.argv[1:] if argv is None else argv)
     flags = [a for a in argv if a.startswith("--")]
     args = [a for a in argv if not a.startswith("--")]
-    if len(args) < 2 or args[0] not in ("quickbooks", "abc", "acumatica"):
+    if len(args) < 2 or args[0] not in ("books", "abc", "acumatica"):
         out(__doc__)
         return 2
     production = "--production" in flags
     try:
-        if args[0] == "quickbooks":
-            return quickbooks(args[1], production, ask, out)
+        if args[0] == "books":
+            return books(args[1], production, ask, out)
         if args[0] == "abc":
             return abc_supply(args[1], production, " ".join(args[2:]), out)
         return acumatica(args[1], out)

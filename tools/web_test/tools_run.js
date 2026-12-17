@@ -7,7 +7,7 @@
 //
 // The built-in set measures under its names; a name is saved as a tool and
 // is still there after the page is loaded again; a .qstools file and a
-// Bluebeam .btx open; My Tools saves as a file. Each line is one check.
+// .btx open; My Tools saves as a file. Each line is one check.
 const { chromium, devices } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIR = path.resolve(process.argv[2] || 'web_app/dist');
@@ -93,7 +93,7 @@ const srv = http.createServer((q, r) => {
   const crew = await js(() => [...document.querySelectorAll('#qsTools2 button.t')].map((b) => b.textContent.trim() + (b.disabled ? ' [off]' : '')));
   say(crew.includes('Slab on Grade on a computer [off]') && crew.includes('Panels count') && crew.filter((x) => /^EMT 3\/4 length/.test(x)).length === 2,
       'a .qstools file opens: its length and count tools work, its volume tool is listed as on a computer');
-  // a Bluebeam tool set (the Python engine reads it)
+  // a .btx tool set (the Python engine reads it)
   [ch] = await Promise.all([page.waitForEvent('filechooser'), js(() => document.querySelector('#qsTools2 [data-a=open]').click())]);
   await ch.setFiles(BTX);
   try {
@@ -101,7 +101,7 @@ const srv = http.createServer((q, r) => {
   } catch (e) { console.log('     still showing: ' + await js(() => document.querySelector('#qsTools2 .msg').textContent)); }
   const bb = await js(() => [...document.querySelectorAll('#qsTools2 button.t')].map((b) => b.textContent.trim() + (b.disabled ? ' [off]' : '')));
   say(bb.includes('Carpet Tile area') && bb.includes('Duplex Outlet count') && bb.includes('Wall Type A length') && bb.includes('Rev 2 on a computer [off]'),
-      'a Bluebeam .btx opens: ' + bb.slice(-4).join(', '));
+      'a .btx opens: ' + bb.slice(-4).join(', '));
   // My Tools as a file
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), js(() => document.querySelector('#qsTools2 [data-a=file]').click())]);
   const saved = path.join(WORK, 'saved-' + MODE + '.qstools');
@@ -120,13 +120,13 @@ const srv = http.createServer((q, r) => {
   say(await js(() => ![...document.querySelectorAll('#qsTools2 h3')].some((h) => h.textContent === 'My Tools') &&
     [...document.querySelectorAll('#qsTools2 h3')].length === 3), 'Remove Tools takes a tool out; the built-in set cannot be removed');
   await js(() => document.querySelector('#qsTools2 [data-a=edit]').click());
-  // a tool from the Bluebeam set measures
+  // a tool from the .btx set measures
   const cnt = await page.$("#qsTools2 button.t[data-set='Estimating Tools'][data-i='1']");
   if (MODE === 'desktop') await cnt.click(); else await cnt.tap();
   await page.waitForTimeout(300);
   say(await js(() => document.getElementById('qsGroup').value === 'Duplex Outlet' &&
     /rgb\(14, 106, 96\)/.test(getComputedStyle(document.querySelector("#qsTakeoffPanel button[data-tool='count']")).backgroundColor)),
-      'a tool from the Bluebeam set starts Count under its name');
+      'a tool from the .btx set starts Count under its name');
   say(asked.length === 0, 'nothing was asked of any other site: ' + (asked.join(' ') || 'none'));
   say(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   console.log(bad ? bad + ' failed' : 'all ok');
