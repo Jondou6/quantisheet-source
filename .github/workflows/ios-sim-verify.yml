@@ -97,8 +97,8 @@ jobs:
                           return t
               return None
           want = {
-              "iphone16pro": ["iPhone 16 Pro", "iPhone 17 Pro", "iPhone 15 Pro"],
-              "iphonese": ["iPhone SE (3rd generation)", "iPhone SE (2nd generation)", "iPhone 16e"],
+              "iphone16pro": ["iPhone 16 Pro", "iPhone 17 Pro", "iPhone 15 Pro", "iPhone 18 Pro"],
+              "iphonese": ["iPhone SE (3rd generation)", "iPhone SE (2nd generation)", "iPhone 16e", "iPhone 17e"],
               "ipadair11": ["iPad Air 11-inch (M3)", "iPad Air 11-inch (M2)", "iPad Air (5th generation)", "iPad (A16)"],
               # the iPad the TestFlight build tests on (Service tools tap, Dec 7)
               "ipadpro13": ["iPad Pro 13-inch (M5)", "iPad Pro 13-inch (M4)"],
@@ -275,7 +275,7 @@ jobs:
               for p in prefs:
                   for t in types:
                       if t["name"].startswith(p) and (not sup or t["identifier"] in sup): return t
-          for key, prefs in {"iphone69": ["iPhone 17 Pro Max", "iPhone 16 Pro Max", "iPhone Air"],
+          for key, prefs in {"iphone69": ["iPhone 17 Pro Max", "iPhone 16 Pro Max", "iPhone 18 Pro Max", "iPhone Air"],
                              "ipad13": ["iPad Pro 13-inch (M5)", "iPad Pro 13-inch (M4)", "iPad Air 13-inch"]}.items():
               t = find(prefs)
               if t:

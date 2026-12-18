@@ -108,6 +108,10 @@ jobs:
                       else:
                           if "iPhone" not in name:
                               continue
+                          # iOS 27 adds the foldable "iPhone Duo" (466 x 678 pt, Xcode 27 run
+                          # 50367904192 picked it): test on a regular iPhone, as before
+                          if "Duo" in name or "Fold" in name:
+                              continue
                           key = (runtime,
                                  "Pro" in name and "Max" not in name,
                                  "SE" not in name,
