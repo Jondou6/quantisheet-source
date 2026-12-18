@@ -392,7 +392,7 @@
         !window.QSCalc || !window.QSCalc.open) return;
     const b = el("button", "qsWebCalc", "Calculators", "Concrete, block, roofing, " +
                  "rebar, steel, earthwork, drywall, paint and the other calculators",
-                 () => window.QSCalc.open(0));
+                 () => window.QSCalc.open());
     b.style.cssText = "border:1px solid #0e6a60;background:#fff;color:#0e6a60;cursor:pointer";
     tools.appendChild(b);
   }
