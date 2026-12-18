@@ -317,7 +317,7 @@ QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
 /* the slim panel tabs on the left edge (roomy.SideTabs) */
 #side_tabs {{ background: {t['surface']}; border: none;
-    border-right: 1px solid {t['border']}; padding: 6px 0px; spacing: 2px; }}
+    border-right: 1px solid {t['border']}; padding: 8px 2px; spacing: 6px; }}
 
 /* status bar */
 QStatusBar {{ background: {t['surface']}; border-top: 1px solid {t['border']};

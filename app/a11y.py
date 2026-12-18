@@ -9,6 +9,9 @@
   walks the main dialogs with it).
 - install(app): names each window and dialog the first time it shows,
   so dialogs built later are covered too.
+- run_command(fn): run a ribbon / menu command. While a screen reader or
+  another assistive tool is connected it runs a moment after the press
+  returns, so a box the command opens can be read (see run_command).
 - high_contrast(): Windows High Contrast is on - the theme then leaves
   Windows' own colours alone (theme.apply).
 
@@ -251,6 +254,41 @@ def install(app):
         _namer = _Namer()
         app.installEventFilter(_namer.filter)
     return _namer
+
+
+def assistive_tool_on():
+    """A screen reader, Voice Access, an Inspect-style tool or another
+    accessibility client is talking to QuantiSheet right now (Qt switches
+    its accessibility on when one first asks)."""
+    try:
+        from PySide6.QtGui import QAccessible
+        return bool(QAccessible.isActive())
+    except Exception:                                     # noqa: BLE001
+        return False
+
+
+def run_command(fn):
+    """Run a command from the ribbon, a menu or the quick bar.
+
+    Chief, Dec 18: UI Automation saw only the title bar of Count's
+    "What are you counting?" box and of the first-run card. Screen readers
+    (Narrator's and NVDA's activate, Voice Access, switch access) press a
+    ribbon button through the accessibility "press" action, and Qt presses
+    a tool button there and then. A command that opens a box then waits
+    for the box to close *inside* that press, and the screen reader's
+    reads of the new box wait behind it: the box looks empty. Probe on
+    Jon's PC (tools/uia_dialog_probe.py): inside the press, empty; a
+    moment after it, every control seen.
+
+    So while an assistive tool is connected the command runs on the next
+    turn of the event loop (no delay anyone notices). Otherwise it runs
+    at once, as before. Returns True when it was put off."""
+    if assistive_tool_on():
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, fn)
+        return True
+    fn()
+    return False
 
 
 def high_contrast():

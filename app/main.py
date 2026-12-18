@@ -382,6 +382,7 @@ def run(argv=None):
             # QuantiSheet was opened from a file)
             from PySide6.QtCore import QTimer
             from . import quickaccess
+            quickaccess.note_first_version()
             if quickaccess.needs_upgrade_card() or \
                     (not files and quickaccess.needs_welcome()):
                 QTimer.singleShot(1200, lambda: quickaccess.first_run(w))

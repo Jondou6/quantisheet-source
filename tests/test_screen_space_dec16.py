@@ -146,6 +146,28 @@ def test_side_tabs_open_one_panel_at_a_time(win, qapp):
     assert not win.takeoff_dock.isVisible()
 
 
+def test_side_tabs_bold_rounded_buttons_open_one_filled_green(win, qapp):
+    """Dec 18 (Jon: "these should be bold fonts and look more like a tab
+    ... modern tab buttons ... keep with the apple theme"): bold labels,
+    each tab a rounded button, the open one filled with the app's green."""
+    from PySide6.QtGui import QColor, QFont
+    from app import theme
+    side = win.screen_space.side
+    by = {b.title: b for b in side.tabs}
+    t = by["Takeoff"]
+    assert t.label_font().weight() == QFont.Bold
+    side.clicked(t)
+    _pump(qapp)
+    assert t.isChecked()
+    img = t.grab().toImage()
+    mid = QColor(img.pixel(img.width() // 2, 6))
+    assert mid.name() == QColor(theme.color("accent")).name()
+    off = by["Bookmarks"].grab().toImage()
+    assert QColor(off.pixel(off.width() // 2, 6)).name() != mid.name()
+    side.clicked(t)
+    _pump(qapp)
+
+
 def test_ribbon_compact_tiles_by_default_slim_and_large_on_the_menu(
         win, qapp):
     """Dec 17 (Jon: "I like all the buttons before ... bring the ribbon
@@ -430,13 +452,77 @@ def test_toggle_resizes_the_ribbon_with_no_pdf_open(qapp):
     assert w.tabs.count() == 0 or w._view is None
     bar = w._ribbon_bar
     tall = bar.height()
-    w.ribbon.size_button.click()
+    size = w.size()
+    for _ in range(3):              # chief's second check: the window
+        w.ribbon.size_button.click()    # shrank to its title bar
+        qapp.processEvents()
+        assert ribbon.slim()
+        assert bar.height() < tall - 20
+        assert w.size() == size
+        w.ribbon.size_button.click()
+        qapp.processEvents()
+        assert abs(bar.height() - tall) <= 1
+        assert w.size() == size
+    # a check flipped without a click (Windows UI Automation's Toggle)
+    w.ribbon.size_button.setChecked(True)
     qapp.processEvents()
-    assert ribbon.slim()
-    assert bar.height() < tall - 20
-    w.ribbon.size_button.click()
+    assert ribbon.slim() and bar.height() < tall - 20
+    w.ribbon.size_button.setChecked(False)
     qapp.processEvents()
-    assert abs(bar.height() - tall) <= 1
+    assert ribbon.style() == "compact" and abs(bar.height() - tall) <= 1
+    assert w.size() == size
     w.close()
     w.deleteLater()
     qapp.processEvents()
+
+
+def test_picking_count_opens_the_tool_chest(win, qapp, monkeypatch):
+    """Chief's recheck (Dec 17): the Tool Chest comes up for a takeoff tool.
+    Count asks what is being counted first; cancelled, no tool is on, the
+    chest stays shut and the tile shows no ring that reads as "on"."""
+    from PySide6.QtWidgets import QInputDialog
+    win.ribbon.show_page("Takeoff")
+    _pump(qapp)
+    assert not win.chest_dock.isVisible()
+    answer = [("", False)]
+    monkeypatch.setattr(QInputDialog, "getText",
+                        staticmethod(lambda *a, **k: answer[0]))
+    btn = next(b for b in win.ribbon.pages["Takeoff"].findChildren(
+        ribbon.RibbonButton) if b._plain() == "Count")
+    btn.setFocus(Qt.MouseFocusReason)
+    btn.click()
+    _pump(qapp)
+    assert win._view.tool is None and not btn.isChecked()
+    assert not win.chest_dock.isVisible()
+    assert not btn._states()[3]                      # no focus ring
+    answer[0] = ("Outlets", True)
+    btn.click()
+    _pump(qapp)
+    assert win._view.tool == "count" and btn.isChecked()
+    assert win.chest_dock.isVisible()
+    win.set_tool("measure_length", ask=False)
+    _pump(qapp)
+    assert win.chest_dock.isVisible()
+    win.set_tool(None)
+    _pump(qapp)
+    assert not win.chest_dock.isVisible()
+
+
+def test_large_tiles_from_ctrl_k(win, qapp):
+    """View > Screen Space > Ribbon > Large Tiles is one Ctrl+K away."""
+    rb = win.ribbon
+    compact_h = rb.stack.height()
+    dlg = win.command_search(show=False)
+    dlg.input.setText("large tiles")
+    assert dlg.list.count() >= 1
+    dlg.run(dlg.list.item(0))
+    _pump(qapp)
+    assert ribbon.style() == "tiles"
+    assert rb.stack.height() >= compact_h + 40
+    g = next(iter(win.findChildren(ribbon.RibbonGroup)))
+    assert not g.caption.isHidden()                  # group names back
+    dlg = win.command_search(show=False)
+    dlg.input.setText("compact tiles")
+    dlg.run(dlg.list.item(0))
+    _pump(qapp)
+    assert ribbon.style() == "compact" and rb.stack.height() == compact_h

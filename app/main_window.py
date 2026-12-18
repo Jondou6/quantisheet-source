@@ -14,8 +14,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget
 )
 
-from . import (__version__, annotate, columns, icons, pagetools, settings,
-               helpcenter, styles, takeoff, toolchest, rules as rules_mod)
+from . import (__version__, a11y, annotate, columns, icons, pagetools,
+               settings, helpcenter, styles, takeoff, toolchest,
+               rules as rules_mod)
 from .docks import (BookmarksPanel, DocumentsPanel, EstimatePanel,
                     MarkupsPanel, PropertiesPanel, ToolChestPanel)
 from .panels import QuantitiesPanel, SearchBar, ThumbList
@@ -669,8 +670,11 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
         a = QAction(text, self)
         if shortcut:
             a.setShortcut(shortcut)
-        # no arguments (checked would break it); counted (usagestats.py)
-        a.triggered.connect(lambda _c=False, s=slot, t=text: (feature(t), s()))
+        # no arguments (checked would break it); counted (usagestats.py).
+        # With a screen reader on, the command runs just after the press
+        # returns, so a box it opens can be read (a11y.run_command)
+        a.triggered.connect(lambda _c=False, s=slot, t=text: a11y.run_command(
+            lambda: (feature(t), s())))
         parent.addAction(a)
         if needs_doc:
             self._doc_actions.append(a)

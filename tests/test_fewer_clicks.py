@@ -790,6 +790,28 @@ def test_upgrading_tester_gets_the_ribbon_card_once(win, monkeypatch):
     assert not QA.needs_upgrade_card()                  # once only
 
 
+def test_new_profile_never_gets_the_111_ribbon_card(win, monkeypatch):
+    """Dec 18 (chief, 1.1.68 check): a brand-new profile saw "The Ribbon
+    Changed - QuantiSheet 1.1.1 has fewer tabs" on its second start."""
+    w, _ = win
+    settings.set("recent", [])
+    assert QA.note_first_version()                   # first start
+    monkeypatch.setattr(settings, "recent", lambda *a, **k: ["plan.pdf"])
+    assert not QA.needs_upgrade_card()               # second start
+    assert QA.first_run(w, show=False) is None or not isinstance(
+        QA.first_run(w, show=False), QA.UpgradeCard)
+
+
+def test_first_run_waits_while_another_question_is_up(win, monkeypatch):
+    """...and it came up over Count's "What are you counting?"."""
+    w, _ = win
+    shown = []
+    monkeypatch.setattr(QA, "_busy", lambda _w: True)
+    monkeypatch.setattr(QA, "needs_upgrade_card", lambda: shown.append(1))
+    assert QA.first_run(w, show=True) is None
+    assert not shown
+
+
 def test_upgrade_card_role_pick(win, monkeypatch):
     w, _ = win
     monkeypatch.setattr(settings, "recent", lambda *a, **k: ["old.pdf"])
