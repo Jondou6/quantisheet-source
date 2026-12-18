@@ -30,7 +30,7 @@
   // the top row's words, in the website's toolbar order
   const MENUS = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
                  "qsWebEstimate", "qsWebService", "qsWebBid"];
-  const SHAPES = ["rect", "ellipse", "line", "arrow"];
+  const SHAPES = ["rect", "ellipse", "line", "arrow", "cloud", "callout", "note"];
   // PDF.js's own tools that the rail carries (its Text is QuantiSheet's)
   const PDFJS = [["editorInkButton", "Draw", 15, "editorInkParamsToolbar", "Draw with a finger"],
                  ["editorHighlightButton", "Highlight", 9, "editorHighlightParamsToolbar",
@@ -133,6 +133,11 @@
       T + "#qsEditBar>button svg{display:block;flex:none}" +
       T + "#qsEditBar>.qsSep{display:block!important;width:auto!important;height:1px!important;" +
       "margin:4px 8px!important;background:#d5dedc;flex:none}" +
+      // an iPad on its side (820 high): the rail's fifteen tools, Undo and
+      // Redo among them (Dec 10), sit closer so all are in view
+      "@media (max-height:900px){" + T + "#qsEditBar>button{min-height:44px;padding:2px 2px!important;gap:1px}" +
+      T + "#qsEditBar{gap:1px!important;padding-top:3px!important}" +
+      T + "#qsEditBar>.qsSep{margin:2px 8px!important}}" +
       // ---- the picked tool's options, under the top row
       "#qsTabOpts{display:none}" +
       T + "#qsTabOpts.show{display:flex}" +
@@ -146,6 +151,7 @@
       T + "#qsTabOpts .qsShapes button{height:44px!important;width:52px;padding:0!important;" +
       "border:1px solid #9fb3b0!important;border-radius:8px!important;background:#fff!important;" +
       "color:#1d2b29!important;font:20px system-ui,sans-serif!important}" +
+      T + "#qsTabOpts .qsShapes button[data-edit=cloud]," + T + "#qsTabOpts .qsShapes button[data-edit=callout]," + T + "#qsTabOpts .qsShapes button[data-edit=note]{width:auto;min-width:52px;padding:0 9px!important;font-size:15px!important}" +
       T + "#qsTabOpts .qsShapes button.on{background:#0e6a60!important;color:#fff!important;border-color:#0e6a60!important}" +
       T + "#qsTabOpts select," + T + "#qsTabOpts input{height:44px!important;font-size:16px!important;box-sizing:border-box}" +
       T + "#qsTabOpts input[type=number]{width:72px!important}" +
@@ -204,6 +210,9 @@
       TOUCH + "#editorStampAddImage{min-height:44px}" +
       // ---- the takeoff column, on the right as on the website
       "html body.qsTablet #qsTakeoffPanel:not(.qsLow){top:var(--qsTabTop,52px)!important}" +
+      // Fill & Sign's bar sits under the top row: the column starts below
+      // it, not under it (chief's buyer test, Dec 16)
+      "html body.qsTablet.qsSigning #qsTakeoffPanel:not(.qsLow){top:var(--qsSignB,104px)!important}" +
       T + "#qsTakeoffPanel button{min-height:44px!important;min-width:44px;font-size:15px!important;" +
       "padding:0 12px!important;margin:3px 4px 3px 0!important;box-sizing:border-box}" +
       T + "#qsTakeoffPanel select," + T + "#qsTakeoffPanel input:not([type=checkbox]):not([type=radio])" +
@@ -219,7 +228,8 @@
       "@media (max-height:520px){" +
       T + "#qsTakeoffPanel:not(.qsLow){display:flex!important;flex-wrap:wrap;align-content:flex-start;gap:0 6px}" +
       T + "#qsTakeoffPanel:not(.qsLow)>*{flex:1 1 100%;order:5;min-width:0}" +
-      T + "#qsTakeoffPanel:not(.qsLow)>:first-child{order:0}" +
+      // (the word Takeoff gives its line to the tools: Copy As made ten)
+      T + "#qsTakeoffPanel:not(.qsLow)>:first-child{order:0;display:none!important}" +
       T + "#qsTakeoffPanel:not(.qsLow)>#qsTools{order:1}" +
       T + "#qsTakeoffPanel:not(.qsLow)>#qsNameRow{order:2}" +
       T + "#qsTakeoffPanel:not(.qsLow)>#qsScaleNow{order:3}" +
@@ -287,10 +297,10 @@
     rail = document.getElementById("qsEditBar");
     if (!rail) return;
     for (const id of ["select", "text", "whiteout", "redact"]) label(rail.querySelector("[data-edit=" + id + "]"), ICON[id]);
-    for (const id of ["qsEditDelete", "qsEditJob", "qsEditPages", "qsEditFindRedact"]) label(document.getElementById(id), ICON[id]);
+    for (const id of ["qsEditDelete", "qsEditUndo", "qsEditRedo", "qsEditJob", "qsEditPages", "qsEditFindRedact"]) label(document.getElementById(id), ICON[id]);
     if (!document.getElementById("qsTabShapes")) {
       const at = rail.querySelector(".qsSep");
-      const sh = el("button", "qsTabShapes", "Shapes", "Rectangle, ellipse, line, arrow", shapes);
+      const sh = el("button", "qsTabShapes", "Shapes", "Rectangle, ellipse, line, arrow, cloud, callout, note", shapes);
       label(sh, ICON.shapes);
       rail.insertBefore(sh, at);
       made.push(sh);
