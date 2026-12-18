@@ -131,16 +131,21 @@ final class TouchUITests: XCTestCase {
         var count = 0
         // iOS 27: the tree can be empty for a few seconds after a PDF opens
         // ("0 on screen" in run 50321574903), so retry before checking nothing
+        // read from one snapshot: element queries go stale while the page
+        // changes (Xcode 27 run 50350746885: "No matches found for Element
+        // at index 31")
         for attempt in 0..<10 {
             bad = []; count = 0
-            for q in [web.buttons, web.descendants(matching: .toggle)] {
-                for e in q.allElementsBoundByIndex {
-                    let f = e.frame
-                    if f.isEmpty || !screen.contains(f) { continue }
-                    count += 1
-                    if f.width < 43.5 || f.height < 43.5 {
-                        bad.append("'\(e.label.prefix(24))' \(Int(f.width))x\(Int(f.height)) at \(Int(f.minX)),\(Int(f.minY))")
-                    }
+            var stack: [XCUIElementSnapshot] = []
+            if let root = try? web.snapshot() { stack.append(root) }
+            while let e = stack.popLast() {
+                stack.append(contentsOf: e.children)
+                guard e.elementType == .button || e.elementType == .toggle else { continue }
+                let f = e.frame
+                if f.isEmpty || !screen.contains(f) { continue }
+                count += 1
+                if f.width < 43.5 || f.height < 43.5 {
+                    bad.append("'\(e.label.prefix(24))' \(Int(f.width))x\(Int(f.height)) at \(Int(f.minX)),\(Int(f.minY))")
                 }
             }
             if count > 0 || attempt == 9 { break }
@@ -423,12 +428,20 @@ final class TouchUITests: XCTestCase {
         }
         note("far-left top-row button: \(left.key)")
         let before = buttonSet()
+        let probeBefore = probe()
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: left.value.midX, dy: left.value.midY)).tap()
         sleep(2)
         shot("pad-after-far-left")
-        // Open (w6h and later) brings up the Files picker, a native sheet
-        let picker = filePickerShown(timeout: 15)
+        let probeAfter = probe()
+        // Open (w6h and later) brings up the Files picker, a native sheet.
+        // iOS 27 can take well over 15 s to show it over an open PDF (Xcode 27
+        // run 50350746885: the picker came up late and then covered the >>
+        // tap), so wait longer when the click went to Open.
+        let wasOpen = probeAfter != probeBefore &&
+            (probeAfter.contains("qsWebOpen") || probeAfter.contains("fileInput"))
+        note("far-left probe: '\(probeAfter)' (Open: \(wasOpen))")
+        let picker = filePickerShown(timeout: wasOpen ? 40 : 15)
         let after = buttonSet()
         let changed = Set(after.keys).symmetricDifference(Set(before.keys))
         note("far-left tap changed \(changed.count) buttons: \(changed.prefix(8).joined(separator: " | ")); file picker: \(picker)")
@@ -436,12 +449,14 @@ final class TouchUITests: XCTestCase {
         if picker {
             dismissPickerIfAny()
             sleep(2)
-        } else {
+        } else if !wasOpen {
             // put it back (a second tap)
             app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: left.value.midX, dy: left.value.midY)).tap()
             sleep(2)
         }
+        // a picker that came up late must not cover the >> tap
+        if filePickerShown(timeout: 3) { dismissPickerIfAny(); sleep(2) }
 
         // the ">>" menu
         let menuLabels = ["Tools", "More", "»", ">>", "⋯"]
