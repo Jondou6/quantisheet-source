@@ -43,7 +43,7 @@ env:
 jobs:
   build:
     runs-on: ${{ github.event.inputs.runner || 'xcode-27' }}
-    timeout-minutes: 60
+    timeout-minutes: 120   # both simulators take ~20 min each on Xcode 27, plus archive and upload (build 33 hit 60)
     steps:
       - uses: actions/checkout@v4
 
