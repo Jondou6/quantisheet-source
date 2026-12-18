@@ -272,3 +272,10 @@ def test_the_old_update_folder_never_goes_public(tmp_path, monkeypatch):
     assert ("update-folder", "madeupfolder12345") in ps.enabled_strings({"entries": []})
     monkeypatch.setattr(ps, "LEGACY_UPDATE_FILE", str(tmp_path / "none.txt"))
     assert ps.private_update_strings() == []
+
+
+def test_store_splash_never_goes_public():
+    """The Store start screen carries the owner's name and a personal
+    quote, so the public source leaves it out (Dec 18)."""
+    from tools import public_source
+    assert public_source.exclude_reason("splash_store.png", None)
