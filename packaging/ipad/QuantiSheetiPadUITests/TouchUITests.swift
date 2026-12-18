@@ -77,6 +77,20 @@ final class TouchUITests: XCTestCase {
         return web.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
+    /// button(label), polled once a second. iOS 27 (Xcode 27 runs 50367904192
+    /// and 50377116238): right after a PDF opens the web view's tree can be
+    /// empty for 10 s or more, and a toggle (Edit) never matches a plain
+    /// waitForExistence on the buttons-only fallback query.
+    private func findButton(_ label: String, timeout: TimeInterval) -> XCUIElement {
+        let end = Date().addingTimeInterval(timeout)
+        var b = button(label)
+        while !b.exists && Date() < end {
+            sleep(1)
+            b = button(label)
+        }
+        return b
+    }
+
     /// What XCUITest sees along the bottom of the screen, for a MISSING button.
     private func dumpBottom() {
         // one snapshot of the tree (element queries go stale while the page
@@ -113,7 +127,7 @@ final class TouchUITests: XCTestCase {
     /// Fully on screen and tappable (not scrolled away, not covered).
     @discardableResult
     private func onScreen(_ label: String) -> Bool {
-        let b = button(label)
+        let b = findButton(label, timeout: 20)
         guard b.exists else { note("on screen? '\(label)': MISSING"); return false }
         let f = b.frame
         let inside = screenFrame.insetBy(dx: -0.5, dy: -0.5).contains(f)
@@ -158,9 +172,9 @@ final class TouchUITests: XCTestCase {
 
     /// Tap like a finger: at the centre of the element's frame on screen.
     @discardableResult
-    private func fingerTap(_ label: String, wait: TimeInterval = 10, settle: UInt32 = 2) -> Bool {
-        let b = button(label)
-        guard b.waitForExistence(timeout: wait) else {
+    private func fingerTap(_ label: String, wait: TimeInterval = 20, settle: UInt32 = 2) -> Bool {
+        let b = findButton(label, timeout: wait)
+        guard b.exists else {
             note("MISSING button '\(label)'")
             dumpBottom()
             return false
