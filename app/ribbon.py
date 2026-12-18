@@ -81,25 +81,28 @@ def set_style(win, name):
 def _relayout(win):
     """Make the window take the ribbon's new height now. Dec 17 (chief's
     check on Windows): with no PDF open the toggle changed the setting but
-    the ribbon kept its old height until something else (a PDF opening)
-    laid the window out again - the ribbon's tool bar kept its old size."""
+    the ribbon kept its old height until something else laid the window
+    out again. Only the ribbon, its bar and the window's own layout are
+    told; the window keeps its size and state (laying the whole window out
+    at once shrank it to its title bar on Windows, chief's second check)."""
+    state = win.windowState()
+    geo = None if state & (Qt.WindowMaximized | Qt.WindowFullScreen) \
+        else win.geometry()
     for r in win.findChildren(Ribbon):
         w = r
         while w is not None and w is not win:
             lay = w.layout()
             if lay is not None:
                 lay.invalidate()
-                lay.activate()
             w.updateGeometry()
             w = w.parentWidget()
-    bar = getattr(win, "_ribbon_bar", None)
-    if bar is not None:
-        bar.setMinimumHeight(0)
-        bar.adjustSize()
     lay = win.layout()
     if lay is not None:
         lay.invalidate()
-        lay.activate()
+    if geo is not None and win.isVisible() and win.geometry() != geo:
+        win.setGeometry(geo)
+    if win.windowState() != state:
+        win.setWindowState(state)
     win.update()
 
 # One tile colour: a solid teal-green square, lighter at the top, white
@@ -967,7 +970,9 @@ class Ribbon(QWidget):
         self.size_button.setIconSize(QSize(18, 18))
         self.size_button.setIcon(icons.icon("list"))
         self.size_button.setAccessibleName("Slim ribbon")
-        self.size_button.clicked.connect(self._toggle_size)
+        # toggled, not clicked: Windows accessibility tools (and chief's
+        # check through them) flip a check button without a click
+        self.size_button.toggled.connect(self._toggle_size)
         self.head.addWidget(self.size_button)
         self.collapse = QToolButton()
         self.collapse.setObjectName("IconButton")
@@ -988,6 +993,8 @@ class Ribbon(QWidget):
         theme.hub.changed.connect(self.retint)
 
     def _toggle_size(self, on):
+        if bool(on) == slim():
+            return
         win = self.window()
         ss = getattr(win, "screen_space", None)
         name = "slim" if on else "compact"
@@ -998,7 +1005,9 @@ class Ribbon(QWidget):
 
     def sync_size_button(self):
         on = slim()
+        self.size_button.blockSignals(True)
         self.size_button.setChecked(on)
+        self.size_button.blockSignals(False)
         self.size_button.setToolTip(
             "Back to the tiles" if on else
             "Slim ribbon: one row, names beside the icons")

@@ -71,6 +71,16 @@
       ".toolbar #toolbarContainer{box-shadow:0 1px 0 rgba(15,23,42,.08)!important}" +
       ".toolbarButton,.dropdownToolbarButton{border-radius:6px!important}" +
       ".verticalToolbarSeparator{opacity:.45}" +
+      // the side panel's view buttons as rounded tab buttons in a soft
+      // track, as on the desktop's left-edge panel tabs; the open one is filled green
+      // with a white icon and a soft shadow, like a macOS segmented control
+      "#sidebarViewButtons{gap:4px;padding:3px;border-radius:10px;" +
+      "background:rgba(120,128,140,.14);box-shadow:inset 0 0 0 1px rgba(120,128,140,.22)}" +
+      "#sidebarViewButtons .toolbarButton{border-radius:7px!important;margin:0!important}" +
+      "#sidebarViewButtons .toolbarButton:not(.toggled):hover{background:rgba(120,128,140,.22)!important}" +
+      "#sidebarViewButtons .toolbarButton.toggled{background:#0e6a60!important;" +
+      "box-shadow:0 1px 2px rgba(0,0,0,.25),0 1px 1px rgba(0,0,0,.12)}" +
+      "#sidebarViewButtons .toolbarButton.toggled::before{background-color:#fff!important;opacity:1!important}" +
       "#qsPageTip{position:fixed;right:18px;bottom:64px;z-index:100004;" +
       "padding:5px 11px;border-radius:999px;font:500 12px/1.3 system-ui," +
       "-apple-system,'Segoe UI',sans-serif;color:#fff;" +

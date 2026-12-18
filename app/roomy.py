@@ -28,10 +28,10 @@ ribbon_style (ribbon).
 import base64
 import logging
 
-from PySide6.QtCore import QByteArray, QEasingCurve, QSize, Qt, QTimer, \
-    QVariantAnimation
-from PySide6.QtGui import QAction, QActionGroup, QColor, QKeySequence, \
-    QPainter, QShortcut
+from PySide6.QtCore import QByteArray, QEasingCurve, QRectF, QSize, Qt, \
+    QTimer, QVariantAnimation
+from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, \
+    QFontMetrics, QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (QDockWidget, QInputDialog, QMenu, QToolBar,
                                QToolButton)
 
@@ -196,7 +196,15 @@ class PropsAuto:
 # ---- the slim tabs on the left edge ----------------------------------------
 
 class SideTab(QToolButton):
-    """A narrow button with its label written top to bottom."""
+    """A tab on the left edge with its label written bottom to top.
+
+    Dec 18 (Jon: "these should be bold fonts and look more like a tab ...
+    modern tab buttons ... keep with the apple theme"): each tab is a
+    rounded button in its own right, with a bold label. The open one
+    is filled with the app's green with white text and a soft shadow,
+    like the selected item of a macOS sidebar or segmented control."""
+
+    RADIUS = 8
 
     def __init__(self, title, dock, parent=None):
         super().__init__(parent)
@@ -205,32 +213,60 @@ class SideTab(QToolButton):
         self.title = title
         self.setCheckable(True)
         self.setToolTip(f"{title} panel")
+        self.setAccessibleName(f"{title} panel tab")
         self.setCursor(Qt.PointingHandCursor)
         self.setAutoRaise(True)
 
+    def label_font(self):
+        f = QFont(self.font())
+        f.setWeight(QFont.Bold)
+        return f
+
     def sizeHint(self):
-        fm = self.fontMetrics()
-        return QSize(fm.height() + 8, fm.horizontalAdvance(self.title) + 22)
+        fm = QFontMetrics(self.label_font())
+        return QSize(fm.height() + 18, fm.horizontalAdvance(self.title) + 30)
 
     def minimumSizeHint(self):
         return self.sizeHint()
+
+    def enterEvent(self, ev):
+        super().enterEvent(ev)
+        self.update()
+
+    def leaveEvent(self, ev):
+        super().leaveEvent(ev)
+        self.update()
 
     def paintEvent(self, _ev):
         from . import theme
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        r = self.rect().adjusted(3, 2, -3, -2)
         on = self.isChecked()
-        if on or self.underMouse():
-            c = QColor(theme.color("accent"))
-            c.setAlpha(40 if on else 22)
-            p.setPen(Qt.NoPen)
-            p.setBrush(c)
-            p.drawRoundedRect(r, 6, 6)
-        p.setPen(theme.color("accent") if on else theme.color("text"))
+        hot = self.underMouse()
+        dark = theme.is_dark()
+        r = QRectF(self.rect()).adjusted(4, 2, -4, -2)
+        rad = self.RADIUS
+        if on:
+            # a soft shadow under the lifted tab
+            for grow, alpha in ((1.5, 30 if dark else 16),
+                                (0.5, 50 if dark else 26)):
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(0, 0, 0, alpha))
+                p.drawRoundedRect(r.adjusted(-grow, -grow + 1, grow,
+                                             grow + 1), rad + grow, rad + grow)
+            fill = QColor(theme.color("accent"))
+            edge = fill
+        else:
+            fill = QColor(theme.color("raised" if hot else "surface2"))
+            edge = QColor(theme.color("border2" if hot else "border"))
+        p.setPen(QPen(edge, 1))
+        p.setBrush(fill)
+        p.drawRoundedRect(r, rad, rad)
+        p.setFont(self.label_font())
+        p.setPen(QColor(theme.color("on_accent" if on else "text")))
         p.translate(self.width() / 2, self.height() / 2)
         p.rotate(-90)
-        fm = self.fontMetrics()
+        fm = QFontMetrics(self.label_font())
         tw = fm.horizontalAdvance(self.title)
         p.drawText(int(-tw / 2), int(fm.ascent() / 2 - 1), self.title)
         p.end()

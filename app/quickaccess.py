@@ -989,11 +989,40 @@ class WelcomeDialog(QDialog):
 S_UPGRADE_CARD = "ribbon_changed_card_111"
 
 
+S_FIRST_VERSION = "first_version"
+
+
+def note_first_version():
+    """A brand-new profile remembers the version it started on, so the
+    1.1.1 card (for people coming from 1.0.x) never shows to it (Dec 18,
+    chief: a new user saw "The Ribbon Changed" on the second start)."""
+    if settings.get(S_FIRST_VERSION):
+        return settings.get(S_FIRST_VERSION)
+    try:
+        used = bool(settings.get("recent"))
+    except Exception:                                     # noqa: BLE001
+        used = True
+    if used:
+        return None                     # an older profile: unknown
+    from . import __version__
+    settings.set(S_FIRST_VERSION, __version__)
+    return __version__
+
+
+def _newer_than_111(v):
+    try:
+        return tuple(int(x) for x in str(v).split(".")[:3]) >= (1, 1, 1)
+    except ValueError:
+        return False
+
+
 def needs_upgrade_card():
     """Someone who used an earlier version and hasn't picked a role or
     seen the card: the ribbon looks different to them (reviews 1 + 2)."""
     if settings.get(S_UPGRADE_CARD) or settings.get(S_ROLE):
         return False
+    if _newer_than_111(settings.get(S_FIRST_VERSION)):
+        return False                    # started on 1.1.1 or later
     try:
         return bool(settings.recent())
     except Exception:                                     # noqa: BLE001
@@ -1011,7 +1040,7 @@ class UpgradeCard(QDialog):
         self.setWindowTitle("The Ribbon Changed")
         lay = QVBoxLayout(self)
         t = QLabel(
-            "<h3>QuantiSheet 1.1.1 has fewer tabs</h3>"
+            "<h3>Since 1.1.1, QuantiSheet has fewer tabs</h3>"
             "Module, Billing, Civil and AI moved onto the tabs where they're "
             "used (Project, Estimate, Takeoff, Tools and Review). Your "
             "favourite commands are on the <b>quick bar</b> under the "
@@ -1055,7 +1084,21 @@ class UpgradeCard(QDialog):
         self.accept()
 
 
-def first_run(win, show=True, tour=True):
+def _busy(win):
+    """Another window is up (Count's question, a message): not now."""
+    from PySide6.QtWidgets import QApplication
+    m = QApplication.activeModalWidget()
+    return m is not None and m is not win
+
+
+def first_run(win, show=True, tour=True, tries=0):
+    if show and _busy(win):
+        # never over another question (Dec 18, chief: the card came up
+        # over Count's "What are you counting?"); look again shortly
+        if tries < 60:
+            QTimer.singleShot(2000, win,           # dropped with the window
+                              lambda: first_run(win, show, tour, tries + 1))
+        return None
     if needs_upgrade_card():
         card = UpgradeCard(win)
         if show:
