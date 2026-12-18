@@ -1,0 +1,6 @@
+QuantiSheet 1.1.69
+- The side panel tabs on the left edge are easier to read: rounded buttons with bold names, and the open panel's tab is filled green with white letters, so you can see at a glance which panel is showing.
+- Fixed: a brand-new install no longer shows the "Ribbon Changed" card meant for people coming from 1.0.x, and the first-start cards wait until any other question (such as Count's) is answered instead of opening over it.
+- Screen readers and Voice Access can now read boxes that open from a ribbon button, such as Count's "What are you counting?" question (Windows, Mac and Linux).
+- QuantiSheet on the web, iPhone, iPad and Android: the buttons at the top of the side panel (Thumbnails, Outline, Attachments, Layers) are rounded tabs, and the one showing is filled green.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.69 - the full source of this build. Help > About shows the same link.

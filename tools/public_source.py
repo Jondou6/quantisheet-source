@@ -37,6 +37,7 @@ ALWAYS_EXACT = (
     "app/onboard.py",            # private: built-in sign-in secrets
     "tools/unlock_code.py",
     "tools/public_source_scrub.json",
+    "splash_store.png",          # Store start screen: owner's name and quote
 )
 ALWAYS_GLOBS = (
     ".env*",

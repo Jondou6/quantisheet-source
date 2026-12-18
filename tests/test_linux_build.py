@@ -160,6 +160,9 @@ def test_package_descriptions_carry_the_version():
     with open(os.path.join(PKG, "snap.yaml"), encoding="utf-8") as f:
         snap = f.read()
     assert 'version: "@VERSION@"' in snap and "confinement: strict" in snap
+    # Read Aloud (1.1.68): Lily needs sound in the snap and the .deb
+    assert "- audio-playback" in snap
+    assert "libpulse0" in ctl and "speech-dispatcher" in ctl
     # nothing from Google in the Linux packaging (Jon, Dec 9)
     for name in os.listdir(PKG):
         with open(os.path.join(PKG, name), encoding="utf-8") as f:

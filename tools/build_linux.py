@@ -56,7 +56,10 @@ KINDS = ("appimage", "deb", "snap")
 # what the bundled Qt needs from the system and PyInstaller leaves there
 DEB_DEPENDS = ("libgl1", "libegl1", "libfontconfig1", "libdbus-1-3",
                "libxcb-cursor0", "libxkbcommon-x11-0")
-DEB_RECOMMENDS = ("xdg-utils", "tesseract-ocr", "ghostscript")
+# Read Aloud (1.1.68): Lily plays through PulseAudio (libpulse0), the
+# computer's own voices come from Speech Dispatcher
+DEB_RECOMMENDS = ("xdg-utils", "tesseract-ocr", "ghostscript",
+                  "libpulse0", "speech-dispatcher")
 
 
 def log(*a):

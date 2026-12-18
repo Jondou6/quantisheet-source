@@ -40,6 +40,7 @@ QuantiSheet in a web browser (at quantisheet.com/app on a PC, Mac or Chromebook)
 - Recent jobs are listed on the first screen, kept on this device only.
 - A phone remembers the zoom you left each file at.
 - More room for the drawing: a PDF opens at the page's width with the side panel closed, and the page number shows over the drawing while you scroll.{{store<w8e| **Next update.**}} With a mouse and keyboard (an iPad with a keyboard{{android|, a Chromebook}} or the website), the scrollbars are thin and you can hold **Space** and drag to pan.
+- The buttons at the top of the side panel (Thumbnails, Outline, Attachments, Layers) are rounded tabs; the one showing is filled green.{{store<w8g| **Next update.**}}
 @h2 Takeoff
 - Set the scale from a list, use the scale printed on the sheet, or set it by two points on a dimension you know.
 - Length, Area, Cut-out and Count, each under a name you type (Walls, Doors).

@@ -253,8 +253,18 @@
   }
   var BTN = "min-height:40px;padding:0 16px;border-radius:6px;border:1px solid #0e6a60;" +
     "font:600 14px system-ui,sans-serif;cursor:pointer";
+  // on a phone or tablet the buttons are finger-sized (44), as everywhere
+  // else in the touch layout; a mouse keeps the compact 40
+  function touchSize() {
+    if (document.getElementById("qsTelemetryTouch")) return;
+    var st = el("style", { id: "qsTelemetryTouch" });
+    st.textContent = "@media (pointer:coarse){#qsTelemetryBar button,#qsTelemetryOk," +
+      "#qsTelemetryChoices,#qsTelemetrySave,[aria-label='Privacy Choices'] button{min-height:44px!important}}";
+    document.head.appendChild(st);
+  }
   function bar() {
     if (asked() || document.getElementById("qsTelemetryBar")) return;
+    touchSize();
     var b = el("div", { id: "qsTelemetryBar", role: "region" },
       "position:fixed;left:8px;right:8px;bottom:8px;z-index:200000;display:flex;" +
       "flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;background:#fff;" +
@@ -328,6 +338,7 @@
   function dialog() {
     var old = document.getElementById("qsTelemetryDialog");
     if (old) old.remove();
+    touchSize();
     var shade = el("div", { id: "qsTelemetryDialog" },
       "position:fixed;inset:0;z-index:200001;background:rgba(0,0,0,.35);display:flex;" +
       "align-items:center;justify-content:center;padding:12px");
