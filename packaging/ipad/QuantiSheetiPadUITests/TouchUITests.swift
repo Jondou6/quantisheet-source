@@ -116,6 +116,11 @@ final class TouchUITests: XCTestCase {
     /// it, then turned Edit off by mistake), so only Select or the Edit
     /// toggle's value count there.
     private func editIsOn() -> Bool {
+        // iOS 27: an empty tree right after a PDF opens read as "Edit off",
+        // and the test then tapped Edit off (run 50385827679, test6)
+        for _ in 0..<20 where !(button("Edit").exists || button("Select").exists || button("Done").exists) {
+            sleep(1)
+        }
         if button("Select").exists { return true }
         if isPhone && button("Done").exists { return true }
         let e = button("Edit")
