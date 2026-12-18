@@ -189,11 +189,40 @@ final class TouchUITests: XCTestCase {
         return got
     }
 
+    /// The Files picker (or WebKit's file menu) is on screen. iOS 27 dropped
+    /// the picker's "Cancel" button (runs 50321574903 and 50327788185 waited
+    /// for it in vain), so any of its usual parts counts, polled once a second.
+    private func filePickerShown(timeout: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        repeat {
+            for name in ["Cancel", "Close", "Browse", "Choose File", "Done"] where app.buttons[name].firstMatch.exists {
+                note("file picker: found button '\(name)'"); return true
+            }
+            if app.navigationBars.firstMatch.exists {
+                note("file picker: found navigation bar '\(app.navigationBars.firstMatch.identifier)'"); return true
+            }
+            if app.staticTexts["Recents"].firstMatch.exists { note("file picker: found Recents"); return true }
+            if app.sheets.firstMatch.exists || app.menuItems["Choose File"].firstMatch.exists {
+                note("file picker: found a sheet or file menu"); return true
+            }
+            sleep(1)
+        } while Date() < end
+        return false
+    }
+
     private func dismissPickerIfAny() {
         // The Files picker (UIDocumentPicker) or WebKit's file menu
         for name in ["Cancel", "Close", "Done"] {
             let b = app.buttons[name].firstMatch
             if b.exists && b.isHittable { b.tap(); sleep(1); return }
+        }
+        // iOS 27's picker has no Cancel: use its navigation bar's own close
+        // button (the first one), else swipe the sheet down
+        let bar = app.navigationBars.firstMatch
+        if bar.exists {
+            let close = bar.buttons.firstMatch
+            if close.exists && close.isHittable { note("closing picker with '\(close.label)'"); close.tap(); sleep(1) }
+            else { bar.swipeDown(velocity: .fast); sleep(1) }
         }
     }
 
@@ -260,11 +289,7 @@ final class TouchUITests: XCTestCase {
         XCTAssertTrue(button("Open a PDF").waitForExistence(timeout: 45))
         sleep(2)
         XCTAssertTrue(fingerTap("Open a PDF", settle: 3), "tap on Open a PDF did not reach the page")
-        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8)
-            || app.navigationBars.firstMatch.exists
-            || app.buttons["Browse"].firstMatch.exists
-            || app.staticTexts["Recents"].firstMatch.exists
-            || app.buttons["Choose File"].firstMatch.exists
+        let picker = filePickerShown(timeout: 20)
         note("file picker shown after Open a PDF: \(picker)")
         shot("after-tap-open-a-pdf")
         XCTAssertTrue(picker, "no file picker after tapping Open a PDF")
@@ -398,8 +423,7 @@ final class TouchUITests: XCTestCase {
         sleep(2)
         shot("pad-after-far-left")
         // Open (w6h and later) brings up the Files picker, a native sheet
-        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 4)
-            || app.buttons["Browse"].firstMatch.exists || app.staticTexts["Recents"].firstMatch.exists
+        let picker = filePickerShown(timeout: 15)
         let after = buttonSet()
         let changed = Set(after.keys).symmetricDifference(Set(before.keys))
         note("far-left tap changed \(changed.count) buttons: \(changed.prefix(8).joined(separator: " | ")); file picker: \(picker)")
@@ -556,12 +580,7 @@ final class TouchUITests: XCTestCase {
         }
         checkTouchTargets("Bid Form from Excel")
         XCTAssertTrue(fingerTap("Spreadsheet\u{2026}", settle: 3), "tap on Spreadsheet… did not reach the page")
-        // iOS 27's Files picker can take over 8 s to appear in the simulator
-        // (run 50321574903: Cancel showed up about 10 s after the tap)
-        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 20)
-            || app.buttons["Browse"].firstMatch.exists
-            || app.staticTexts["Recents"].firstMatch.exists
-            || app.buttons["Choose File"].firstMatch.exists
+        let picker = filePickerShown(timeout: 20)
         note("file picker shown after Spreadsheet…: \(picker)")
         shot("bid-spreadsheet-picker")
         XCTAssertTrue(picker, "no file picker after tapping Spreadsheet…")
