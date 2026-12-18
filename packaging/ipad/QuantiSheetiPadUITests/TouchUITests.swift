@@ -380,14 +380,19 @@ final class TouchUITests: XCTestCase {
 
     /// Hittable web buttons as "label@x,y,w,h" (for before/after checks).
     private func buttonSet() -> [String: CGRect] {
+        // one snapshot of the tree: element queries go stale while the page
+        // changes (Xcode 27 run 50334817519: "No matches found for Element
+        // at index 31")
         var out: [String: CGRect] = [:]
         let screen = screenFrame
-        for q in [web.buttons, web.descendants(matching: .toggle)] {
-            for e in q.allElementsBoundByIndex {
-                let f = e.frame
-                if f.isEmpty || !screen.intersects(f) { continue }
-                out["\(e.label)@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))"] = f
-            }
+        guard let root = try? web.snapshot() else { return out }
+        var stack: [XCUIElementSnapshot] = [root]
+        while let e = stack.popLast() {
+            stack.append(contentsOf: e.children)
+            guard e.elementType == .button || e.elementType == .toggle else { continue }
+            let f = e.frame
+            if f.isEmpty || !screen.intersects(f) { continue }
+            out["\(e.label)@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))"] = f
         }
         return out
     }
