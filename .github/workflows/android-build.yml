@@ -158,7 +158,7 @@ jobs:
 
       - name: Source tag to publish (AGPL-3.0)
         run: |
-          TAG="v1.1.62-android.${{ steps.ver.outputs.code }}"
+          TAG="v1.1.68-android.${{ steps.ver.outputs.code }}"
           echo "The About screen of this build links to the source tag $TAG."
           echo "Before the build is given to anyone, push that tag:"
           echo "  git fetch origin $GITHUB_SHA && git tag -a $TAG $GITHUB_SHA -m \"Corresponding source (GNU AGPL-3.0) for QuantiSheet build $TAG\" && git push origin $TAG"

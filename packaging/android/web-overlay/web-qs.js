@@ -58,6 +58,10 @@
       // before a PDF is open PDF.js keeps the tools disabled; a click on
       // one then reaches the row, which asks for a PDF (see addButtons)
       "#editorModeButtons button:disabled{pointer-events:none}" +
+      // one Text tool: QuantiSheet's own (Edit's Text) changes the PDF's
+      // words or adds new ones; PDF.js's second "Text" stays hidden
+      // (chief's buyer test, Dec 16). Callout and Note add worded markups.
+      "#editorFreeTextButton{display:none!important}" +
       // a mid-size window (a laptop at 150%, a half-screen window): our
       // four buttons pushed the editing tools off the right edge, where
       // they can't be clicked. Zoom, print and download step aside (zoom
@@ -100,7 +104,34 @@
 
   // the file's own name, and a key for its kept takeoff: name + pages +
   // the PDF's own fingerprint, so two different files of one name differ
+  // Dec 16 (a buyer's test: the tab's title repeated the project name
+  // about 15 times): the same words said again are said once; long
+  // titles are cut
+  function tidyTitle(t) {
+    let s = String(t || "").replace(/\s+/g, " ").trim();
+    for (let n = 1; n < 6; n++) {                     // "A A A" -> "A"
+      const again = s.replace(/(\b.{3,80}?)(?:[\s\-|:,;]+\1\b)+/g, "$1");
+      if (again === s) break;
+      s = again;
+    }
+    const parts = [];
+    for (const p of s.split(/\s+[-|]\s+/)) if (!parts.some((q) => q.toLowerCase() === p.toLowerCase())) parts.push(p);
+    s = parts.join(" - ");
+    return s.length > 90 ? s.slice(0, 87).trimEnd() + "…" : s;
+  }
+  let titleWatch = null;
+  function watchTitle() {
+    if (titleWatch || typeof MutationObserver === "undefined") return;
+    const fix = () => { const t = tidyTitle(document.title); if (t && t !== document.title) document.title = t; };
+    const el = document.querySelector("title");
+    if (!el) return;
+    titleWatch = new MutationObserver(fix);
+    titleWatch.observe(el, { childList: true, characterData: true, subtree: true });
+    fix();
+  }
+
   function opened(app) {
+    watchTitle();
     welcome(app, false);
     // the editor reloading the same PDF after a page change: same file,
     // same name, same takeoff
@@ -116,6 +147,39 @@
       window.QSTakeoff.useKey("file:" + fileName + ":" +
                               (doc ? doc.numPages : 0) + ":" + fp);
     }
+    if (sampleWanted) sampleReady();
+  }
+
+  // ---- the practice drawing (Dec 11: a visitor with no PDF can measure
+  // a room or a wall in two clicks). A made-up floor plan in the build
+  // (sample/practice-floor-plan.pdf, made by build_web_app.py), opened
+  // with its scale already set. Nothing is fetched from anywhere else.
+  const SAMPLE_NAME = "Practice floor plan (made up).pdf";
+  const SAMPLE_SCALE = { page: 0, all: true, ppu: 18, unit: "ft",
+                         name: "1/4\" = 1'-0\" (practice drawing)" };
+  let sampleWanted = false;
+  function openSample(app) {
+    sampleWanted = true;
+    nextName = SAMPLE_NAME;
+    const url = new URL("../../sample/practice-floor-plan.pdf", document.baseURI).href;
+    Promise.resolve(app.open({ url })).catch((e) => {
+      sampleWanted = false;
+      nextName = null;
+      console.error("sample:", e);
+      tell("The practice drawing couldn't be opened.");
+    });
+  }
+  function sampleReady() {
+    sampleWanted = false;
+    const t = window.QSTakeoff;
+    if (!t) return;
+    // the scale is set unless this browser already has one for it (the
+    // visitor's own measurements on it are kept)
+    const d = t.data();
+    if (!d.scales.length) t.load({ scales: [SAMPLE_SCALE], marks: d.marks }, { keepOffer: true });
+    if (t.open) t.open();
+    tell("A made-up practice drawing, scale 1/4\" = 1'-0\" already set. " +
+         "Pick Length or Area in the takeoff panel and click on the plan.");
   }
 
   function cleanName(name) {
@@ -178,6 +242,12 @@
              "on a PC", () => window.QSJobs && window.QSJobs.saveJob()),
       button("qsWebCsv", "Quantities (CSV)",
              "Download the totals as a spreadsheet file", () => saveCsv()),
+      button("qsWebChest", "Tool Chest",
+             "Saved tools: tap one to measure under its name",
+             () => window.QSTools && window.QSTools.open()),
+      button("qsWeb3d", "3D Check",
+             "The page's takeoff stood up in 3D, to spot what was measured " +
+             "twice or missed", () => window.QS3D && window.QS3D.open()),
       button("qsWebSave", "Save for QuantiSheet",
              "Download a small file to put beside the PDF; QuantiSheet on " +
              "a PC takes the measurements in", () => saveMarks()));
@@ -241,6 +311,9 @@
       tell("Saving the PDF with your edits…");
       return window.QSEdit.save(fileName).then((r) => {
         if (r && r.redact && window.QSRedact) tell(window.QSRedact.savedText(r.redact));
+        if (r && r.unlocked) {
+          tell("Saved your edits as an unlocked copy, " + r.savedAs + ". The locked PDF you opened wasn't changed.");
+        }
         if (r && r.covered) {
           tell("Saved. " + r.covered + " changed text" + (r.covered > 1 ? "s were" : " was") +
                " covered with white (the old words are still in the file there).");
@@ -263,6 +336,127 @@
     else app.eventBus.dispatch("openfile", { source: window });
   }
 
+  // ---- Christmas (Dec 12) --------------------------------------------------
+  // "Merry Christmas" in green with a Santa hat on that line, and "Jesus is
+  // the Reason For The Season" under it, on the first screen from Dec 1 to
+  // Jan 6 on the device's own calendar, as on quantisheet.com (chief, Dec 12:
+  // the hat on the Merry Christmas line only, never on the QuantiSheet name
+  // or icon). It goes away by itself on Jan 7 and comes back on Dec 1.
+  // To take it out for good: set XMAS_ON to false (one line).
+  const XMAS_ON = true;
+  const XMAS_GREEN = "#1f6b3a";               // quantisheet.com's .xmas-greet
+  function christmas(d) {
+    if (!XMAS_ON) return false;
+    d = d || new Date();
+    return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+  }
+  // the hat itself: red, with a white brim and bobble, drawn (no picture
+  // file, so it is the same in the website and inside the apps)
+  function santaHat(width) {
+    // a canvas: nothing is loaded, and it is sharp on any screen
+    const height = Math.round(width * 40 / 48), dpr = window.devicePixelRatio || 1;
+    const c = document.createElement("canvas");
+    c.width = Math.round(width * dpr);
+    c.height = Math.round(height * dpr);
+    c.style.width = width + "px";
+    c.style.height = height + "px";
+    c.setAttribute("aria-hidden", "true");
+    c.className = "qsSantaHat";
+    const g = c.getContext("2d");
+    if (!g) return c;
+    g.scale(width * dpr / 48, width * dpr / 48);   // drawn on a 48 x 40 grid
+    g.lineWidth = 1;
+    // the red cone, its tip flopping over to the right
+    const cone = new Path2D("M5 31 C7 18 15 6 28 5 C36 4.5 42 9 42 17 C42 21 40 24 39 25 " +
+                            "C38 19 35 15 31 15 C33 21 36 26 39 31 Z");
+    g.fillStyle = "#c8102e"; g.strokeStyle = "#8f0b20";
+    g.fill(cone); g.stroke(cone);
+    g.strokeStyle = "#e2405a"; g.lineWidth = 2; g.lineCap = "round";
+    g.stroke(new Path2D("M14 13 C18 9 23 7 28 7"));
+    // the white fur brim and the bobble
+    g.lineWidth = 1; g.fillStyle = "#ffffff"; g.strokeStyle = "#c9d3d1";
+    const brim = new Path2D("M6.5 28 H37.5 A4.5 4.5 0 0 1 37.5 37 H6.5 A4.5 4.5 0 0 1 6.5 28 Z");
+    g.fill(brim); g.stroke(brim);
+    g.beginPath(); g.arc(40, 27, 5, 0, Math.PI * 2); g.fill(); g.stroke();
+    return c;
+  }
+  // where the top of a capital sits, in px below the top of a line box of
+  // this font and line height (measured, so the hat's brim lands on the
+  // letter on every system font; an estimate if the browser can't say)
+  // (and the middle of the "M", from the line's left edge)
+  function capTop(font, px, lineHeight) {
+    const g = document.createElement("canvas").getContext("2d");
+    let asc = 0.92 * px, desc = 0.24 * px, cap = 0.71 * px, mid = 0.42 * px;
+    if (g) {
+      g.font = font;
+      const m = g.measureText("M");
+      if (m.fontBoundingBoxAscent) { asc = m.fontBoundingBoxAscent; desc = m.fontBoundingBoxDescent; }
+      if (m.actualBoundingBoxAscent) cap = m.actualBoundingBoxAscent;
+      if (m.width) mid = m.width / 2;
+    }
+    return { top: (lineHeight - (asc + desc)) / 2 + asc - cap, mid: mid };
+  }
+  // the two lines under the title; the Santa hat is worn by the "M" of
+  // "Merry": its brim sits on top of the letter, tilted a little, touching
+  // the top of the M with no gap (chief, Dec 15). Only on this line, never
+  // on the QuantiSheet name or icon; nothing outside the season.
+  function christmasLines() {
+    if (!christmas()) return null;
+    const phone = window.innerWidth < 700;      // a phone: a little smaller
+    const px = phone ? 19 : 23, lh = Math.round(px * 1.2);
+    const size = phone ? 23 : 28;               // the hat's width
+    const font = "600 " + px + "px system-ui,-apple-system,sans-serif";
+    // the hat drawing is 48 x 40; mirrored, the brim's middle is at x 22
+    // and its bottom edge at y 37 (flipped about that middle, so it stays put)
+    const hatH = Math.round(size * 40 / 48);
+    const brimX = size * 22 / 48, brimY = hatH * 37 / 40;
+    const at = capTop(font, px, lh), top = at.top;
+    const sink = Math.max(1, Math.round(px * 0.06));   // fur over the letter's top
+    const lift = Math.max(0, Math.ceil(brimY - sink - top) + 2);  // room above the line
+    const box = document.createElement("div");
+    box.id = "qsXmas";
+    box.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:2px;" +
+      "margin-top:" + (phone ? 2 : 4) + "px;max-width:100%";
+    const merry = document.createElement("div");
+    merry.id = "qsXmasMerry";
+    merry.style.cssText = "position:relative;display:inline-block;white-space:nowrap;font:" + font +
+      ";letter-spacing:-0.015em;line-height:" + lh + "px;color:" + XMAS_GREEN +
+      ";padding-top:" + lift + "px";
+    // the words stay one piece of text (VoiceOver reads "Merry Christmas");
+    // the hat is placed over the M by measuring it
+    merry.appendChild(document.createTextNode("Merry Christmas"));
+    const hat = santaHat(size);
+    hat.id = "qsXmasHat";
+    hat.style.cssText += ";position:absolute;left:" + (at.mid - brimX).toFixed(1) +
+      "px;top:" + (lift + top + sink - brimY).toFixed(1) + "px;transform-origin:" + brimX.toFixed(1) +
+      "px " + brimY.toFixed(1) + "px;transform:rotate(-8deg) scaleX(-1);pointer-events:none";
+    merry.appendChild(hat);
+    const reason = document.createElement("div");
+    reason.id = "qsXmasReason";
+    reason.textContent = "Jesus is the Reason For The Season";
+    reason.style.cssText = "font:600 " + (phone ? 15 : 18) + "px system-ui,-apple-system,sans-serif;" +
+      "letter-spacing:-0.01em;line-height:1.25;color:" + XMAS_GREEN + ";text-align:center";
+    box.append(merry, reason);
+    return box;
+  }
+  window.QSXmas = { on: christmas, hat: santaHat };
+  // Help: the guide for this version (iPad, iPhone, Android and the
+  // website share it), a PDF beside the page
+  const GUIDE = "../../help/QuantiSheet-Features-and-How-To.pdf";
+  // the Android app has a guide of its own (its Open, Save and install
+  // are Android's); the app is known by the object it gives the page
+  const GUIDE_ANDROID = "../../help/QuantiSheet-Features-and-How-To-Android.pdf";
+  function openGuide(app) {
+    const show = (file) => {
+      nextName = "QuantiSheet Features and How-To Guide.pdf";
+      return Promise.resolve(app.open({ url: new URL(file, document.baseURI).href }));
+    };
+    const none = () => { nextName = null; tell("This copy doesn't have the guide."); };
+    // a copy without the Android guide still has the shared one
+    if (window.QSAndroid) show(GUIDE_ANDROID).catch(() => show(GUIDE).catch(none));
+    else show(GUIDE).catch(none);
+  }
+
   // the first screen: one big button, and what happens to the file
   function welcome(app, show) {
     let box = document.getElementById("qsWelcome");
@@ -275,7 +469,9 @@
     box.id = "qsWelcome";
     box.style.cssText = "position:fixed;inset:32px 0 0 0;z-index:90000;" +
       "display:flex;flex-direction:column;align-items:center;" +
-      "justify-content:center;gap:14px;padding:24px;text-align:center;" +
+      // "safe": when a short phone can't fit it all, it starts at the top
+      // and scrolls, never cut off above the screen
+      "justify-content:safe center;overflow-y:auto;gap:14px;padding:24px;text-align:center;" +
       "background:#f6f8f7;color:#1d2b29;font:15px system-ui,sans-serif";
     const h = document.createElement("div");
     // "QuantiSheet Web" and the build's version (Roger, Dec 7: so the
@@ -291,6 +487,7 @@
     h.appendChild(ver);
     const v = buildVersion();
     if (v) ver.textContent = "Version " + v;
+    const xmas = christmasLines();
     const p = document.createElement("div");
     p.textContent = "Open a plan, set its scale and measure lengths, " +
       "areas and counts - or add text, drawing and pictures and save " +
@@ -302,6 +499,17 @@
     b.style.padding = "0 22px";
     b.style.background = "#0e6a60";
     b.style.color = "#fff";
+    // no PDF to hand: a made-up practice drawing, its scale set
+    const sample = button("qsWebSampleBig", "Try Sample Floor Plan",
+                          "Open a made-up practice drawing with its scale " +
+                          "already set, to try measuring", () => openSample(app));
+    sample.style.height = "40px";
+    sample.style.padding = "0 18px";
+    sample.style.margin = "0";
+    const sampleNote = document.createElement("div");
+    sampleNote.id = "qsWebSampleNote";
+    sampleNote.textContent = "A practice drawing (made up): measure a room or a wall in two clicks.";
+    sampleNote.style.cssText = "color:#4d5f5c;font-size:12px;margin-top:-8px";
     const note = document.createElement("div");
     note.textContent = "Your PDF stays on this device. Nothing is uploaded.";
     note.style.cssText = "color:#4d5f5c;font-size:13px;max-width:30em";
@@ -313,15 +521,28 @@
     const calc = button("qsWebCalcBig", "Calculators", "Concrete, block, roofing, rebar, steel, " +
                         "earthwork, drywall, paint and the other calculators - no PDF needed",
                         () => window.QSCalc && window.QSCalc.open && window.QSCalc.open(0));
+    // a site from an address, no PDF needed (web-site.js, Dec 12)
+    const site = button("qsWebSiteBig", "Aerial Site Takeoff", "A free aerial photo of a site by address, " +
+                        "measured for paving, striping, lawn care and snow - no PDF needed",
+                        () => window.QSSite && window.QSSite.open && window.QSSite.open("photo"));
     const tools = document.createElement("div");
     tools.id = "qsWelcomeTools";
     tools.style.cssText = "display:flex;flex-wrap:wrap;justify-content:center;gap:10px";
-    for (const t of [calc, svc]) {
+    for (const t of [calc, svc, site]) {
       t.style.height = "44px";            // a finger's size
       t.style.padding = "0 16px";
       t.style.margin = "0";
       tools.appendChild(t);
     }
+    // the Features and How-To Guide ships with the build (help/, put there
+    // by tools/build_web_app.py) and opens here like any other PDF: it is
+    // read from beside this page, nothing is sent
+    const guide = button("qsWebGuideBig", "Features & How-To Guide",
+                         "Every tool and how to use it, as a PDF that opens here",
+                         () => openGuide(app));
+    guide.style.height = "44px";
+    guide.style.padding = "0 16px";
+    guide.style.margin = "0";
     const src = sourceLink("qsWelcomeSource");
     src.style.cssText = "display:inline-flex;align-items:center;min-height:44px;padding:0 10px;" +
       "color:#0e6a60;font-size:13px";
@@ -330,7 +551,16 @@
     dev.id = "qsWelcomeDeveloper";
     dev.textContent = "\u00a9 2026 " + DEVELOPER;
     dev.style.cssText = "color:#4d5f5c;font-size:12px";
-    box.append(h, p, b, tools, note, src, dev);
+    box.append(h);
+    if (xmas) box.append(xmas);
+    box.append(p, b, sample, sampleNote, tools, guide, note, src, dev);
+    // nothing on it is squeezed when it has to scroll: it scrolls instead
+    if (!document.getElementById("qsWelcomeNoShrink")) {
+      const st = document.createElement("style");
+      st.id = "qsWelcomeNoShrink";
+      st.textContent = "#qsWelcome>*{flex-shrink:0}";
+      document.head.appendChild(st);
+    }
     document.body.appendChild(box);
     // this browser's recent jobs (web-jobs.js), when there are any
     if (window.QSJobs && window.QSJobs.fillRecent) window.QSJobs.fillRecent();
@@ -375,6 +605,47 @@
     const a = sourceLink("qsSourceMenu", "toolbarButton labeled");
     a.style.textDecoration = "none";
     menu.appendChild(a);
+    menuIcons();
+    new MutationObserver(menuIcons).observe(menu, { childList: true, subtree: true });
+  }
+  // PDF.js draws a menu row's icon as a square filled with the text
+  // colour and cut to the icon's shape; a row of ours has no shape, so it
+  // showed the whole square, solid black (Dec 10). Each of ours gets its
+  // own small drawing instead (rows other files add later too).
+  const MENU_ICONS = {
+    // a page with a folded corner
+    qsPdfMenu: "<path d='M4 1.7h5l3.3 3.3v9.3H4z'/><path d='M9 1.7V5h3.3'/><path d='M6.2 8h4M6.2 10.2h4M6.2 12.4h2.4'/>",
+    // a clipboard with a check
+    qsBidPrepMenu: "<path d='M5.6 2.7H3.7v11.6h8.6V2.7h-1.9'/><path d='M5.6 1.7h4.8v2.2H5.6z'/><path d='M5.9 9.1l1.6 1.6 2.8-3.2'/>",
+    // a speech bubble with a question mark
+    qsAskMenu: "<path d='M2.2 2.7h11.6v8.2H7.4l-3 2.6v-2.6H2.2z'/><path d='M6.7 5.9a1.4 1.4 0 1 1 2.1 1.2c-.5.3-.7.6-.7 1M8.1 9.3h0'/>",
+    // a scan frame round lines of words
+    qsOcrMenu: "<path d='M1.7 4.6V1.7h2.9M11.4 1.7h2.9v2.9M14.3 11.4v2.9h-2.9M4.6 14.3H1.7v-2.9'/><path d='M4.6 5.8h6.8M4.6 8h6.8M4.6 10.2h4.2'/>",
+    // a letter A and an arrow
+    qsTranslateMenu: "<path d='M1.8 12.6L4.9 4l3.1 8.6M2.9 9.9h4'/><path d='M9.6 8h4.6M12.4 6.2L14.2 8l-1.8 1.8'/>",
+    // a shield (Privacy Choices, web-telemetry.js)
+    qsPrivacyMenu: "<path d='M8 1.7l5.3 2v4.1c0 3.2-2.2 5.6-5.3 6.5-3.1-.9-5.3-3.3-5.3-6.5V3.7z'/><path d='M5.8 8.1l1.6 1.6 2.9-3.1'/>",
+    // </>
+    qsSourceMenu: "<path d='M5 4.6L1.7 8 5 11.4M11 4.6L14.3 8 11 11.4M9.2 3L6.8 13'/>",
+  };
+  function menuIcons() {
+    if (!document.getElementById("qsMenuIcons")) {
+      const css = document.createElement("style");
+      css.id = "qsMenuIcons";
+      css.textContent = Object.keys(MENU_ICONS).map((id) => "#secondaryToolbar #" + id + "::before").join(",") +
+        "{display:none!important}" +
+        "#secondaryToolbar .qsMenuIcon{width:16px;height:16px;flex:none;pointer-events:none;" +
+        "opacity:var(--doorhanger-icon-opacity)}";
+      document.head.appendChild(css);
+    }
+    for (const id of Object.keys(MENU_ICONS)) {
+      const row = document.getElementById(id);
+      if (!row || row.querySelector(".qsMenuIcon")) continue;
+      const box = document.createElement("span");
+      box.innerHTML = "<svg class='qsMenuIcon' viewBox='0 0 16 16' fill='none' stroke='currentColor' " +
+        "stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>" + MENU_ICONS[id] + "</svg>";
+      row.insertBefore(box.firstChild, row.firstChild);
+    }
   }
 
   function download(name, text, type) {
@@ -396,26 +667,40 @@
     return '"' + s.replace(/"/g, '""') + '"';
   }
 
-  function csvText(rows) {
-    const lines = [["Item", "Type", "Quantity", "Unit", "Measurements"]];
+  // one row per sheet and item (Dec 16, a buyer's test: no sheet column);
+  // `sheets`: page index -> its sheet number, or "Page N"
+  function csvText(rows, sheets) {
+    const lines = [["Sheet", "Item", "Type", "Quantity", "Unit", "Measurements"]];
     for (const r of rows) {
       const qty = r.type === "count" ? r.n
         : r.unit.startsWith("?") || r.type === "cutout" ? ""
           : r.value.toFixed(2);
-      lines.push([r.group || "(no name)", r.type, qty,
+      const sheet = r.page === undefined ? "" : (sheets && sheets[r.page]) || "Page " + (r.page + 1);
+      lines.push([sheet, r.group || "(no name)", r.type, qty,
                   r.type === "count" ? "ea" : r.unit, r.n]);
     }
     return lines.map((l) => l.map(csvCell).join(",")).join("\r\n") + "\r\n";
   }
 
-  function saveCsv() {
-    const rows = window.QSTakeoff ? window.QSTakeoff.totals() : [];
+  async function saveCsv() {
+    const rows = window.QSTakeoff ? window.QSTakeoff.totals(true) : [];
     if (!rows.length) {
       tell("Nothing measured yet.");
       return;
     }
+    rows.sort((a, b) => a.page - b.page);
+    const sheets = {};
+    const app = window.PDFViewerApplication;
+    for (const pi of new Set(rows.map((r) => r.page))) {
+      try {
+        const page = await app.pdfDocument.getPage(pi + 1);
+        const tc = await page.getTextContent();
+        const name = window.QSSpace && window.QSSpace.sheetName ? window.QSSpace.sheetName(tc.items, page.view) : "";
+        sheets[pi] = name ? name + " (page " + (pi + 1) + ")" : "Page " + (pi + 1);
+      } catch (e) { /* the page number is enough */ }
+    }
     download(fileName.replace(/\.pdf$/i, "") + " - quantities.csv",
-             csvText(rows), "text/csv");
+             csvText(rows, sheets), "text/csv");
   }
 
   function saveMarks() {
@@ -432,10 +717,12 @@
 
   // for web-edit.js and web-jobs.js
   // (web-phone.js: Done stops editing even before a PDF is open)
-  window.QSWeb = { tell: (t) => tell(t), name: () => fileName,
+  window.QSWeb = { tidyTitle, tell: (t) => tell(t), name: () => fileName,
+                   openGuide: () => openGuide(window.PDFViewerApplication),
                    stopEditing: () => setEditing(window.PDFViewerApplication, false),
                    setName: (n) => { nextName = n; },
                    sourceUrl: () => sourceUrl(),
+                   openSample: () => openSample(window.PDFViewerApplication),
                    developer: DEVELOPER };
 
   function tell(text) {
