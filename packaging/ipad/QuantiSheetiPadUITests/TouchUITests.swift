@@ -129,15 +129,22 @@ final class TouchUITests: XCTestCase {
         let screen = screenFrame
         var bad: [String] = []
         var count = 0
-        for q in [web.buttons, web.descendants(matching: .toggle)] {
-            for e in q.allElementsBoundByIndex {
-                let f = e.frame
-                if f.isEmpty || !screen.contains(f) { continue }
-                count += 1
-                if f.width < 43.5 || f.height < 43.5 {
-                    bad.append("'\(e.label.prefix(24))' \(Int(f.width))x\(Int(f.height)) at \(Int(f.minX)),\(Int(f.minY))")
+        // iOS 27: the tree can be empty for a few seconds after a PDF opens
+        // ("0 on screen" in run 50321574903), so retry before checking nothing
+        for attempt in 0..<10 {
+            bad = []; count = 0
+            for q in [web.buttons, web.descendants(matching: .toggle)] {
+                for e in q.allElementsBoundByIndex {
+                    let f = e.frame
+                    if f.isEmpty || !screen.contains(f) { continue }
+                    count += 1
+                    if f.width < 43.5 || f.height < 43.5 {
+                        bad.append("'\(e.label.prefix(24))' \(Int(f.width))x\(Int(f.height)) at \(Int(f.minX)),\(Int(f.minY))")
+                    }
                 }
             }
+            if count > 0 || attempt == 9 { break }
+            sleep(1)
         }
         note("touch targets [\(place)]: \(count) on screen, " +
              (bad.isEmpty ? "all 44 pt or more" : "\(bad.count) under 44 pt: " + bad.joined(separator: "; ")))
@@ -374,7 +381,11 @@ final class TouchUITests: XCTestCase {
         shot("pad-toolbar-before")
         // the far-left button in the top row (run 47885377378 picked the
         // edit row's Select, 50 pt lower, which changes nothing by design)
-        let all = buttonSet()
+        // iOS 27 (Xcode 27 run 50321574903): the web view's buttons can take
+        // several seconds to reach the accessibility tree after a PDF opens,
+        // so wait for them instead of reading an empty set.
+        var all = buttonSet()
+        for _ in 0..<20 where all.isEmpty { sleep(1); all = buttonSet() }
         let topY = all.values.map { $0.minY }.min() ?? 0
         let top = all.filter { $0.value.minY < topY + 12 }
         guard let left = top.min(by: { $0.value.minX < $1.value.minX }) else {
@@ -545,7 +556,9 @@ final class TouchUITests: XCTestCase {
         }
         checkTouchTargets("Bid Form from Excel")
         XCTAssertTrue(fingerTap("Spreadsheet\u{2026}", settle: 3), "tap on Spreadsheet… did not reach the page")
-        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8)
+        // iOS 27's Files picker can take over 8 s to appear in the simulator
+        // (run 50321574903: Cancel showed up about 10 s after the tap)
+        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 20)
             || app.buttons["Browse"].firstMatch.exists
             || app.staticTexts["Recents"].firstMatch.exists
             || app.buttons["Choose File"].firstMatch.exists
