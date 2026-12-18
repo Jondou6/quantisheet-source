@@ -34,14 +34,15 @@ concurrency:
 jobs:
   sim:
     if: github.event.inputs.mode != 'store'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode (27, else 26)
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)
+          [ -n "$XCODE" ] || XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
@@ -225,14 +226,15 @@ jobs:
 
   shots:
     if: github.event.inputs.mode == 'store'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode (27, else 26)
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)
+          [ -n "$XCODE" ] || XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
           sudo xcode-select -s "$XCODE"
 
       - name: Install XcodeGen

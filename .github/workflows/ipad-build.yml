@@ -15,10 +15,10 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "GitHub-hosted macOS runner with Xcode 26 (macos-26 is arm64)"
+        description: "GitHub-hosted macOS runner: xcode-27 (Xcode 27, iOS 27 SDK; Jon, Dec 18: don't wait for April) or macos-26 (Xcode 26)"
         type: choice
-        options: [macos-26, macos-15]
-        default: macos-26
+        options: [xcode-27, macos-26]
+        default: xcode-27
       upload_testflight:
         description: "Upload to TestFlight if the signing secrets exist"
         type: boolean
@@ -42,17 +42,18 @@ env:
 
 jobs:
   build:
-    runs-on: ${{ github.event.inputs.runner || 'macos-26' }}
+    runs-on: ${{ github.event.inputs.runner || 'xcode-27' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode (27, else 26)
         run: |
           ls -d /Applications/Xcode*.app
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)
+          [ -n "$XCODE" ] || XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
           if [ -z "$XCODE" ]; then
-            echo "::error::No Xcode 26 found on this runner"
+            echo "::error::No Xcode 27 or 26 found on this runner"
             exit 1
           fi
           sudo xcode-select -s "$XCODE"
