@@ -77,6 +77,20 @@ final class TouchUITests: XCTestCase {
         return web.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
+    /// button(label), polled once a second. iOS 27 (Xcode 27 runs 50367904192
+    /// and 50377116238): right after a PDF opens the web view's tree can be
+    /// empty for 10 s or more, and a toggle (Edit) never matches a plain
+    /// waitForExistence on the buttons-only fallback query.
+    private func findButton(_ label: String, timeout: TimeInterval) -> XCUIElement {
+        let end = Date().addingTimeInterval(timeout)
+        var b = button(label)
+        while !b.exists && Date() < end {
+            sleep(1)
+            b = button(label)
+        }
+        return b
+    }
+
     /// What XCUITest sees along the bottom of the screen, for a MISSING button.
     private func dumpBottom() {
         // one snapshot of the tree (element queries go stale while the page
@@ -102,6 +116,11 @@ final class TouchUITests: XCTestCase {
     /// it, then turned Edit off by mistake), so only Select or the Edit
     /// toggle's value count there.
     private func editIsOn() -> Bool {
+        // iOS 27: an empty tree right after a PDF opens read as "Edit off",
+        // and the test then tapped Edit off (run 50385827679, test6)
+        for _ in 0..<20 where !(button("Edit").exists || button("Select").exists || button("Done").exists) {
+            sleep(1)
+        }
         if button("Select").exists { return true }
         if isPhone && button("Done").exists { return true }
         let e = button("Edit")
@@ -113,7 +132,7 @@ final class TouchUITests: XCTestCase {
     /// Fully on screen and tappable (not scrolled away, not covered).
     @discardableResult
     private func onScreen(_ label: String) -> Bool {
-        let b = button(label)
+        let b = findButton(label, timeout: 20)
         guard b.exists else { note("on screen? '\(label)': MISSING"); return false }
         let f = b.frame
         let inside = screenFrame.insetBy(dx: -0.5, dy: -0.5).contains(f)
@@ -129,8 +148,18 @@ final class TouchUITests: XCTestCase {
         let screen = screenFrame
         var bad: [String] = []
         var count = 0
-        for q in [web.buttons, web.descendants(matching: .toggle)] {
-            for e in q.allElementsBoundByIndex {
+        // iOS 27: the tree can be empty for a few seconds after a PDF opens
+        // ("0 on screen" in run 50321574903), so retry before checking nothing
+        // read from one snapshot: element queries go stale while the page
+        // changes (Xcode 27 run 50350746885: "No matches found for Element
+        // at index 31")
+        for attempt in 0..<10 {
+            bad = []; count = 0
+            var stack: [XCUIElementSnapshot] = []
+            if let root = try? web.snapshot() { stack.append(root) }
+            while let e = stack.popLast() {
+                stack.append(contentsOf: e.children)
+                guard e.elementType == .button || e.elementType == .toggle else { continue }
                 let f = e.frame
                 if f.isEmpty || !screen.contains(f) { continue }
                 count += 1
@@ -138,6 +167,8 @@ final class TouchUITests: XCTestCase {
                     bad.append("'\(e.label.prefix(24))' \(Int(f.width))x\(Int(f.height)) at \(Int(f.minX)),\(Int(f.minY))")
                 }
             }
+            if count > 0 || attempt == 9 { break }
+            sleep(1)
         }
         note("touch targets [\(place)]: \(count) on screen, " +
              (bad.isEmpty ? "all 44 pt or more" : "\(bad.count) under 44 pt: " + bad.joined(separator: "; ")))
@@ -146,9 +177,9 @@ final class TouchUITests: XCTestCase {
 
     /// Tap like a finger: at the centre of the element's frame on screen.
     @discardableResult
-    private func fingerTap(_ label: String, wait: TimeInterval = 10, settle: UInt32 = 2) -> Bool {
-        let b = button(label)
-        guard b.waitForExistence(timeout: wait) else {
+    private func fingerTap(_ label: String, wait: TimeInterval = 20, settle: UInt32 = 2) -> Bool {
+        let b = findButton(label, timeout: wait)
+        guard b.exists else {
             note("MISSING button '\(label)'")
             dumpBottom()
             return false
@@ -182,11 +213,40 @@ final class TouchUITests: XCTestCase {
         return got
     }
 
+    /// The Files picker (or WebKit's file menu) is on screen. iOS 27 dropped
+    /// the picker's "Cancel" button (runs 50321574903 and 50327788185 waited
+    /// for it in vain), so any of its usual parts counts, polled once a second.
+    private func filePickerShown(timeout: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        repeat {
+            for name in ["Cancel", "Close", "Browse", "Choose File", "Done"] where app.buttons[name].firstMatch.exists {
+                note("file picker: found button '\(name)'"); return true
+            }
+            if app.navigationBars.firstMatch.exists {
+                note("file picker: found navigation bar '\(app.navigationBars.firstMatch.identifier)'"); return true
+            }
+            if app.staticTexts["Recents"].firstMatch.exists { note("file picker: found Recents"); return true }
+            if app.sheets.firstMatch.exists || app.menuItems["Choose File"].firstMatch.exists {
+                note("file picker: found a sheet or file menu"); return true
+            }
+            sleep(1)
+        } while Date() < end
+        return false
+    }
+
     private func dismissPickerIfAny() {
         // The Files picker (UIDocumentPicker) or WebKit's file menu
         for name in ["Cancel", "Close", "Done"] {
             let b = app.buttons[name].firstMatch
             if b.exists && b.isHittable { b.tap(); sleep(1); return }
+        }
+        // iOS 27's picker has no Cancel: use its navigation bar's own close
+        // button (the first one), else swipe the sheet down
+        let bar = app.navigationBars.firstMatch
+        if bar.exists {
+            let close = bar.buttons.firstMatch
+            if close.exists && close.isHittable { note("closing picker with '\(close.label)'"); close.tap(); sleep(1) }
+            else { bar.swipeDown(velocity: .fast); sleep(1) }
         }
     }
 
@@ -253,11 +313,7 @@ final class TouchUITests: XCTestCase {
         XCTAssertTrue(button("Open a PDF").waitForExistence(timeout: 45))
         sleep(2)
         XCTAssertTrue(fingerTap("Open a PDF", settle: 3), "tap on Open a PDF did not reach the page")
-        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8)
-            || app.navigationBars.firstMatch.exists
-            || app.buttons["Browse"].firstMatch.exists
-            || app.staticTexts["Recents"].firstMatch.exists
-            || app.buttons["Choose File"].firstMatch.exists
+        let picker = filePickerShown(timeout: 20)
         note("file picker shown after Open a PDF: \(picker)")
         shot("after-tap-open-a-pdf")
         XCTAssertTrue(picker, "no file picker after tapping Open a PDF")
@@ -348,14 +404,19 @@ final class TouchUITests: XCTestCase {
 
     /// Hittable web buttons as "label@x,y,w,h" (for before/after checks).
     private func buttonSet() -> [String: CGRect] {
+        // one snapshot of the tree: element queries go stale while the page
+        // changes (Xcode 27 run 50334817519: "No matches found for Element
+        // at index 31")
         var out: [String: CGRect] = [:]
         let screen = screenFrame
-        for q in [web.buttons, web.descendants(matching: .toggle)] {
-            for e in q.allElementsBoundByIndex {
-                let f = e.frame
-                if f.isEmpty || !screen.intersects(f) { continue }
-                out["\(e.label)@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))"] = f
-            }
+        guard let root = try? web.snapshot() else { return out }
+        var stack: [XCUIElementSnapshot] = [root]
+        while let e = stack.popLast() {
+            stack.append(contentsOf: e.children)
+            guard e.elementType == .button || e.elementType == .toggle else { continue }
+            let f = e.frame
+            if f.isEmpty || !screen.intersects(f) { continue }
+            out["\(e.label)@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))"] = f
         }
         return out
     }
@@ -374,7 +435,11 @@ final class TouchUITests: XCTestCase {
         shot("pad-toolbar-before")
         // the far-left button in the top row (run 47885377378 picked the
         // edit row's Select, 50 pt lower, which changes nothing by design)
-        let all = buttonSet()
+        // iOS 27 (Xcode 27 run 50321574903): the web view's buttons can take
+        // several seconds to reach the accessibility tree after a PDF opens,
+        // so wait for them instead of reading an empty set.
+        var all = buttonSet()
+        for _ in 0..<20 where all.isEmpty { sleep(1); all = buttonSet() }
         let topY = all.values.map { $0.minY }.min() ?? 0
         let top = all.filter { $0.value.minY < topY + 12 }
         guard let left = top.min(by: { $0.value.minX < $1.value.minX }) else {
@@ -382,13 +447,20 @@ final class TouchUITests: XCTestCase {
         }
         note("far-left top-row button: \(left.key)")
         let before = buttonSet()
+        let probeBefore = probe()
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: left.value.midX, dy: left.value.midY)).tap()
         sleep(2)
         shot("pad-after-far-left")
-        // Open (w6h and later) brings up the Files picker, a native sheet
-        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 4)
-            || app.buttons["Browse"].firstMatch.exists || app.staticTexts["Recents"].firstMatch.exists
+        let probeAfter = probe()
+        // Open (w6h and later) brings up the Files picker, a native sheet.
+        // iOS 27 can take well over 15 s to show it over an open PDF (Xcode 27
+        // run 50350746885: the picker came up late and then covered the >>
+        // tap), so wait longer when the click went to Open.
+        let wasOpen = probeAfter != probeBefore &&
+            (probeAfter.contains("qsWebOpen") || probeAfter.contains("fileInput"))
+        note("far-left probe: '\(probeAfter)' (Open: \(wasOpen))")
+        let picker = filePickerShown(timeout: wasOpen ? 40 : 15)
         let after = buttonSet()
         let changed = Set(after.keys).symmetricDifference(Set(before.keys))
         note("far-left tap changed \(changed.count) buttons: \(changed.prefix(8).joined(separator: " | ")); file picker: \(picker)")
@@ -396,12 +468,14 @@ final class TouchUITests: XCTestCase {
         if picker {
             dismissPickerIfAny()
             sleep(2)
-        } else {
+        } else if !wasOpen {
             // put it back (a second tap)
             app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: left.value.midX, dy: left.value.midY)).tap()
             sleep(2)
         }
+        // a picker that came up late must not cover the >> tap
+        if filePickerShown(timeout: 3) { dismissPickerIfAny(); sleep(2) }
 
         // the ">>" menu
         let menuLabels = ["Tools", "More", "»", ">>", "⋯"]
@@ -545,10 +619,7 @@ final class TouchUITests: XCTestCase {
         }
         checkTouchTargets("Bid Form from Excel")
         XCTAssertTrue(fingerTap("Spreadsheet\u{2026}", settle: 3), "tap on Spreadsheet… did not reach the page")
-        let picker = app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 8)
-            || app.buttons["Browse"].firstMatch.exists
-            || app.staticTexts["Recents"].firstMatch.exists
-            || app.buttons["Choose File"].firstMatch.exists
+        let picker = filePickerShown(timeout: 20)
         note("file picker shown after Spreadsheet…: \(picker)")
         shot("bid-spreadsheet-picker")
         XCTAssertTrue(picker, "no file picker after tapping Spreadsheet…")
