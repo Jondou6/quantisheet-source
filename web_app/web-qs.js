@@ -520,7 +520,7 @@
     // user looked for them on the first screen); beside Service tools
     const calc = button("qsWebCalcBig", "Calculators", "Concrete, block, roofing, rebar, steel, " +
                         "earthwork, drywall, paint and the other calculators - no PDF needed",
-                        () => window.QSCalc && window.QSCalc.open && window.QSCalc.open(0));
+                        () => window.QSCalc && window.QSCalc.open && window.QSCalc.open());
     // a site from an address, no PDF needed (web-site.js, Dec 12)
     const site = button("qsWebSiteBig", "Aerial Site Takeoff", "A free aerial photo of a site by address, " +
                         "measured for paving, striping, lawn care and snow - no PDF needed",

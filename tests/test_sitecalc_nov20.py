@@ -52,7 +52,7 @@ def test_tabs_and_add_to_estimate(win, tmp_path):
     dd.close()
     assert win.open_path(str(path))
     d = win.calculators(9, show=False)
-    assert d.tabs.count() == 16          # + Electrical, Ductwork (Dec 12), Haul (Dec 15)
+    assert d.tabs.count() == 21          # + Electrical, Ductwork (Dec 12), Haul (Dec 15), five more (Dec 18)
     ew = d.earth
     ew.length.setValue(100)
     ew.wide.setValue(54)

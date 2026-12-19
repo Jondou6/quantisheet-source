@@ -17,7 +17,7 @@
       // each tool once (chief's buyer test, Dec 16: four were listed
       // twice); the calculators that live in Civil or Estimate on a PC
       // (Haul, Traced Grades, Sheathing, Date and Time) are here
-      "<optgroup label='Calculators'><option value='calc:0'>Concrete Calculator…</option><option value='calc:1'>Brick and Block Calculator…</option><option value='calc:2'>Roofing Calculator…</option><option value='calc:3'>Rebar Calculator…</option><option value='calc:4'>Beam and Header Calculator…</option><option value='calc:5'>Column and Post Calculator…</option><option value='calc:6'>Footing Size Calculator…</option><option value='calc:7'>Metal Stud Framing Calculator…</option><option value='calc:8'>Structural Steel Calculator…</option><option value='calc:9'>Earthwork Calculator…</option><option value='calc:10'>Aggregate and Asphalt Calculator…</option><option value='calc:11'>Drywall Calculator…</option><option value='calc:12'>Paint Calculator…</option><option value='calc:13'>Electrical (Voltage Drop, Wire, Conduit Fill) Calculator…</option><option value='calc:14'>Ductwork Calculator…</option><option value='calc:15'>Haul Calculator…</option><option value='grades'>Earthwork From Traced Grades (Cut/Fill)…</option><option value='datecalc'>Date and Time Calculators…</option><option value='sheathing'>Wood Sheathing Helper…</option></optgroup>" +
+      "<optgroup label='Calculators'><option value='calc:home'>All Calculators (cards)…</option><option value='calc:0'>Concrete Calculator…</option><option value='calc:1'>Brick and Block Calculator…</option><option value='calc:2'>Roofing Calculator…</option><option value='calc:3'>Rebar Calculator…</option><option value='calc:4'>Beam and Header Calculator…</option><option value='calc:5'>Column and Post Calculator…</option><option value='calc:6'>Footing Size Calculator…</option><option value='calc:7'>Metal Stud Framing Calculator…</option><option value='calc:8'>Structural Steel Calculator…</option><option value='calc:9'>Earthwork Calculator…</option><option value='calc:10'>Aggregate and Asphalt Calculator…</option><option value='calc:11'>Drywall Calculator…</option><option value='calc:12'>Paint Calculator…</option><option value='calc:13'>Electrical (Voltage Drop, Wire, Conduit Fill) Calculator…</option><option value='calc:14'>Ductwork Calculator…</option><option value='calc:15'>Haul Calculator…</option><option value='calc:16'>Tiles and Flooring Calculator…</option><option value='calc:17'>Plaster and Stucco Calculator…</option><option value='calc:18'>Framing and Lumber Calculator…</option><option value='calc:19'>Unit Converter…</option><option value='calc:20'>Steel and Rebar Weight Calculator…</option><option value='grades'>Earthwork From Traced Grades (Cut/Fill)…</option><option value='datecalc'>Date and Time Calculators…</option><option value='sheathing'>Wood Sheathing Helper…</option></optgroup>" +
       "<optgroup label='Estimate'><option value='assemblies'>Assemblies…</option><option value='model'>Model Estimate…</option><option value='quicksf'>Quick $/SF Estimate…</option>" +
       "<option value='labor'>Labor Rates &amp; Crews…</option><option value='costbooks'>Cost Books…</option><option value='priceimport'>Import Your Own Price List…</option>" +
       "<option value='location'>Location Factors…</option><option value='regional'>Regional Cost Database…</option>" +
@@ -575,7 +575,7 @@
       (box.querySelector(".wrap").dataset.view === "settings" ? showTable() : refresh()));
     box.querySelector("[data-x=addline]").addEventListener("click", addLine);
     box.querySelector("[data-x=settings]").addEventListener("click", settings);
-    box.querySelector("[data-x=calc]").addEventListener("click", () => window.QSCalc && window.QSCalc.open(0));
+    box.querySelector("[data-x=calc]").addEventListener("click", () => window.QSCalc && window.QSCalc.open());
     box.querySelector("[data-x=jobcost]").addEventListener("click", () => jobcost());
     const more = box.querySelector("[data-x=more]");
     // the service tools at the bottom of the list too
@@ -648,7 +648,7 @@
         .catch((e) => console.error("grades:", e));
     }
     const [name, tab] = v.split(":");
-    if (name === "calc" && window.QSCalc) return window.QSCalc.open(Number(tab));
+    if (name === "calc" && window.QSCalc) return window.QSCalc.open(tab === "home" ? undefined : Number(tab));
     if (name === "xlsync") { if (window.QSSync) window.QSSync.open("excel"); return; }
     if (name && window.QSCalc) window.QSCalc.openDialog(name, tab === undefined ? undefined : Number(tab));
   }

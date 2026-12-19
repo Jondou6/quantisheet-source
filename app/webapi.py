@@ -934,16 +934,27 @@ def _calc_state():
         text = tab.text()                  # Copy Results' own wording
     except (ValueError, AttributeError, KeyError, ZeroDivisionError):
         text = ""
+    if getattr(out, "show_metric", False):
+        from .calcunits import metric_beside
+        text = metric_beside(text)
+    from .calchome import card_for_tab
+    card = card_for_tab(dlg.cards, dlg.tabs.currentIndex())
     return {"tab": dlg.tabs.currentIndex(), "text": text,
             "tabs": [dlg.tabs.tabText(i).replace("&&", "&")
                      for i in range(dlg.tabs.count())],
             "rows": keep, "result": out.text() if out is not None else "",
-            "can_add": hasattr(tab, "estimate_rows")}
+            "can_add": hasattr(tab, "estimate_rows"),
+            # Dec 18: the card home, the card's quick switches, the units
+            "page": getattr(dlg, "page", "calc"), "cards": dlg.cards,
+            "chips": card["tabs"] if card and len(card["tabs"]) > 1 else [],
+            "units": dlg.units}
 
 
-def calc_open(tab=0, path=None):
+def calc_open(tab=None, path=None, units=None):
     """The desktop's Calculators (Estimate tab), every tab, run as on a PC.
-    With the job's path, a takeoff group fills the sizes (From takeoff)."""
+    With the job's path, a takeoff group fills the sizes (From takeoff).
+    With no tab (Dec 18) it opens on the card home; `units` is the page's
+    remembered Imperial / Metric."""
     from . import webqt
     webqt.install()
     from . import calculators_ui
@@ -953,13 +964,35 @@ def calc_open(tab=0, path=None):
         except Exception:                                 # noqa: BLE001
             pass
     doc = _open(path) if path else None
-    _CALC.update(doc=doc, dlg=calculators_ui.CalculatorDialog(None, doc,
-                                                              int(tab)))
+    _CALC.update(doc=doc, dlg=calculators_ui.CalculatorDialog(
+        None, doc, calculators_ui.HOME if tab in (None, "home") else int(tab),
+        units=units))
     return _calc_state()
 
 
 def calc_tab(tab):
-    _CALC["dlg"] is not None and _CALC["dlg"].tabs.setCurrentIndex(int(tab))
+    dlg = _CALC["dlg"]
+    if dlg is not None:
+        dlg.tabs.setCurrentIndex(int(tab))
+        dlg.show_calc()
+    return _calc_state()
+
+
+def calc_home():
+    """Back to the cards (the desktop's All calculators)."""
+    dlg = _CALC["dlg"]
+    if dlg is None:
+        raise ValueError("Open the calculators first.")
+    dlg.show_home()
+    return _calc_state()
+
+
+def calc_units(units):
+    """Imperial or Metric, for every calculator (Dec 18)."""
+    dlg = _CALC["dlg"]
+    if dlg is None:
+        raise ValueError("Open the calculators first.")
+    dlg.set_units(units)
     return _calc_state()
 
 
@@ -995,7 +1028,8 @@ def calc_add(path, out):
 
 
 CALLS.update({"calc_open": calc_open, "calc_tab": calc_tab,
-              "calc_set": calc_set, "calc_add": calc_add})
+              "calc_set": calc_set, "calc_add": calc_add,
+              "calc_home": calc_home, "calc_units": calc_units})
 
 
 # ---- the desktop's other form dialogs, headless (web stage W5) -------------

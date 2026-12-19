@@ -15,8 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import (__version__, a11y, annotate, columns, icons, pagetools,
-               settings, helpcenter, styles, takeoff, toolchest,
-               rules as rules_mod)
+               settings, helpcenter, styles, takeoff, toolchest, rules as rules_mod)
 from .docks import (BookmarksPanel, DocumentsPanel, EstimatePanel,
                     MarkupsPanel, PropertiesPanel, ToolChestPanel)
 from .panels import QuantitiesPanel, SearchBar, ThumbList
@@ -670,11 +669,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
         a = QAction(text, self)
         if shortcut:
             a.setShortcut(shortcut)
-        # no arguments (checked would break it); counted (usagestats.py).
-        # With a screen reader on, the command runs just after the press
-        # returns, so a box it opens can be read (a11y.run_command)
-        a.triggered.connect(lambda _c=False, s=slot, t=text: a11y.run_command(
-            lambda: (feature(t), s())))
+        # no arguments (checked breaks it); counted; runs after the press so a screen reader reads its box
+        a.triggered.connect(lambda _c=False, s=slot, t=text: a11y.run_command(lambda: (feature(t), s())))
         parent.addAction(a)
         if needs_doc:
             self._doc_actions.append(a)
@@ -826,7 +822,9 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                                   "database"),
                                  ["Add From Cost Book",
                                   "Quick $/SF Estimate"]]),
-        ("Estimate", "Calculators", [("Concrete Calculator", "Concrete",
+        ("Estimate", "Calculators", [("Calculators", "All Calculators",
+                                      "measure_volume"),
+                                     ("Concrete Calculator", "Concrete",
                                       "measure_volume"),
                                      ("Brick and Block Calculator",
                                       "Brick & Block", "brick"),
@@ -5983,14 +5981,10 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
             self.voice = VoiceControl(self)
         return self.voice.toggle()
 
-    def calculators(self, tab=0, show=True):
-        """Concrete (0), Brick & Block (1), Roofing (2), Rebar (3), Beam
-        and Header (4), Column and Post (5), Footing Size (6), Metal Stud
-        Framing (7), Structural Steel (8), Earthwork (9), Aggregate and
-        Asphalt (10), Drywall (11), Paint (12), Electrical (13), Ductwork (14)
-        and Haul (15) calculators (More Calculators opens Date and Time,
-        Wood Sheathing and Earthwork From Traced Grades); a drawing's takeoff can fill the sizes, but none is
-        needed."""
+    def calculators(self, tab="home", show=True):
+        """The Calculators: the card home, or a tab by number (Concrete 0 ...
+        Haul 15, Tiles 16, Plaster 17, Framing 18, Unit Converter 19, Steel
+        & Rebar Weight 20 - calculators_ui.CalculatorDialog); no PDF needed."""
         from .calculators_ui import CalculatorDialog
         doc = self._view.doc if self._view is not None else None
         dlg = CalculatorDialog(self, doc, tab)
