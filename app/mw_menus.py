@@ -482,6 +482,9 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                   lambda: self.quick_sf_estimate(), False)
         self._act(t, "Model Estimate…", None,
                   lambda: self.model_estimate(), False)
+        # Dec 18: the card home first, then each calculator by name
+        self._act(t, "Calculators…", None,
+                  lambda: self.calculators(), False)
         self._act(t, "Concrete Calculator…", None,
                   lambda: self.calculators(0), False)
         self._act(t, "Brick and Block Calculator…", None,
@@ -514,6 +517,13 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                   "Fill)…", None, lambda: self.calculators(13), False)
         self._act(t, "Ductwork Calculator…", None,
                   lambda: self.calculators(14), False)
+        for n, name in ((16, "Tiles and Flooring Calculator…"),
+                        (17, "Plaster and Stucco Calculator…"),
+                        (18, "Framing and Lumber Calculator…"),
+                        (19, "Unit Converter…"),
+                        (20, "Steel and Rebar Weight Calculator…")):
+            self._act(t, name, None,
+                      lambda _c=False, n=n: self.calculators(n), False)
         self._act(t, "Date and Time Calculators…", None,
                   lambda: self.date_calculators(), False)
         self._act(t, "Bid Tabs…", None, self.bid_tabs, False)

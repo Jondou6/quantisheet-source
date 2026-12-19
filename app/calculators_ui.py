@@ -59,6 +59,19 @@ def takeoff_groups(doc, types=("area", "length")):
     return out
 
 
+class _ResultLabel(QLabel):
+    """A tab's answer. In Metric (Dec 18) the older calculators' answers
+    get each quantity's metric value beside it - display only, their math
+    and wording stay as they were."""
+    show_metric = False
+
+    def setText(self, t):                                 # noqa: N802
+        if self.show_metric:
+            from .calcunits import metric_beside
+            t = metric_beside(t)
+        super().setText(t)
+
+
 class _Base(QWidget):
     def __init__(self, doc):
         super().__init__()
@@ -66,7 +79,7 @@ class _Base(QWidget):
         self.v = QVBoxLayout(self)
         self.form = QFormLayout()
         self.v.addLayout(self.form)
-        self.out = QLabel()
+        self.out = _ResultLabel()
         self.out.setObjectName("calcResult")
         self.out.setWordWrap(True)
         self.v.addWidget(self.out)
@@ -106,8 +119,21 @@ class ConcreteTab(_Base):
         self.waste = _spin(5, " %", 50, 1)
         self.form.addRow("How many", self.qty)
         self.form.addRow("Waste", self.waste)
+        # Dec 18: optional lines, off by default - ready-mix by the yard
+        # stays the answer (Jon, Oct 22)
+        self.bags = _combo([("Off", None), ("80 lb bags (0.60 cf)", 80),
+                            ("60 lb bags (0.45 cf)", 60),
+                            ("40 lb bags (0.30 cf)", 40),
+                            ("50 kg bags (0.023 m³)", "50kg")])
+        self.site = _combo([("Off", None)] + [(f"Mix {m} (cement:sand:"
+                                               "stone)", m)
+                                              for m in ("1:2:3", "1:2:4")])
+        self.form.addRow("Bagged mix", self.bags)
+        self.form.addRow("Site mix", self.site)
         for w in (self.qty, self.waste):
             w.valueChanged.connect(self.update)
+        for w in (self.bags, self.site):
+            w.currentIndexChanged.connect(self.update)
         self.shape.currentIndexChanged.connect(self._shape_changed)
         self._shape_changed()
 
@@ -150,14 +176,54 @@ class ConcreteTab(_Base):
             f"<b>{_c2(r['cy_with_waste']):,.2f} cubic yards (CY)</b> with "
             f"{self.waste.value():g}% waste ({_c2(r['cy']):,.2f} CY net, "
             f"{r['cf']:,.1f} cu ft)<br>Order: <b>{_c2(r['order_cy']):,.2f} CY</b>"
-            f" - {r['trucks']} truck(s) at {calc.TRUCK_CY:g} CY")
+            f" - {r['trucks']} truck(s) at {calc.TRUCK_CY:g} CY"
+            + self._extra_html(r))
         return r
+
+    def _extras(self, r):
+        """The optional bagged-mix and site-mix numbers (Dec 18)."""
+        from . import tradecalc as tc
+        cfw = r["cy_with_waste"] * calc.CY
+        bag = self.bags.currentData() if hasattr(self, "bags") else None
+        mix = self.site.currentData() if hasattr(self, "site") else None
+        return (tc.concrete_bags(cfw, bag) if bag else None,
+                tc.site_mix(cfw, mix, bag == "50kg") if mix else None)
+
+    def _extra_html(self, r):
+        b, m = self._extras(r)
+        out = ""
+        if b:
+            size = "50 kg" if b["bag"] == "50kg" else f"{b['bag']} lb"
+            out += (f"<br>Bagged mix: <b>{b['bags']:,} bags</b> ({size}, "
+                    f"{_c2(b['bag_cf']):.2f} cf each)")
+        if m:
+            bag = "50 kg" if self.bags.currentData() == "50kg" else "94 lb"
+            out += (f"<br>Site mix {self.site.currentData()}: <b>"
+                    f"{m['cement_bags']:,} bags cement</b> ({bag}), "
+                    f"{_c2(m['sand_cy']):,.2f} CY sand ({_c2(m['sand_tons']):,.2f} "
+                    f"tons), {_c2(m['stone_cy']):,.2f} CY stone "
+                    f"({_c2(m['stone_tons']):,.2f} tons), {m['water_gal']:,.0f} "
+                    f"gal water")
+        return out
 
     def estimate_rows(self):
         """[(desc, qty, unit, code)] for Add to Estimate (Nov 20)."""
         r = self.result()
-        return [(f"Concrete - {NAMES[self.shape.currentData()]}",
+        rows = [(f"Concrete - {NAMES[self.shape.currentData()]}",
                  r["cy_with_waste"], "cy", "03 30 00")]
+        b, m = self._extras(r)
+        if b:
+            size = "50 kg" if b["bag"] == "50kg" else f"{b['bag']} lb"
+            rows.append((f"Concrete mix, {size} bags", b["bags"], "bag",
+                         "03 30 00"))
+        if m:
+            rows += [("Portland cement, site mix", m["cement_bags"], "bag",
+                      "03 30 00"),
+                     ("Concrete sand, site mix", m["sand_tons"], "ton",
+                      "03 30 00"),
+                     ("Coarse aggregate, site mix", m["stone_tons"], "ton",
+                      "03 30 00")]
+        return rows
 
     def text(self):
         r = self.result()
@@ -1764,11 +1830,99 @@ def _ft_in(ft):
     return f"{inches // 12}'-{inches % 12}\""
 
 
+HOME = "home"
+
+
+def _chevron(t):
+    """The drop-down boxes' chevron in the theme's muted colour (Qt style
+    sheets take a file); written to the temp folder."""
+    import os
+    import tempfile
+    name = t["muted"].lstrip("#")
+    p = os.path.join(tempfile.gettempdir(), f"quantisheet_calc_chevron_{name}.svg")
+    if not os.path.exists(p):
+        try:
+            with open(p, "w", encoding="utf-8") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '
+                        '12 12"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" '
+                        f'stroke="{t["muted"]}" stroke-width="1.6" '
+                        'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+        except OSError:
+            return ""
+    return p.replace("\\", "/")
+
+
+def dialog_css(t):
+    """Every calculator's look from QuantiSheet's theme tokens (theme.py),
+    so the window matches the rest of the app, dark or light (Dec 18)."""
+    d = "QDialog#calcDialog "
+    return (
+        f"QDialog#calcDialog{{background:{t['window']}}}"
+        f"{d}QComboBox{{background:{t['surface']};border:1px solid "
+        f"{t['border2']};border-radius:8px;padding:4px 10px;color:{t['text']}}}"
+        f"{d}QComboBox:hover{{border-color:{t['accent_text']}}}"
+        f"{d}QComboBox::drop-down{{border:none;width:26px}}"
+        f"{d}QComboBox::down-arrow{{image:url({_chevron(t)});width:12px;"
+        "height:12px}"
+        f"{d}QAbstractSpinBox{{padding-left:10px}}"
+        f"{d}QPushButton#calcChip{{background:{t['surface']};color:"
+        f"{t['text']};border:1px solid {t['border2']};border-radius:17px;"
+        "padding:0 14px;min-height:32px}"
+        f"{d}QPushButton#calcChip:hover{{border-color:{t['accent_text']}}}"
+        f"{d}QPushButton#calcChip:checked{{background:{t['accent_soft']};"
+        f"color:{t['accent_text']};border-color:{t['accent_text']};"
+        "font-weight:600}"
+        f"{d}QDialogButtonBox QPushButton{{background:{t['surface2']};"
+        f"color:{t['text']};border:1px solid {t['border2']};border-radius:10px;"
+        "padding:6px 16px}"
+        f"{d}QDialogButtonBox QPushButton:hover{{border-color:"
+        f"{t['accent_text']}}}"
+        f"{d}QPushButton#calcAdd{{background:{t['accent']};color:"
+        f"{t['on_accent']};font-weight:600;border:none;border-radius:10px;"
+        "padding:0 18px;min-height:44px}"
+        f"{d}QPushButton#calcAdd:hover{{background:{t['accent2']}}}"
+        f"{d}QPushButton#calcAdd:disabled{{background:{t['raised']};"
+        f"color:{t['faint']}}}"
+        f"{d}QPushButton#calcCopy{{background:{t['surface']};color:"
+        f"{t['text']};font-weight:600;border:1px solid {t['border2']};"
+        "border-radius:10px;padding:0 18px;min-height:44px}"
+        f"{d}QPushButton#calcCopy:hover{{border-color:{t['accent_text']}}}"
+        f"{d}QPushButton#calcBack{{background:{t['surface']};color:"
+        f"{t['text']};border:1px solid {t['border2']};border-radius:19px;"
+        "padding:0 16px;font-weight:600;min-height:36px}"
+        f"{d}QPushButton#calcBack:hover{{border-color:{t['accent_text']}}}"
+        f"{d}QLabel#calcResult{{background:{t['surface']};border:1px solid "
+        f"{t['border']};border-left:3px solid {t['accent_text']};"
+        f"border-radius:12px;padding:12px 14px;font-size:14px;"
+        f"color:{t['text']}}}"
+        f"{d}QTabWidget::pane{{border:none;background:{t['window']}}}"
+        f"{d}QScrollArea{{border:none;background:{t['window']}}}"
+        f"{d}QScrollArea > QWidget > QWidget{{background:{t['window']}}}"
+        f"{d}QLineEdit,{d}QDoubleSpinBox,{d}QSpinBox,{d}QPlainTextEdit{{"
+        f"background:{t['surface']};border:1px solid {t['border2']};"
+        f"border-radius:8px;padding:4px 8px;color:{t['text']}}}"
+        f"{d}QLineEdit:focus,{d}QDoubleSpinBox:focus,{d}QSpinBox:focus{{"
+        f"border-color:{t['accent_text']}}}")
+
+
+def _headless():
+    """The web build runs this dialog without Qt (webqt.py)."""
+    return QWidget.__module__.endswith("webqt")
+
+
 class CalculatorDialog(QDialog):
-    def __init__(self, parent=None, doc=None, tab=0):
+    """Every calculator. Opened with no tab (Dec 18) it shows the card
+    home; a tab number (Estimate > Concrete Calculator...) opens that
+    calculator straight away, as before."""
+
+    def __init__(self, parent=None, doc=None, tab=HOME, units=None):
         super().__init__(parent)
+        from . import calcunits as cu, tradecalc_ui as tu
         self.setWindowTitle("Calculators")
-        self.resize(560, 720)
+        self.resize(620, 760)
+        # Dec 18: QuantiSheet's own colours, dark or light (theme.py)
+        self.setObjectName("calcDialog")
+        self.units = units if units in (cu.IMPERIAL, cu.METRIC) else cu.get()
         v = QVBoxLayout(self)
         self.tabs = QTabWidget()
         self.concrete = ConcreteTab(doc)
@@ -1790,6 +1944,12 @@ class CalculatorDialog(QDialog):
         self.electrical = ElectricalTab(doc)
         self.duct = DuctTab(doc)
         self.haul = HaulTab(doc)
+        # Dec 18 (chief for Jon): the new ones, Imperial or Metric
+        self.tiles = tu.TilesTab(doc, self.units)
+        self.plaster = tu.PlasterTab(doc, self.units)
+        self.framing = tu.FramingTab(doc, self.units)
+        self.convert = tu.ConverterTab(doc, self.units)
+        self.weight = tu.SteelWeightTab(doc, self.units)
         for w, name in ((self.rebar, "Rebar"), (self.beam, "Beam / Header"),
                         (self.column, "Column / Post"),
                         (self.footing, "Footing Size"),
@@ -1800,30 +1960,219 @@ class CalculatorDialog(QDialog):
                         (self.drywall, "Drywall"), (self.paint, "Paint"),
                         (self.electrical, "Electrical"),
                         (self.duct, "Ductwork"),
-                        (self.haul, "Haul")):
+                        (self.haul, "Haul"),
+                        (self.tiles, "Tiles && Flooring"),
+                        (self.plaster, "Plaster && Stucco"),
+                        (self.framing, "Framing && Lumber"),
+                        (self.convert, "Unit Converter"),
+                        (self.weight, "Steel && Rebar Weight")):
             # the longer forms scroll rather than stretch the window
             area = QScrollArea()
             area.setWidgetResizable(True)
             area.setWidget(w)
             self.tabs.addTab(area, name)
-        self.tabs.setCurrentIndex(tab)
+        self.titles = [self.tabs.tabText(i).replace("&&", "&")
+                       for i in range(self.tabs.count())]
+        from . import calchome
+        self.cards = calchome.cards(self.titles)
+        for i in range(self.tabs.count()):
+            self._answer_first(self._tab_at(i))
+        self._top_bar(v, cu)
+        self.home = None
+        if not _headless():
+            self.home = tu.CardHome(self.titles, self.open_card)
+            v.addWidget(self.home, 1)
+            try:
+                self.tabs.tabBar().hide()     # the switch box picks instead
+            except AttributeError:
+                pass
         v.addWidget(self.tabs, 1)
         bb = QDialogButtonBox(QDialogButtonBox.Close)
         copy = bb.addButton("Copy Results", QDialogButtonBox.ActionRole)
         copy.clicked.connect(self.copy)
+        self.copy_btn = copy
         # Nov 20: the quantities straight onto the estimate
         self.doc = doc
         self.add_btn = bb.addButton("Add to Estimate",
                                     QDialogButtonBox.ActionRole)
         self.add_btn.clicked.connect(lambda: self.add_to_estimate())
+        # Dec 18: big and obvious (44 px, the touch-target size)
+        for b in (copy, self.add_btn):
+            b.setMinimumHeight(44)
+            b.setMinimumWidth(150)
+        # Dec 18: the app's accent for the main action (dialog_css)
+        self.add_btn.setObjectName("calcAdd")
+        copy.setObjectName("calcCopy")
         # Dec 15: the calculators that are their own windows, here too
         self.more_btn = bb.addButton("More Calculators",
                                      QDialogButtonBox.ActionRole)
         self.more_btn.setMenu(self._more_menu(parent))
-        self.tabs.currentChanged.connect(lambda _i: self._can_add())
-        self._can_add()
+        self.tabs.currentChanged.connect(lambda _i: self._tab_changed())
+        self.bb = bb
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
+        self.restyle()
+        if not _headless():
+            from . import theme
+            theme.hub.changed.connect(self.restyle)
+        self.set_units(self.units, remember=False)
+        if tab == HOME or tab is None:
+            self.show_home()
+        else:
+            self.tabs.setCurrentIndex(int(tab))
+            self.show_calc()
+        self._tab_changed()
+
+    def restyle(self, *_):
+        """Paint in the app's current theme; again when it changes."""
+        if _headless():
+            return
+        from . import theme
+        try:
+            self.setStyleSheet(dialog_css(theme.tokens()))
+            if self.home is not None:
+                self.home.restyle()
+            self._tab_changed()          # the answer, in the new colours
+        except RuntimeError:             # closed: the signal outlived it
+            pass
+
+    # -- Dec 18: the card home, the switch and Imperial / Metric
+    def _top_bar(self, v, cu):
+        row = QHBoxLayout()
+        self.back_btn = QPushButton("\u2039  All calculators")
+        self.back_btn.setMinimumHeight(40)
+        self.back_btn.setObjectName("calcBack")
+        self.back_btn.clicked.connect(self.show_home)
+        self.switch = QComboBox()
+        self.switch.setAccessibleName("Switch calculator")
+        for t in self.titles:
+            self.switch.addItem(t)
+        self.switch.setMinimumHeight(40)
+        self.switch.currentIndexChanged.connect(
+            lambda i: i >= 0 and self.tabs.setCurrentIndex(i))
+        self.units_box = QComboBox()
+        self.units_box.setAccessibleName("Units")
+        self.units_box.addItem("Imperial (ft, in)", cu.IMPERIAL)
+        self.units_box.addItem("Metric (m, mm)", cu.METRIC)
+        self.units_box.setMinimumHeight(40)
+        self.units_box.currentIndexChanged.connect(
+            lambda _i: self.set_units(self.units_box.currentData()))
+        row.addWidget(self.back_btn)
+        row.addWidget(self.switch, 1)
+        row.addStretch(0)            # on the cards, Units stays at the right
+        row.addWidget(self.units_box)
+        v.addLayout(row)
+        # the card's other calculators, one tap away
+        self.chips_row = QHBoxLayout()
+        self.chips = []
+        v.addLayout(self.chips_row)
+
+    def _tab_at(self, i):
+        w = self.tabs.widget(i)
+        return w.widget() if isinstance(w, QScrollArea) else w
+
+    @staticmethod
+    def _answer_first(tab):
+        """The answer above the inputs, as a card (the Dec 15 Haul
+        lesson, now on every calculator)."""
+        out = getattr(tab, "out", None)
+        if out is None:
+            return
+        tab.v.removeWidget(out)
+        tab.v.insertWidget(0, out)
+        out.setObjectName("calcResult")
+
+    def set_units(self, mode, remember=True):
+        """Imperial or Metric, for every calculator; remembered."""
+        from . import calcunits as cu
+        self.units = cu.METRIC if mode == cu.METRIC else cu.IMPERIAL
+        if remember:
+            cu.remember(self.units)
+        i = self.units_box.findData(self.units)
+        if i != self.units_box.currentIndex():
+            self.units_box.blockSignals(True)
+            self.units_box.setCurrentIndex(i)
+            self.units_box.blockSignals(False)
+        for n in range(self.tabs.count()):
+            t = self._tab_at(n)
+            if getattr(t, "own_units", False):
+                t.set_units(self.units)
+            elif isinstance(getattr(t, "out", None), _ResultLabel):
+                t.out.show_metric = self.units == cu.METRIC
+                if hasattr(t, "update"):
+                    try:
+                        t.update()
+                    except (ValueError, AttributeError, KeyError,
+                            ZeroDivisionError):
+                        pass
+        return self.units
+
+    def open_card(self, card):
+        """A card's calculator (More: the menu of the window ones)."""
+        if card.get("tab") is None:
+            m = self.more_btn.menu()
+            if m is not None and not _headless():
+                from PySide6.QtGui import QCursor
+                m.popup(QCursor.pos())
+            return None
+        self.tabs.setCurrentIndex(card["tab"])
+        self.show_calc()
+        return card["tab"]
+
+    def show_home(self):
+        self.page = HOME
+        if self.home is not None:
+            self.home.setVisible(True)
+            self.home.search.setFocus()
+        self.tabs.setVisible(self.home is None)
+        for w in (self.back_btn, self.switch, self.copy_btn, self.add_btn):
+            w.setVisible(False)
+        self._chips()
+
+    def show_calc(self):
+        self.page = "calc"
+        if self.home is not None:
+            self.home.setVisible(False)
+        self.tabs.setVisible(True)
+        for w in (self.back_btn, self.switch, self.copy_btn, self.add_btn):
+            w.setVisible(True)
+        self._chips()
+
+    def _chips(self):
+        """The card's other calculators as quick switches (Structural:
+        Beam, Column, Footing, Metal Studs)."""
+        from . import calchome
+        while self.chips_row.count():
+            it = self.chips_row.takeAt(0)
+            w = it.widget() if it is not None else None
+            if w is not None and not _headless():
+                w.setParent(None)
+        self.chips = []
+        if getattr(self, "page", HOME) == HOME:
+            return
+        card = calchome.card_for_tab(self.cards, self.tabs.currentIndex())
+        if not card or len(card["tabs"]) < 2:
+            return
+        for i in card["tabs"]:
+            b = QPushButton(self.titles[i])
+            b.setObjectName("calcChip")
+            b.setCheckable(True)
+            b.setChecked(i == self.tabs.currentIndex())
+            b.setMinimumHeight(36)
+            b.clicked.connect(lambda _c=False, n=i:
+                              self.tabs.setCurrentIndex(n))
+            self.chips_row.addWidget(b)
+            self.chips.append(b)
+        self.chips_row.addStretch(1)
+
+    def _tab_changed(self):
+        i = self.tabs.currentIndex()
+        if self.switch.currentIndex() != i:
+            self.switch.blockSignals(True)
+            self.switch.setCurrentIndex(i)
+            self.switch.blockSignals(False)
+        self._chips()
+        self._can_add()
 
     # (menu text, main window method, needs an open PDF)
     MORE = [("Date and Time Calculators…", "date_calculators", False),
@@ -1856,11 +2205,13 @@ class CalculatorDialog(QDialog):
         return w.widget() if isinstance(w, QScrollArea) else w
 
     def _can_add(self):
-        ok = self.doc is not None and hasattr(self._tab(), "estimate_rows")
+        tab = self._tab()
+        ok = self.doc is not None and hasattr(tab, "estimate_rows")
         self.add_btn.setEnabled(ok)
         self.add_btn.setToolTip(
-            "" if ok else "Open a drawing to add to its estimate" if
-            self.doc is None else "This tab is a check - nothing to add")
+            "" if ok else "Open a drawing to add to its estimate - Copy "
+            "Results works without one" if self.doc is None else
+            getattr(tab, "NO_ADD", "This tab is a check - nothing to add"))
         return ok
 
     def add_to_estimate(self):
@@ -1892,5 +2243,9 @@ class CalculatorDialog(QDialog):
 
     def copy(self):
         t = self._tab().text()
+        out = getattr(self._tab(), "out", None)
+        if getattr(out, "show_metric", False):
+            from .calcunits import metric_beside
+            t = metric_beside(t)
         QApplication.clipboard().setText(t)
         return t

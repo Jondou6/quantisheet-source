@@ -36,8 +36,8 @@ START_CARDS = (
      "Calls, dispatch, agreements, backflow tests", "crew"),
     # the calculators need no drawing (chief, Dec 9: a user
     # looked for them on the first screen)
-    ("Concrete Calculator", "Calculators",
-     "Concrete, block, roofing, rebar, steel - no PDF needed",
+    ("Calculators", "Calculators",
+     "Concrete, tile, stucco, framing, steel, metric - no PDF needed",
      "measure_volume"),
     ("QuantiSheet Back Office", "Back Office",
      "Time, payables, job cost, payroll", "dollar"),

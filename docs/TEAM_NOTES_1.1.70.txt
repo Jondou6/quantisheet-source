@@ -1,0 +1,8 @@
+QuantiSheet 1.1.70
+- New look for Calculators (Estimate > Calculators, and the Calculators card on the start page): a page of cards, one for each kind of work, with a search box (tile, stucco, rebar, convert). Click a card to open its calculator; All calculators goes back. The menu items such as Concrete Calculator still open that calculator directly.
+- Every calculator shows its answer first, in a shaded box above the inputs, and it changes as you type. Copy Results and Add to Estimate are the big buttons at the bottom. The calculators use QuantiSheet's own colors and follow View > Theme, dark or light.
+- Imperial / Metric: a switch at the top right that QuantiSheet remembers. In Metric the new calculators take 3.8 m or 450 mm, and the others show each answer's metric value beside it. The math always runs in feet, so numbers don't drift when you switch.
+- New calculators: Tiles & Flooring (tiles, boxes, thinset and grout, with waste by pattern), Plaster & Stucco (cement bags and sand), Framing & Lumber (studs, plates, headers, joists, board feet and sheets), Steel & Rebar Weight, and a Unit Converter for length, area, volume and weight.
+- Concrete: optional bagged-mix and site-mix lines (bags of 80, 60 or 40 lb, or cement, sand, stone and water), off to start, so earlier answers are unchanged.
+- QuantiSheet on the web, iPhone, iPad and Android: the same calculators, card page and Imperial / Metric switch.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.70 - the full source of this build. Help > About shows the same link.

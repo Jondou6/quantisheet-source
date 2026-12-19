@@ -214,7 +214,8 @@ NOSCRIPT = ('<noscript><p>QuantiSheet on the web needs JavaScript. '
 # desktop's hasn't moved.
 # w8f: w8e + chief's buyer test P0 fixes: a scale change asks Rescale or Keep and each measurement keeps its own scale, Undo steps back through each action, a reopened PDF asks before bringing kept measurements back, the Leveling Board shows lump-sum quotes, a dialog's OK press survives a redraw (change orders), typing in a table cell survives a redraw (pay apps) (Dec 16)
 # w8g: w8f + a computer's top row keeps eight tools and puts the rest under More (no sideways scroll), and on an iPad the takeoff column starts below the Fill & Sign bar, the Excel workbooks end with OH/profit/bid total, the punch list downloads as PDF or Excel, zoomed-out snap prefers a wall's corner to a dimension tick, and Count Symbol is stricter on small symbols with a Tick at certainty choice (Dec 16)
-WEB_STAGE = "w8g"
+# w8h: w8g + the Calculators card home (search, answer first, big Copy and Add to Estimate), Imperial / Metric, and Tiles & Flooring, Plaster & Stucco, Framing & Lumber, Steel & Rebar Weight, Unit Converter, Concrete bagged and site mix (Dec 18)
+WEB_STAGE = "w8h"
 # w8e: w8d + more room for the drawing: Fit Width on open, panels closed, thin scrollbars, the page number while scrolling, Space-drag pan (web-space.js, Dec 16)
 # w8d: w8c + chief's buyer test fixes: F1 opens the guide and Ctrl+K Command Search (web-keys.js), Erase takes a click on the label or near the line, a typed unit cost survives adding a line, Esc finishes the run or area (Dec 16)
 # w8c: w8b + the 1.1.65 web tools from the Dec 9-12 line: Bid Board, Leads & Homeowners, Ask the Project, Review with others, Translate, Tool Chest, Read Aloud, 3D Check View, Sync and Excel (Dec 16)
