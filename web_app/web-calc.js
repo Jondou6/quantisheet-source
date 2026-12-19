@@ -97,6 +97,71 @@
       "#qsCalc .ask input,#qsCalc .ask select,#qsCalc .ask button,#qsCalc .ask .inv{min-height:44px;font-size:16px}" +
       "#qsCalc .rows.svc button{min-height:52px;height:auto}}";
     document.head.appendChild(s);
+    // Dec 18: the card home, Back, quick switches, Imperial /
+    // Metric, big Copy and Add to Estimate - QuantiSheet's own colors
+    const h = document.createElement("style");
+    h.id = "qsCalcHomeCss";
+    // Dec 18: QuantiSheet's own colour tokens (app/theme.py LIGHT and
+    // DARK, the quantisheet.com teal), light or dark with the device;
+    // thin line icons coloured by the theme - the desktop window's look
+    h.textContent =
+      "#qsCalc:not([data-dialog]){--q-bg:#f3f4f6;--q-card:#ffffff;--q-card2:#f5f6f8;--q-raised:#eceef2;--q-line:#e5e7eb;--q-line2:#d1d5db;--q-ink:#16181d;--q-sub:#5f6470;--q-faint:#9aa0ab;--q-acc:#0e6a60;--q-acc2:#0b5a51;--q-acct:#0e6a60;--q-soft:#e2f1ee;--q-on:#ffffff;--q-shadow:rgba(16,24,40,.06)}" +
+      "@media (prefers-color-scheme: dark){#qsCalc:not([data-dialog]){--q-bg:#1b1c1f;--q-card:#232428;--q-card2:#2b2d32;--q-raised:#33353b;--q-line:#3a3c43;--q-line2:#4a4d55;--q-ink:#e8e9ec;--q-sub:#9a9da6;--q-faint:#6b6e77;--q-acc:#0e6a60;--q-acc2:#1f746b;--q-acct:#3dbba9;--q-soft:#173430;--q-on:#ffffff;--q-shadow:rgba(0,0,0,.35);color-scheme:dark}}" +
+      "#qsCalc:not([data-dialog]) .box,#qsCalc:not([data-dialog]) .head,#qsCalc:not([data-dialog]) .bar{background:var(--q-bg);color:var(--q-ink)}" +
+      "#qsCalc:not([data-dialog]) .box{border-radius:14px}" +
+      "#qsCalc:not([data-dialog]) .head b{color:var(--q-ink)}" +
+      "#qsCalc:not([data-dialog]) .msg{color:var(--q-sub)}" +
+      "#qsCalc:not([data-dialog]) .rows label,#qsCalc:not([data-dialog]) .grp{color:var(--q-sub)}#qsCalc:not([data-dialog]) .grp{border-bottom-color:var(--q-line)}" +
+      "#qsCalc:not([data-dialog]) .rows .full,#qsCalc:not([data-dialog]) .num span{color:var(--q-faint)}" +
+      "#qsCalc:not([data-dialog]) .rows input,#qsCalc:not([data-dialog]) .rows select,#qsCalc:not([data-dialog]) .rows textarea,#qsCalc:not([data-dialog]) .head select{background:var(--q-card);color:var(--q-ink);border:1px solid var(--q-line2);border-radius:8px;padding:0 10px;outline:none}" +
+      "#qsCalc:not([data-dialog]) .rows input:focus,#qsCalc:not([data-dialog]) .rows select:focus,#qsCalc:not([data-dialog]) .head select:focus{border-color:var(--q-acct);box-shadow:0 0 0 3px color-mix(in srgb,var(--q-acct) 22%,transparent)}" +
+      "#qsCalc:not([data-dialog]) .head select{height:36px}" +
+      "#qsCalc:not([data-dialog]) .bar{border-top:1px solid var(--q-line)}" +
+      "#qsCalc:not([data-dialog]) .rows button{background:var(--q-card);color:var(--q-ink);border:1px solid var(--q-line2);border-radius:8px}" +
+      "#qsCalc .head .back{height:36px;padding:0 16px;border:1px solid var(--q-line2);border-radius:18px;background:var(--q-card);color:var(--q-ink);font:600 13px system-ui,sans-serif;cursor:pointer}" +
+      "#qsCalc .head .back:hover{border-color:var(--q-acct)}" +
+      "#qsCalc .head .units{display:inline-flex;border:1px solid var(--q-line2);border-radius:18px;overflow:hidden;margin-left:auto;background:var(--q-card);padding:2px;gap:2px}" +
+      "#qsCalc .head .units button{height:30px;padding:0 14px;border:none;border-radius:15px;background:transparent;color:var(--q-sub);font:600 13px system-ui,sans-serif;cursor:pointer}" +
+      "#qsCalc .head .units button.on{background:var(--q-soft);color:var(--q-acct)}" +
+      "#qsCalc .chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 8px}" +
+      "#qsCalc .chips button{height:34px;padding:0 14px;border:1px solid var(--q-line2);border-radius:17px;background:var(--q-card);color:var(--q-ink);font:13px system-ui,sans-serif;cursor:pointer}" +
+      "#qsCalc .chips button:hover{border-color:var(--q-acct)}" +
+      "#qsCalc .chips button.on{background:var(--q-soft);border-color:var(--q-acct);color:var(--q-acct);font-weight:600}" +
+      "#qsCalc .home{overflow:auto;padding:4px 18px 18px;background:var(--q-bg);flex:1 1 auto;min-height:0}" +
+      "#qsCalc .home .hello{color:var(--q-sub);font-size:13px;margin:2px 0 12px}" +
+      "#qsCalc .home input.find{width:100%;box-sizing:border-box;height:44px;border:1px solid var(--q-line2);border-radius:12px;padding:0 16px;font:15px system-ui,sans-serif;margin-bottom:14px;background:var(--q-card);color:var(--q-ink);outline:none}" +
+      "#qsCalc .home input.find:focus{border-color:var(--q-acct);box-shadow:0 0 0 4px color-mix(in srgb,var(--q-acct) 22%,transparent)}" +
+      "#qsCalc .home .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}" +
+      "#qsCalc .home .card{display:flex;align-items:center;gap:14px;min-height:80px;padding:12px 16px 12px 14px;background:var(--q-card);border:1px solid var(--q-line);border-radius:14px;box-shadow:0 1px 2px var(--q-shadow);cursor:pointer;text-align:left;font:14px system-ui,sans-serif;color:var(--q-ink);width:100%;transition:border-color .15s,box-shadow .2s,transform .2s}" +
+      "#qsCalc .home .card:hover,#qsCalc .home .card:focus-visible{border-color:var(--q-acct);outline:none;box-shadow:0 10px 30px var(--q-shadow);transform:translateY(-2px)}" +
+      "#qsCalc .home .card .ic{flex:none;width:48px;height:48px;border-radius:12px;background:var(--q-soft);color:var(--q-acct);display:flex;align-items:center;justify-content:center}" +
+      "#qsCalc .home .card .ic svg{width:24px;height:24px}" +
+      "#qsCalc .home .card .tx{flex:1;min-width:0}" +
+      "#qsCalc .home .card b{display:block;font-size:16px;font-weight:600;margin-bottom:3px}#qsCalc .home .card span.sub{color:var(--q-sub);font-size:13px}" +
+      "#qsCalc .home .card .go{flex:none;color:var(--q-faint);font-size:22px;line-height:1}" +
+      "#qsCalc .home .none{color:var(--q-sub);padding:16px 4px}" +
+      "#qsCalc[data-page=home] .res,#qsCalc[data-page=home] .rows,#qsCalc[data-page=home] .chips,#qsCalc[data-page=home] [data-x=copy],#qsCalc[data-page=home] [data-x=add],#qsCalc[data-page=home] .head select,#qsCalc[data-page=home] .head .back{display:none!important}" +
+      "#qsCalc[data-page=calc] .home{display:none}" +
+      "#qsCalc:not([data-dialog]) .res{background:var(--q-card);color:var(--q-ink);border:1px solid var(--q-line);border-left:3px solid var(--q-acct);border-radius:12px;padding:12px 14px}" +
+      "#qsCalc .res table{border-collapse:collapse;margin-top:4px}#qsCalc .res td{padding:2px 8px 2px 0;vertical-align:top}" +
+      "#qsCalc .bar [data-x=copy],#qsCalc .bar [data-x=add]{min-height:44px;padding:0 20px;font-size:15px;font-weight:600;border-radius:10px}" +
+      "#qsCalc .bar [data-x=copy]{background:var(--q-card);color:var(--q-ink);border:1px solid var(--q-line2)}" +
+      "#qsCalc .bar [data-x=copy]:hover{border-color:var(--q-acct)}" +
+      "#qsCalc .bar [data-x=add]{background:var(--q-acc);color:var(--q-on);border:1px solid var(--q-acc)}" +
+      "#qsCalc .bar [data-x=add]:hover:not(:disabled){background:var(--q-acc2);border-color:var(--q-acc2)}" +
+      "#qsCalc:not([data-dialog]) .bar [data-x=close]{background:var(--q-card);color:var(--q-ink);border:1px solid var(--q-line2);border-radius:10px}" +
+      "#qsCalc .bar .why{flex-basis:100%;font-size:12px;color:var(--q-sub)}" +
+      "#qsCalc:not([data-dialog]) .rows .out,#qsCalc:not([data-dialog]) .rows .chk{background:var(--q-card);color:var(--q-ink)}#qsCalc:not([data-dialog]) .rows .out{border-left-color:var(--q-acct);border-radius:10px}" +
+      "#qsCalc:not([data-dialog]) .tbl th,#qsCalc:not([data-dialog]) .tbl td{border-bottom-color:var(--q-line)}#qsCalc:not([data-dialog]) .tbl tr.cur td,#qsCalc:not([data-dialog]) .lst div.cur{background:var(--q-soft)}" +
+      "#qsCalc:not([data-dialog]) .ask{background:color-mix(in srgb,var(--q-bg) 96%,transparent)}#qsCalc:not([data-dialog]) .ask .q div{color:var(--q-ink)}" +
+      // a phone: one column of the same cards
+      "@media (max-width: 699px){#qsCalc .home .grid{grid-template-columns:1fr}" +
+      "#qsCalc .head .back,#qsCalc .head .units button,#qsCalc .chips button{min-height:44px}" +
+      "#qsCalc .head .units{border-radius:24px}#qsCalc .head .units button{border-radius:20px}" +
+      "#qsCalc .head select{flex:1 1 100%;min-height:44px;font-size:16px}" +
+      "#qsCalc:not([data-dialog]) .box{border-radius:0}}" +
+      "@media (pointer: coarse){#qsCalc .head .back,#qsCalc .head .units button,#qsCalc .chips button{min-height:44px}}";
+    document.head.appendChild(h);
   }
 
   // the desktop's result text is a little HTML: bold, italics, line
@@ -241,10 +306,96 @@
       sel.dataset.n = String(st.tabs.length);
     }
     sel.value = String(st.tab);
+    box.dataset.page = st.page === "home" ? "home" : "calc";
+    box.querySelectorAll(".head .units button").forEach((b) => b.classList.toggle("on", b.dataset.u === st.units));
+    if (st.page === "home") { drawHome(st); return; }
     box.querySelector(".res").innerHTML = safeHtml(st.result);
     box.dataset.text = st.text || "";
-    box.querySelector("[data-x=add]").disabled = !st.can_add;
+    const add = box.querySelector("[data-x=add]");
+    add.disabled = !st.can_add || !hasJob;
+    const why = box.querySelector(".bar .why");
+    why.textContent = !st.can_add ? (st.tab === CONVERTER ? "" : "Add to Estimate puts these on the open job's estimate - this one is a check, so Copy Results.")
+      : hasJob ? "" : "Open a job's PDF to add these to its estimate. Copy Results works without one.";
+    const chips = box.querySelector(".chips");
+    chips.innerHTML = "";
+    for (const i of st.chips || []) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = st.tabs[i];
+      if (i === st.tab) b.className = "on";
+      b.addEventListener("click", () => goTab(i));
+      chips.appendChild(b);
+    }
     drawRows(box.querySelector(".rows"), st.rows, set);
+  }
+
+  const CONVERTER = 19;
+  let hasJob = false, lastState = null;
+
+  function goTab(i) {
+    return run(async () => { const st = await window.QSPy.call("calc_tab", { tab: Number(i) }); draw(st); say(""); return st; });
+  }
+
+  // the card home: a search box and one card per kind of work
+  // (app/calchome.py, the desktop's own list)
+  function drawHome(st, more) {
+    lastState = st;
+    const home = box.querySelector(".home");
+    const q = home.querySelector("input.find");
+    const grid = home.querySelector(".grid");
+    const moreCard = (st.cards || []).find((c) => c.key === "more");
+    const moreSvg = moreCard ? moreCard.svg : "";
+    const words = (q.value || "").toLowerCase().split(/\s+/).filter(Boolean);
+    const list = more ? MORE.map(([v, t]) => ({ key: v, title: t.replace(/….*$/, ""),
+      subtitle: /PDF/.test(t) ? "Needs a PDF open" : "Days, workdays, time", more: v }))
+      .concat([{ key: "back", title: "All calculators", subtitle: "Back to the cards", back: true }])
+      : st.cards.filter((c) => words.every((w) => (c.title + " " + c.subtitle + " " + c.words).toLowerCase().includes(w)));
+    grid.innerHTML = "";
+    for (const c of list) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "card"; b.dataset.key = c.key;
+      b.setAttribute("aria-label", c.title + ": " + c.subtitle);
+      const ic = document.createElement("span"); ic.className = "ic";
+      // the line icon (app/calchome.py's own SVG, parsed as an image, no script)
+      const art = c.svg || moreSvg;
+      if (art) {
+        const doc = new DOMParser().parseFromString(art, "image/svg+xml");
+        if (doc.documentElement && doc.documentElement.nodeName === "svg") ic.appendChild(document.importNode(doc.documentElement, true));
+      }
+      const t = document.createElement("span"); t.className = "tx";
+      const tb = document.createElement("b"); tb.textContent = c.title;
+      const sub = document.createElement("span"); sub.className = "sub"; sub.textContent = c.subtitle;
+      t.append(tb, sub);
+      const go = document.createElement("span"); go.className = "go"; go.textContent = "\u203A";
+      b.append(ic, t, go);
+      b.addEventListener("click", () => {
+        if (c.back) return drawHome(st);
+        if (c.more) return pickMore(c.more);
+        if (c.tab === null || c.tab === undefined) return drawHome(st, true);
+        return goTab(c.tab);
+      });
+      grid.appendChild(b);
+    }
+    if (!list.length) {
+      const n = document.createElement("div"); n.className = "none";
+      n.textContent = "No calculator matches - try tile, stucco, rebar or convert.";
+      grid.appendChild(n);
+    }
+  }
+
+  function pickMore(v) {
+    const name = v.slice(2);
+    if (name === "grades")
+      return window.QSPy.ensure(["numpy"]).then(() => openDialog("grades")).catch((err) => console.error("grades:", err));
+    return openDialog(name);
+  }
+
+  function savedUnits() {
+    try { return localStorage.getItem("qsCalcUnits") === "metric" ? "metric" : "imperial"; } catch (e) { return "imperial"; }
+  }
+
+  function setUnits(u) {
+    try { localStorage.setItem("qsCalcUnits", u); } catch (e) { /* private mode */ }
+    return run(async () => { const st = await window.QSPy.call("calc_units", { units: u }); draw(st); return st; });
   }
 
   // a desktop form's rows (app/webqt.py form()) drawn as page fields;
@@ -499,11 +650,23 @@
     if (box) box.remove();
     box = document.createElement("div");
     box.id = "qsCalc";
-    box.innerHTML = "<div class='box'><div class='head'><b>Calculators</b><select title='Calculator'></select></div>" +
-      "<div class='res'>Loading…</div><div class='msg'></div><div class='rows'></div><div class='bar'>" +
+    const home = tab === undefined || tab === null || tab === "home";
+    box.dataset.page = home ? "home" : "calc";
+    box.innerHTML = "<div class='box'><div class='head'><button class='back' type='button'>\u2039 All calculators</button>" +
+      "<b>Calculators</b><select title='Switch calculator'></select>" +
+      "<span class='units' role='group' aria-label='Units'><button type='button' data-u='imperial'>Imperial</button>" +
+      "<button type='button' data-u='metric'>Metric</button></span></div>" +
+      "<div class='home'><div class='hello'>Choose one. The answer appears as you type - no PDF needed.</div>" +
+      "<input class='find' type='search' placeholder='Search  -  tile, stucco, rebar, convert' aria-label='Search calculators'>" +
+      "<div class='grid'></div></div>" +
+      "<div class='chips'></div><div class='res'>Loading…</div><div class='msg'></div><div class='rows'></div><div class='bar'>" +
       "<button data-x='copy'>Copy Results</button><button data-x='add'>Add to Estimate</button>" +
-      "<span style='flex:1'></span><button data-x='close' class='go'>Close</button></div></div>";
+      "<span style='flex:1'></span><button data-x='close' class='go'>Close</button><span class='why'></span></div></div>";
     document.body.appendChild(box);
+    box.querySelector(".head .back").addEventListener("click", () =>
+      run(async () => { const st = await window.QSPy.call("calc_home", {}); draw(st); say(""); return st; }));
+    box.querySelectorAll(".head .units button").forEach((b) => b.addEventListener("click", () => setUnits(b.dataset.u)));
+    box.querySelector(".home input.find").addEventListener("input", () => lastState && drawHome(lastState));
     box.querySelector("[data-x=close]").addEventListener("click", () => { box.remove(); box = null; });
     box.querySelector("[data-x=copy]").addEventListener("click", copy);
     box.querySelector("[data-x=add]").addEventListener("click", addToEstimate);
@@ -521,8 +684,10 @@
     return run(async () => {
       await window.QSPy.ready(say);
       const bytes = await jobBytes();
-      const args = { tab: tab || 0 };
+      const args = { units: savedUnits() };
+      if (!home) args.tab = Number(tab) || 0;
       const files = {};
+      hasJob = !!bytes;
       if (bytes) { args.path = JOB; files[JOB] = bytes; }
       const st = await window.QSPy.call("calc_open", args, files);
       draw(st);

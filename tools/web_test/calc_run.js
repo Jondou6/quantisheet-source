@@ -78,10 +78,20 @@ const srv = http.createServer((q, r) => {
   await page.waitForFunction(() => { const m = document.querySelector('#qsEst .msg'); return m && /Same code|Nothing to price|didn.t work/.test(m.textContent); },
     null, { timeout: 120000 }).catch(() => {});
   await page.click('#qsEst [data-x=calc]');
+  // Dec 18: Calculators opens on the card home; the Concrete card opens it
+  await page.waitForSelector('#qsCalc[data-page=home] .home .card', { timeout: 60000 }).catch(() => {});
+  const cards = await page.$$eval('#qsCalc .home .card b', (o) => o.map((x) => x.textContent));
+  say(cards.length === 15 && cards[0] === 'Concrete' && cards.includes('Tiles & Flooring') && cards.includes('Unit Converter'),
+      'the card home: ' + cards.join(', '));
+  await page.fill('#qsCalc .home input.find', 'stucco');
+  const found = await page.$$eval('#qsCalc .home .card b', (o) => o.map((x) => x.textContent));
+  say(found.length === 1 && found[0] === 'Plaster & Stucco', 'search narrows the cards: ' + found.join(', '));
+  await page.fill('#qsCalc .home input.find', '');
+  await page.click('#qsCalc .home .card[data-key=concrete]');
   await page.waitForFunction(() => { const r = document.querySelector('#qsCalc .res'); return r && /cubic yards|didn.t work/.test(r.textContent + document.querySelector('#qsCalc .msg').textContent); },
     null, { timeout: 60000 }).catch(() => {});
   const tabs = await page.$$eval('#qsCalc .head select option', (o) => o.map((x) => x.textContent));
-  say(tabs.length === 19 && tabs.includes('Haul') && tabs.includes('Date and Time Calculators…') && tabs.includes('Electrical') && tabs.includes('Ductwork') && tabs[0] === 'Concrete' && tabs.includes('Brick & Block'), 'every calculator tab: ' + tabs.join(', '));
+  say(tabs.length === 24 && tabs.includes('Tiles & Flooring') && tabs.includes('Unit Converter') && tabs.includes('Haul') && tabs.includes('Date and Time Calculators…') && tabs.includes('Electrical') && tabs.includes('Ductwork') && tabs[0] === 'Concrete' && tabs.includes('Brick & Block'), 'every calculator tab: ' + tabs.join(', '));
   const res0 = await page.textContent('#qsCalc .res');
   say(/^5\.19 cubic yards/.test(res0), 'the concrete slab, as on a PC: ' + res0);
   // From takeoff: the 100 sf slab fills the sizes
@@ -102,6 +112,22 @@ const srv = http.createServer((q, r) => {
   await page.selectOption('#qsCalc .head select', { label: 'Drywall' });
   await page.waitForFunction(() => /boards/.test(document.querySelector('#qsCalc .res').textContent), null, { timeout: 20000 }).catch(() => {});
   say(/boards/.test(await page.textContent('#qsCalc .res')), 'the drywall tab: ' + await page.textContent('#qsCalc .res'));
+  // Dec 18: a new calculator, Imperial / Metric, Back to the cards
+  await page.selectOption('#qsCalc .head select', { label: 'Tiles & Flooring' });
+  await page.waitForFunction(() => /tiles - /.test(document.querySelector('#qsCalc .res').textContent), null, { timeout: 20000 }).catch(() => {});
+  say(/216 tiles - 22 boxes/.test(await page.textContent('#qsCalc .res')), 'Tiles & Flooring: ' + (await page.textContent('#qsCalc .res')).slice(0, 80));
+  await page.click('#qsCalc .head .units button[data-u=metric]');
+  await page.waitForFunction(() => /m²/.test(document.querySelector('#qsCalc .res').textContent), null, { timeout: 20000 }).catch(() => {});
+  const lab = await page.$$eval('#qsCalc .rows label', (o) => o.map((x) => x.textContent));
+  say(/m²/.test(await page.textContent('#qsCalc .res')) && lab.includes('Tile length (mm)') &&
+      await page.evaluate(() => localStorage.getItem('qsCalcUnits')) === 'metric', 'Metric, remembered: ' + lab.slice(0, 4).join(', '));
+  await page.click('#qsCalc .head .units button[data-u=imperial]');
+  await page.waitForFunction(() => /SF/.test(document.querySelector('#qsCalc .res').textContent), null, { timeout: 20000 }).catch(() => {});
+  await page.click('#qsCalc .head .back');
+  await page.waitForSelector('#qsCalc[data-page=home] .home .card', { timeout: 20000 }).catch(() => {});
+  say(await page.isVisible('#qsCalc .home .card[data-key=tiles]') && !(await page.isVisible('#qsCalc .res')), 'All calculators goes back to the cards');
+  await page.click('#qsCalc .home .card[data-key=drywall]');
+  await page.waitForFunction(() => /boards/.test(document.querySelector('#qsCalc .res').textContent), null, { timeout: 20000 }).catch(() => {});
   // Electrical and Ductwork (Dec 12): the desktop's own tabs
   await page.selectOption('#qsCalc .head select', { label: 'Electrical' });
   await page.waitForFunction(() => /V drop/.test(document.querySelector('#qsCalc .res').textContent), null, { timeout: 20000 }).catch(() => {});
@@ -277,11 +303,12 @@ const srv = http.createServer((q, r) => {
   const opened = [];
   for (const v of names) {
     await page.selectOption('#qsEst [data-x=more]', v);
+    // (All Calculators opens on the cards, Dec 18)
     await page.waitForFunction(() => { const r = document.querySelector('#qsCalc .rows'); const m = document.querySelector('#qsCalc .msg');
-      return (r && r.children.length) || (m && /didn.t work/.test(m.textContent)); }, null, { timeout: 60000 }).catch(() => {});
+      return (r && r.children.length) || document.querySelector('#qsCalc .home .card') || (m && /didn.t work/.test(m.textContent)); }, null, { timeout: 60000 }).catch(() => {});
     const msg = await page.textContent('#qsCalc .msg').catch(() => 'no window');
     const title = await page.textContent('#qsCalc .head b').catch(() => '');
-    const n = await page.$$eval('#qsCalc .rows > *', (x) => x.length).catch(() => 0);
+    const n = await page.$$eval('#qsCalc .rows > *, #qsCalc[data-page=home] .home .card', (x) => x.length).catch(() => 0);
     opened.push([v, title, n, /didn.t work|no window/.test(msg) ? msg : '']);
     if (v === 'heavy:1') await page.screenshot({ path: WORK + '/dlg-crews.png' });
     await page.click('#qsCalc [data-x=close]').catch(() => {});

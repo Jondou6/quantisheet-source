@@ -36,6 +36,8 @@ app.cite
 app.billing_ui
 app.bls_core
 app.bookmark_tools
+app.calchome
+app.calcunits
 app.calculators
 app.calculators_ui
 app.chatpost
@@ -87,6 +89,8 @@ app.location_ui
 app.locfactors
 app.measure_extra
 app.mepcalc
+app.tradecalc
+app.tradecalc_ui
 app.model_estimate
 app.money
 app.ocr
