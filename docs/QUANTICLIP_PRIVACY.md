@@ -1,6 +1,6 @@
 # QuantiClip privacy policy
 
-Effective December 18, 2026. This policy covers QuantiClip for iPhone and iPad, QuantiClip for Mac (including its Safari extension), and the QuantiClip Chrome and Edge extensions. QuantiClip is made by All State Services LLC.
+Effective December 20, 2026. This policy covers QuantiClip for iPhone and iPad, QuantiClip for Mac (including its Safari extension), QuantiClip for Android, QuantiClip for Windows, and the QuantiClip Chrome and Edge extensions. QuantiClip is made by All State Services LLC.
 
 ## The short version
 
@@ -15,10 +15,15 @@ QuantiClip collects no personal data. It has no accounts, no analytics, no adver
 
 ## Permissions QuantiClip asks for
 
-- **Screen recording** (iPhone and iPad: the system's Screen Broadcast; Mac: Screen Recording). This is used only to make the recordings you start.
+- **Screen recording** (iPhone and iPad: the system's Screen Broadcast; Mac: Screen Recording; Android: the system's screen capture permission, asked each time you start a recording). This is used only to make the recordings you start. On Android and Windows, sound played by other apps can also be recorded when those apps allow it.
 - **Microphone.** This is used only while you record with the microphone turned on.
 - **Photos (add only, iPhone and iPad).** This is used only when you choose to save a recording or picture to your photo library. QuantiClip does not read your photo library.
+- **Pictures you choose (Android).** Snap and Guide open only the picture you pick with Android's photo picker, or the picture you paste. QuantiClip does not look through your pictures. When you save a recording or picture to your gallery, it is added to Movies/QuantiClip or Pictures/QuantiClip.
+- **Notifications (Android).** These show the recording controls while a recording is in progress, so you can pause or stop it.
 - **Accessibility (Mac, optional).** This lets Guide read the names of the buttons you click, so it can write the steps for you. Without it, you write the step names yourself.
+- **Guide clicks (Windows).** While you record a guide, QuantiClip notices your clicks and asks Windows for the name of the button or item you clicked, so it can write the steps for you. What you type is not recorded.
+- **Keyboard shortcuts (Windows).** QuantiClip registers its own shortcuts, such as Ctrl+Shift+F9 to start and stop recording, so they work from any program.
+- **Save folder (Windows).** Recordings, screenshots and guides are saved on your PC, in your Videos folder or a folder you choose with "Save to". Your settings are kept on your PC.
 - **Web pages (Safari, Chrome and Edge extensions).** These are used only while you record a guide, to turn your clicks on a page into steps. Nothing from the page leaves your device.
 
 ## Sharing
