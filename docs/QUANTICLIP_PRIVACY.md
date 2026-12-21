@@ -1,6 +1,6 @@
 # QuantiClip privacy policy
 
-Effective December 20, 2026. This policy covers QuantiClip for iPhone and iPad, QuantiClip for Mac (including its Safari extension), QuantiClip for Android, QuantiClip for Windows, and the QuantiClip Chrome and Edge extensions. QuantiClip is made by All State Services LLC.
+Effective December 21, 2026. This policy covers QuantiClip for iPhone and iPad, QuantiClip for Mac (including its Safari extension), QuantiClip for Android, QuantiClip for Windows, and the QuantiClip Chrome and Edge extensions. QuantiClip is made by All State Services LLC.
 
 ## The short version
 
@@ -12,6 +12,10 @@ QuantiClip collects no personal data. It has no accounts, no analytics, no adver
 - **Screenshots and markup.** Pictures you take or open, and the arrows, text, blur and numbers you draw on them, are kept on your device.
 - **Guides.** The steps of a guide (the picture and the text of each step) are kept on your device until you save them as a PDF, Word file or web page.
 - **Settings.** Your choices, such as sound or file names, are kept on your device.
+
+## QuantiClip for Android
+
+QuantiClip for Android records only on your device. The app has no internet access, so it cannot send anything anywhere, and it collects no data. It captures your screen and microphone only while you are recording. Your files are shared only when you choose to share or save them.
 
 ## Permissions QuantiClip asks for
 
