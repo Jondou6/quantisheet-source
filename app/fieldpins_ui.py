@@ -237,7 +237,14 @@ class PunchItemDialog(QDialog):
         self.desc = QLineEdit(p.get("description", ""))
         self.desc.setPlaceholderText("What needs fixing, e.g. Cracked tile "
                                      "at the shower curb")
-        f.addRow("Description:", self.desc)
+        drow = QHBoxLayout()
+        drow.addWidget(self.desc, 1)
+        aib = QPushButton("Word It with AI")
+        aib.setToolTip("One clear line and a trade, from the AI in Review > "
+                       "AI Connection")
+        aib.clicked.connect(self.ai_word)
+        drow.addWidget(aib)
+        f.addRow("Description:", drow)
         self.loc = QLineEdit(p.get("location", ""))
         self.loc.setPlaceholderText("e.g. Room 204, north wall")
         f.addRow("Location:", self.loc)
@@ -425,6 +432,24 @@ class PunchItemDialog(QDialog):
                 pass
 
     # -- the answer
+    def ai_word(self):
+        """Word It with AI (Dec 22): shown first, used on Use This."""
+        from . import fieldai
+        v = {"description": self.desc.text().strip(),
+             "location": self.loc.text().strip(),
+             "trade": self.trade.text().strip()}
+        got = fieldai.run_desktop(self, "Word It with AI",
+                                  fieldai.punch_prompt, fieldai.punch_check, v)
+        if not got:
+            return
+        rows = [("Description", got["description"])]
+        if not v["trade"] and got["trade"]:
+            rows.append(("Trade", got["trade"]))
+        if fieldai.offer(self, "Word It with AI", rows):
+            self.desc.setText(got["description"])
+            if not v["trade"] and got["trade"]:
+                self.trade.setText(got["trade"])
+
     def values(self):
         from .project_ui import _ds
         return {"description": self.desc.text().strip(),
@@ -504,6 +529,14 @@ class SendToSubsDialog(QDialog):
         self.email.setPlaceholderText("Where replies go, e.g. "
                                       "pm@yourcompany.com")
         f.addRow("Replies to:", self.email)
+        # Dec 21: the packet in the sub's language (app/punchpacket.WORDS)
+        from . import uilang
+        self.lang = QComboBox()
+        for code, name in punchpacket.PACKET_LANGS:
+            self.lang.addItem(name, code)
+        want = settings.get("punch_packet_lang") or uilang.language()
+        self.lang.setCurrentIndex(max(0, self.lang.findData(want)))
+        f.addRow("Packet language:", self.lang)
         lay.addLayout(f)
         self.how = QButtonGroup(self)
         self.relay = QRadioButton("A link on our relay - shows when each "
@@ -545,6 +578,8 @@ class SendToSubsDialog(QDialog):
         settings.set("punch_reply_email", self.email.text().strip())
         settings.set("punch_send_via", "relay" if self.relay.isChecked()
                      else "file")
+        lang = self.lang.currentData() or "en"
+        settings.set("punch_packet_lang", lang)
         lines, self.results = [], []
         if self.relay.isChecked():
             from .collab.hubclient import HubClient, web_base
@@ -559,7 +594,7 @@ class SendToSubsDialog(QDialog):
                 try:
                     got = punchpacket.post_to_hub(
                         self.doc, client, sub, self.gc.text().strip(),
-                        self.email.text().strip(), self.project)
+                        self.email.text().strip(), self.project, lang=lang)
                 except Exception as e:                    # noqa: BLE001
                     lines.append(f"{sub}: not sent - {e}")
                     continue
@@ -583,7 +618,7 @@ class SendToSubsDialog(QDialog):
                 try:
                     got = punchpacket.make(
                         self.doc, path, sub, self.gc.text().strip(),
-                        self.email.text().strip(), self.project)
+                        self.email.text().strip(), self.project, lang=lang)
                 except Exception as e:                    # noqa: BLE001
                     lines.append(f"{sub}: not made - {e}")
                     continue

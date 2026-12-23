@@ -443,7 +443,17 @@
     }
   }
 
-  window.QSBidBoard = { open, close, tab: () => tab };
+  // a new entry filled in elsewhere (Project Analysis' Send to Bid Board,
+  // Dec 22): shown in the form for the person to check and Save
+  async function addFrom(o, note) {
+    await open("bids");
+    if (!box || !lists) return null;
+    edit(Object.assign({ status: "Undecided" }, o || {}));
+    if (note) say(note);
+    return true;
+  }
+
+  window.QSBidBoard = { open, close, addFrom, tab: () => tab };
   document.addEventListener("webviewerloaded", () => {
     window.PDFViewerApplication.initializedPromise.then(() => null).then(() => null)
       .then(() => setTimeout(() => setTimeout(start, 80), 0)).catch((e) => console.error("bid board:", e));

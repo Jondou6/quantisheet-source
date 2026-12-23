@@ -159,6 +159,9 @@ def run(bids, carry=None, buyin=None, outlier_z=None, min_bidders=None,
                     f"{p.get('note') or p.get('item') or 'adjustment'}: "
                     f"{'+' if val >= 0 else '-'}${abs(val):,.0f}")
         r["leveled"] = r["base"] + r["added"] + r["adjust"]
+        # what to check in this bidder's quote (proposal_level.to_bids)
+        r["check"] = " ".join(dict.fromkeys(
+            x["check"] for x in bids.get(r["bidder"], []) if x.get("check")))
     results.sort(key=lambda r: r["leveled"])
     for r in results:
         fl = r["front_load"]
@@ -224,12 +227,17 @@ def export_xlsx(res, path, extra=()):
     summary = [["Bidder", "Base bid", "Omissions", "Added (median / plugs)",
                 "Adjustments", "Leveled", "Carries", "Buy-ins", "Outliers",
                 "Flag", "Plugs and adjustments"]]
+    notes = any(r.get("check") for r in res["results"])
+    if notes:
+        summary[0].append("Check in the quote")
     for r in res["results"]:
         summary.append([r["bidder"], _c2(r["base"]), r["omissions"],
                         _c2(r["added"]), _c2(r.get("adjust", 0)),
                         _c2(r["leveled"]), r["carries"], r["buyins"],
                         r["outliers"], r["flag"],
                         "; ".join(r.get("plug_notes") or [])])
+        if notes:
+            summary[-1].append(r.get("check") or "")
     if res["risk"]:
         summary += [[], ["AWARD RISK: " + res["risk"]]]
     matrix = [["Item", "Description", "Unit", "Qty", "Median", "Spread %"]

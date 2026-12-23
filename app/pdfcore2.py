@@ -730,6 +730,17 @@ def sanitize(doc, keep_job=True, hidden_text=None):
                 doc.xref_set_key(doc[pno].xref, "AA", "null")
     except Exception:                                     # noqa: BLE001
         failed.append("javascript")
+    # associated files (/AF, PDF 2.0 and PDF/A-3; pdf-lib's attach writes
+    # them): scrub empties the EmbeddedFiles name tree but leaves /AF, which
+    # still holds every attached file's bytes (found Dec 22: a made-up
+    # estimate's prices left in an External Issue). The job data put back
+    # below goes in the name tree only.
+    try:
+        for x in range(1, doc.xref_length()):
+            if doc.xref_get_key(x, "AF")[0] != "null":
+                doc.xref_set_key(x, "AF", "null")
+    except Exception:                                     # noqa: BLE001
+        failed.append("attached_files")
     # XFA form data can carry scripts and isn't touched by scrub; the
     # ordinary form fields stay
     try:
@@ -765,6 +776,21 @@ STEP_NAMES = {"javascript": "scripts", "xml_metadata": "XML metadata",
 import re as _re
 _JS_RE = _re.compile(r"/S\s*/JavaScript|/JS\s*[(<]|/JS\s+\d+\s+\d+\s+R|"
                      r"/JavaScript\s*(?:<<|\d+\s+\d+\s+R)")
+
+
+def _file_streams(doc):
+    """How many attached files' bytes (/Type /EmbeddedFile streams) the
+    PDF holds, wherever they hang: the name tree, /AF lists, annotations.
+    Count it on a cleanly written copy, so unreferenced leftovers don't
+    count."""
+    n = 0
+    for x in range(1, doc.xref_length()):
+        try:
+            if doc.xref_get_key(x, "Type") == ("name", "/EmbeddedFile"):
+                n += 1
+        except Exception:                                 # noqa: BLE001
+            continue
+    return n
 
 
 def verify_clean(doc, hidden_text=None):
@@ -836,6 +862,12 @@ def verify_clean(doc, hidden_text=None):
         n_att = 0
     n_att += sum(1 for pg in doc for a in (pg.annots() or [])
                  if a.type[1] == "FileAttachment")
+    # a file kept anywhere else (an /AF list, a stray file spec): every
+    # attached file's bytes beyond QuantiSheet's job data
+    try:
+        n_att = max(n_att, _file_streams(doc) - len(jobdata.names(doc)))
+    except Exception:                                     # noqa: BLE001
+        pass
     add(n_att == 0, "Attached files", f"{n_att} found" if n_att else "")
     add(thumbs == 0, "Page thumbnails", f"{thumbs} found" if thumbs else "")
     links = sum(len(pg.get_links()) for pg in doc)

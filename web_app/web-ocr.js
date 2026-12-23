@@ -552,7 +552,7 @@
     b.dataset.pdf = "1"; b.dataset.qsOcr = "1";
     b.addEventListener("click", () => { sheet.hidden = true; open(); });
     const items = [...box0.querySelectorAll("button.item")];
-    const after = items.find((x) => x.dataset.qsProtect) || items.find((x) => x.textContent === "Pages");
+    const after = items.find((x) => x.dataset.qsProtect) || items.find((x) => (window.QSLang ? window.QSLang.english(x) : x.textContent) === "Pages");
     if (after) after.after(b); else box0.appendChild(b);
   }
   function addToFind() {

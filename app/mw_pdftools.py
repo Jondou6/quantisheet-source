@@ -173,6 +173,12 @@ class PdfToolsMixin:
         self._go_spot(page, float(rect[1]))
 
     # ---- links -------------------------------------------------------------------
+    def compliance_batch(self):
+        """Tools > Batch Compliance & Redaction (app/compliance_batch_ui):
+        a folder of PDFs redacted, proven, Bates-numbered and stamped."""
+        from . import compliance_batch_ui
+        return compliance_batch_ui.open_dialog(self)
+
     def links_window(self, start=None):
         if not self._view:
             return None

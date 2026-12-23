@@ -306,7 +306,13 @@
     const find = el("button", { type: "button", "data-a": "find" }, "Find");
     const mark = el("button", { type: "button", "data-a": "mark", class: "go" }, "Mark for redaction");
     mark.disabled = true;
-    bar.append(cancel, find, mark);
+    // Dec 22: several PDFs at once, proven, with Bates numbers and a
+    // report (web-compliance.js)
+    const batch = el("button", { type: "button", "data-a": "batch",
+                                 title: "Redact several PDFs at once and prove it, with Bates numbers and a report" },
+                     "Many PDFs at once…");
+    batch.addEventListener("click", () => { if (window.QSCompliance) window.QSCompliance.open(); });
+    bar.append(batch, cancel, find, mark);
     box.appendChild(bar);
     dlg.appendChild(box);
     dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });

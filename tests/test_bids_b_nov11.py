@@ -252,11 +252,15 @@ def test_leveling_board_keeps_and_shows_the_source(tmp_path, app_,
 MESSY = [
     "SAMPLE MECHANICAL CO", "Proposal",
     "Furnish and install rooftop units per plans .......... $48,250.00",
-    "Ductwork complete, 3,400 LB at $6.50/LB ............ $22,100.00",
+    # inside a sentence: a plain priced row is read without the AI now
+    "Ductwork complete, 3,400 LB at $6.50/LB, or $22,100.00 as drawn",
     "Controls by our sub (lump) - 9,800.00",
     "We exclude: roof curbs; temporary heat",
     "This price includes start-up and one year of service",
-    "Our price for the above: $80,150.00"]
+    # Dec 21: "Our price for the above: $X" is read by the parser now, so
+    # the bottom line is worded the way no pattern knows, to keep this a
+    # quote only the AI can read
+    "Bottom line for all of the above comes to $80,150.00"]
 
 
 def _answer(extra_lines=(), **kw):

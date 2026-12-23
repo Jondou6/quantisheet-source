@@ -427,7 +427,72 @@
   // ---- writing the edits into a PDF ----------------------------------------
   const FONTS = { "Helvetica": "Helvetica", "Helvetica Bold": "HelveticaBold",
                   "Times": "TimesRoman", "Times Bold": "TimesRomanBold",
-                  "Courier": "Courier" };
+                  "Courier": "Courier", "Script": "Script", "Script Bold": "ScriptBold" };
+
+  // ---- the script font (Dec 22) --------------------------------------------
+  // Dancing Script (SIL Open Font License 1.1), the same two files the
+  // desktop ships (app/data/fonts), in the build's fonts/ folder with
+  // fontkit (MIT), which pdf-lib needs to write a font of its own. Both
+  // are loaded the first time the script font is used, not before.
+  const SCRIPT_FILES = { Script: "DancingScript-Regular.ttf", ScriptBold: "DancingScript-Bold.ttf" };
+  const SCRIPT_CSS = "'QS Script',cursive";
+  function fontsBase() {
+    try { return new URL("../../fonts/", document.baseURI || location.href).href; } catch (e) { return "fonts/"; }
+  }
+  function isScript(name) { return /^Script/.test(name || ""); }
+  // the css family and weight a text's font is shown in on screen
+  function cssFamily(name) {
+    return isScript(name) ? SCRIPT_CSS : /Times/.test(name) ? "Times New Roman,serif" :
+      /Courier/.test(name) ? "Courier New,monospace" : "Helvetica,Arial,sans-serif";
+  }
+  function cssWeight(name) { return /Bold/.test(name || "") ? "700" : "400"; }
+  let scriptFaces = null;
+  // the screen's copy of the font (an @font-face); redraw() once it's in
+  function loadScriptFaces(redraw) {
+    if (typeof document === "undefined" || !document.fonts) return Promise.resolve();
+    if (!scriptFaces) {
+      const base = fontsBase();
+      const faces = [["400", SCRIPT_FILES.Script], ["700", SCRIPT_FILES.ScriptBold]].map(([w, f]) =>
+        new FontFace("QS Script", "url(" + base + f + ")", { weight: w }));
+      scriptFaces = Promise.all(faces.map((f) => f.load().then((ok) => { document.fonts.add(ok); }, () => null)));
+    }
+    return scriptFaces.then(() => { if (redraw) redraw(); });
+  }
+  // a script of the build's fonts/ folder (fontkit, or the font files as
+  // script-fonts.js, which the build writes): a script tag, nothing else
+  const scriptsLoading = {};
+  function addFontScript(name, ready) {
+    if (ready()) return Promise.resolve(ready());
+    if (!scriptsLoading[name]) {
+      scriptsLoading[name] = new Promise((res, rej) => {
+        const s = document.createElement("script");
+        s.src = fontsBase() + name;
+        s.onload = () => (ready() ? res(ready()) : rej(new Error("couldn't load the script font")));
+        s.onerror = () => { delete scriptsLoading[name]; rej(new Error("couldn't load the script font")); };
+        document.head.appendChild(s);
+      });
+    }
+    return scriptsLoading[name];
+  }
+  function loadFontkit() {
+    if (typeof document === "undefined" && typeof require !== "undefined") {
+      return Promise.resolve(require("./fonts/fontkit.umd.min.js"));
+    }
+    return addFontScript("fontkit.umd.min.js", () => self.fontkit);
+  }
+  // the font file's bytes (tests in Node read them from app/data/fonts)
+  async function scriptBytes(key) {
+    if (typeof document === "undefined" && typeof require !== "undefined") {
+      const fs = require("fs"), path = require("path");
+      return fs.readFileSync(path.join(__dirname, "..", "app", "data", "fonts", SCRIPT_FILES[key]));
+    }
+    const all = await addFontScript("script-fonts.js", () => self.QSScriptFonts);
+    const bin = atob(all[SCRIPT_FILES[key]] || "");
+    if (!bin) throw new Error("couldn't load the script font");
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
 
   function rgbOf(hex) {
     const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || "#000000");
@@ -489,7 +554,12 @@
     const fonts = {};
     const font = async (name) => {
       const key = FONTS[name] || "Helvetica";
-      if (!fonts[key]) fonts[key] = await doc.embedFont(PDFLib.StandardFonts[key]);
+      if (!fonts[key]) {
+        if (SCRIPT_FILES[key]) {
+          doc.registerFontkit(await loadFontkit());
+          fonts[key] = await doc.embedFont(await scriptBytes(key), { subset: false, features: { liga: false } });
+        } else fonts[key] = await doc.embedFont(PDFLib.StandardFonts[key]);
+      }
       return fonts[key];
     };
     const report = { removed: 0, covered: 0 };
@@ -552,6 +622,8 @@
                            borderColor: color, borderWidth: w });
       } else if (s.kind === "ink") {
         inkOps(page, s);
+      } else if (POLY[s.kind]) {
+        page.pushOperators(...polyOps(s, color, w));
       } else if (s.kind === "line" || s.kind === "arrow") {
         page.drawLine({ start: { x: s.x1, y: s.y1 }, end: { x: s.x2, y: s.y2 },
                         thickness: w, color });
@@ -604,7 +676,19 @@
   // same and lists it as a markup. False if it couldn't be made; then it
   // is drawn into the page as before.
   const MARKUP_KIND = { rect: "Square", ellipse: "Circle", line: "Line", arrow: "Line",
-                        cloud: "Square", callout: "FreeText", note: "Text" };
+                        cloud: "Square", callout: "FreeText", note: "Text",
+                        polygon: "Polygon", polyline: "PolyLine" };
+  // a polygon's or polyline's look: its corners joined (closed for a polygon)
+  function polyOps(s, color, w) {
+    const pts = s.pts || [];
+    const ops = [PDFLib.pushGraphicsState(), PDFLib.setStrokingRgbColor(color.red, color.green, color.blue),
+                 PDFLib.setLineWidth(w), PDFLib.setLineJoin(PDFLib.LineJoinStyle.Round),
+                 PDFLib.setLineCap(PDFLib.LineCapStyle.Round)];
+    pts.forEach((q, i) => ops.push(i ? PDFLib.lineTo(q[0], q[1]) : PDFLib.moveTo(q[0], q[1])));
+    if (s.kind === "polygon") ops.push(PDFLib.closePath());
+    ops.push(PDFLib.stroke(), PDFLib.popGraphicsState());
+    return ops;
+  }
   function addMarkup(doc, page, s, color, w) {
     try {
       const N = PDFLib.PDFName, ctx = doc.context;
@@ -619,6 +703,8 @@
       } else if (s.kind === "callout") {
         box = callout(s);
         ops = calloutOps(s, box, color, w, doc);
+      } else if (POLY[s.kind]) {
+        ops = polyOps(s, color, w);
       } else if (s.kind === "rect") {
         ops = PDFLib.drawRectangle({ x: Math.min(s.x1, s.x2), y: Math.min(s.y1, s.y2),
           width: Math.abs(s.x2 - s.x1), height: Math.abs(s.y2 - s.y1), borderColor: color, borderWidth: w,
@@ -647,6 +733,8 @@
       const fields = {
         Type: "Annot", Subtype: MARKUP_KIND[s.kind], Rect: bb, C: s.kind === "note" ? [1, 0.96, 0.6] : rgb, F: 4,
         BS: { Type: "Border", W: w, S: "S" }, T: PDFLib.PDFString.of("QuantiSheet"),
+        // a Tool Chest tool's subject (the desktop's Markups List groups by it)
+        ...(s.subj ? { Subj: PDFLib.PDFString.of(String(s.subj).slice(0, 120)) } : {}),
         M: PDFLib.PDFString.of("D:" + now.getFullYear() + z(now.getMonth() + 1) + z(now.getDate()) +
           z(now.getHours()) + z(now.getMinutes()) + z(now.getSeconds())),
         NM: PDFLib.PDFString.of("qs-" + now.getTime().toString(36) + "-" + Math.random().toString(36).slice(2, 7)),
@@ -657,6 +745,7 @@
         fields.LE = [N.of("None"), N.of(s.kind === "arrow" ? "OpenArrow" : "None")];
       }
       if (s.kind === "cloud") fields.BE = { S: "C", I: 1 };
+      if (POLY[s.kind]) fields.Vertices = [].concat(...s.pts);
       if (s.kind === "note") { fields.Name = "Comment"; fields.Open = false; }
       if (box) {
         fields.IT = "FreeTextCallout";
@@ -818,6 +907,9 @@
   const NS = "http://www.w3.org/2000/svg";
   const edits = { texts: [], shapes: [] };
   let tool = null, sel = null, nextId = 1, app = null, editor = null;
+  // a Tool Chest markup tool in use (Dec 22): its width and subject go on
+  // what is drawn with it; any other pick of a tool puts it down
+  let chestTool = null;
   const textCache = new Map();         // page -> [{str, rect, size, x, y}]
   const QSEdit = { reloading: false };
   window.QSEdit = QSEdit;
@@ -843,6 +935,8 @@
                  ["redact", "Redact", "Drag a box (in the colour picked here); on Save PDF what's under it is removed for good, the rest stays text"],
                  ["rect", "▭", "Rectangle"], ["ellipse", "◯", "Ellipse"],
                  ["line", "╱", "Line"], ["arrow", "↗", "Arrow"],
+                 ["polygon", "⬠", "Polygon: tap each corner, then the first corner again (or double-tap) to close it"],
+                 ["polyline", "⌇", "Polyline: tap each point; double-tap (or Enter) to end it"],
                  ["cloud", "Cloud", "Revision cloud: drag a box around what changed"],
                  ["callout", "Callout", "Drag from what it points at to where the words go, then type them"],
                  ["note", "Note", "Tap where the note goes, then type it (a sticky note other PDF readers show too)"]];
@@ -968,6 +1062,8 @@
       el.addEventListener("change", applyStyle);
       bar.appendChild(el);
     }
+    // the script font is fetched the first time it's picked (Dec 22)
+    fontSel.addEventListener("change", () => { if (isScript(fontSel.value)) loadScriptFaces(); });
     const del = document.createElement("button");
     del.type = "button"; del.id = "qsEditDelete"; del.textContent = "Delete";
     del.title = "Delete the text or shape picked";
@@ -1020,6 +1116,7 @@
         e.preventDefault();
         deleteSel();
       }
+      if (e.key === "Enter" && poly && !editor) { e.preventDefault(); finishPoly(); }
       if (e.key === "Escape" && !editor) setTool(isFs(tool) ? "fs" : null);
       // Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z (Command on a Mac or an iPad
       // keyboard), unless a box is being typed in or a takeoff is underway
@@ -1048,9 +1145,11 @@
     if (n) n.textContent = text || "";
   }
 
-  function setTool(t, keepSel) {
+  function setTool(t, keepSel, chest) {
     closeEditor(true);
+    finishPoly();
     tool = t;
+    chestTool = chest || null;
     if (!keepSel) sel = null;
     for (const b of document.querySelectorAll("#qsEditBar [data-edit]")) {
       b.classList.toggle("on", b.dataset.edit === tool);
@@ -1189,6 +1288,12 @@
       } else if (s.kind === "ellipse") {
         n = el("ellipse", { cx: r.x + r.w / 2, cy: r.y + r.h / 2, rx: r.w / 2, ry: r.h / 2,
                             fill: "none", stroke: color, "stroke-width": w });
+      } else if (POLY[s.kind]) {
+        const open = poly === s;
+        const vs = (s.pts || []).concat(open && s.hover ? [s.hover] : []).map((q) => toView(page, q[0], q[1]));
+        n = el(s.kind === "polygon" && !open ? "polygon" : "polyline",
+               { points: vs.map((v) => v[0].toFixed(1) + "," + v[1].toFixed(1)).join(" "), fill: "none",
+                 stroke: color, "stroke-width": w, "stroke-linejoin": "round", "stroke-linecap": "round" });
       } else if (s.kind === "cloud") {
         n = el("path", { d: svgPath(cloudPath(Math.min(s.x1, s.x2), Math.min(s.y1, s.y2),
                                              Math.max(s.x1, s.x2), Math.max(s.y1, s.y2)), page),
@@ -1241,12 +1346,12 @@
         svg.appendChild(el("rect", { x: r.x - 0.5, y: r.y - 0.5, width: r.w + 1, height: r.h + 1, fill: "#fff" }));
       }
       if (!String(t.str || "").trim()) continue;
+      if (isScript(t.font) && !scriptFaces) loadScriptFaces(() => draw(page));
       const p = toView(page, t.x, t.y);
       const n = el("text", { x: p[0], y: p[1], fill: t.color || "#000",
                              "font-size": (t.size || 11) * scale,
-                             "font-family": /Times/.test(t.font) ? "Times New Roman,serif" :
-                               /Courier/.test(t.font) ? "Courier New,monospace" : "Helvetica,Arial,sans-serif",
-                             "font-weight": /Bold/.test(t.font) ? "700" : "400",
+                             "font-family": cssFamily(t.font),
+                             "font-weight": cssWeight(t.font),
                              "white-space": "pre" });
       n.textContent = t.str;
       svg.appendChild(n);
@@ -1416,9 +1521,7 @@
   let measureCtx = null;
   function textWidth(t) {
     measureCtx = measureCtx || document.createElement("canvas").getContext("2d");
-    measureCtx.font = (/Bold/.test(t.font) ? "700 " : "") + "100px " +
-      (/Times/.test(t.font) ? "Times New Roman,serif" : /Courier/.test(t.font) ? "Courier New,monospace" :
-        "Helvetica,Arial,sans-serif");
+    measureCtx.font = (/Bold/.test(t.font) ? "700 " : "") + "100px " + cssFamily(t.font);
     return measureCtx.measureText(t.str || "").width / 100 * (t.size || 11);
   }
 
@@ -1509,6 +1612,70 @@
   // ---- pointer -----------------------------------------------------------
   let drag = null;
 
+  // a new shape in the edit bar's colour (or a Tool Chest tool's), at p
+  function newShape(page, kind, p) {
+    const s = { id: nextId++, page, kind, x1: p[0], y1: p[1], x2: p[0], y2: p[1],
+                // Redact takes the edit bar colour (Dec 2: not only black)
+                color: kind === "whiteout" ? "" : kind === "redact" ? currentColor() :
+                  document.getElementById("qsEditColor").value === "#000000" ? "#d32f2f" :
+                    document.getElementById("qsEditColor").value,
+                width: chestTool && chestTool.kind === kind && chestTool.width ? chestTool.width : 1.5 };
+    if (chestTool && chestTool.kind === kind && chestTool.subject) s.subj = chestTool.subject;
+    return s;
+  }
+
+  // Polygon and Polyline (Dec 22, as the desktop's): a tap at each corner;
+  // a polygon closes on a tap at its first corner, and either ends on a
+  // double tap, Enter or another tool. Corners in PDF points (s.pts).
+  const POLY = { polygon: 3, polyline: 2 };     // the fewest corners it takes
+  let poly = null, lastTap = null;
+  function polyBox(s) {
+    const xs = s.pts.map((q) => q[0]), ys = s.pts.map((q) => q[1]);
+    s.x1 = Math.min(...xs); s.x2 = Math.max(...xs); s.y1 = Math.min(...ys); s.y2 = Math.max(...ys);
+  }
+  function shiftPts(t, dx, dy) {
+    if (Array.isArray(t.pts)) t.pts = t.pts.map((q) => [q[0] + dx, q[1] + dy]);
+  }
+  function polyTap(page, p) {
+    const now = Date.now(), sc = view(page).viewport.scale;
+    const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * sc < 12;
+    if (poly && poly.page !== page) finishPoly();
+    if (!poly) {
+      const s = newShape(page, tool, p);
+      s.pts = [p];
+      edits.shapes.push(s);
+      poly = sel = s;
+      lastTap = [now, p];
+      draw(page);
+      return;
+    }
+    const dbl = lastTap && now - lastTap[0] < 400 && near(p, lastTap[1]);
+    if (dbl || (poly.kind === "polygon" && poly.pts.length >= 3 && near(p, poly.pts[0]))) {
+      finishPoly();
+      return;
+    }
+    poly.pts.push(p);
+    polyBox(poly);
+    lastTap = [now, p];
+    draw(page);
+  }
+  function finishPoly() {
+    const s = poly;
+    poly = null;
+    lastTap = null;
+    if (!s) return;
+    delete s.hover;
+    if (s.pts.length < POLY[s.kind]) {
+      const i = edits.shapes.indexOf(s);
+      if (i >= 0) edits.shapes.splice(i, 1);
+      if (sel === s) sel = null;
+    } else {
+      polyBox(s);
+      changed();
+    }
+    draw(s.page);
+  }
+
   function down(e, page, svg) {
     if (!tool) return;
     if (isFs(tool)) return;            // Fill & Sign: a click places (fsClick)
@@ -1521,13 +1688,9 @@
     e.stopPropagation();
     const p = toPdf(page, svg, e);
     svg.setPointerCapture && svg.setPointerCapture(e.pointerId);
+    if (POLY[tool]) { polyTap(page, p); return; }
     if (["whiteout", "redact", "rect", "ellipse", "line", "arrow", "cloud", "callout", "note"].includes(tool)) {
-      const s = { id: nextId++, page, kind: tool, x1: p[0], y1: p[1], x2: p[0], y2: p[1],
-                  // Redact takes the edit bar colour (Dec 2: not only black)
-                  color: tool === "whiteout" ? "" : tool === "redact" ? currentColor() :
-                    document.getElementById("qsEditColor").value === "#000000" ? "#d32f2f" :
-                      document.getElementById("qsEditColor").value,
-                  width: 1.5 };
+      const s = newShape(page, tool, p);
       edits.shapes.push(s);
       drag = { mode: "new", s, page, start: p };
       sel = s;
@@ -1548,6 +1711,11 @@
   }
 
   function move(e, page, svg) {
+    if (poly && poly.page === page && !drag) {
+      poly.hover = toPdf(page, svg, e);
+      draw(page);
+      return;
+    }
     if (!drag || drag.page !== page) return;
     if (drag.mode === "place") return;
     if (drag.mode === "resize") { resize(drag, e); draw(page); return; }
@@ -1570,7 +1738,7 @@
     if (!t) return;
     const dx = p[0] - drag.start[0], dy = p[1] - drag.start[1];
     drag.start = p;
-    if ("kind" in t) { t.x1 += dx; t.x2 += dx; t.y1 += dy; t.y2 += dy; }
+    if ("kind" in t) { t.x1 += dx; t.x2 += dx; t.y1 += dy; t.y2 += dy; shiftPts(t, dx, dy); }
     else { t.x += dx; t.y += dy; }
     draw(page);
   }
@@ -1617,7 +1785,7 @@
         const p = toPdf(page, svg, e);
         const dx = p[0] - d.start[0], dy = p[1] - d.start[1];
         const t = d.target;
-        if ("kind" in t) { t.x1 += dx; t.x2 += dx; t.y1 += dy; t.y2 += dy; }
+        if ("kind" in t) { t.x1 += dx; t.x2 += dx; t.y1 += dy; t.y2 += dy; shiftPts(t, dx, dy); }
         else { t.x += dx; t.y += dy; }
         sel = t;
         draw(page);
@@ -1918,6 +2086,10 @@
       sel.color = currentColor();
       sel.size = parseFloat(document.getElementById("qsEditSize").value) || sel.size;
       if (editor) styleEditor(sel);
+      if (isScript(sel.font)) {               // shown in it once it's loaded
+        const t = sel;
+        loadScriptFaces(() => { draw(t.page); if (editor && sel === t) styleEditor(t); });
+      }
     }
     draw(sel.page);
     changed();
@@ -1989,9 +2161,8 @@
     b.style.height = (fs * 1.3) + "px";
     b.style.width = width + "px";
     b.style.color = t.color || "#000";
-    b.style.fontFamily = /Times/.test(t.font) ? "Times New Roman,serif" :
-      /Courier/.test(t.font) ? "Courier New,monospace" : "Helvetica,Arial,sans-serif";
-    b.style.fontWeight = /Bold/.test(t.font) ? "700" : "400";
+    b.style.fontFamily = cssFamily(t.font);
+    b.style.fontWeight = cssWeight(t.font);
   }
 
   function closeEditor(keep) {
@@ -2085,6 +2256,7 @@
   // the takeoff: what a whole-PDF step goes back to
   async function docState(what) {
     const doc = app.pdfDocument;
+    finishDrawing();
     const bytes = doc.annotationStorage.size > 0 ? await doc.saveDocument() : await doc.getData();
     return { k: "d", what: what || "the change to the PDF", bytes, state: snap(), page: app.page,
              takeoff: takeoffNow() };
@@ -2147,6 +2319,51 @@
       showHist();
     }
   }
+  // a Tool Chest markup tool (web-tools.js): the edit tools open with its
+  // kind and colour, and what is drawn carries its width and subject
+  QSEdit.useTool = (kind, t) => {
+    if (!app || !document.getElementById("qsEditBar")) return false;
+    if (!document.body.classList.contains("qsEditing")) {
+      const b = document.getElementById("qsWebEdit");
+      if (b) b.click(); else document.body.classList.add("qsEditing");
+    }
+    const c = t && Array.isArray(t.color) && t.color.length === 3 ? t.color : null;
+    if (c) {
+      document.getElementById("qsEditColor").value = "#" + c.map((v) =>
+        Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 255).toString(16).padStart(2, "0")).join("");
+    }
+    const w = t && Number(t.width) > 0 && Number(t.width) <= 20 ? Number(t.width) : 0;
+    const chest = { kind, width: w, subject: (t && (t.subject || t.name)) || "" };
+    // a pen or highlight tool: PDF.js's own Draw and Highlight (the editing
+    // tools draw neither), set to the tool's colour and thickness
+    const mode = PDFJS_MODE[kind];
+    if (mode) {
+      setTool(null, false, chest);
+      const hex = document.getElementById("qsEditColor").value;
+      const P = window.pdfjsLib && window.pdfjsLib.AnnotationEditorParamsType || PARAMS;
+      app.eventBus.dispatch("switchannotationeditormode", { source: window, mode });
+      const set = (type, value) => app.eventBus.dispatch("switchannotationeditorparams", { source: window, type, value });
+      if (kind === "pen") {
+        if (c) set(P.INK_COLOR, hex);
+        if (w) set(P.INK_THICKNESS, Math.max(1, Math.round(w)));
+        // the Draw options show what the tool set
+        const ci = document.getElementById("editorInkColor"), ti = document.getElementById("editorInkThickness");
+        if (ci && c) ci.value = hex;
+        if (ti && w) ti.value = String(Math.max(1, Math.round(w)));
+      } else {
+        if (c) set(P.HIGHLIGHT_DEFAULT_COLOR, hex);
+        if (w) set(P.HIGHLIGHT_THICKNESS, Math.max(8, Math.min(24, Math.round(w))));
+      }
+      chestTool = chest;
+      return true;
+    }
+    setTool(kind, false, chest);
+    return true;
+  };
+  // PDF.js's editor modes and options (pdf.js 4.10)
+  const PDFJS_MODE = { pen: 15, highlight: 9 };
+  const PARAMS = { INK_COLOR: 21, INK_THICKNESS: 22, HIGHLIGHT_DEFAULT_COLOR: 32, HIGHLIGHT_THICKNESS: 33 };
+  QSEdit.chestTool = () => chestTool;
   QSEdit.undo = () => step(true);
   QSEdit.redo = () => step(false);
   QSEdit.canUndo = () => hist.undo.some((x) => x.k !== "p" || hist.pdfjsCan) || snap() !== hist.last;
@@ -2957,10 +3174,43 @@
     });
   }
 
+  // PDF.js 4.10's Draw keeps the drawing open for more strokes; leaving
+  // Draw (another tool, or Draw again) switched the mode before finishing
+  // it, which threw and lost the drawing, and Save PDF before leaving
+  // saved without it (found Dec 22). So the drawing is finished first.
+  function finishDrawing() {
+    const v = app && app.pdfViewer;
+    if (!v) return;
+    for (let i = 0; i < (v.pagesCount || 0); i++) {
+      const pv = v.getPageView(i), l = pv && pv.annotationEditorLayer && pv.annotationEditorLayer.annotationEditorLayer;
+      try { if (l && typeof l.commitOrRemove === "function") l.commitOrRemove(); } catch (e) { /* a page not drawn yet */ }
+    }
+  }
+  function guardDrawing() {
+    const v = app.pdfViewer;
+    const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(v), "annotationEditorMode");
+    if (d && d.set && d.get) {
+      Object.defineProperty(v, "annotationEditorMode", { configurable: true,
+        get() { return d.get.call(this); },
+        set(x) { if (!x || x.mode !== d.get.call(this)) finishDrawing(); d.set.call(this, x); } });
+    }
+    // every Save (Save PDF, Save Job, the estimate's and the field's copies)
+    // goes through saveDocument
+    app.eventBus.on("documentloaded", () => {
+      const proto = app.pdfDocument && Object.getPrototypeOf(app.pdfDocument);
+      if (!proto || proto.__qsFinish || typeof proto.saveDocument !== "function") return;
+      const save = proto.saveDocument;
+      proto.saveDocument = function (...a) { finishDrawing(); return save.apply(this, a); };
+      proto.__qsFinish = true;
+    });
+  }
+  QSEdit.finishDrawing = () => finishDrawing();
+
   function start() {
     app = window.PDFViewerApplication;
     makeBar();
     thumbDrag();
+    guardDrawing();
     app.eventBus.on("pagerendered", (e) => {
       draw(e.pageNumber - 1);
       if (tool === "text") words(e.pageNumber - 1).catch(() => null);

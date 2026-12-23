@@ -450,7 +450,10 @@ def test_the_app_policy_is_the_one_quantisheet_com_serves():
         "https://imagery.nationalmap.gov https://nominatim.openstreetmap.org "
         # error reports and usage statistics (Dec 17, web-telemetry.js):
         # Sentry and PostHog, only after the person chooses
-        "https://o4512614465404928.ingest.us.sentry.io https://us.i.posthog.com; "
+        "https://o4512614465404928.ingest.us.sentry.io https://us.i.posthog.com "
+        # AI on phones (Dec 22, web-ai.js): the person's own Cloud AI key,
+        # sent from the device straight to the Cloud AI
+        "https://" + extnames.CLOUD_AI_HOST + "; "
         "worker-src 'self' blob:; frame-src 'self' blob:; "
         "media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; "
         "form-action 'self'; frame-ancestors 'self'")

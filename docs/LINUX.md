@@ -86,9 +86,15 @@ open Practice drawings, take off a length, save, and open the PDF again.
   <https://snapcraft.io/account>, then on Linux or WSL:
 
       sudo snap install snapcraft --classic
-      snapcraft login
-      snapcraft register quantisheet
-      snapcraft upload --release=stable quantisheet_<version>_amd64.snap
+      snapcraft export-login ~/.snapcraft-login   # WSL has no keyring
+      export SNAPCRAFT_STORE_CREDENTIALS=$(cat ~/.snapcraft-login)
+      snapcraft register quantisheet               # done Dec 10
+      snapcraft upload --release=beta quantisheet_<version>_amd64.snap
+
+  Beta first; stable after a run on a real Ubuntu desktop (WSL doesn't
+  enforce confinement). The contact address and website go on the snap's
+  listing page at snapcraft.io, not in `snap.yaml`: the store's review
+  rejects `contact:` and `website:` in a packed snap.
 
   The store reviews the first upload automatically. The snap asks for
   the keyring (`password-manager-service`); that connection is not

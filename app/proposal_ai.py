@@ -316,6 +316,11 @@ def accept(p, offers, by=""):
             q.setdefault("clarifications", []).append(o["text"])
             S.setdefault("clarifications", []).append(o["src"])
             q.setdefault("ai_texts", []).append(o["text"])
+    if any(o["kind"] in ("line", "total") for o in offers):
+        q["kind"] = "quote"
+        q["lump_sum"] = not q["lines"] and q.get("total") is not None
+        if q.get("total_ai"):
+            q["total_doubt"], q["total_split"] = "", 0.0
     # an unread line now read is no longer unread
     got = []
     for o in offers:

@@ -165,6 +165,11 @@ def log_rows(doc, now=None):
         kept = r.get("flagged_refs") or []
         mine = {_key(x) for x in kept}
         n_open = len(mine & still)
+        if i + 1 == len(revs) and still and not n_open:
+            # the latest revision: measurements made on a phone, tablet or
+            # the web get a new reference each time the job is opened, so
+            # count what is still marked revised (Dec 22)
+            n_open = min(r.get("flagged", 0), len(still))
         if r.get("flagged", 0) > len(kept):
             # only the first 2000 refs are stored: don't report fewer open
             # than are still flagged (3b M9)

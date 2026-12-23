@@ -184,8 +184,9 @@ def packets(doc):
 # ---- 2. the packet file --------------------------------------------------------
 
 def make(doc, out, assignee="", gc="", gc_email="", project="", ids=None,
-         token=None):
-    """Write one sub's packet (.html) to `out`. Returns {"out", "items",
+         token=None, lang="en"):
+    """Write one sub's packet (.html) to `out`, in English, Spanish (lang
+    "es", Dec 21) or French ("fr", Dec 22). Returns {"out", "items",
     "token", "bytes"}."""
     items = items_for(doc, assignee, ids)
     if not items:
@@ -194,7 +195,7 @@ def make(doc, out, assignee="", gc="", gc_email="", project="", ids=None,
     token = token or secrets.token_urlsafe(12)
     body = render_html(_packet_items(doc, items), token=token,
                        sub=assignee, gc=gc, gc_email=gc_email,
-                       project=project)
+                       project=project, lang=lang)
     raw = body.encode("utf-8")
     if len(raw) > MAX_PACKET:
         raise PacketError("That packet would be over 24 MB (too many "
@@ -203,10 +204,128 @@ def make(doc, out, assignee="", gc="", gc_email="", project="", ids=None,
     with open(out, "wb") as f:
         f.write(raw)
     _record(doc, {"token": token, "sub": assignee, "via": "file",
+                  "lang": lang if lang in WORDS else "en",
                   "items": [p["id"] for p in items], "sent": _now(),
                   "opened": "", "viewed": {}, "replied": ""})
     return {"out": out, "items": len(items), "token": token,
             "bytes": len(raw)}
+
+# The packet's own words (Dec 21: Spanish for Spanish-speaking crews; Dec
+# 22: French, for Canada). The
+# sub reads the packet, so it is in the language picked when it is made,
+# whatever language QuantiSheet's screens are in.
+WORDS = {
+    "en": {
+        "html": "en", "title": "Punch list", "for": "Punch list for {sub}",
+        "you": "you", "items1": "{n} item from {gc}",
+        "itemsN": "{n} items from {gc}", "the_gc": "the general contractor",
+        "how": "Tick each item when it's fixed, add a note or a photo, then "
+               "tap <b>Send Back</b> at the bottom. Your answers stay on this "
+               "device until you send them; no account is needed.",
+        "nojs": "To answer, open this file in a web browser (Chrome, Edge, "
+                "Safari on a computer), or use the Email about this item "
+                "links.",
+        "due": "due {d}", "where": "Where it is on the plan",
+        "done": "Done - ready for the GC to check",
+        "note": "Note for the GC (what you did, or why it isn't done yet)",
+        "addph": "Add a photo of the fix", "email": "Email about this item",
+        "send": "Send Back", "about": "About {id}: {d}",
+        "ask": "Done? Yes / Not yet\nNote:\n",
+        "status": {},
+        "priority": {"low": "Low", "high": "High", "safety": "Safety"},
+        "keep": "This browser can't keep your answers if you close the page "
+                "- send them back before you close it.",
+        "six": "Six photos per item at most.",
+        "badpic": "That picture couldn't be read.",
+        "reply": "Punch list reply", "from": "Punch list reply from {sub} "
+                                             "for {project}",
+        "us": "us", "sent": "Sent. Thank you.",
+        "saved": "Saved {name}. Attach it to an email{to} - that is your "
+                 "reply.", "to": " to {email}",
+        "mailsub": "Punch list reply - {project}",
+        "mailbody": "Our punch list reply is attached ({name}).",
+    },
+    "es": {
+        "html": "es", "title": "Lista de pendientes",
+        "for": "Lista de pendientes para {sub}", "you": "usted",
+        "items1": "{n} pendiente de {gc}", "itemsN": "{n} pendientes de {gc}",
+        "the_gc": "el contratista general",
+        "how": "Marque cada pendiente cuando esté arreglado, agregue una nota "
+               "o una foto y luego toque <b>Enviar respuesta</b> abajo. Sus "
+               "respuestas se quedan en este dispositivo hasta que las "
+               "envíe; no necesita cuenta.",
+        "nojs": "Para responder, abra este archivo en un navegador web "
+                "(Chrome, Edge, Safari en una computadora), o use los "
+                "enlaces Escribir sobre este pendiente.",
+        "due": "vence {d}", "where": "Dónde está en el plano",
+        "done": "Listo: el contratista general puede revisarlo",
+        "note": "Nota para el contratista general (qué hizo, o por qué "
+                "todavía no está listo)",
+        "addph": "Agregar una foto del arreglo",
+        "email": "Escribir sobre este pendiente",
+        "send": "Enviar respuesta", "about": "Sobre {id}: {d}",
+        "ask": "¿Listo? Sí / Todavía no\nNota:\n",
+        "status": {"open": "abierto", "ready": "listo para revisar",
+                   "ready for review": "listo para revisar",
+                   "closed": "cerrado", "void": "anulado"},
+        "priority": {"low": "Baja", "high": "Alta", "safety": "Seguridad"},
+        "keep": "Este navegador no puede guardar sus respuestas si cierra la "
+                "página: envíelas antes de cerrarla.",
+        "six": "Seis fotos por pendiente como máximo.",
+        "badpic": "No se pudo leer esa imagen.",
+        "reply": "Respuesta a la lista de pendientes",
+        "from": "Respuesta a la lista de pendientes de {sub} para {project}",
+        "us": "nosotros", "sent": "Enviado. Gracias.",
+        "saved": "Se guardó {name}. Adjúntelo a un correo{to}: esa es su "
+                 "respuesta.", "to": " para {email}",
+        "mailsub": "Respuesta a la lista de pendientes - {project}",
+        "mailbody": "Adjuntamos nuestra respuesta a la lista de pendientes "
+                    "({name}).",
+    },
+    "fr": {
+        "html": "fr", "title": "Liste de déficiences",
+        "for": "Liste de déficiences pour {sub}", "you": "vous",
+        "items1": "{n} déficience de {gc}", "itemsN": "{n} déficiences de {gc}",
+        "the_gc": "l'entrepreneur général",
+        "how": "Cochez chaque déficience une fois corrigée, ajoutez une note "
+               "ou une photo, puis touchez <b>Renvoyer</b> en bas. Vos "
+               "réponses restent sur cet appareil jusqu'à leur envoi; aucun "
+               "compte n'est nécessaire.",
+        "nojs": "Pour répondre, ouvrez ce fichier dans un navigateur Web "
+                "(Chrome, Edge, Safari sur un ordinateur), ou utilisez les "
+                "liens Écrire au sujet de cette déficience.",
+        "due": "échéance {d}", "where": "Où elle se trouve sur le plan",
+        "done": "Terminé : prêt pour la vérification de l'entrepreneur "
+                "général",
+        "note": "Note pour l'entrepreneur général (ce que vous avez fait, ou "
+                "pourquoi ce n'est pas encore terminé)",
+        "addph": "Ajouter une photo de la correction",
+        "email": "Écrire au sujet de cette déficience",
+        "send": "Renvoyer", "about": "Au sujet de {id} : {d}",
+        "ask": "Terminé? Oui / Pas encore\nNote :\n",
+        "status": {"open": "ouverte", "ready": "prête pour vérification",
+                   "ready for review": "prête pour vérification",
+                   "closed": "fermée", "void": "annulée"},
+        "priority": {"low": "Basse", "high": "Élevée", "safety": "Sécurité"},
+        "keep": "Ce navigateur ne peut pas garder vos réponses si vous fermez "
+                "la page : renvoyez-les avant de la fermer.",
+        "six": "Six photos par déficience au maximum.",
+        "badpic": "Cette image n'a pas pu être lue.",
+        "reply": "Réponse à la liste de déficiences",
+        "from": "Réponse à la liste de déficiences de {sub} pour {project}",
+        "us": "nous", "sent": "Envoyé. Merci.",
+        "saved": "{name} enregistré. Joignez-le à un courriel{to} : c'est "
+                 "votre réponse.", "to": " à {email}",
+        "mailsub": "Réponse à la liste de déficiences - {project}",
+        "mailbody": "Notre réponse à la liste de déficiences est jointe "
+                    "({name}).",
+    },
+}
+PACKET_LANGS = (("en", "English"), ("es", "Español"), ("fr", "Français"))
+
+
+def words(lang):
+    return WORDS.get(lang if lang in WORDS else "en")
 
 
 def _data_url(mime, data):
@@ -241,6 +360,8 @@ _JS = r"""
 "use strict";
 document.body.classList.add("hasjs");
 var P = JSON.parse(document.getElementById("qsPacket").textContent);
+var T = P.t || {};
+function fmt(t, o){ return String(t || "").replace(/\{(\w+)\}/g, function(_m, k){ return o[k] == null ? "" : o[k]; }); }
 var KEY = "qsPunch:" + P.token;
 var S = {};
 try { S = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { S = {}; }
@@ -248,7 +369,7 @@ S.items = S.items || {}; S.viewed = S.viewed || {};
 var now = function(){ var d = new Date(); return new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,16); };
 if (!S.opened) S.opened = now();
 S.last = now();
-function keep(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { msg("This browser can't keep your answers if you close the page - send them back before you close it."); } }
+function keep(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { msg(T.keep); } }
 function msg(t){ var m = document.getElementById("msg"); if (m) m.textContent = t; }
 keep();
 // an item counts as looked at once half of it has been on screen
@@ -264,7 +385,7 @@ function shrink(file){ return new Promise(function(ok, bad){
   img.onload = function(){ var k = Math.min(1, 1280/Math.max(img.width, img.height));
     var c = document.createElement("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.8)); };
-  img.onerror = function(){ URL.revokeObjectURL(url); bad(new Error("That picture couldn't be read.")); };
+  img.onerror = function(){ URL.revokeObjectURL(url); bad(new Error(T.badpic)); };
   img.src = url; }); }
 function draw(id){
   var box = document.querySelector('.item[data-id="'+id+'"]'), s = st(id);
@@ -284,7 +405,7 @@ document.querySelectorAll(".item").forEach(function(box){
   box.querySelector(".addph").onclick = function(){ inp.click(); };
   inp.onchange = async function(){
     for (var i = 0; i < inp.files.length; i++) {
-      if (st(id).photos.length >= 6) { msg("Six photos per item at most."); break; }
+      if (st(id).photos.length >= 6) { msg(T.six); break; }
       try { st(id).photos.push(await shrink(inp.files[i])); } catch (e) { msg(e.message); }
     }
     st(id).at = now(); inp.value = ""; keep(); draw(id);
@@ -298,75 +419,85 @@ document.getElementById("send").onclick = async function(){
   var blob = new Blob([JSON.stringify(reply)], {type: "application/octet-stream"});
   var file = null; try { file = new File([blob], name, {type: "application/octet-stream"}); } catch (e) { file = null; }
   if (file && navigator.canShare && navigator.canShare({files: [file]})) {
-    try { await navigator.share({files: [file], title: "Punch list reply", text: "Punch list reply from " + (P.sub || "us") + " for " + P.project}); msg("Sent. Thank you."); return; }
+    try { await navigator.share({files: [file], title: T.reply, text: fmt(T.from, {sub: P.sub || T.us, project: P.project})}); msg(T.sent); return; }
     catch (e) { if (e && e.name === "AbortError") return; }
   }
   var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
-  msg("Saved " + name + ". Attach it to an email" + (P.gc_email ? " to " + P.gc_email : "") + " - that is your reply.");
+  msg(fmt(T.saved, {name: name, to: P.gc_email ? fmt(T.to, {email: P.gc_email}) : ""}));
   if (P.gc_email) setTimeout(function(){ location.href = "mailto:" + encodeURIComponent(P.gc_email) +
-    "?subject=" + encodeURIComponent("Punch list reply - " + P.project) +
-    "&body=" + encodeURIComponent("Our punch list reply is attached (" + name + ")."); }, 600);
+    "?subject=" + encodeURIComponent(fmt(T.mailsub, {project: P.project})) +
+    "&body=" + encodeURIComponent(fmt(T.mailbody, {name: name})); }, 600);
 };
 })();
 """
 
 
-def render_html(items, token, sub="", gc="", gc_email="", project=""):
+def render_html(items, token, sub="", gc="", gc_email="", project="",
+                lang="en"):
     """The packet page: plain HTML that shows everything with no script
     (an iPhone's preview), and a script that adds Done, notes, photos
-    and Send Back where scripts run."""
+    and Send Back where scripts run. lang: en, es or fr."""
     e = html.escape
+    w = words(lang)
+    js_words = {k: v for k, v in w.items() if isinstance(v, str)}
     meta = {"token": token, "sub": sub, "gc": gc, "gc_email": gc_email,
-            "project": project, "items": [p["id"] for p in items]}
+            "project": project, "items": [p["id"] for p in items],
+            "lang": w["html"], "t": js_words}
     parts = []
     for p in items:
+        pr = (p["priority"] or "")
         facts = [x for x in (p["sheet"], p["location"], p["trade"],
-                             ("due " + p["due"]) if p["due"] else "",
-                             (p["priority"] or "").title()
-                             if p["priority"] not in ("", "normal") else "")
+                             w["due"].format(d=p["due"]) if p["due"] else "",
+                             w["priority"].get(pr, pr.title())
+                             if pr not in ("", "normal") else "")
                  if x]
         mail = ""
         if gc_email:
             mail = ("mailto:" + e(gc_email) + "?subject=" +
                     e(_q(f"{p['id']} {p['description'][:60]} - {project}")) +
-                    "&body=" + e(_q(f"About {p['id']}: {p['description']}"
-                                    "\n\nDone? Yes / Not yet\nNote:\n")))
+                    "&body=" + e(_q(w["about"].format(id=p["id"],
+                                                      d=p["description"])
+                                    + "\n\n" + w["ask"])))
         voice = "".join(
             f'<audio controls preload="none" src="{_data_url(v["mime"], v["data"])}"></audio>'
             + (f'<p class="vt">{e(v["text"])}</p>' if v.get("text") else "")
             for v in p["voice"])
+        status = w["status"].get(str(p["status"]).lower(), p["status"])
         parts.append(f"""
 <div class="card item" data-id="{e(p['id'])}">
- <h2>{e(p['id'])} · {e(p['description'])}<span class="tag">{e(p['status'])}</span></h2>
+ <h2>{e(p['id'])} · {e(p['description'])}<span class="tag">{e(status)}</span></h2>
  <div class="facts">{''.join(f'<span>{e(x)}</span>' for x in facts)}</div>
- {f'<img class="plan" alt="Where it is on the plan" src="{_data_url("image/png", p["plan"])}">' if p.get('plan') else ''}
+ {f'<img class="plan" alt="{e(w["where"])}" src="{_data_url("image/png", p["plan"])}">' if p.get('plan') else ''}
  {('<div class="photos">' + ''.join(f'<img alt="" src="{_data_url(ph["mime"], ph["data"])}">' for ph in p['photos']) + '</div>') if p['photos'] else ''}
  {voice}
  <div class="js">
-  <label class="done"><input type="checkbox" class="donebox"> Done - ready for the GC to check</label>
-  <textarea placeholder="Note for the GC (what you did, or why it isn't done yet)"></textarea>
-  <button type="button" class="btn addph">Add a photo of the fix</button><input type="file" accept="image/*" capture="environment" multiple hidden>
+  <label class="done"><input type="checkbox" class="donebox"> {e(w["done"])}</label>
+  <textarea placeholder="{e(w["note"])}"></textarea>
+  <button type="button" class="btn addph">{e(w["addph"])}</button><input type="file" accept="image/*" capture="environment" multiple hidden>
   <div class="mine"></div>
  </div>
- {f'<a class="btn nojs" href="{mail}">Email about this item</a>' if mail else ''}
+ {f'<a class="btn nojs" href="{mail}">{e(w["email"])}</a>' if mail else ''}
 </div>""")
+    n = len(items)
+    count = (w["items1"] if n == 1 else w["itemsN"]).format(
+        n=n, gc=e(gc or w["the_gc"]))
     return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="{w['html']}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Punch list - {e(sub)} - {e(project)}</title>
+<title>{e(w['title'])} - {e(sub)} - {e(project)}</title>
 <style>{_CSS}</style></head>
 <body><main>
 <div class="card"><div class="muted">{e(project)}</div>
-<h1>Punch list for {e(sub or 'you')}</h1>
-<div class="muted">{len(items)} item{'s' if len(items) != 1 else ''} from {e(gc or 'the general contractor')}{(' · ' + e(gc_email)) if gc_email else ''}</div>
-<p class="js">Tick each item when it's fixed, add a note or a photo, then tap <b>Send Back</b> at the bottom. Your answers stay on this device until you send them; no account is needed.</p>
-<p class="nojs muted">To answer, open this file in a web browser (Chrome, Edge, Safari on a computer), or use the Email about this item links.</p>
+<h1>{e(w['for'].format(sub=sub or w['you']))}</h1>
+<div class="muted">{count}{(' · ' + e(gc_email)) if gc_email else ''}</div>
+<p class="js">{w['how']}</p>
+<p class="nojs muted">{e(w['nojs'])}</p>
 </div>
 {''.join(parts)}
 <div class="card muted" id="msg" role="status"></div>
 </main>
-<div class="bar js"><button type="button" class="send" id="send">Send Back</button></div>
+<div class="bar js"><button type="button" class="send" id="send">{e(w['send'])}</button></div>
 <script type="application/json" id="qsPacket">{_json_script(meta)}</script>
 <script>{_JS}</script>
 </body></html>"""
@@ -506,7 +637,7 @@ def seen_text(doc, pid):
 # ---- 1. a link on your own relay -------------------------------------------------
 
 def post_to_hub(doc, client, assignee="", gc="", gc_email="", project="",
-                ids=None):
+                ids=None, lang="en"):
     """Put one sub's items on the relay's hub as a no-login link. Returns
     {"token", "link", "items"} (link is the page's path; the caller adds
     the relay's web address)."""
@@ -526,12 +657,15 @@ def post_to_hub(doc, client, assignee="", gc="", gc_email="", project="",
                                for v in p["voice"]]})
     got = client.call("pk.post", sub=assignee, gc=gc, gc_email=gc_email,
                       project=project, items=rows)
+    link = got.get("link", "")
+    if lang in ("es", "fr") and link:    # the page's words in Spanish/French
+        link += ("&" if "?" in link else "?") + "lang=" + lang
     _record(doc, {"token": got["token"], "sub": assignee, "via": "relay",
+                  "lang": lang if lang in WORDS else "en",
                   "items": [p["id"] for p in items], "sent": _now(),
-                  "link": got.get("link", ""), "opened": "", "viewed": {},
+                  "link": link, "opened": "", "viewed": {},
                   "replied": ""})
-    return {"token": got["token"], "link": got.get("link", ""),
-            "items": len(items)}
+    return {"token": got["token"], "link": link, "items": len(items)}
 
 
 def check_hub(doc, client):

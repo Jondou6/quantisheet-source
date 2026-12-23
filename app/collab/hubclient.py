@@ -43,6 +43,39 @@ def default_token():
         "hub_token", settings.get("collab_token", "")) or ""
 
 
+# Cloud projects nobody has to host (Dec 21): QuantiSheet's own relay keeps
+# each company apart at wss://<CLOUD_HOST>/c/<company id>/ with its own
+# company key (server: app/collab/tenants.py)
+CLOUD_HOST = "cloud.quantisheet.com"
+
+
+def cloud_host():
+    from .. import policy
+    return str(policy.get("CloudHost") or settings.get("cloud_host") or
+               CLOUD_HOST).strip().rstrip("/").split("://", 1)[-1]
+
+
+def cloud_address(text):
+    """The relay address for what a person pasted: the full address
+    QuantiSheet sent, or just the 8-letter company id. "" when it is
+    neither."""
+    import re
+    t = str(text or "").strip()
+    if re.fullmatch(r"[a-z0-9]{8}", t.lower()):
+        return f"wss://{cloud_host()}/c/{t.lower()}/"
+    m = re.fullmatch(r"(?:wss|https)://([^/\s]+)/c/([a-z0-9]{8})/?", t,
+                     re.IGNORECASE)
+    if m:
+        return f"wss://{m.group(1).lower()}/c/{m.group(2).lower()}/"
+    return ""
+
+
+def is_cloud(url):
+    """True for a company's address on a hosted relay."""
+    import re
+    return bool(re.search(r"/c/[a-z0-9]{8}/?$", str(url or "")))
+
+
 def web_base(url=None):
     """http(s) address of the relay's web pages for a ws(s) relay address.
     Our own relay serves pages one port up (8765 -> 8766)."""

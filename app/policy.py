@@ -36,6 +36,8 @@ SETTINGS = {
                               "(the PC is company-managed)"),
     "PriceDatabasePath": (str, "Shared price database (a UNC path such as "
                                "\\\\server\\share\\prices.db)"),
+    "CloudHost": (str, "QuantiSheet Cloud host for cloud projects (Dec 21), "
+                  "e.g. cloud.quantisheet.com"),
     "RelayURL": (str, "Collaboration relay address, e.g. "
                       "ws://quantisheet-relay:8765"),
     "RelayToken": (str, "The relay's access token (on the relay server: "

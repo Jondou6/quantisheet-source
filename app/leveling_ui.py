@@ -53,6 +53,12 @@ class LevelingDialog(QDialog):
                      "from the text")
         b.clicked.connect(lambda: self.use_proposals())
         row.addWidget(b)
+        b = QPushButton("Whole Bid Folder…")
+        b.setToolTip("A folder with a subfolder per trade: every trade's "
+                     "quotes are leveled and each trade gets its own Excel "
+                     "file. Drawings and spec sheets are left out.")
+        b.clicked.connect(lambda: self.level_folder())
+        row.addWidget(b)
         lay.addLayout(row)
         row = QHBoxLayout()
         self.carry = self._spin(row, "Carry at ≥ median x", 1.5, 1.0, 5.0)
@@ -76,11 +82,11 @@ class LevelingDialog(QDialog):
         lay.addWidget(self.risk)
         tabs = QTabWidget()
         lay.addWidget(tabs, 1)
-        self.summary = QTableWidget(0, 10)
+        self.summary = QTableWidget(0, 11)
         self.summary.setHorizontalHeaderLabels(
             ["Bidder", "Base bid", "Omissions", "Added (median / plugs)",
              "Adjustments", "Leveled", "Carries", "Buy-ins", "Outliers",
-             "Pattern"])
+             "Pattern", "Check in the quote"])
         self.summary.setContextMenuPolicy(Qt.CustomContextMenu)
         self.summary.customContextMenuRequested.connect(self._summary_menu)
         self.summary.horizontalHeader().setSectionResizeMode(
@@ -220,15 +226,22 @@ class LevelingDialog(QDialog):
                 notes.append(f"{os.path.basename(p)}: couldn't read it "
                              f"({e}).")
                 continue
-            if not pr.get("lines"):
-                notes.append(f"{os.path.basename(p)}: no priced lines found"
-                             " - Read a Proposal with AI can try it.")
-                self.unread_props = [
-                    x for x in getattr(self, "unread_props", [])
-                    if x.get("path") != pr.get("path")] + [pr]
+            ok, why = proposal_level.readable(pr)
+            if not ok:
+                notes.append(f"{os.path.basename(p)}: {why}.")
+                if pr.get("kind", "quote") == "quote":
+                    self.unread_props = [
+                        x for x in getattr(self, "unread_props", [])
+                        if x.get("path") != pr.get("path")] + [pr]
                 continue
             props.append(pr)
+        # Dec 21: two files read as one company would level as one bidder
+        notes += proposal_level.distinct_bidders(props)
+        for pr in props:
             c = proposal_level.check(pr)
+            if pr.get("lump_sum"):
+                c = (f"no line items - leveled as one lump sum at "
+                     f"${_c2(pr['total']):,.2f}. " + c).strip()
             if c:
                 notes.append(f"{pr['bidder']}: {c}")
         self.proposals = props
@@ -237,7 +250,7 @@ class LevelingDialog(QDialog):
                 self, "Bid Leveling", "Need 2 or more readable proposals."
                 + ("\n\n" + "\n".join(notes) if notes else ""))
             return None
-        self.bids = proposal_level.to_bids(props)
+        self.bids = proposal_level.to_bids(props, notes)
         self.project.addItem(f"Proposals: {len(props)} PDF(s)", "files")
         self.project.setCurrentIndex(self.project.count() - 1)
         res = self.run()
@@ -245,6 +258,46 @@ class LevelingDialog(QDialog):
             QMessageBox.information(self, "Bid Leveling - check these",
                                     "\n".join(notes))
         return res
+
+    def level_folder(self, root=None, out_dir=None, show=True):
+        """Level every trade in a bid folder, one Excel file per trade
+        (Dec 21, app/level_folder.py). Returns its report or None."""
+        from PySide6.QtWidgets import QApplication, QProgressDialog
+        from . import level_folder as LF
+        if root is None:
+            root = QFileDialog.getExistingDirectory(
+                self, "Bid Folder (a subfolder per trade)")
+        if not root:
+            return None
+        prog = QProgressDialog("Leveling…", "", 0, 0, self)
+        prog.setWindowTitle("Whole Bid Folder")
+        prog.setCancelButton(None)
+        prog.setMinimumDuration(400)
+
+        def step(name, i, n):
+            prog.setMaximum(n)
+            prog.setValue(i)
+            prog.setLabelText(f"{name} ({i + 1} of {n})")
+            QApplication.processEvents()
+        try:
+            rep = LF.level(root, out_dir, progress=step)
+        except (OSError, ValueError) as e:
+            prog.close()
+            QMessageBox.warning(self, "Whole Bid Folder", str(e))
+            return None
+        prog.close()
+        if show:
+            box = QMessageBox(self)
+            box.setWindowTitle("Whole Bid Folder")
+            box.setText(LF.summary_text(rep))
+            opn = box.addButton("Open Folder", QMessageBox.ActionRole)
+            box.addButton(QMessageBox.Close)
+            box.exec()
+            if box.clickedButton() is opn:
+                from PySide6.QtCore import QUrl
+                from PySide6.QtGui import QDesktopServices
+                QDesktopServices.openUrl(QUrl.fromLocalFile(rep["out"]))
+        return rep
 
     def ai_candidates(self):
         """Parsed proposals Read with AI could help: lines unread, lines
@@ -358,9 +411,12 @@ class LevelingDialog(QDialog):
                                    f"{'+' if adj > 0 else ''}${adj:,.0f}"
                                    if adj else "",
                                    f"${x['leveled']:,.0f}", x["carries"],
-                                   x["buyins"], x["outliers"], x["flag"])):
+                                   x["buyins"], x["outliers"], x["flag"],
+                                   x.get("check", ""))):
                 it = _it(v, c in range(1, 9))
-                if x.get("plug_notes"):
+                if c == 10 and v:
+                    it.setToolTip(v)
+                elif x.get("plug_notes"):
                     it.setToolTip("\n".join(x["plug_notes"]))
                 t.setItem(r, c, it)
         b = res["bidders"]

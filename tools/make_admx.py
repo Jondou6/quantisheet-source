@@ -22,7 +22,7 @@ GROUPS = [("Licensing", "Licensing and sign-in",
            ["LicenseKey", "AcceptAgreement", "SkipEmailSignIn",
             "DontAddPrinter"]),
           ("Shared", "Shared data and servers",
-           ["PriceDatabasePath", "RelayURL", "RelayToken", "AIHost",
+           ["PriceDatabasePath", "RelayURL", "RelayToken", "CloudHost", "AIHost",
             "LogDirectory"]),
           ("Internet", "Internet and AI features",
            ["OfflineMode", "DisableAerial", "DisableWeather",
@@ -91,6 +91,11 @@ EXPLAIN = {
     "UNC path such as \\\\server\\share\\QuantiSheet\\prices.db. Users can't "
     "move or disconnect it while this is set. Every user needs read and "
     "write access to the folder.",
+    "CloudHost": "The QuantiSheet Cloud host a company id on its own expands "
+    "to in Project Center > Share (default cloud.quantisheet.com). A company "
+    "on QuantiSheet Cloud can instead set RelayURL to its full company "
+    "address (wss://cloud.quantisheet.com/c/<id>/) and RelayToken to its "
+    "company key.",
     "RelayURL": "Address of the company's QuantiSheet collaboration relay, "
     "for example ws://quantisheet-relay:8765. Install the relay with "
     "QuantiSheet Server Setup (task: collaboration relay).",

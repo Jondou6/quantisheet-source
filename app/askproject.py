@@ -1050,10 +1050,19 @@ def answer(question, chunks, ask=None, use_ai=True, k=6, facts=None):
         def ask(pr):
             return review.stream(pr, num_ctx=4096, num_predict=220)
     try:
-        text = re.sub(r"\s+", " ", ask(prompt(question, hits)) or "").strip()
+        text = ask(prompt(question, hits)) or ""
     except Exception as e:                                # noqa: BLE001
         out["error"] = str(e)
         return out
+    return finish(out, text, hits, fact)
+
+
+def finish(out, text, hits, fact=None):
+    """The AI's text checked before it is shown (also for the web build's
+    AI summary, Dec 22, whose text comes back from the phone): citations
+    to sources that weren't given dropped, and any number that isn't in
+    the sources drops the whole text."""
+    text = re.sub(r"\s+", " ", text or "").strip()
     # a citation to a source that wasn't given is dropped, not trusted
     text = re.sub(r"\[(\d+)\]", lambda m: m.group(0)
                   if 1 <= int(m.group(1)) <= len(hits) else "", text)

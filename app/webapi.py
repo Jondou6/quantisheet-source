@@ -126,9 +126,18 @@ def take_web(doc):
     marks, skipped = webmarks.build(doc, data)
     added = 0
     for pno, kind, payload in marks:
-        if annotate.apply_op(doc, annotate.new_op(kind, pno, **payload),
-                             fresh=True) and kind != "set_scale":
+        revised = payload.pop("_revised", False)
+        op = annotate.new_op(kind, pno, **payload)
+        if annotate.apply_op(doc, op, fresh=True) and kind != "set_scale":
             added += 1
+            if revised:          # Slip Sheet's flag, kept on the web (Dec 22)
+                for a in annotate.iter_annots(doc[pno]) or []:
+                    if annotate.tag_of(a) == op.get("id"):
+                        annotate.apply_op(doc, annotate.new_op(
+                            "set_annot", pno, target=op["id"],
+                            status=annotate.REVISED), fresh=True)
+                        break
+    webmarks.page_mults(doc, data)
     more, left = webmarks.cutouts(doc, data)
     for pno, kind, payload in more:
         if annotate.apply_op(doc, annotate.new_op(kind, pno, **payload),
@@ -161,8 +170,17 @@ def estimate(path):
                    "quantity": g.get("adjusted", g.get("quantity", 0)),
                    "unit_cost": g.get("unit_cost") or 0,
                    "code": g.get("code", "")} for g in E.lines(doc)]
+        # Buy Quantities (Dec 22): what to order beside each item
+        from . import buyqty
+        buy = {}
+        try:
+            got = buyqty.summary(doc, {(g["name"], g["type"], g["unit"]):
+                                       g["quantity"] for g in groups})
+            buy = {k: f"{n:,} {u}" for k, (n, u) in got.items()}
+        except Exception:                                 # noqa: BLE001
+            log.debug("buy quantities left out", exc_info=True)
         return {"items": [{k: it.get(k) for k in keep} for it in est["items"]],
-                "groups": groups,
+                "groups": groups, "buy": buy,
                 "total": est["total"], "by_kind": est.get("by_kind") or {}}
     finally:
         doc.close()
@@ -480,6 +498,70 @@ def prebid_check(path):
         doc.close()
 
 
+def coverage_status(path, second=None, over=None):
+    """Coverage Map and Second Check (Dec 22): every sheet's status (green
+    reviewed, amber in progress, red nothing taken off), how much of its
+    drawing is under takeoff and the taken-off boxes (as fractions of the
+    page, for the page's own thumbnail), who reviewed and who checked."""
+    import fitz
+    from . import annotate, coverage, settings
+    if second is not None:
+        settings.set("second_check_required", bool(second))
+    if over is not None:
+        settings.set("second_check_over", float(over or 0))
+    doc = _open(path)
+    try:
+        rows = coverage.status(doc)
+        boxes = {}
+        for it in annotate.takeoff_items(doc):
+            r = fitz.Rect(it["rect"])
+            pr = doc[it["page"]].rect
+            if pr.width and pr.height:
+                boxes.setdefault(it["page"], []).append(
+                    [round((r.x0 - pr.x0) / pr.width, 4), round((r.y0 - pr.y0) / pr.height, 4),
+                     round(r.width / pr.width, 4), round(r.height / pr.height, 4)])
+        for r in rows:
+            r["coverage"] = round(r["coverage"], 4)
+            r["boxes"] = boxes.get(r["page"], [])[:400]
+        return {"rows": rows, "title_block": coverage.TITLE_BLOCK,
+                "second": coverage.second_check_required(),
+                "second_on": bool(settings.get("second_check_required", False)),
+                "over": float(settings.get("second_check_over", 0) or 0)}
+    finally:
+        doc.close()
+
+
+def coverage_mark(path, out, pages, action, by=""):
+    """Mark sheets reviewed (or not), or give them their second check (or
+    take it off). A second check by the sheet's own reviewer is refused,
+    as on the desktop; the refusals come back."""
+    from . import coverage, prebid
+    doc = _open(path)
+    try:
+        done, refused = 0, []
+        for p in pages or []:
+            p = int(p)
+            if not 0 <= p < doc.page_count:
+                continue
+            try:
+                if action == "reviewed":
+                    prebid.set_reviewed(doc, p, True, by=by or None)
+                elif action == "unreviewed":
+                    prebid.set_reviewed(doc, p, False)
+                elif action == "checked":
+                    coverage.set_checked(doc, p, True, by=by or None)
+                elif action == "unchecked":
+                    coverage.set_checked(doc, p, False)
+                else:
+                    raise ValueError("Unknown action.")
+                done += 1
+            except coverage.CheckError as e:
+                refused.append(str(e))
+        return dict(_save(doc, out), done=done, refused=refused)
+    finally:
+        doc.close()
+
+
 def revisions(path, other, newer_is_open=False):
     """Revision Quantity Tracker: the other set lined up against this job,
     each changed sheet's quantity and bid price change. Sheets are
@@ -568,6 +650,15 @@ def level_quote(path, out, package, quote):
         return got
     finally:
         doc.close()
+
+
+def level_folder(root, out=None, path=None):
+    """Whole Bid Folder (Dec 21): every trade's quotes under `root` (the
+    page wrote the picked folder there, a subfolder per trade) leveled,
+    one Excel file per trade in `out`. The job PDF isn't needed. Returns
+    the report with each trade's "xlsx" path for the page to download."""
+    from . import level_folder as LF
+    return LF.level(root, out or root.rstrip("/") + "-leveled")
 
 
 def level_board(path, package):
@@ -889,16 +980,135 @@ def ask_project(path, question, name=""):
                                      name or "this PDF", folders=False))
 
 
+# ---- AI on phones with the customer's own Cloud AI key (Dec 22) --------------
+# The page sends each prompt from the device to the Cloud AI (web-ai.js); these
+# make the prompts and check what came back (app/fieldai.py).
+
+def ai_models():
+    from . import fieldai
+    return {"models": [{"id": m, "what": w} for m, w in fieldai.MODELS],
+            "host": fieldai.HOST}
+
+
+def ask_ai_prompt(path, question, name=""):
+    """Ask the Project's AI Summary: the prompt for the passages found on
+    the device (ask_project first)."""
+    from . import askproject as ap
+    ask_project(path, question, name)
+    res = ap.answer(str(question or ""), _ASK["chunks"], use_ai=False,
+                    facts=_ASK["facts"])
+    if not res["hits"]:
+        raise ValueError("Nothing in this PDF answers that, so there is "
+                         "nothing for the AI to sum up.")
+    from . import fieldai
+    return fieldai.request(ap.prompt(str(question or ""), res["hits"]),
+                           max_tokens=800)
+
+
+def ask_ai_finish(path, question, text, name=""):
+    from . import askproject as ap
+    ask_project(path, question, name)
+    res = ap.answer(str(question or ""), _ASK["chunks"], use_ai=False,
+                    facts=_ASK["facts"])
+    fact = (ap.from_facts(str(question or ""), _ASK["facts"], _ASK["chunks"])
+            if _ASK["facts"] else None)
+    got = ap.finish(res, text, res["hits"], fact)
+    return {"answer": got.get("answer") or "", "error": got.get("error") or ""}
+
+
+# ---- Project Analysis on the web: the AI summary and Send to Bid Board ----
+# (Dec 22) The window is the desktop's own (DIALOGS "projanalysis"); these
+# two are the page's buttons beside it: the summary goes through the
+# person's own Cloud AI key (web-ai.js), the Bid Board is the page's own.
+
+def _pa_dialog():
+    from .bidterms_ui import ProjectAnalysisDialog
+    dlg = _DLG.get("dlg")
+    if not isinstance(dlg, ProjectAnalysisDialog):
+        raise ValueError("Open Project Analysis first.")
+    return dlg
+
+
+def pa_ai_prompt():
+    from . import fieldai, projanalysis as pa
+    dlg = _pa_dialog()
+    # thinking counts toward the limit: 400 now and then cut a small
+    # model's summary off (Dec 22 live test)
+    return fieldai.request(pa.ai_prompt(pa.ai_source(dlg.doc, dlg.rows)),
+                           max_tokens=1200)
+
+
+def pa_ai_finish(text):
+    """The summary added as a row (no number the specs don't have), kept
+    in the job, and the window drawn again."""
+    import re
+    from . import fieldai, projanalysis as pa
+    dlg = _pa_dialog()
+    text = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not text:
+        raise ValueError("The AI gave no summary.")
+    fieldai._guard(pa.ai_source(dlg.doc, dlg.rows), {"summary": text})
+    dlg.rows = pa.with_ai_summary(dlg.rows, text, "Cloud AI",
+                                  "the Cloud AI")
+    pa.save(dlg.doc, dlg.rows)
+    dlg.intro.setText("Summary added (Cloud AI) - check it against the "
+                      "specs.")
+    dlg.fill()
+    return _dlg_state()
+
+
+def pa_board():
+    """A new Bid Board entry filled from the answers, for the person to
+    check and save on the page's Bid Board."""
+    import os
+    from . import projanalysis as pa
+    dlg = _pa_dialog()
+    # (the page's own copy is job.pdf: the page adds the file's real name)
+    source = os.path.basename(getattr(dlg.doc, "name", "") or "")
+    if source == "job.pdf":
+        source = ""
+    opp, found = pa.fill_empty({"status": "Undecided"},
+                               pa.bidboard_fields(dlg.rows, source))
+    return {"item": opp, "found": [k for k in found
+                                   if k not in ("source", "notes")]}
+
+
+def ai_daily_prompt(fields, path=None):
+    from . import fieldai
+    return fieldai.daily_prompt(fields)
+
+
+def ai_daily_check(fields, text, path=None):
+    from . import fieldai
+    return {"fields": fieldai.daily_check(fields, text)}
+
+
+def ai_punch_prompt(fields, path=None):
+    from . import fieldai
+    return fieldai.punch_prompt(fields)
+
+
+def ai_punch_check(fields, text, path=None):
+    from . import fieldai
+    return {"fields": fieldai.punch_check(fields, text)}
+
+
 CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
-         "ask_project": ask_project,
+         "ask_project": ask_project, "ai_models": ai_models,
+         "ask_ai_prompt": ask_ai_prompt, "ask_ai_finish": ask_ai_finish,
+         "ai_daily_prompt": ai_daily_prompt, "ai_daily_check": ai_daily_check,
+         "pa_ai_prompt": pa_ai_prompt, "pa_ai_finish": pa_ai_finish,
+         "pa_board": pa_board,
+         "ai_punch_prompt": ai_punch_prompt, "ai_punch_check": ai_punch_check,
          "set_price": set_price,
          "proposal_get": proposal_get, "proposal_set": proposal_set,
          "line_add": line_add, "line_delete": line_delete,
          "spec_checklist": spec_checklist, "spec_decide": spec_decide,
          "prebid_check": prebid_check, "revisions": revisions,
+         "coverage_status": coverage_status, "coverage_mark": coverage_mark,
          "level_packages": level_packages, "level_new": level_new,
          "level_quote": level_quote, "level_board": level_board,
-         "level_cell": level_cell,
+         "level_cell": level_cell, "level_folder": level_folder,
          "assemblies_xlsx": assemblies_xlsx, "estimate_xlsx": estimate_xlsx,
          "proposal_pdf": proposal_pdf,
          "bidprep_read": bidprep_read, "bidprep_toc": bidprep_toc,
@@ -909,45 +1119,18 @@ CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
 
 
 # ---- calculators (web stage W5): the desktop's own dialog, headless --------
+# The calls themselves live in the shared quanticalc package (webcalc.py,
+# Dec 19) so QuantiCalc on the web runs the same code; Add to Estimate
+# (the job's PDF) stays here.
 
-_CALC = {"dlg": None, "doc": None, "reg": {}}
+def _calc():
+    from . import calc_host  # noqa: F401  (QuantiSheet as the host)
+    from quanticalc.ui import webcalc
+    return webcalc
 
 
 def _calc_state():
-    dlg = _CALC["dlg"]
-    if dlg is None:
-        raise ValueError("Open the calculators first.")
-    from . import webqt
-    tab = dlg._tab()
-    rows, reg = webqt.form(tab)
-    out = getattr(tab, "out", None)
-    keep = []
-    for r in rows:
-        if out is not None and r.get("id") == out._qid:
-            continue
-        # a file picker (Import Roof Report...) isn't on the web yet
-        if r.get("kind") == "button" and r.get("text", "").startswith("Import"):
-            continue
-        keep.append(r)
-    _CALC["reg"] = reg
-    try:
-        text = tab.text()                  # Copy Results' own wording
-    except (ValueError, AttributeError, KeyError, ZeroDivisionError):
-        text = ""
-    if getattr(out, "show_metric", False):
-        from .calcunits import metric_beside
-        text = metric_beside(text)
-    from .calchome import card_for_tab
-    card = card_for_tab(dlg.cards, dlg.tabs.currentIndex())
-    return {"tab": dlg.tabs.currentIndex(), "text": text,
-            "tabs": [dlg.tabs.tabText(i).replace("&&", "&")
-                     for i in range(dlg.tabs.count())],
-            "rows": keep, "result": out.text() if out is not None else "",
-            "can_add": hasattr(tab, "estimate_rows"),
-            # Dec 18: the card home, the card's quick switches, the units
-            "page": getattr(dlg, "page", "calc"), "cards": dlg.cards,
-            "chips": card["tabs"] if card and len(card["tabs"]) > 1 else [],
-            "units": dlg.units}
+    return _calc().state()
 
 
 def calc_open(tab=None, path=None, units=None):
@@ -957,58 +1140,46 @@ def calc_open(tab=None, path=None, units=None):
     remembered Imperial / Metric."""
     from . import webqt
     webqt.install()
-    from . import calculators_ui
-    if _CALC["doc"] is not None:
-        try:
-            _CALC["doc"].close()
-        except Exception:                                 # noqa: BLE001
-            pass
-    doc = _open(path) if path else None
-    _CALC.update(doc=doc, dlg=calculators_ui.CalculatorDialog(
-        None, doc, calculators_ui.HOME if tab in (None, "home") else int(tab),
-        units=units))
-    return _calc_state()
+    return _calc().open(tab, units, _open(path) if path else None)
 
 
 def calc_tab(tab):
-    dlg = _CALC["dlg"]
-    if dlg is not None:
-        dlg.tabs.setCurrentIndex(int(tab))
-        dlg.show_calc()
-    return _calc_state()
+    return _calc().tab(tab)
 
 
 def calc_home():
     """Back to the cards (the desktop's All calculators)."""
-    dlg = _CALC["dlg"]
-    if dlg is None:
-        raise ValueError("Open the calculators first.")
-    dlg.show_home()
-    return _calc_state()
+    return _calc().home()
 
 
 def calc_units(units):
     """Imperial or Metric, for every calculator (Dec 18)."""
-    dlg = _CALC["dlg"]
-    if dlg is None:
-        raise ValueError("Open the calculators first.")
-    dlg.set_units(units)
-    return _calc_state()
+    return _calc().units(units)
 
 
 def calc_set(id, value=None):  # noqa: A002 - the page's word
-    from . import webqt
-    w = _CALC["reg"].get(int(id))
-    if w is None:
-        raise ValueError("That field isn't on the form any more.")
-    webqt.set_value(w, value)
-    return _calc_state()
+    return _calc().set(id, value)
+
+
+# Dec 19: the Calculator card (regular and scientific) - the page draws
+# the keys, the shared engine's Keypad works out every press
+
+def calc_keypad_open():
+    return _calc().keypad_open()
+
+
+def calc_keypad_press(key):
+    return _calc().keypad_press(key)
+
+
+def calc_keypad_set(expr):
+    return _calc().keypad_set(expr)
 
 
 def calc_add(path, out):
     """The tab's quantities onto the job's estimate as lines (the
     desktop's Add to Estimate), written into the job."""
-    dlg = _CALC["dlg"]
+    dlg = _calc().dialog()
     if dlg is None:
         raise ValueError("Open the calculators first.")
     doc = _raw(path)
@@ -1029,7 +1200,10 @@ def calc_add(path, out):
 
 CALLS.update({"calc_open": calc_open, "calc_tab": calc_tab,
               "calc_set": calc_set, "calc_add": calc_add,
-              "calc_home": calc_home, "calc_units": calc_units})
+              "calc_home": calc_home, "calc_units": calc_units,
+              "calc_keypad_open": calc_keypad_open,
+              "calc_keypad_press": calc_keypad_press,
+              "calc_keypad_set": calc_keypad_set})
 
 
 # ---- the desktop's other form dialogs, headless (web stage W5) -------------
@@ -1050,6 +1224,8 @@ class _WebWin:
 
     class _View:
         pass
+
+    web_only = True           # a dialog can leave out what needs the window
 
     def __init__(self, doc, path):
         self._view = self._View()
@@ -1120,6 +1296,14 @@ DIALOGS = {
               lambda doc: ((doc,), None)),
     "quicksf": ("app.estimate_ui", "QuickSFDialog", True,
                 lambda doc: ((doc,), None)),
+    # Dec 22: Export My Estimate with your saved layouts (by CSI division,
+    # cost type, bid item, tag...), saved to PDF, Excel or CSV
+    # Dec 22: a cost book's items by division, ticked and added as estimate
+    # lines (optionally following a takeoff group's quantity)
+    "costpick": ("app.estimate_ui", "CostBookPicker", True,
+                 lambda doc: ((doc,), None)),
+    "export": ("app.estimate_ui", "ExportEstimateDialog", True,
+               lambda doc: ((doc,), None)),
     "submittal": ("app.bidsubmittal_ui", "SubmittalDialog", True,
                   lambda doc: ((doc,), None)),
     "bidtabs": ("app.pricedb_ui", "BidTabDialog", True,
@@ -1147,6 +1331,17 @@ DIALOGS = {
                  lambda doc: ((_WebWin(doc, _DLG.get("path")),), None)),
     "bidterms": ("app.bidterms_ui", "BidTermsDialog", True,
                  lambda doc: ((_WebWin(doc, _DLG.get("path")),), None)),
+    # Dec 22: Project Analysis - bid date, bonds, insurance, LDs, wage,
+    # alternates, unit prices, addenda... each with its spec page
+    "projanalysis": ("app.bidterms_ui", "ProjectAnalysisDialog", True,
+                     lambda doc: ((_WebWin(doc, _DLG.get("path")),), None)),
+    # Dec 22: Review > Revision Log - what each drawing revision did to
+    # the bid (Slip Sheet records them)
+    "revlog": ("app.revisions_ui", "RevisionLogDialog", True,
+               lambda doc: ((_WebWin(doc, _DLG.get("path")),), None)),
+    # Dec 22: Takeoff > Buy Quantities - sheets, boxes, rolls to order
+    "buyqty": ("app.buyqty_ui", "BuyQuantitiesDialog", True,
+               lambda doc: ((doc,), None)),
     "assemblies": ("app.assemblies_webui", "AssembliesWindow", True,
                    lambda doc: ((doc, _take_off), None)),
 }
@@ -1564,6 +1759,19 @@ CALLS.update({n: _protect_call(n) for n in (
     "split_parts", "extract_part", "extract_picked")})
 
 
+# Batch Compliance & Redaction (web-compliance.js; app/webapi_compliance.py,
+# the desktop's app/compliance_batch.py), loaded the first time it is used
+def _compliance_call(name):
+    def run(**kw):
+        from . import webapi_compliance
+        return webapi_compliance.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _compliance_call(n) for n in (
+    "compliance_prepare", "compliance_run")})
+
+
 # Translate Document (web-translate.js; app/webapi_translate.py), loaded
 # the first time it is used
 def _translate_call(name):
@@ -1687,7 +1895,7 @@ CALLS.update({"redact_find": redact_find, "redact_apply": redact_apply,
 
 
 # Field pins (punch items with photos and voice notes on the plan), the
-# sub's punch packet and Site Walk 360 photos (web-field.js;
+# sub's punch packet, Site Walk 360 photos and daily logs (web-field.js;
 # app/webapi_field.py, Dec 12), loaded when first used
 def _field_call(name):
     def run(**kw):
@@ -1700,7 +1908,10 @@ CALLS.update({n: _field_call(n) for n in (
     "punch_pin", "punch_list", "punch_media", "punch_add_media",
     "punch_status", "punch_edit", "punch_remove_media", "punch_packet",
     "punch_reply", "punch_export", "walk_add", "walk_list", "walk_update", "walk_remove",
-    "walk_report")})
+    "walk_report", "daily_list", "daily_save", "daily_status",
+    "daily_remove", "daily_remove_media", "daily_draft", "daily_last_crew",
+    "daily_export", "field_merge",
+    "insp_list", "insp_new", "insp_save", "insp_next", "insp_pdf")})
 def view3d_scene(data, page=0, wall=9.0, walls=True):
     """3D Check View: the page's takeoff as faces to draw (view3d.py)."""
     from . import view3d
@@ -1710,6 +1921,24 @@ def view3d_scene(data, page=0, wall=9.0, walls=True):
 CALLS.update({"view3d": view3d_scene})
 
 
+_SHIPPED = []
+
+
+def _shipped_books():
+    """The shipped cost book (QuantiSheet Starter) in the price database,
+    as the desktop puts it there when it starts (main.py) - once a
+    session (Dec 22: the web version's Cost Books, Add From Cost Book and
+    Price These had no book at all)."""
+    if _SHIPPED:
+        return
+    _SHIPPED.append(True)
+    try:
+        from . import costbook
+        costbook.install_shipped()
+    except Exception:                                     # noqa: BLE001
+        log.warning("shipped cost book not installed", exc_info=True)
+
+
 def call(name, args_json="{}"):
     """The one entry the web page uses: JSON in, JSON out."""
     try:
@@ -1717,6 +1946,7 @@ def call(name, args_json="{}"):
         # reports "catalogs unavailable" without it - Chief, Dec 2)
         from . import settings
         os.makedirs(settings.DIR, exist_ok=True)
+        _shipped_books()
         fn = CALLS.get(name)
         if fn is None:
             raise ValueError(f"No such call: {name}")

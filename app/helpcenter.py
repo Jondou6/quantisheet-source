@@ -585,7 +585,11 @@ tut("estimate", "Estimating", "From quantities to an estimate", 6,
      "On the proposal's Scope &amp; Terms tab, <b>Qualifications</b> can "
      "list what the takeoff assumed (AI items not checked and left out, "
      "wall heights, rise/drop allowances, typical units), and a rough "
-     "schedule from the estimate's labor hours and your crew size."],
+     "schedule from the estimate's labor hours and your crew size.",
+     "In the free version, proposal, quote, estimate and takeoff-sheet "
+     "PDFs carry a light QuantiSheet watermark and a small footer "
+     "(Measured with QuantiSheet, quantisheet.com). Filled-in bid forms "
+     "stay unmarked."],
     try_=["Assembly Library"], practice=False)
 
 tut("gcportalfiles", "Estimating", "GC Portal and accounting files", 4,
@@ -647,6 +651,17 @@ tut("bidding", "Estimating", "Bid tabs and bid leveling", 4,
      "Estimate > <b>Bid Leveling</b>: enter each sub's bid and scope; "
      "omissions are filled with your own number so totals compare fairly.",
      "Carries and buy-ins are listed for the award.",
+     "<b>Sub Proposals (PDF)</b> reads subs' own quote PDFs: price tables, "
+     "a single lump sum, the total however it is worded, the company from "
+     "the letterhead (or the file name), alternates and exclusions. A "
+     "quote with only a total is leveled as one lump sum. A total stated "
+     "two ways is left blank for you to check, never guessed. Drawings, "
+     "spec sheets and surcharge letters are left out.",
+     "<b>Whole Bid Folder</b> levels every trade at once: pick a folder "
+     "with a subfolder per trade and each trade gets its own Excel file "
+     "(Leveling, Matrix, Exclusions, Alternates, and a Files tab saying "
+     "what each file was read as). From a command line: "
+     "<code>QuantiSheet level-folder \"bid folder\"</code>.",
      "Estimate > <b>Scope Sheets</b>: your Scope Sheet for one trade at a "
      "time - budget (Qty x Unit $), each bidder's company, bid price, "
      "YES/NO checklist and scope amounts, TOTAL PRICE and a Math Check "

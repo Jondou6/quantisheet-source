@@ -14,6 +14,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from app import assemblies, estimate_lines as EL, proposal as P, settings  # noqa: E402,E501
+from app import qs_mark                                       # noqa: E402
 from app.estimating import quotes                             # noqa: E402
 from estimate_helpers import blank_doc                        # noqa: E402
 
@@ -38,6 +39,9 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "DIR", str(tmp_path / "cfg"))
     monkeypatch.setattr(settings, "PATH", str(tmp_path / "cfg" / "s.json"))
     monkeypatch.setattr(settings, "_cache", None)
+    # The golden copy is the quote's own layout; the QuantiSheet mark
+    # (qs_mark.py, tested in test_qs_mark_dec21.py) is laid over it.
+    monkeypatch.setattr(qs_mark, "MARK_ON", False)
 
 
 def cases():

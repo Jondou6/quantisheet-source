@@ -61,6 +61,16 @@
       "color:#0e6a60;font:600 13px system-ui,sans-serif}" +
       "@media (max-width:700px){#qsBid .w{display:none}#qsBid .ph{display:block}#qsBid table{font-size:11px}#qsBid .body{padding:0 6px 8px}" +
       "#qsBid td,#qsBid th{padding:4px 2px}}" +
+      "#qsBid .cov{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}" +
+      "#qsBid .cov .sh{border:3px solid #ccc;border-radius:6px;padding:4px;cursor:pointer;background:#fff;position:relative}" +
+      "#qsBid .cov .sh.green{border-color:#2ea043}#qsBid .cov .sh.amber{border-color:#e6a014}#qsBid .cov .sh.red{border-color:#d23232}" +
+      "#qsBid .cov .sh.sel{box-shadow:0 0 0 3px #0e6a60}#qsBid .cov .pic{position:relative;line-height:0}" +
+      "#qsBid .cov canvas{width:100%;height:auto;display:block;background:#f3f3f3}" +
+      "#qsBid .cov .bx{position:absolute;background:rgba(14,106,96,.28);outline:1px solid rgba(14,106,96,.7)}" +
+      "#qsBid .cov .tb{position:absolute;top:0;bottom:0;right:0;background:repeating-linear-gradient(45deg,rgba(0,0,0,.05) 0 4px,transparent 4px 8px)}" +
+      "#qsBid .cov .cap{font-size:12px;line-height:1.35;padding-top:4px}#qsBid .cov .cap b{font-size:13px}" +
+      "#qsBid .cov input[type=checkbox]{position:absolute;top:8px;left:8px;width:20px;height:20px;z-index:2}" +
+      "#qsBid .top input.who{height:28px;width:130px}" +
       "#qsBid .drop{border:2px dashed #9fb3b0;border-radius:6px;padding:10px;text-align:center;color:#4d5f5c;margin:6px 0}";
     document.head.appendChild(s);
   }
@@ -115,6 +125,33 @@
         for (const f of i.files || []) {
           const path = "/job/" + kind + "-" + out.length + "-" + f.name.replace(/[^\w.\- ]/g, "_");
           out.push({ name: f.name, path, bytes: new Uint8Array(await f.arrayBuffer()) });
+        }
+        i.remove();
+        res(out);
+      });
+      document.body.appendChild(i);
+      i.click();
+    });
+  }
+
+  // a folder with its subfolders where the browser can pick one
+  // (webkitdirectory); otherwise several files. Each: {name, rel, bytes}
+  function pickFolder() {
+    return new Promise((res) => {
+      const i = document.createElement("input");
+      i.type = "file";
+      i.multiple = true;
+      i.setAttribute("webkitdirectory", "");
+      if (!("webkitdirectory" in i) || /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+        i.removeAttribute("webkitdirectory");
+        i.accept = "application/pdf,.pdf,image/*";
+      }
+      i.style.display = "none";
+      i.addEventListener("change", async () => {
+        const out = [];
+        for (const f of i.files || []) {
+          if (!/\.(pdf|png|jpe?g|tiff?|bmp|gif|xlsx?|csv)$/i.test(f.name)) continue;
+          out.push({ name: f.name, rel: f.webkitRelativePath || "", bytes: new Uint8Array(await f.arrayBuffer()) });
         }
         i.remove();
         res(out);
@@ -186,7 +223,9 @@
   // ---- Leveling Board ------------------------------------------------------
   async function levelTab(body, top) {
     top.innerHTML = "<select class='pkg'></select><button data-a='new'>New From Trade…</button>" +
-      "<button data-a='quote'>Add Sub Quote PDF…</button><button data-a='show'>Refresh</button>";
+      "<button data-a='quote'>Add Sub Quote PDF…</button><button data-a='show'>Refresh</button>" +
+      "<button data-a='folder' title='A folder with a subfolder per trade: every trade&#39;s quotes leveled, one Excel file per trade'>" +
+      "Whole Bid Folder…</button>";
     const sel = top.querySelector(".pkg");
     const fillPkgs = async () => {
       const r = await call("level_packages", {});
@@ -217,6 +256,40 @@
       busy = false;
       return show();
     });
+    // Dec 21: a whole bid folder (a subfolder per trade), one Excel file per
+    // trade. Where a browser can't pick a folder (iPhone, iPad) the picked
+    // files are one trade.
+    top.querySelector("[data-a=folder]").onclick = async () => {
+      const picked = await pickFolder();
+      if (!picked.length) return;
+      run(async () => {
+        const py = await window.QSPy.ready(say);
+        const root = "/bidfolder-" + Date.now();
+        for (const f of picked) {
+          const rel = (f.rel || f.name).split("/").map((x) => x.replace(/[^\w.\- &()]/g, "_")).join("/");
+          // "Job/03 Concrete/a.pdf" -> "03 Concrete/a.pdf"; a picked folder
+          // with no subfolders is the trade; loose files are "Quotes"
+          const parts = rel.split("/");
+          const dest = root + "/" + (parts.length >= 3 ? parts.slice(1).join("/") : parts.length === 2 ? rel : "Quotes/" + rel);
+          py.FS.mkdirTree(dest.slice(0, dest.lastIndexOf("/")));
+          py.FS.writeFile(dest, f.bytes);
+        }
+        say("Leveling " + picked.length + " file(s)…");
+        const r = await window.QSPy.call("level_folder", { root });
+        let h = "<p>One Excel file per trade (downloaded):</p><table><tr><th>Trade</th><th>Leveled</th><th>Low leveled</th>" +
+          "<th>Left out</th></tr>";
+        for (const t of r.trades) {
+          const out = t.files.filter((x) => !x.used);
+          h += "<tr class='" + (t.leveled ? "grn" : "yel") + "'><td>" + esc(t.trade) + "</td><td>" +
+            (t.leveled ? t.quotes + " quotes" : "no - " + t.quotes + " readable") + "</td><td>" + esc(t.low) + "</td><td>" +
+            out.map((x) => esc(x.file) + ": " + esc(x.why)).join("<br>") + "</td></tr>";
+          download(await window.QSPy.readFile(t.xlsx), t.xlsx.split("/").pop(), XLSX);
+        }
+        body.innerHTML = h + "</table>";
+        say("");
+        return r;
+      });
+    };
     sel.onchange = () => { st.pkg = sel.value; show(); };
     top.querySelector("[data-a=show]").onclick = show;
     top.querySelector("[data-a=quote]").onclick = async () => quotes(await pickFile("quote", true));
@@ -286,7 +359,10 @@
   async function revTab(body, top) {
     top.innerHTML = "<button data-a='pick'>Newer set or addendum…</button><span class='fn'></span>" +
       "<label style='font-size:13px'><input type='checkbox' class='sw'> This job is the newer set</label>" +
-      "<button data-a='go'>Compare</button><button data-a='copy'>Copy as Text</button>";
+      "<button data-a='go'>Compare</button><button data-a='copy'>Copy as Text</button>" +
+      "<button data-a='log' title='What each drawing revision did to the bid: Slip Sheet records them, or record one yourself'>Revision Log</button>";
+    // Dec 22: Review > Revision Log (the desktop's window through webqt)
+    top.querySelector("[data-a=log]").onclick = () => window.QSCalc && window.QSCalc.openDialog("revlog");
     top.querySelector(".fn").textContent = files.other ? files.other.name : "No set picked";
     top.querySelector("[data-a=pick]").onclick = async () => {
       const [f] = await pickFile("other");
@@ -314,7 +390,9 @@
         h += "<tr><td>" + esc(s.sheet) + "</td><td>" + esc(s.status) + "</td><td>" + esc(s.source) + "</td><td>" + esc(q) +
           "</td><td class='n'>" + (s.dollars === null ? (s.rows.length ? "not priced" : "") : money(s.dollars)) + "</td></tr>";
       }
-      body.innerHTML = h + "</table>";
+      body.innerHTML = (r.unreviewed.length ? "<p>Mark sheets reviewed on the <a href='#' data-cov>Coverage</a> tab.</p>" : "") + h + "</table>";
+      const lk = body.querySelector("[data-cov]");
+      if (lk) lk.onclick = (e) => { e.preventDefault(); showTab("cov"); };
       return r;
     });
     body.innerHTML = "<p>Pick the newer plan set or addendum. Each sheet is lined up with this job's; for each changed sheet the " +
@@ -343,10 +421,99 @@
     return go();
   }
 
+  // ---- Coverage Map and Second Check (Dec 22) ---------------------------------
+  // the desktop's Takeoff > Coverage Map and Second Check: every sheet as a
+  // thumbnail, its border green (reviewed, and checked when a second check
+  // is required), amber (taken off or reviewed, not done) or red (nothing
+  // taken off), the taken-off boxes shaded, its coverage %; pick sheets
+  // and mark them reviewed or give them their second check (someone other
+  // than the reviewer), kept in the job (app/coverage.py, app/prebid.py)
+  const WHO = "qs-cov-who";
+  async function thumb(canvas, pno) {
+    const pdf = window.PDFViewerApplication.pdfDocument;
+    const page = await pdf.getPage(pno + 1);
+    const vp1 = page.getViewport({ scale: 1 });
+    const k = 340 / Math.max(vp1.width, vp1.height);
+    const vp = page.getViewport({ scale: k });
+    canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp, annotationMode: 0 }).promise;
+  }
+
+  async function coverageTab(body, top) {
+    let who = "";
+    try { who = localStorage.getItem(WHO) || ""; } catch (e) { /* none */ }
+    top.innerHTML = "<label style='font-size:13px'>Your name <input class='who' placeholder='who is marking'></label>" +
+      "<button data-a='all'>Select All</button><button data-a='rev'>Mark Reviewed</button>" +
+      "<button data-a='chk'>Second Check</button><button data-a='clear'>Clear Marks</button>" +
+      "<label style='font-size:13px'><input type='checkbox' class='need'> Second check required</label>" +
+      "<label style='font-size:13px'>for bids over $<input class='over' type='number' min='0' step='1000' style='width:90px;height:26px'></label>";
+    const whoBox = top.querySelector(".who"), need = top.querySelector(".need"), over = top.querySelector(".over");
+    whoBox.value = who;
+    whoBox.onchange = () => { try { localStorage.setItem(WHO, whoBox.value.trim()); } catch (e) { /* none */ } };
+    let rows = [], picked = new Set();
+    const draw = (r) => {
+      rows = r.rows;
+      need.checked = !!r.second_on; over.value = r.over ? String(r.over) : "";
+      const n = { green: 0, amber: 0, red: 0 };
+      rows.forEach((x) => { n[x.color]++; });
+      const left = rows.filter((x) => x.reviewed && !x.checked).length;
+      say(rows.length + " sheets: " + n.green + " done, " + n.amber + " in progress, " + n.red + " with nothing taken off." +
+        (r.second ? " Second check is required: " + left + " reviewed sheet(s) still need it." : ""), n.red > 0);
+      body.innerHTML = "<div class='cov'>" + rows.map((x) => "<div class='sh " + x.color + (picked.has(x.page) ? " sel" : "") + "' data-p='" + x.page + "'>" +
+        "<input type='checkbox' aria-label='Pick " + esc(x.sheet) + "'" + (picked.has(x.page) ? " checked" : "") + ">" +
+        "<div class='pic'><canvas></canvas><div class='tb' style='width:" + (r.title_block * 100) + "%'></div>" +
+        x.boxes.map((b) => "<div class='bx' style='left:" + b[0] * 100 + "%;top:" + b[1] * 100 + "%;width:" + Math.max(b[2] * 100, 0.6) +
+          "%;height:" + Math.max(b[3] * 100, 0.6) + "%'></div>").join("") + "</div>" +
+        "<div class='cap'><b>" + esc(x.sheet) + "</b> · " + Math.round(x.coverage * 100) + "% covered" + (x.checked ? " · ✓✓" : x.reviewed ? " · ✓" : "") +
+        "<br>" + esc(x.takeoff + " takeoff mark(s)" + (x.reviewed ? " · reviewed by " + (x.by || "?") : " · not reviewed") +
+          (x.checked ? " · checked by " + (x.checked_by || "?") : "")) + "</div></div>").join("") + "</div>";
+      body.querySelectorAll(".sh").forEach((el) => {
+        const p = +el.dataset.p, cb = el.querySelector("input");
+        const flip = (on) => { if (on) picked.add(p); else picked.delete(p); el.classList.toggle("sel", on); cb.checked = on; };
+        cb.onchange = () => flip(cb.checked);
+        el.onclick = (e) => { if (e.target !== cb) flip(!picked.has(p)); };
+        el.ondblclick = () => { box.remove(); box = null; window.PDFViewerApplication.page = p + 1; };
+      });
+      // the pictures, a few at a time
+      (async () => {
+        for (const el of body.querySelectorAll(".sh")) {
+          if (!box || !el.isConnected) return;
+          try { await thumb(el.querySelector("canvas"), +el.dataset.p); } catch (e) { /* stays blank */ }
+        }
+      })();
+    };
+    const load = (extra) => run(async () => { say("Reading the sheets…"); const r = await call("coverage_status", extra || {}); draw(r); return r; });
+    const mark = (action) => run(async () => {
+      const pages = [...picked].sort((a, b) => a - b);
+      if (!pages.length) { say("Pick one or more sheets first (tap them).", true); return null; }
+      const by = whoBox.value.trim();
+      if ((action === "reviewed" || action === "checked") && !by) { say("Type your name first: the second check has to be someone other than the reviewer.", true); whoBox.focus(); return null; }
+      say("Saving…");
+      const got = await write("coverage_mark", { pages, action, by });
+      const r = await call("coverage_status", {});
+      draw(r);
+      if (got.refused && got.refused.length) say(got.refused.slice(0, 4).join("\n"), true);
+      else if (W().tell) W().tell(got.done + " sheet(s) " + (action === "reviewed" ? "marked reviewed" : action === "checked" ? "second-checked" : "cleared") + ". Save PDF keeps it.");
+      return got;
+    });
+    top.querySelector("[data-a=all]").onclick = () => {
+      const all = picked.size < rows.length;
+      picked = new Set(all ? rows.map((x) => x.page) : []);
+      body.querySelectorAll(".sh").forEach((el) => { el.classList.toggle("sel", all); el.querySelector("input").checked = all; });
+    };
+    top.querySelector("[data-a=rev]").onclick = () => mark("reviewed");
+    top.querySelector("[data-a=chk]").onclick = () => mark("checked");
+    top.querySelector("[data-a=clear]").onclick = async () => { await mark("unchecked"); picked = new Set(picked); await mark("unreviewed"); };
+    need.onchange = () => load({ second: need.checked, over: Number(over.value || 0) });
+    over.onchange = () => load({ second: need.checked, over: Number(over.value || 0) });
+    return load();
+  }
+
   // ---- Bid Form from Excel ----------------------------------------------------
-  function download(bytes, name) {
+  const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  function download(bytes, name, type) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    a.href = URL.createObjectURL(new Blob([bytes], { type: type || "application/pdf" }));
     a.download = name;
     document.body.appendChild(a);
     a.click();
@@ -545,7 +712,7 @@
   }
 
   const TABS = [["spec", "Spec Checklist", specTab], ["level", "Leveling Board", levelTab],
-                ["rev", "Revisions", revTab], ["prebid", "Pre-bid", prebidTab],
+                ["rev", "Revisions", revTab], ["prebid", "Pre-bid", prebidTab], ["cov", "Coverage", coverageTab],
                 ["form", "Bid Form from Excel", formTab]];
 
   function showTab(t) {

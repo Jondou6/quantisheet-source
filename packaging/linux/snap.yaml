@@ -1,5 +1,7 @@
 # The snap's description (Snap Store). tools/build_linux.py fills in
 # @VERSION@ and packs it; nothing here is built by snapcraft.
+# No contact: or website: here: the store rejects them in a packed snap
+# (Dec 19, revision 1); they are set on the snap's store listing page.
 name: quantisheet
 version: "@VERSION@"
 title: QuantiSheet
@@ -13,8 +15,6 @@ description: |
 
   Your plans stay on your computer. QuantiSheet needs no account and works
   with no internet connection.
-contact: mailto:support@quantisheet.com
-website: https://quantisheet.com/
 license: AGPL-3.0-only
 base: core24
 grade: stable

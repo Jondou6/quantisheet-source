@@ -14,12 +14,15 @@ from PySide6.QtWidgets import (
     QSizePolicy, QStackedWidget, QStyledItemDelegate, QToolButton,
     QVBoxLayout, QWidget)
 
-from . import icons, settings, theme
+from . import icons, settings, theme, uilang
 
 
 def clean(text):
-    """Menu text without &, ellipsis or trailing dots."""
-    t = (text or "").replace("&&", "\0").replace("&", "").replace("\0", "&")
+    """Menu text without &, ellipsis or trailing dots - in English even
+    when the screens are in Spanish, so commands are found by their one
+    name (app/uilang.py)."""
+    t = uilang.english(text or "")
+    t = (t or "").replace("&&", "\0").replace("&", "").replace("\0", "&")
     return t.replace("…", "").rstrip(". ").strip()
 
 

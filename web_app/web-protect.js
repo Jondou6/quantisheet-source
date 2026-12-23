@@ -554,7 +554,7 @@
   function addToMore(sheet) {
     const box0 = sheet.querySelector(".sheet");
     if (!box0 || box0.querySelector("[data-qs-protect]")) return;
-    const pagesItem = [...box0.querySelectorAll("button.item")].find((x) => x.textContent === "Pages");
+    const pagesItem = [...box0.querySelectorAll("button.item")].find((x) => (window.QSLang ? window.QSLang.english(x) : x.textContent) === "Pages");
     for (const [t, tip, what] of [["Password & Split", "Password protect, remove security, split or extract", "password"]]) {
       const b = document.createElement("button");
       b.type = "button"; b.className = "item"; b.textContent = t; b.title = tip;

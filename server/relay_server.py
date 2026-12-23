@@ -20,6 +20,10 @@ Environment:
                 Render, Caddy) and this process listens plain behind it
   ALLOW_PLAIN_WS  1 to listen unencrypted on a network address anyway
                 (a trusted in-house network only; a warning is logged)
+  TENANTS_FILE  hosted cloud projects (Dec 21): the company list kept by
+                tenants.py. Each company works at wss://host/c/<id>/ with
+                its own company key (its relay token), its own projects,
+                rooms and storage limit; RELAY_TOKEN is not used.
 
 In QuantiSheet: Tools > Live Collaboration > Join, relay address
 wss://your-host/. The desktop app sends the relay token in an
@@ -44,12 +48,14 @@ import signal
 try:
     import hub as hubmod
     import relaycore
+    import tenants as tenantsmod
 except ImportError:                            # running from the repo
     import sys
     sys.path.insert(0, os.path.join(os.path.dirname(
         os.path.abspath(__file__)), "..", "app", "collab"))
     import hub as hubmod
     import relaycore
+    import tenants as tenantsmod
 
 try:                                           # websockets >= 13
     from websockets.asyncio.server import serve
@@ -66,22 +72,75 @@ FORWARDED = relaycore.FORWARDED
 WEB_DIR = os.environ.get("WEB_DIR") or os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "web")
 HUB = None
+CLOUD = None                # tenants.Tenants on a hosted relay
+
+
+def _ws_path(ws, path=None):
+    """The path a WebSocket was opened on ("/c/abc12345/")."""
+    if path:
+        return path
+    req = getattr(ws, "request", None)
+    return getattr(req, "path", None) or getattr(ws, "path", None) or "/"
 
 
 class Relay:
-    def __init__(self, token=None, data_dir=None):
-        global HUB, HUB_RELAY
+    def __init__(self, token=None, data_dir=None, tenants_file=None):
+        global HUB, HUB_RELAY, CLOUD
         HUB_RELAY = self
         self.token = token
-        self.room_set = relaycore.Rooms(token)
-        self.hub = HUB = hubmod.Hub(data_dir or os.environ.get("DATA_DIR") or
-                                    os.path.join(os.path.dirname(
-                                        os.path.abspath(__file__)), "data"))
+        data_dir = data_dir or os.environ.get("DATA_DIR") or os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "data")
+        if tenants_file:
+            # hosted: every company has its own hub and rooms; nothing
+            # is shared between them
+            self.room_set = None
+            self.hub = HUB = None
+            CLOUD = tenantsmod.Tenants(
+                tenants_file, data_dir, make_hub=hubmod.Hub,
+                make_rooms=lambda: relaycore.Rooms(None))
+        else:
+            CLOUD = None
+            self.room_set = relaycore.Rooms(token)
+            self.hub = HUB = hubmod.Hub(data_dir)
+
+    async def _cloud(self, ws, hello, path):
+        """One connection to a hosted relay: find the company by the
+        address it was opened on, check its key, then hand over to that
+        company's own hub or rooms."""
+        cid, _rest = tenantsmod.split_path(_ws_path(ws, path))
+        if cid is None or CLOUD.company(cid) is None:
+            await ws.send(json.dumps({
+                "type": "error", "error": "No such company on this relay. "
+                "Check the relay address (wss://host/c/<company>/)."}))
+            return
+        ctx = hubmod.ws_context(ws)
+        given = relaycore.given_token(hello, relaycore.request_headers(ws))
+        authed = CLOUD.key_ok(cid, given)
+        if given and not authed:
+            hubmod._note_fail(ctx.get("ip", ""))
+        if hello.get("type") == "api":
+            await hubmod.api_session(CLOUD.hub(cid), ws, hello, ctx,
+                                     authed=authed)
+            return
+        if not authed or hubmod._blocked(ctx.get("ip", "")):
+            # live sessions need the key
+            await ws.send(json.dumps({"type": "error",
+                                      "error": "Bad company key."}))
+            return
+        await CLOUD.rooms(cid).serve(ws, hello)
 
     async def handler(self, ws, path=None):
         try:
             hello = json.loads(await asyncio.wait_for(ws.recv(), 15))
         except Exception:
+            return
+        if CLOUD is not None:
+            if isinstance(hello, dict) and hello.get("type") in (
+                    "api", "hello"):
+                try:
+                    await self._cloud(ws, hello, path)
+                except Exception as e:
+                    log.info("cloud client dropped (%s)", e)
             return
         if isinstance(hello, dict) and hello.get("type") == "api":
             try:
@@ -115,7 +174,14 @@ def _http(path, headers=None):
     go to the hub (attachments need "Authorization: Bearer <key>")."""
     if path.startswith("/healthz"):
         return 200, "text/plain", b"ok"
-    if path.startswith("/hub/") and HUB is not None:
+    if CLOUD is not None:
+        cid, rest = tenantsmod.split_path(path)
+        if cid is None or CLOUD.company(cid) is None:
+            return 404, "text/plain", b"not found"
+        if rest.startswith("/hub/"):
+            return CLOUD.hub(cid).get(rest, headers)
+        path = rest
+    elif path.startswith("/hub/") and HUB is not None:
         return HUB.get(path, headers)
     full = _file_for(path)
     if full is None:
@@ -133,6 +199,8 @@ def _is_upgrade(headers):
 def _bad_bearer(headers):
     """True when a relay token is required and the handshake carries a
     wrong one (no header at all is left to the first message)."""
+    if CLOUD is not None:               # each company's key: _cloud()
+        return False
     token = getattr(HUB_RELAY, "token", None)
     given = relaycore.bearer(headers)
     if not token or not given:
@@ -188,14 +256,16 @@ async def main():
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "8765"))
     token = os.environ.get("RELAY_TOKEN") or None
-    relaycore.check_bind(host, token)
+    tenants_file = os.environ.get("TENANTS_FILE") or None
+    if not tenants_file:
+        relaycore.check_bind(host, token)
     ctx = tls_context()
     warn = relaycore.check_transport(
         host, tls=ctx is not None or os.environ.get("TLS_PROXY") == "1",
         allow_plain=os.environ.get("ALLOW_PLAIN_WS") == "1")
     if warn:
         log.warning(warn)
-    relay = Relay(token)
+    relay = Relay(token, tenants_file=tenants_file)
     stop = asyncio.get_running_loop().create_future()
     for sig in (getattr(signal, "SIGTERM", None),
                 getattr(signal, "SIGINT", None)):
@@ -209,8 +279,10 @@ async def main():
     async with serve(relay.handler, host, port, max_size=MAX_MESSAGE,
                      ping_interval=20, process_request=process_request,
                      ssl=ctx):
-        log.info("QuantiSheet relay on %s:%d (%s, token %s)", host, port,
-                 "wss" if ctx else "ws", "required" if relay.token else "off")
+        log.info("QuantiSheet relay on %s:%d (%s, %s)", host, port,
+                 "wss" if ctx else "ws",
+                 "hosted: company keys" if tenants_file else
+                 "token required" if relay.token else "token off")
         await stop
 
 

@@ -861,6 +861,28 @@
      "tip": "Draw hairlines at least one screen pixel wide, so drawings stay crisp when zoomed out"
     },
     {
+     "text": "Drawing Color",
+     "keys": "",
+     "tip": "",
+     "menu": [
+      {
+       "text": "Full Color",
+       "keys": "",
+       "tip": "The drawing as it is printed"
+      },
+      {
+       "text": "Grey",
+       "keys": "",
+       "tip": "The drawing in grey; takeoff and markups keep their colors"
+      },
+      {
+       "text": "Faded Grey",
+       "keys": "",
+       "tip": "The drawing in light grey, so takeoff and markups stand out the most"
+      }
+     ]
+    },
+    {
      "text": "Read Aloud",
      "keys": "",
      "tip": "",
@@ -914,6 +936,33 @@
       },
       {
        "text": "Light",
+       "keys": "",
+       "tip": ""
+      }
+     ]
+    },
+    {
+     "text": "Language (Idioma, Langue)",
+     "keys": "",
+     "tip": "",
+     "menu": [
+      {
+       "text": "Same as this computer",
+       "keys": "",
+       "tip": ""
+      },
+      {
+       "text": "English",
+       "keys": "",
+       "tip": ""
+      },
+      {
+       "text": "Español",
+       "keys": "",
+       "tip": ""
+      },
+      {
+       "text": "Français",
        "keys": "",
        "tip": ""
       }
@@ -2593,6 +2642,11 @@
      "tip": "Run a saved list of steps. QuantiSheet checks it first and tells you what it will change."
     },
     {
+     "text": "Batch Compliance & Redaction…",
+     "keys": "",
+     "tip": "Batch Compliance & Redaction"
+    },
+    {
      "text": "Package Tracker…",
      "keys": "",
      "tip": "Package Tracker"
@@ -2964,6 +3018,16 @@
      "text": "Add 360 Photo…",
      "keys": "",
      "tip": "Add 360 Photo"
+    },
+    {
+     "text": "Daily Logs in This PDF…",
+     "keys": "",
+     "tip": "Daily Logs in This PDF"
+    },
+    {
+     "text": "Merge Field Work From Another Copy…",
+     "keys": "",
+     "tip": "Merge Field Work From Another Copy"
     },
     {
      "text": "Three-Phase Inspections…",

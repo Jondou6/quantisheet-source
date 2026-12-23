@@ -37,11 +37,45 @@ textarea{width:100%;font:inherit;color:var(--text);background:var(--card);border
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const token = new URLSearchParams(location.search).get("t") || "";
+// Dec 21: Spanish when the GC sent the link in Spanish (...&lang=es);
+// Dec 22: French (...&lang=fr)
+const LANG = new URLSearchParams(location.search).get("lang");
+const WORDS = {
+ en: {
+  title: "Punch list", forSub: "Punch list for ", you: "you", one: " item from ", many: " items from ",
+  gc: "the general contractor", due: "due ", where: "Where it is on the plan", done: "Done - ready for the GC to check",
+  note: "Note for the GC (what you did, or why it isn't done yet)", addph: "Add a photo of the fix",
+  send: "Send this answer", sending: "Sending…", sent: "Sent ", thanks: ". Thank you.",
+  how: "Tick each item when it's fixed, add a note or a photo of the fix, and tap <b>Send this answer</b>. No account is needed. The GC sees when you open this page and look at each item.",
+  offline: "Can't reach the server - try again shortly.", badpic: "That picture couldn't be read.",
+  status: {}, priority: {}
+},
+ es: {
+  title: "Lista de pendientes", forSub: "Lista de pendientes para ", you: "usted", one: " pendiente de ", many: " pendientes de ",
+  gc: "el contratista general", due: "vence ", where: "Dónde está en el plano", done: "Listo: el contratista general puede revisarlo",
+  note: "Nota para el contratista general (qué hizo, o por qué todavía no está listo)", addph: "Agregar una foto del arreglo",
+  send: "Enviar esta respuesta", sending: "Enviando…", sent: "Enviado ", thanks: ". Gracias.",
+  how: "Marque cada pendiente cuando esté arreglado, agregue una nota o una foto del arreglo y toque <b>Enviar esta respuesta</b>. No necesita cuenta. El contratista general ve cuándo abre esta página y mira cada pendiente.",
+  offline: "No se puede conectar con el servidor; intente de nuevo en un momento.", badpic: "No se pudo leer esa imagen.",
+  status: {open: "abierto", ready: "listo para revisar", "ready for review": "listo para revisar", closed: "cerrado", "void": "anulado"}, priority: {low: "baja", high: "alta", safety: "seguridad"}
+},
+ fr: {
+  title: "Liste de déficiences", forSub: "Liste de déficiences pour ", you: "vous", one: " déficience de ", many: " déficiences de ",
+  gc: "l'entrepreneur général", due: "échéance ", where: "Où elle se trouve sur le plan", done: "Terminé : prêt pour la vérification de l'entrepreneur général",
+  note: "Note pour l'entrepreneur général (ce que vous avez fait, ou pourquoi ce n'est pas encore terminé)", addph: "Ajouter une photo de la correction",
+  send: "Envoyer cette réponse", sending: "Envoi…", sent: "Envoyé ", thanks: ". Merci.",
+  how: "Cochez chaque déficience une fois corrigée, ajoutez une note ou une photo de la correction et touchez <b>Envoyer cette réponse</b>. Aucun compte n'est nécessaire. L'entrepreneur général voit quand vous ouvrez cette page et regardez chaque déficience.",
+  offline: "Impossible de joindre le serveur; réessayez dans un moment.", badpic: "Cette image n'a pas pu être lue.",
+  status: {open: "ouverte", ready: "prête pour vérification", "ready for review": "prête pour vérification", closed: "fermée", "void": "annulée"}, priority: {low: "basse", high: "élevée", safety: "sécurité"}
+}
+};
+const W = Object.hasOwn(WORDS, LANG || "") ? WORDS[LANG] : WORDS.en;
+if (W !== WORDS.en) { document.documentElement.lang = LANG; document.title = W.title; }
 let ws, nextId = 1, waiting = {}, info = null;
 const pending = {};            // item id -> photos (data URLs) not sent yet
 function wsUrl(){
   if (location.port === "8766") return `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:8765`;
-  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/`;
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${(location.pathname.match(/^\/c\/[a-z0-9]{8}\//) || ["/"])[0]}`;
 }
 function call(op, args){
   return new Promise((ok, bad) => {
@@ -52,40 +86,40 @@ function call(op, args){
     ws.onmessage = ev => { const m = JSON.parse(ev.data);
       if (m.type === "api_ready") return go();
       if (m.type === "api_reply" && waiting[m.id]) { const w = waiting[m.id]; delete waiting[m.id]; m.ok ? w.ok(m.result) : w.bad(new Error(m.error)); } };
-    ws.onerror = () => bad(new Error("Can't reach the server - try again shortly."));
+    ws.onerror = () => bad(new Error(W.offline));
   });
 }
-const media = sha => `/hub/pk/${encodeURIComponent(token)}/${sha}`;
+const media = sha => `hub/pk/${encodeURIComponent(token)}/${sha}`;
 function shrink(file){ return new Promise((ok, bad) => {
   const img = new Image(), url = URL.createObjectURL(file);
   img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height));
     const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.8)); };
-  img.onerror = () => { URL.revokeObjectURL(url); bad(new Error("That picture couldn't be read.")); };
+  img.onerror = () => { URL.revokeObjectURL(url); bad(new Error(W.badpic)); };
   img.src = url; }); }
 function itemHtml(it){
   const r = (info.responses || {})[it.id] || null;
-  const facts = [it.sheet, it.location, it.trade, it.due ? "due " + it.due : "", it.priority && it.priority !== "normal" ? it.priority : ""].filter(Boolean);
+  const facts = [it.sheet, it.location, it.trade, it.due ? W.due + it.due : "", it.priority && it.priority !== "normal" ? (W.priority[it.priority] || it.priority) : ""].filter(Boolean);
   return `<div class="card item" data-id="${esc(it.id)}">
-   <h2>${esc(it.id)} · ${esc(it.description)}<span class="tag">${esc(it.status)}</span></h2>
+   <h2>${esc(it.id)} · ${esc(it.description)}<span class="tag">${esc(W.status[String(it.status).toLowerCase()] || it.status)}</span></h2>
    <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
-   ${it.plan ? `<img class="plan" alt="Where it is on the plan" src="${media(it.plan)}">` : ""}
+   ${it.plan ? `<img class="plan" alt="${esc(W.where)}" src="${media(it.plan)}">` : ""}
    ${(it.photos || []).length ? `<div class="photos">${it.photos.map(s => `<img alt="" loading="lazy" src="${media(s)}">`).join("")}</div>` : ""}
    ${(it.voice || []).map(v => `<audio controls preload="none" src="${media(v.sha)}"></audio>${v.text ? `<p class="vt">${esc(v.text)}</p>` : ""}`).join("")}
-   <label class="done"><input type="checkbox" class="donebox" ${r && r.done ? "checked" : ""}> Done - ready for the GC to check</label>
-   <textarea placeholder="Note for the GC (what you did, or why it isn't done yet)">${esc(r ? r.note : "")}</textarea>
+   <label class="done"><input type="checkbox" class="donebox" ${r && r.done ? "checked" : ""}> ${esc(W.done)}</label>
+   <textarea placeholder="${esc(W.note)}">${esc(r ? r.note : "")}</textarea>
    <div class="mine">${(r ? r.photos || [] : []).map(s => `<img alt="" src="${media(s)}">`).join("")}</div>
-   <button type="button" class="btn addph">Add a photo of the fix</button><input type="file" accept="image/*" capture="environment" multiple hidden>
-   <button type="button" class="btn main send">Send this answer</button>
-   <div class="sent">${r ? `<span class="ok">Sent ${esc(new Date(r.at).toLocaleString())}</span>` : ""}</div>
+   <button type="button" class="btn addph">${esc(W.addph)}</button><input type="file" accept="image/*" capture="environment" multiple hidden>
+   <button type="button" class="btn main send">${esc(W.send)}</button>
+   <div class="sent">${r ? `<span class="ok">${W.sent}${esc(new Date(r.at).toLocaleString())}</span>` : ""}</div>
   </div>`;
 }
 function render(){
   const n = info.items.length;
   $("#main").innerHTML = `<div class="card"><div class="muted">${esc(info.project)}</div>
-    <h1>Punch list for ${esc(info.sub || "you")}</h1>
-    <div class="muted">${n} item${n === 1 ? "" : "s"} from ${esc(info.gc || "the general contractor")}${info.gc_email ? " · " + esc(info.gc_email) : ""}</div>
-    <p>Tick each item when it's fixed, add a note or a photo of the fix, and tap <b>Send this answer</b>. No account is needed. The GC sees when you open this page and look at each item.</p></div>
+    <h1>${esc(W.forSub + (info.sub || W.you))}</h1>
+    <div class="muted">${n}${n === 1 ? W.one : W.many}${esc(info.gc || W.gc)}${info.gc_email ? " · " + esc(info.gc_email) : ""}</div>
+    <p>${W.how}</p></div>
     ${info.items.map(itemHtml).join("")}`;
   document.querySelectorAll(".item").forEach(box => {
     const id = box.dataset.id, inp = box.querySelector("input[type=file]");
@@ -101,14 +135,14 @@ function render(){
       box.querySelector(".mine").insertAdjacentHTML("beforeend", pending[id].slice(from).map(u => `<img alt="" src="${u}">`).join(""));
     };
     box.querySelector(".send").onclick = async (ev) => {
-      const b = ev.currentTarget; b.disabled = true; b.textContent = "Sending…";
+      const b = ev.currentTarget; b.disabled = true; b.textContent = W.sending;
       try {
         const r = await call("pk.respond", {token, item: id, done: box.querySelector(".donebox").checked,
           note: box.querySelector("textarea").value, photos: (pending[id] || []).map(u => u.split(",")[1])});
         info.responses = info.responses || {}; info.responses[id] = r; pending[id] = [];
-        box.querySelector(".sent").innerHTML = `<span class="ok">Sent ${esc(new Date(r.at).toLocaleString())}. Thank you.</span>`;
+        box.querySelector(".sent").innerHTML = `<span class="ok">${W.sent}${esc(new Date(r.at).toLocaleString())}${W.thanks}</span>`;
       } catch (e) { box.querySelector(".sent").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
-      b.disabled = false; b.textContent = "Send this answer";
+      b.disabled = false; b.textContent = W.send;
     };
   });
   // an item counts as looked at once half of it has been on screen
@@ -123,7 +157,7 @@ function render(){
 }
 (async () => {
   try { info = await call("pk.open", {token}); render(); }
-  catch (e) { $("#main").innerHTML = `<div class="card"><h1>Punch list</h1><p class="bad">${esc(e.message)}</p></div>`; }
+  catch (e) { $("#main").innerHTML = `<div class="card"><h1>${esc(W.title)}</h1><p class="bad">${esc(e.message)}</p></div>`; }
 })();
 </script>
 </body>

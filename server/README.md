@@ -53,6 +53,33 @@ Relay address: `wss://<app>.fly.dev/`
 Push this folder (with `web/`) to a Git repo and create a Blueprint from
 `render.yaml` (it asks for a 10 GB disk, which needs a paid instance). Relay address: `wss://<service>.onrender.com/`
 
+## Hosted for many companies: QuantiSheet Cloud (TENANTS_FILE)
+
+The same relay can carry many companies at once, so a company that doesn't
+want to run a server can use QuantiSheet's. Set `TENANTS_FILE` (for
+example `/data/tenants.json`, on the volume) instead of `RELAY_TOKEN`:
+
+    TENANTS_FILE=/data/tenants.json DATA_DIR=/data python relay_server.py
+
+Add a company on the server (Fly: `fly ssh console`, then `cd /app`):
+
+    TENANTS_FILE=/data/tenants.json CLOUD_HOST=cloud.quantisheet.com \
+        python tenants.py add "Example Builders" --quota-mb 10240
+
+It prints the company's relay address (`wss://cloud.quantisheet.com/c/<id>/`)
+and its company key, shown only then (only its SHA-256 is stored). In
+QuantiSheet the company picks Project Center > Share > **QuantiSheet Cloud**
+and pastes both. `python tenants.py list`, `disable <id>`, `enable <id>`
+and `new-key <id>` do the rest; the relay picks up changes without a
+restart.
+
+Each company has its own folder (`DATA_DIR/companies/<id>`), its own
+live-session rooms, its own phone pages (`https://host/c/<id>/project.html`)
+and a storage limit: when it is full, reading and working go on, but new
+files, records and signature requests are refused until there is room.
+A key only works at its own company's address. Back up `DATA_DIR`
+(company list included) as before.
+
 ## Client addresses behind the host's proxy (TRUSTED_PROXIES)
 
 5 wrong passwords or tokens from one address within a minute lock that
@@ -79,8 +106,8 @@ machine set it to that machine's address.
 
 ## One source for hub.py and relaycore.py
 
-`server/hub.py` and `server/relaycore.py` are copies of `app/collab/hub.py`
-and `app/collab/relaycore.py`. Edit the app copies, then run
+`server/hub.py`, `server/relaycore.py` and `server/tenants.py` are copies of
+`app/collab/hub.py`, `app/collab/relaycore.py` and `app/collab/tenants.py`. Edit the app copies, then run
 `python tools/sync_server.py` before `fly deploy` (the test suite fails if
 they differ).
 

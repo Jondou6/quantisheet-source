@@ -197,6 +197,21 @@ const srv = http.createServer((q, r) => {
   await page.waitForFunction(() => document.querySelector('#qsCalc[data-dialog=placeholders] .rows') && document.querySelector('#qsCalc .rows').children.length, null, { timeout: 30000 }).catch(() => {});
   say(!/didn.t work/.test(await page.textContent('#qsCalc .msg')), 'Placeholders opens: ' + (await page.textContent('#qsCalc .rows')).slice(0, 80));
   await page.click('#qsCalc [data-x=close]');
+  // Export My Estimate with its layouts (Dec 22): a layout picked, Save to CSV downloads it
+  await page.selectOption('#qsEst [data-x=more]', 'export');
+  await page.waitForFunction(() => /Grand total/.test((document.querySelector('#qsCalc[data-dialog=export] .rows') || {}).textContent || ''), null, { timeout: 60000 }).catch(() => {});
+  const exTxt = await page.textContent('#qsCalc .rows').catch(() => '');
+  const exSel = page.locator('#qsCalc .rows select').first();
+  const exOpts = await exSel.evaluate((s) => [...s.options].map((o) => o.textContent)).catch(() => []);
+  await exSel.selectOption({ label: 'By cost type' }).catch(() => {});
+  await page.waitForFunction(() => /Each line's money under/.test((document.querySelector('#qsCalc') || {}).textContent || ''), null, { timeout: 60000 }).catch(() => {});
+  const exDl = page.waitForEvent('download', { timeout: 60000 }).catch(() => null);
+  await page.click('#qsCalc .rows button:has-text("Save to CSV")').catch(() => {});
+  const exGot = await exDl;
+  say(/Grand total/.test(exTxt) && exOpts.includes('By cost type') && /Each line's money under/.test(await page.textContent('#qsCalc').catch(() => '')) &&
+      !!exGot && /\.csv$/.test(exGot.suggestedFilename()) && !/QuantiLink/.test(exTxt),
+      'Export My Estimate: layouts ' + exOpts.length + ', By cost type shows, Save to CSV downloads ' + (exGot ? exGot.suggestedFilename() : 'nothing'));
+  await page.click('#qsCalc [data-x=close]');
   // Bid Build-up at iPhone size: the tables don't cover OK (Chief, Dec 2)
   await page.setViewportSize({ width: 390, height: 664 });
   await page.selectOption('#qsEst [data-x=more]', 'bidbuild');

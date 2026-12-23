@@ -123,12 +123,14 @@
     if (!T || typeof T.load !== "function" || !window.PDFLib) return null;
     const bytes = await app.pdfDocument.getData();
     let desk = { marks: [], other: 0 };
+    let typical = [];
     try {
       const doc = await window.PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
       desk = deskMarks(window.PDFLib, doc);
+      typical = pageMults(window.PDFLib, doc);
     } catch (e) { console.warn("jobs: the PDF's takeoff couldn't be read", e); }
     const web = await webMarksIn(app);
-    if (!desk.marks.length && !web) {
+    if (!desk.marks.length && !web && !typical.length) {
       if (QSJobs.reading && window.QSWeb && window.QSWeb.tell) window.QSWeb.tell("");
       return { desk: 0, web: 0, other: desk.other };
     }
@@ -145,9 +147,35 @@
     const marks = desk.marks.map((m) => ({ page: m.page, type: m.type, group: m.group, pts: m.pts,
                                            desk: true, deskPts: m.pts.map((p) => [p[0], p[1]]) }));
     for (const m of (web && web.marks) || []) marks.push(m);
-    T.load({ scales, marks });
+    T.load({ scales, marks, page_mult: typical });
     QSJobs.lastOpen = { desk: desk.marks.length, web: ((web && web.marks) || []).length, other: desk.other };
     return QSJobs.lastOpen;
+  }
+
+  // Typical Sheet (Dec 22): how many times each page's takeoff counts, kept
+  // on the page itself as the desktop keeps it (PSPageMult, app/annotate.py)
+  const PAGE_MULT = "PSPageMult";
+  function pageMults(PDFLib, doc) {
+    const out = [];
+    doc.getPages().forEach((page, i) => {
+      try {
+        const v = page.node.get(PDFLib.PDFName.of(PAGE_MULT));
+        const n = v && typeof v.asNumber === "function" ? v.asNumber() : NaN;
+        if (Number.isFinite(n) && n > 0 && n !== 1) out.push({ page: i, n });
+      } catch (e) { /* not set */ }
+    });
+    return out;
+  }
+
+  function writePageMults(PDFLib, doc, T) {
+    if (!T || typeof T.pageMults !== "function") return;
+    const want = T.pageMults();
+    const key = PDFLib.PDFName.of(PAGE_MULT);
+    doc.getPages().forEach((page, i) => {
+      const n = want[i];
+      if (n > 0 && n !== 1) page.node.set(key, PDFLib.PDFNumber.of(n));
+      else if (page.node.has(key)) page.node.delete(key);
+    });
   }
 
   // ---- saving a job --------------------------------------------------------
@@ -216,12 +244,18 @@
     });
     // this browser's takeoff (all but the desktop's own, still in place)
     const d = T ? T.data() : { scales: [], marks: [] };
-    const mine = all.filter((m) => !unchanged(m)).map((m) => ({ page: m.page, type: m.type,
-                                                                 group: m.group || "", pts: m.pts }));
+    // each with everything data() carries (Dec 22: the scale it was taken
+    // at, its colour, a wall height, depth, pitch, rise and openings were
+    // dropped here, so a measurement at a detail's scale came back at the
+    // page's and wall areas came back as plain lengths)
+    const full = (d && d.marks) || [];
+    const mine = all.map((m, i) => [m, full[i]]).filter(([m]) => !unchanged(m))
+      .map(([m, f]) => (f && f.page === m.page && f.type === m.type ? f
+        : { page: m.page, type: m.type, group: m.group || "", pts: m.pts }));
     const payload = { v: 1, scales: d.scales, marks: mine, from: "QuantiSheet web" };
     // a locked (encrypted) PDF: the takeoff and removed marks can't be
     // written into it (they'd be lost while the job said "saved")
-    if (doc.isEncrypted && (removed || mine.length || d.scales.length)) {
+    if (doc.isEncrypted && (removed || mine.length || d.scales.length || (T && T.pageMults && Object.keys(T.pageMults()).length))) {
       // ...so they go into an unlocked copy, once the user says yes
       // (QSEdit.unlocked asks); a build without the PDF engine refuses
       if (!open && window.QSEdit && window.QSEdit.unlocked) {
@@ -230,6 +264,7 @@
       throw (window.QSEdit && window.QSEdit.lockedError ? window.QSEdit.lockedError("takeoff")
         : new Error("this PDF is locked (encrypted by its owner), so the takeoff can't be written into it. Nothing was saved."));
     }
+    writePageMults(PDFLib, doc, T);
     removeEmbedded(PDFLib, doc, EMB);
     if (mine.length || d.scales.length) {
       await doc.attach(new TextEncoder().encode(JSON.stringify(payload)), EMB,

@@ -621,7 +621,7 @@
     const box0 = sheet.querySelector(".sheet");
     if (!box0 || box0.querySelector("[data-qs-review]")) return;
     const items = [...box0.querySelectorAll("button.item")];
-    const after = items.find((x) => x.dataset.qsProtect) || items.find((x) => x.textContent === "Pages");
+    const after = items.find((x) => x.dataset.qsProtect) || items.find((x) => (window.QSLang ? window.QSLang.english(x) : x.textContent) === "Pages");
     const b = document.createElement("button");
     b.type = "button"; b.className = "item"; b.textContent = "Review with others";
     b.title = "Invite people to mark up this PDF from a link in their browser";

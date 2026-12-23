@@ -49,6 +49,7 @@ def apply_line_setting():
     # applied only while the viewer draws (render_opts.screen), so the
     # automatic tools and exports see the drawing as it really is
     render_opts.set_thin_lines(settings.get("thin_lines", True) is not False)
+    render_opts.set_tone(settings.get("drawing_tone", "color"))
     try:
         fitz.TOOLS.set_aa_level(8)
     except Exception:
@@ -158,6 +159,8 @@ HINTS = {
 
 TEXT_MARKUP = {"add_highlight", "add_underline", "add_strike",
                "add_squiggly"}
+# the tools that write words as a markup: Font in Properties (Dec 22)
+TEXT_FONT_TOOLS = {"add_textbox", "callout", "fs_text"}
 
 
 def _qcolor(c, alpha=255):
@@ -696,7 +699,8 @@ class PdfView(QWidget):
         fields drawn on a copy - what get_pixmap gives, without redrawing
         the drawing."""
         mu = fitz.mupdf
-        out = fitz.Pixmap(base, 0)
+        from .render_opts import toned
+        out = toned(base)              # View > Drawing Color
         dev = mu.fz_new_draw_device(mu.FzMatrix(), out.this)
         try:
             ctm = mu.FzMatrix(z, 0, 0, z, 0, 0)
@@ -3104,7 +3108,10 @@ class PdfView(QWidget):
                 "subject": subj, "takeoff": is_takeoff,
                 "comment": info.get("content", ""),
                 "author": info.get("title", ""),
-                "status": annotate.status_of(self.doc, a)}
+                "status": annotate.status_of(self.doc, a),
+                "text_markup": a.type[0] == fitz.PDF_ANNOT_FREE_TEXT and
+                not is_takeoff and not annotate.is_label(self.doc, a),
+                "font": annotate.text_font_of(self.doc, a)}
 
     REVIEW_ACTIONS = [
         ("REVIEWED - NO EXCEPTIONS TAKEN", (0, 0.5, 0)),
@@ -4076,6 +4083,11 @@ class PdfView(QWidget):
         if isinstance(self.style.get("fields"), dict) and \
                 isinstance(payload.get("measure"), dict):
             payload.setdefault("fields", dict(self.style["fields"]))
+        # Dec 22: the font picked in Properties for a Text Box, Callout or
+        # Fill Text (the script font, or the standard one)
+        if self.style.get("font") and kind in annotate.TEXT_FONT_KINDS \
+                and self.tool in TEXT_FONT_TOOLS:
+            payload.setdefault("font", self.style["font"])
         payload.setdefault("author", settings.author())
         return payload
 
