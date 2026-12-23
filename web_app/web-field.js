@@ -551,7 +551,7 @@
       "its photos and voice notes. They open it in any web browser, no account, tick what's done and send back a reply file; " +
       "Import Reply reads it in.</div></div><div class='bd'><label for='qsFdSub'>Sub</label><select id='qsFdSub'></select>" +
       "<div class='two'><div><label for='qsFdGc'>From (your company)</label><input id='qsFdGc'></div>" +
-      "<div><label for='qsFdEm'>Replies to (email)</label><input id='qsFdEm' type='email' placeholder='pm@yourcompany.com'></div></div>" +
+      "<div><label for='qsFdEm'>Replies to (email)</label><input id='qsFdEm' type='email' placeholder='pm@example.com'></div></div>" +
       "<label for='qsFdPj'>Project</label><input id='qsFdPj'>" +
       "<label for='qsFdLang'>Packet language</label><select id='qsFdLang'><option value='en'>English</option><option value='es'>Español</option><option value='fr'>Français</option></select></div>" +
       "<div class='ft'><span class='msg'></span><button type='button' data-a='cancel'>Back</button>" +

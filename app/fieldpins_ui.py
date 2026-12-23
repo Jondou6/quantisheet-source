@@ -527,7 +527,7 @@ class SendToSubsDialog(QDialog):
         f.addRow("From (your company):", self.gc)
         self.email = QLineEdit(settings.get("punch_reply_email") or "")
         self.email.setPlaceholderText("Where replies go, e.g. "
-                                      "pm@yourcompany.com")
+                                      "pm@example.com")
         f.addRow("Replies to:", self.email)
         # Dec 21: the packet in the sub's language (app/punchpacket.WORDS)
         from . import uilang

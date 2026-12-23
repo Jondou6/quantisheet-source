@@ -450,7 +450,9 @@ def test_web_calls_run_the_batch_and_zip_it(tmp_path):
                             "sanitize": True, "bates_start": ""},
                            root=root)
     assert got["summary"]["all_proven"] and got["exit_code"] == 0
-    assert got["files"][0]["output"].endswith("/Redacted/a.pdf")
+    # the web (Pyodide) always uses /; on Windows the desktop test uses \\
+    assert got["files"][0]["output"].replace(os.sep, "/").endswith(
+        "/Redacted/a.pdf")
     names = zipfile.ZipFile(got["zip"]).namelist()
     assert sorted(names) == ["Redacted/a.pdf",
                              "Redacted/compliance_manifest.pdf",

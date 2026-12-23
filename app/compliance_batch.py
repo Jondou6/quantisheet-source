@@ -1516,6 +1516,9 @@ def write_manifest_pdf(rep, path):
         story.draw(dev)
         writer.end_page()
     writer.close()
+    # on Windows the writer keeps the .part file open until it is freed,
+    # and the os.remove() below would then quietly fail
+    del writer
     doc = fitz.open(tmp)
     try:
         n = doc.page_count

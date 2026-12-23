@@ -242,7 +242,7 @@ class BuildersRiskRequest(QDialog):
             self.ed[key] = e
         self.base = v
         self.to = QLineEdit(BR.agent())
-        self.to.setPlaceholderText("agent@insurance-company.com")
+        self.to.setPlaceholderText("agent@example.com")
         f.addRow("Email to:", self.to)
         self.msg = QPlainTextEdit()
         self.msg.setPlaceholderText("Anything else for the agent (optional)")
