@@ -145,6 +145,7 @@ Users can't change these inside the program. `LicenseKey`, `AcceptAgreement` and
 | `SkipEmailSignIn` | on/off | No work-email sign-in for users of company-managed PCs. |
 | `PriceDatabasePath` | text | The shared price database, e.g. `\\server\share\QuantiSheet\prices.db`. Users can't move or disconnect it. Everyone needs read/write on the folder. |
 | `RelayURL` | text | The company's collaboration relay, e.g. `ws://quantisheet-relay:8765`, or `wss://…` with a certificate. |
+| `CloudHost` | text | The QuantiSheet Cloud host that a company id on its own expands to in Project Center > Share (default `cloud.quantisheet.com`). A company on QuantiSheet Cloud can instead set `RelayURL` to its full company address (`wss://cloud.quantisheet.com/c/<id>/`) and `RelayToken` to its company key. |
 | `RelayToken` | text | The relay's access token (on the relay server: `C:\ProgramData\QuantiSheet\relay\relay-token.txt`). |
 | `AIHost` | text | The local AI runtime server for the AI features (default `http://localhost:11434`). |
 | `LogDirectory` | text | Logs go here, in a sub-folder per Windows user, instead of each profile. |

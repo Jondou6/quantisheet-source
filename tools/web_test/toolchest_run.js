@@ -42,7 +42,11 @@ fs.writeFileSync(SET, JSON.stringify({ format: 'quantisheet-tool-sets', version:
     { name: 'Demising Wall', tool: 'measure_polylength', color: [0.2, 0.2, 0.2], subject: 'Demising Wall' },
     { name: 'Carpet', tool: 'measure_area', color: [0.6, 0.3, 0.1], subject: 'Carpet', fields: { Product: 'CPT-1' } },
     { name: 'Sprinkler Heads', tool: 'count', color: [0.8, 0.1, 0.5], subject: 'Sprinkler Heads' },
-    { name: 'Gyp Board Wall Area', tool: 'measure_wall', color: [0.5, 0.5, 0.5], subject: 'GWB', height: 9 }] } }));
+    { name: 'Gyp Board Wall Area', tool: 'measure_wall', color: [0.5, 0.5, 0.5], subject: 'GWB', height: 9 },
+    { name: 'RFI Cloud', tool: 'add_cloud', color: [0.9, 0, 0], subject: 'RFI', width: 2 },
+    { name: 'Field Sketch', tool: 'add_ink', color: [0, 0, 0.8], subject: 'Sketch' },
+    { name: 'Slab Outline', tool: 'add_polygon', color: [0.4, 0.4, 0.4], subject: 'Slab' },
+    { name: 'Approved Stamp', tool: 'add_stamp', color: [0, 0.5, 0], subject: 'Stamp' }] } }));
 const srv = http.createServer((q, r) => {
   let u = decodeURIComponent(q.url.split('?')[0]);
   if (u.endsWith('/')) u += 'index.html';
@@ -66,6 +70,8 @@ const RUNS = [['iphone', { ...devices['iPhone 13'] }],
     const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
     await page.goto(`http://127.0.0.1:${srv.address().port}/`);
     await page.waitForSelector('#qsWelcome', { timeout: 20000 });
+    // the first-run error reports bar (Dec 18) sits over the bottom of a phone: out of the way here
+    await page.addStyleTag({ content: '#qsTelemetryBar{display:none!important}' });
     await page.setInputFiles('#fileInput', PDF);
     await page.waitForFunction(() => window.PDFViewerApplication.pagesCount === 1 && document.querySelector('.page canvas'), null, { timeout: 20000 });
     await page.waitForTimeout(700);
@@ -128,8 +134,13 @@ const RUNS = [['iphone', { ...devices['iPhone 13'] }],
     const after = await page.evaluate(() => ({ set: document.getElementById('qsSet').value,
       chips: [...document.querySelectorAll('#qsChestList button')].map((b) => [b.textContent, b.disabled]) }));
     say(after.set === 'Office Tools' && after.chips.some((c) => c[0] === 'Carpet' && !c[1]) &&
-        after.chips.some((c) => c[0] === 'Gyp Board Wall Area' && c[1]),
-        name + ': a .qstools file opens; its wall-area tool is shown as desktop-only');
+        // Dec 22: wall area measures here, a cloud draws with the editing
+        // tools, a pen with Draw, a polygon with the editing tools; a stamp
+        // tool is still desktop-only
+        after.chips.some((c) => c[0] === 'Gyp Board Wall Area' && !c[1]) &&
+        after.chips.some((c) => c[0] === 'RFI Cloud' && !c[1]) && after.chips.some((c) => c[0] === 'Field Sketch' && !c[1]) &&
+        after.chips.some((c) => c[0] === 'Slab Outline' && !c[1]) && after.chips.some((c) => c[0] === 'Approved Stamp' && c[1]),
+        name + ': a .qstools file opens; its wall-area, cloud, pen and polygon tools work here, its stamp tool is shown as desktop-only');
     if (PICS) await page.screenshot({ path: path.join(PICS, name + '-3-opened-a-set-file.png') });
     // Save as tool, then Save set file
     await page.locator('#qsChestList button', { hasText: 'Sprinkler Heads' }).first().click();

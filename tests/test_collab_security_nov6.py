@@ -46,7 +46,11 @@ def test_socket_address_ignores_the_link(name):
     assert "search" not in body and "URLSearchParams" not in body
     assert 'get("ws")' not in src and "get('ws')" not in src
     used = set(re.findall(r"location\.(\w+)", body))
-    assert used <= {"port", "hostname", "host", "protocol"}, used
+    # pathname only for a company's /c/<id>/ on a hosted relay (Dec 21):
+    # same host, so the link still can't send the socket anywhere else
+    assert used <= {"port", "hostname", "host", "protocol", "pathname"}, used
+    if "pathname" in body:
+        assert "location.pathname.match(/^\\/c\\/[a-z0-9]{8}\\//)" in body
     # one socket, opened only from wsUrl()
     assert src.count("new WebSocket(") == 1
     assert "new WebSocket(wsUrl())" in src
@@ -68,7 +72,7 @@ def test_socket_rules_https_and_local_pairing(name):
     assert 'location.port === "8766"' in body
     assert '"wss" : "ws"}://${location.hostname}:8765' in body
     assert '"https:" ? "wss" : "ws"' in body
-    assert "://${location.host}/" in body
+    assert "://${location.host}${(location.pathname.match(" in body
     assert _ws_for("https:", "hub.example.test", "") == \
         "wss://hub.example.test/"
     assert _ws_for("http:", "192.168.1.20:8766", "8766") == \
@@ -99,7 +103,7 @@ def test_field_page_never_puts_the_key_in_an_address():
 def test_service_worker_is_bumped_and_never_caches_hub_data():
     with open(os.path.join(WEB, "sw.js"), encoding="utf-8") as fh:
         sw = fh.read()
-    assert "quantisheet-v6" in sw and "quantisheet-v5" not in sw
+    assert "quantisheet-v7" in sw and "quantisheet-v6" not in sw
     assert "indexOf('/hub/')" in sw
 
 

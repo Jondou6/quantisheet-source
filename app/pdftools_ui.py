@@ -46,7 +46,7 @@ class LinkTargetDialog(QDialog):
             self.kind.addButton(b, i)
         form = QFormLayout()
         self.url = QLineEdit()
-        self.url.setPlaceholderText("www.example.com/specs  or  name@company.com")
+        self.url.setPlaceholderText("www.example.com/specs  or  name@example.com")
         self.page_no = QSpinBox()
         self.page_no.setRange(1, max(1, page_count))
         self.page_no.setValue(min(page_count, current_page + 1))

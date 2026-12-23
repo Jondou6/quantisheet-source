@@ -53,7 +53,9 @@ def test_the_kinds_the_page_maps_are_real_tools():
                                js.index("const KIND_TOOL")]))
     assert kinds == {"measure_length": "length",
                      "measure_polylength": "length",
-                     "measure_area": "area", "count": "count"}
+                     "measure_area": "area", "count": "count",
+                     # wall area and volume take a height / depth (Dec 22)
+                     "measure_wall": "length", "measure_volume": "area"}
 
 
 def test_a_bluebeam_set_is_read_for_the_page(tmp_path):
@@ -107,3 +109,56 @@ def test_export_to_excel_on_the_web(tmp_path):
               encoding="utf-8") as f:
         js = f.read()
     assert 'call("export_excel"' in js and 'a: "excel"' in js
+
+
+def test_the_review_set_is_the_desktops_and_draws_markups():
+    """Dec 22: the desktop's Review set is here too, and its cloud, note,
+    arrow and box tools open the editing tools with the tool's colour,
+    width and subject. A highlight or pen tool picks PDF.js's own Highlight
+    or Draw in the tool's colour and thickness."""
+    js = _js()
+    block = js[js.index('"Review": ['):js.index("let box")]
+    got = re.findall(r'\{ name: "([^"]+)", tool: "([^"]+)", color: \[([^\]]+)\], '
+                     r'width: ([\d.]+), subject: "([^"]+)" \}', block)
+    want = [(t["name"], t["tool"], t["color"], t["subject"])
+            for t in toolchest.DEFAULT["Review"]]
+    assert [(n, t, [float(x) for x in c.split(",")], s)
+            for n, t, c, _w, s in got] == want
+    mark = dict(re.findall(r'(\w+): "(\w+)"', js[js.index("const MARK ="):js.index("const MARK_WORD")]))
+    assert mark == {"add_cloud": "cloud", "add_note": "note", "arrow": "arrow", "add_line": "line",
+                    "add_rect": "rect", "add_ellipse": "ellipse", "add_ink": "pen",
+                    "add_highlight": "highlight", "add_polygon": "polygon", "add_polyline": "polyline"}
+    edit = open(os.path.join(ROOT, "web_app", "web-edit.js"), encoding="utf-8").read()
+    assert "QSEdit.useTool = (kind, t) =>" in edit and "Subj: PDFLib.PDFString.of(" in edit
+    assert "const PDFJS_MODE = { pen: 15, highlight: 9 };" in edit
+    # the browser add-on's chest knows the same tools
+    take = open(os.path.join(ROOT, "browser_extension", "takeoff.js"), encoding="utf-8").read()
+    web = dict(re.findall(r'(\w+): "(\w+)"', take[take.index("const WEB_MARK ="):take.index("function markKind")]))
+    assert web == mark
+
+
+def test_polygon_and_polyline_are_markups():
+    """Dec 22: the editing tools draw a polygon and a polyline (a tap at
+    each corner), saved as PDF Polygon and PolyLine markups with their
+    corners, and both are among the phone's and iPad's shapes."""
+    edit = open(os.path.join(ROOT, "web_app", "web-edit.js"), encoding="utf-8").read()
+    assert 'polygon: "Polygon", polyline: "PolyLine" };' in edit
+    assert "fields.Vertices = [].concat(...s.pts);" in edit
+    assert '["polygon", "⬠",' in edit and '["polyline", "⌇",' in edit
+    for f in ("web-phone.js", "web-tablet.js"):
+        js = open(os.path.join(ROOT, "web_app", f), encoding="utf-8").read()
+        assert '"arrow", "polygon", "polyline", "cloud"' in js, f
+
+
+def test_leaving_draw_keeps_the_drawing():
+    """Dec 22: PDF.js 4.10 switched Draw off before finishing the open
+    drawing (it threw, and the drawing was lost; a save while drawing left
+    it out). The drawing is finished first, on a mode change and before
+    every save."""
+    edit = open(os.path.join(ROOT, "web_app", "web-edit.js"), encoding="utf-8").read()
+    fin = edit[edit.index("function guardDrawing()"):edit.index("QSEdit.finishDrawing =")]
+    assert "x.mode !== d.get.call(this)) finishDrawing()" in fin
+    assert "proto.saveDocument = function (...a) { finishDrawing();" in fin
+    assert "guardDrawing();" in edit[edit.index("function start()"):]
+    state = edit[edit.index("async function docState("):]
+    assert state.index("finishDrawing();") < state.index("annotationStorage.size > 0")

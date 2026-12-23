@@ -19,7 +19,7 @@
   "use strict";
   const JOB = "/job/job.pdf";
   const TRY = ["contract time", "liquidated damages", "bid bond", "retainage", "when are bids due", "pre-bid meeting", "roofing warranty"];
-  let box = null, busy = false, last = null, lastQ = "", turns = [];
+  let box = null, busy = false, last = null, lastQ = "", turns = [], questions = [], aiOut = [];
 
   function W() { return window.QSWeb || {}; }
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -38,6 +38,10 @@
       "#qsAsk form{display:flex;gap:8px;padding:12px 16px 6px}" +
       "#qsAsk input{flex:1;min-width:0;height:44px;padding:0 12px;border:1px solid #9fb8b3;border-radius:8px;font:16px system-ui,-apple-system,sans-serif;color:#1d2b29;background:#fff}" +
       "#qsAsk input:focus{outline:2px solid #0e6a60;outline-offset:1px;border-color:#0e6a60}" +
+      "#qsAsk .aiw{margin:8px 0 2px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}" +
+      "#qsAsk .aibtn{min-height:38px;padding:0 12px;border:1px solid #0e6a60;border-radius:8px;background:#fff;color:#0e6a60}" +
+      "#qsAsk .aimsg{font-size:13px;color:#4a5a57}#qsAsk .aimsg.warn{color:#a3271c}" +
+      "#qsAsk .aiw .aisum{flex:1;margin:0;border-color:#9fc9c2;background:#f4faf9}" +
       "#qsAsk .go{height:44px;min-width:76px;padding:0 16px;border:0;border-radius:8px;background:#0e6a60;color:#fff}" +
       "#qsAsk .go:disabled{opacity:.5;cursor:default}" +
       "#qsAsk .try{display:flex;gap:6px;padding:2px 16px 8px;overflow-x:auto;-webkit-overflow-scrolling:touch}" +
@@ -149,6 +153,9 @@
       for (const x of rest) h += "<div class='hit'>" + pg(x) + "<div class='q'>" + marked(x.quote, x.marks, null) + "</div></div>";
       h += "</details>";
     }
+    // Sum Up with AI (Dec 22, web-ai.js): the passages above, summed up by
+    // the person's own Cloud AI, checked before it is shown
+    if ((r.hits || []).length && window.QSAI) h += "<div class='aiw' data-i='" + turns.length + "'></div>";
     const s = r.searched || {};
     h += "<div class='scope'>" + esc(s.text || "") + " Read on this device; nothing was uploaded." + (s.warn ? "<b>" + esc(s.warn) + "</b>" : "") + "</div>";
     return "<div class='turn'>" + h + "</div>";
@@ -159,13 +166,45 @@
     if (!body) return;
     body.innerHTML = turns.join("") + (status ? "<div class='msg" + (warn ? " warn" : "") + "'>" + esc(status) + "</div>" : "");
     body.querySelectorAll("button.pg").forEach((b) => { b.onclick = () => goPage(b.dataset.p); });
+    body.querySelectorAll(".aiw").forEach((w) => aiBox(w, Number(w.dataset.i)));
     const all = body.querySelectorAll(".turn");
     if (status) body.scrollTop = body.scrollHeight;
     else if (all.length > 1) body.scrollTop = all[all.length - 1].offsetTop - 8;
     else body.scrollTop = 0;
   }
 
+  // ---- Sum Up with AI -------------------------------------------------------------
+  function aiBox(w, i) {
+    const got = aiOut[i];
+    if (got && got.answer) {
+      w.innerHTML = "<div class='card aisum'><div class='lab'>AI summary<span class='badge'>Check it against the sources</span></div><div>" +
+        esc(got.answer).replace(/\[(\d+)\]/g, "<sup>$1</sup>") + "</div></div>";
+      return;
+    }
+    w.innerHTML = "<button type='button' class='aibtn'>Sum Up with AI</button><span class='aimsg" + (got && got.error ? " warn" : "") + "'>" +
+      esc(got && got.error || "") + "</span>";
+    const b = w.querySelector("button"), m = w.querySelector(".aimsg");
+    b.onclick = async () => {
+      if (busy) return;
+      busy = true; b.disabled = true;
+      const say = (t, warn) => { m.textContent = t; m.className = "aimsg" + (warn ? " warn" : ""); };
+      try {
+        const bytes = await bookBytes();
+        const py = (n, a) => window.QSPy.call(n, Object.assign({ path: JOB, name: name() }, a), { [JOB]: bytes });
+        const r = await window.QSAI.run(py, "ask_ai_prompt", "ask_ai_finish", { question: questions[i] }, say);
+        if (r) aiOut[i] = r.answer ? r : { error: r.error || "The AI's summary couldn't be used." };
+        else aiOut[i] = null;
+      } catch (e) {
+        aiOut[i] = { error: (e && e.message) || "That didn't work." };
+      } finally {
+        busy = false;
+      }
+      if (box) { const all = box.querySelector(".body").scrollTop; paint(""); box.querySelector(".body").scrollTop = all; }
+    };
+  }
+
   function draw(r, q) {
+    questions[turns.length] = q == null ? lastQ : q;
     turns.push(turn(q == null ? lastQ : q, r));
     paint("");
   }
@@ -242,7 +281,7 @@
   function close() { if (box) { box.remove(); box = null; } }
 
   // a different PDF: yesterday's answer is not about it
-  function forget() { last = null; lastQ = ""; turns = []; }
+  function forget() { last = null; lastQ = ""; turns = []; questions = []; aiOut = []; }
 
   async function start() {
     try {

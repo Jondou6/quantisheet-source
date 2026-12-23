@@ -1,7 +1,10 @@
 """Changes an AI makes to a job from a typed request (Dec 10, 2026: the
 competitor review's gap 2 - other takeoff programs' AI assistants
 take a typed request and name sheets, draw measurements or edit markups;
-QuantiSheet's AI could only read).
+QuantiSheet's AI could only read). Dec 20 (the Dec 15 feature list's #1,
+"an AI that does the work"): it also counts every tag or copy of a symbol
+across the sheets and puts priced lines on the estimate, linked to those
+counts - "count every duplex outlet on the E sheets and price them".
 
 One engine, three ways in:
 
@@ -9,7 +12,7 @@ One engine, three ways in:
     AI Connection plans the changes, the person ticks the ones to keep;
   * the AI connection (app/mcp_server.py, started with --allow-changes):
     a desktop AI assistant calls make_changes / undo_change;
-  * the web version (app/webapi_ai.py with web_app/web-ai.js).
+  * (not on the web build: it has no AI connection - guide_src_ios.txt).
 
 The AI never touches the PDF itself. It writes a list of ACTIONS in a
 small vocabulary (below); resolve() checks each one against the document
@@ -42,6 +45,7 @@ import uuid
 import fitz
 
 from . import annotate, takeoff
+from .dmoney import c2 as _c2
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +96,22 @@ find_text and the page's text lines give).
 {"do":"set_scale","pages":[3,4],"scale":"1/4\\" = 1'-0\\""}
     Sets the takeoff scale of those pages from a scale written the way
     drawings write it (1/8" = 1'-0", 1" = 20', 1:100).
+{"do":"count_label","label":"WP","pages":[5,6,7],"subject":"Weatherproof receptacles"}
+    Counts every place a tag or label is written on the plans (leave out
+    "pages" for every page). Title blocks, schedules, legends and notes
+    are left out. The counts wait for a person to accept them.
+{"do":"count_like","page":5,"rect":[410,220,424,234],"pages":[5,6,7],"subject":"Duplex receptacles"}
+    Finds every copy of the symbol inside "rect" (one symbol, drawn
+    tightly round it) on those pages and counts them. Instead of "page"
+    and "rect", "sample":"5:ab12cd" uses a markup the person drew round
+    one symbol. The counts wait for a person to accept them.
+{"do":"add_estimate_line","desc":"Duplex receptacle, 20A","quantity_of":"Duplex receptacles","unit":"ea","mat":4.25,"lab":18.50,"code":"26 27 26"}
+    Adds a priced line to the estimate. "quantity_of" links it to a
+    takeoff group (one already on the job, or one this request counts or
+    measures), so its quantity follows that group; or give "qty". Unit
+    prices are dollars per unit: mat, lab, eqp, sub. "price_from":"book"
+    takes them from the person's price database (searched by "desc", or
+    by "price_query" words) when none are given.
 """
 
 
@@ -544,8 +564,214 @@ def _measure_marks(doc, pno, a, by, scales=None):
                                "(waits for you to accept)")
 
 
-def _resolve_one(doc, a, by, scales=None):
-    """(marks, doc_op, words) for one action."""
+MAX_COUNT = 2000                     # marks one count change may add
+
+
+def _pages_of(doc, a):
+    """The page indexes "pages" names (every page when it's left out)."""
+    pages = a.get("pages")
+    if pages is None:
+        return list(range(doc.page_count))
+    if not isinstance(pages, list) or not pages:
+        raise ChangeError('"pages" must list page numbers.')
+    return sorted({_page(doc, {"page": p}) for p in pages[:5000]})
+
+
+def _count_marks(doc, a, by, do):
+    """Count marks (waiting for review) for count_label / count_like."""
+    from . import autocount
+    pages = _pages_of(doc, a)
+    if do == "count_label":
+        label = " ".join(_str(a, "label", 60, need=True).split())
+        if not label:
+            raise ChangeError('"label" is missing.')
+        info = {}
+        try:
+            hits = autocount.find_by_label(doc, label, use_ocr=False,
+                                           plan_area_only=True, info=info)
+        except Exception as e:                            # noqa: BLE001
+            raise ChangeError(f"The label couldn't be searched for "
+                              f"({type(e).__name__}).") from None
+        keep = set(pages)
+        hits = [h for h in hits if h["page"] in keep]
+        what = f"“{_short(label, 30)}”"
+        how = f"where {what} is written"
+    else:
+        pno, r = _sample_rect(doc, a)
+        ac = autocount
+        if ac.cv2 is None or ac.np is None:
+            try:                 # the web page may load them after import
+                import cv2
+                import numpy as np
+                ac.cv2, ac.np = cv2, np
+            except ImportError:
+                pass
+        if ac.cv2 is None or ac.np is None:
+            raise ChangeError("Counting by symbol needs the picture "
+                              "engine, which isn't here. Count by the tag "
+                              "written beside it (count_label) instead.")
+        from . import settings
+        if not settings.get("picture_count", True):
+            raise ChangeError("Counting by picture is turned off (setting "
+                              "'picture_count'). Count by label instead.")
+        tpl = ac.symbol_template(doc[pno], r)
+        hits = ac.find(doc, tpl, pages=set(pages))
+        hits = [h for h in hits if h.get("band") == "high"] or hits
+        what = "the symbol"
+        how = f"like the symbol on page {pno + 1}"
+    if not hits:
+        raise ChangeError(f"No {what} was found on "
+                          + (f"page {pages[0] + 1}" if len(pages) == 1
+                             else f"the {len(pages)} pages searched") + ".")
+    if len(hits) > MAX_COUNT:
+        raise ChangeError(f"That finds {len(hits)}; one change counts at "
+                          f"most {MAX_COUNT}. Name fewer pages.")
+    group = _str(a, "subject", 60) or (
+        a.get("label") if do == "count_label" else "Count")
+    color = _color(a) or [1, 0, 0]
+    for h in hits:
+        h["method"] = METHOD
+    marks = autocount.count_marks(hits, group, doc, tuple(color))
+    for _p, _k, pl in marks:
+        pl.update(badge=True, dashes=list(PENCIL), author=by)
+    on = sorted({h["page"] + 1 for h in hits})
+    where = (f"page {on[0]}" if len(on) == 1 else
+             f"{len(on)} pages ({', '.join(map(str, on[:8]))}"
+             + ("…" if len(on) > 8 else "") + ")")
+    return marks, (f"Count {len(hits)} “{group}” {how}, on {where} "
+                   "(waits for you to accept)")
+
+
+def _sample_rect(doc, a):
+    """(page index, rect) of the one symbol count_like copies."""
+    if a.get("sample") is not None:
+        pno, annot = _find_markup(doc, a["sample"])
+        r = fitz.Rect(annot.rect)
+    else:
+        pno = _page(doc, a)
+        v = a.get("rect")
+        if not (isinstance(v, (list, tuple)) and len(v) == 4 and
+                all(_num(x) for x in v)):
+            raise ChangeError('Give the symbol: "rect":[x0,y0,x1,y1] '
+                              'with "page", or "sample" (a markup id).')
+        r = fitz.Rect(v).normalize()
+    own = own_rect(doc[pno])
+    r &= own
+    if r.is_empty or r.width < 3 or r.height < 3:
+        raise ChangeError("That box is off the page or too small to hold "
+                          "a symbol.")
+    if r.width > 0.5 * own.width or r.height > 0.5 * own.height:
+        raise ChangeError("That box is too big for one symbol; draw it "
+                          "just round one.")
+    return pno, r
+
+
+def _book_price(query):
+    """{mat, lab, eqp, sub, unit, code, source} of the best match in the
+    person's price database, or None."""
+    words = [w for w in str(query or "").lower().split() if len(w) > 1][:8]
+    if not words:
+        return None
+    try:
+        from . import pricedb
+        where = " AND ".join("(lower(code) LIKE ? ESCAPE '\\' OR "
+                             "lower(desc) LIKE ? ESCAPE '\\')"
+                             for _ in words)
+        args = []
+        for w in words:
+            w = w.replace("\\", "\\\\").replace("%", "\\%").replace(
+                "_", "\\_")
+            args += [f"%{w}%", f"%{w}%"]
+        with pricedb.connect() as con:
+            cols = {r[1] for r in con.execute("PRAGMA table_info(items)")}
+            pick = [c for c in ("book", "code", "desc", "unit", "material",
+                                "labor", "equipment", "sub") if c in cols]
+            row = con.execute(f"SELECT {', '.join(pick)} FROM items WHERE "
+                              f"{where} ORDER BY book, code LIMIT 1",
+                              args).fetchone()
+    except Exception:                                     # noqa: BLE001
+        log.info("price database not searched", exc_info=True)
+        return None
+    if row is None:
+        return None
+    r = dict(zip(pick, row))
+    return {"mat": r.get("material") or 0, "lab": r.get("labor") or 0,
+            "eqp": r.get("equipment") or 0, "sub": r.get("sub") or 0,
+            "unit": r.get("unit") or "", "code": r.get("code") or "",
+            "source": " ".join(str(x) for x in (r.get("book"),
+                                                r.get("desc")) if x)[:120]}
+
+
+def _group_kind(doc, name):
+    """(type, unit) of an existing takeoff group, or None."""
+    for it in annotate.takeoff_items(doc):
+        if it.get("group") == name:
+            return it.get("type") or "count", it.get("unit") or "ea"
+    return None
+
+
+def _estimate_line(doc, a, made):
+    """(line, words) for add_estimate_line."""
+    from . import estimate_lines as el
+    desc = " ".join(_str(a, "desc", 300, need=True).split())
+    if not desc:
+        raise ChangeError('"desc" is missing.')
+    link = None
+    group = _str(a, "quantity_of", 120)
+    if group:
+        kind = made.get(group) or _group_kind(doc, group)
+        if kind is None:
+            raise ChangeError(f"There is no takeoff group “{_short(group, 40)}"
+                              "” on this job or in this request.")
+        link = {"name": group, "type": kind[0], "unit": kind[1]}
+    elif a.get("qty") is None:
+        raise ChangeError('Give "qty" or "quantity_of" (a takeoff group).')
+    prices = {k: a.get(k, 0) for k in el.PARTS}
+    for k, v in prices.items():
+        if v is not None and not _num(v) or (v or 0) < 0:
+            raise ChangeError(f'"{k}" must be a price in dollars, 0 or more.')
+    unit = _str(a, "unit", 12)
+    code = _str(a, "code", 40)
+    source = "AI"
+    priced = ""
+    if a.get("price_from") == "book" and not any(prices.values()):
+        found = _book_price(_str(a, "price_query", 200) or desc)
+        if found:
+            prices = {k: found[k] for k in el.PARTS}
+            unit = unit or found["unit"]
+            code = code or found["code"]
+            source = ("Price book: " + found["source"])[:120]
+            priced = " priced from your price database"
+        else:
+            priced = " (no match in your price database: price it in the " \
+                     "Estimate)"
+    elif a.get("price_from") not in (None, "book"):
+        raise ChangeError('"price_from" can only be "book".')
+    if link is not None:
+        unit = unit or link["unit"]
+    try:
+        line = el.new_line(desc=desc, qty=a.get("qty", 1) if link is None
+                           else 1, unit=unit or "ea", code=code,
+                           cost_type=_str(a, "cost_type", 20),
+                           link=link, source=source,
+                           note=_str(a, "note", 500), **prices)
+    except el.LineError as e:
+        raise ChangeError(str(e)) from None
+    unit_cost = sum(float(line[k]) for k in el.PARTS)
+    qty = (f"the quantity of “{_short(group, 40)}”" if link else
+           f"{float(line['qty']):g} {line['unit']}")
+    words = (f"Add the estimate line “{_short(desc, 50)}”: {qty} at "
+             f"${_c2(unit_cost):,.2f}/{line['unit']}{priced}")
+    if link and group in made:
+        words += " (counts once you accept them)"
+    return line, words
+
+
+def _resolve_one(doc, a, by, scales=None, made=None):
+    """(marks, doc_op, words) for one action. `made` collects the takeoff
+    groups this request measures or counts ({name: (type, unit)}), so an
+    estimate line later in the same request can link to one."""
+    made = {} if made is None else made
     if not isinstance(a, dict):
         raise ChangeError("A change must be a JSON object.")
     do = a.get("do")
@@ -620,7 +846,19 @@ def _resolve_one(doc, a, by, scales=None):
     if do == "add_measurement":
         pno = _page(doc, a)
         marks, words = _measure_marks(doc, pno, a, by, scales)
+        for _p, _k, pl in marks:
+            m = pl.get("measure") or {}
+            if m.get("group"):
+                made.setdefault(m["group"], (m.get("type", "count"),
+                                             m.get("unit", "ea")))
         return marks, None, words
+    if do in ("count_label", "count_like"):
+        marks, words = _count_marks(doc, a, by, do)
+        made.setdefault(marks[0][2]["measure"]["group"], ("count", "ea"))
+        return marks, None, words
+    if do == "add_estimate_line":
+        line, words = _estimate_line(doc, a, made)
+        return [], {"kind": "estimate_lines", "lines": [line]}, words
     if do == "edit_markup":
         pno, annot = _find_markup(doc, a.get("id"))
         pl = dict(annotate.ref(annot))
@@ -704,7 +942,8 @@ def _resolve_one(doc, a, by, scales=None):
             f"Set the scale of {who} to {label}"
     raise ChangeError(f"{do!r} isn't something the AI can do here. It can: "
                       "add_note, add_text, add_shape, add_measurement, "
-                      "edit_markup, delete_markup, name_sheets, set_scale.")
+                      "edit_markup, delete_markup, name_sheets, set_scale, "
+                      "count_label, count_like, add_estimate_line.")
 
 
 def by_line(name=""):
@@ -726,12 +965,13 @@ def resolve(doc, actions, by="AI"):
                           "time.")
     out = []
     scales = {}                  # set by this request's own set_scale
+    made = {}                    # takeoff groups this request makes
     for i, a in enumerate(actions):
         item = {"n": i + 1, "ok": False, "text": "", "error": "",
                 "marks": [], "doc_op": None,
                 "do": a.get("do") if isinstance(a, dict) else None}
         try:
-            marks, doc_op, words = _resolve_one(doc, a, by, scales)
+            marks, doc_op, words = _resolve_one(doc, a, by, scales, made)
             item.update(ok=True, marks=marks, doc_op=doc_op, text=words)
         except ChangeError as e:
             item["error"] = str(e)
@@ -827,6 +1067,14 @@ def do_doc_op(doc, op):
         return {"kind": "set_scale", "pages": list(op["pages"]),
                 "before": base64.b64encode(raw).decode() if raw is not None
                 else None}
+    if op["kind"] == "estimate_lines":
+        from . import estimate_lines as el
+        try:
+            ids = el.add(doc, op["lines"])
+        except el.LineError as e:
+            raise ChangeError(str(e)) from None
+        annotate.bump_edits(doc)
+        return {"kind": "estimate_lines", "ids": ids}
     raise ChangeError("Unknown document change.")
 
 
@@ -873,6 +1121,13 @@ def undo_doc_op(doc, rec):
                                          else None)
                 except Exception:                         # noqa: BLE001
                     log.debug("measure dictionary not synced", exc_info=True)
+        annotate.bump_edits(doc)
+        return True, ""
+    if rec["kind"] == "estimate_lines":
+        from . import estimate_lines as el
+        gone = el.delete(doc, rec.get("ids") or [])
+        if not gone:
+            return False, "those estimate lines were already deleted"
         annotate.bump_edits(doc)
         return True, ""
     return False, "QuantiSheet doesn't know that kind of change"
@@ -1066,7 +1321,9 @@ def undo(doc, step):
         else:
             left = True
             what = {"name_sheets": "The page names",
-                    "set_scale": "The scale"}.get(rec.get("kind"), "A change")
+                    "set_scale": "The scale",
+                    "estimate_lines": "The estimate lines"}.get(
+                rec.get("kind"), "A change")
             notes.append(f"{what} stayed: {why}.")
     if did:
         annotate.bump_edits(doc)

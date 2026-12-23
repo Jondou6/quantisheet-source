@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from . import safecell
 from . import annotate, bookmark_tools, estimate, toolchest
-from .viewer import TOOLS
+from .viewer import TEXT_FONT_TOOLS, TOOLS
 from .dmoney import c2 as _c2
 
 
@@ -508,7 +508,18 @@ class PropertiesPanel(QWidget):
         self.comment.editingFinished.connect(
             lambda: self._set("note", self.comment.text()))
         self.author = QLabel("")
+        # Dec 22: the font of a Text Box, Callout or Fill Text - the
+        # standard one or the script font QuantiSheet ships (scriptfont.py)
+        self.font = QComboBox()
+        self.font.setToolTip("The font of the words: the standard font, or "
+                             "a handwriting-style script font")
+        for label, val in (("Standard", ""), ("Script", "Script"),
+                           ("Script Bold", "Script Bold")):
+            self.font.addItem(label, val)
+        self.font.activated.connect(
+            lambda i: self._set("font", self.font.itemData(i) or ""))
         form.addRow("Color", self.color)
+        form.addRow("Font", self.font)
         form.addRow("Fill", self.fill)
         form.addRow("Line width", self.width)
         form.addRow("Opacity", self.opacity)
@@ -520,6 +531,7 @@ class PropertiesPanel(QWidget):
         form.addRow("Comment", self.comment)
         form.addRow("Author", self.author)
         self._selection_only = [self.status, self.comment]
+        self._form = form
         lay.addLayout(form)
         lay.addStretch()
 
@@ -555,6 +567,8 @@ class PropertiesPanel(QWidget):
                 self._show_layer(props.get("layer", ""))
                 self.comment.setText(props["comment"])
                 self.author.setText(props["author"])
+                self._show_font(props.get("text_markup"),
+                                props.get("font", ""))
                 for w in self._selection_only:
                     w.setEnabled(True)
             else:
@@ -573,6 +587,8 @@ class PropertiesPanel(QWidget):
                 self._show_layer(st.get("layer") or "")
                 self.comment.setText("")
                 self.author.setText("")
+                self._show_font(v.tool in TEXT_FONT_TOOLS,
+                                st.get("font") or "")
                 for w in self._selection_only:
                     w.setEnabled(False)
         finally:
@@ -627,6 +643,18 @@ class PropertiesPanel(QWidget):
                     name = n
                     break
         self.hatch.setCurrentText(name)
+
+    def _show_font(self, on, name):
+        """Font shows for words only; Color is then the words' colour."""
+        try:
+            self._form.setRowVisible(self.font, bool(on))
+        except AttributeError:                  # Qt before 6.4
+            self.font.setVisible(bool(on))
+        label = self._form.labelForField(self.color)
+        if label is not None:
+            label.setText("Text color" if on else "Color")
+        i = self.font.findData(name or "")
+        self.font.setCurrentIndex(max(0, i))
 
     def _show_layer(self, name):
         i = self.layer.findData(name or "")

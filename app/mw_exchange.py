@@ -32,76 +32,17 @@ class ExchangeMixin:
 
     def buy_quantities(self, show=True):
         """Takeoff > Buy Quantities: per item, the size of one and the
-        waste; the totals then show what to order."""
-        from PySide6.QtWidgets import (QDialog, QDialogButtonBox,
-                                       QTableWidget, QTableWidgetItem,
-                                       QVBoxLayout)
-        from . import buyqty
+        waste; the totals then show what to order (buyqty_ui.py, which
+        the web runs too)."""
+        from .buyqty_ui import BuyQuantitiesDialog
         v = self._view
         if v is None:
             return None
-        totals = {}
-        for it in annotate.totals_items(v.doc):
-            if it["group"] and it["type"] != "cutout":
-                k = (it["group"], it["unit"])
-                totals[k] = totals.get(k, 0) + it["value"]
-        rs = buyqty.rules(v.doc)
-        dlg = QDialog(self)
-        dlg.setWindowTitle("Buy Quantities")
-        dlg.resize(720, 420)
-        lay = QVBoxLayout(dlg)
-        t = QTableWidget(len(totals), 6)
-        t.setHorizontalHeaderLabels(["Item", "Total", "Size of one",
-                                     "Buy unit", "Waste %", "Buy"])
-        keys = sorted(totals)
-        for r, (g, u) in enumerate(keys):
-            rule = rs.get(g, {})
-            for c, val in enumerate((g, f"{_c2(totals[(g, u)]):,.2f} {u}",
-                                     f"{rule.get('per', '') or ''}",
-                                     rule.get("unit", ""),
-                                     f"{rule.get('waste', '') or ''}", "")):
-                it = QTableWidgetItem(str(val))
-                if c in (0, 1, 5):
-                    it.setFlags(it.flags() & ~Qt.ItemIsEditable)
-                t.setItem(r, c, it)
 
-        def recalc():
-            for r, (g, u) in enumerate(keys):
-                try:
-                    per = float(t.item(r, 2).text() or 0)
-                    waste = float(t.item(r, 4).text() or 0)
-                except ValueError:
-                    t.item(r, 5).setText("?")
-                    continue
-                n = buyqty.buy(totals[(g, u)], {"per": per, "waste": waste}) \
-                    if per > 0 else None
-                t.blockSignals(True)
-                t.item(r, 5).setText("" if n is None else
-                                     f"{n:,} {t.item(r, 3).text() or 'each'}")
-                t.blockSignals(False)
-        t.itemChanged.connect(lambda _i: recalc())
-        recalc()
-        lay.addWidget(t)
-        bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        lay.addWidget(bb)
-
-        def save():
-            for r, (g, u) in enumerate(keys):
-                try:
-                    per = float(t.item(r, 2).text() or 0)
-                    waste = float(t.item(r, 4).text() or 0)
-                    buyqty.set_rule(v.doc, g, per, t.item(r, 3).text(),
-                                    waste)
-                except ValueError as e:
-                    QMessageBox.warning(dlg, "Buy Quantities", f"{g}: {e}")
-                    return
+        def saved():
             v.mark_dirty()
             self._refresh_panels()
-            dlg.accept()
-        bb.accepted.connect(save)
-        bb.rejected.connect(dlg.reject)
-        dlg.table = t
-        dlg.save = save
+        dlg = BuyQuantitiesDialog(v.doc, self, on_saved=saved)
         if show:
             dlg.show()
         return dlg

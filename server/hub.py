@@ -34,6 +34,11 @@ from datetime import datetime, timedelta, timezone
 MAX_CHUNK = 4 * 1024 * 1024
 MAX_IMAGE = 2 * 1024 * 1024
 MAX_FILE = 2 * 1024 * 1024 * 1024
+# what adds to a company's storage on a hosted relay (tenants.py)
+GROWS = ("proj.put_begin", "proj.put_chunk", "rec.put", "att.put",
+         "env.create")
+FULL = ("This company's cloud storage is full. Delete old files or ask "
+        "QuantiSheet for more room; everything already there still opens.")
 FIELD_KINDS = ("signature", "initials", "date", "name", "text", "checkbox")
 SIGNER_OPS = ("sign.open", "sign.submit", "sign.decline", "bid.open",
               "bid.respond")
@@ -139,6 +144,9 @@ class Hub:
         self.uploads = {}
         self._op = ""
         self._caller = None
+        # a hosted relay's storage limit (tenants.py): a callable giving
+        # the bytes this company may still add, or None for no limit
+        self.room_left = None
 
     # ---------------------------------------------------------- storage
     def _p(self, *parts):
@@ -184,6 +192,11 @@ class Hub:
             raise HubError(f"Unknown operation: {op}")
         if not authed and op not in OPEN_OPS and op not in PHONE_OPS:
             raise HubError("Bad relay token.")
+        if self.room_left is not None and op in GROWS:
+            need = int(args.get("size") or 0) if op == "proj.put_begin" \
+                else 0
+            if self.room_left() <= need:
+                raise HubError(FULL)
         with self.lock:
             self._op = str(op)
             self._caller = None
@@ -1932,14 +1945,17 @@ def _note_fail(ip, now=None):
         _FAILS.clear()
 
 
-async def api_session(hub, ws, hello, ctx, relay_token=None):
-    """Serve hub requests on an open WebSocket after an api hello."""
+async def api_session(hub, ws, hello, ctx, relay_token=None, authed=None):
+    """Serve hub requests on an open WebSocket after an api hello.
+    ``authed`` (a hosted relay, which checked the company key itself)
+    overrides the relay_token check."""
     import asyncio
     ip = (ctx or {}).get("ip", "")
     given = str((ctx or {}).get("bearer") or hello.get("token") or "")
-    authed = not relay_token or hmac.compare_digest(given, relay_token)
-    if relay_token and not authed and given:
-        _note_fail(ip)
+    if authed is None:
+        authed = not relay_token or hmac.compare_digest(given, relay_token)
+        if relay_token and not authed and given:
+            _note_fail(ip)
     await ws.send(json.dumps({"type": "api_ready", "authed": authed}))
     loop = asyncio.get_running_loop()
     async for raw in ws:

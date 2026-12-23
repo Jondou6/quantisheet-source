@@ -27,8 +27,10 @@ file:
 Started with --allow-changes (Dec 10: the AI can change the job, the
 competitor review's gap 2) it can also:
   make_changes          add notes, text, clouds and other shapes, draw
-                        measurements, edit or delete markups, name sheets
-                        and set scales (app/aichange.py has the list)
+                        measurements, count tags or symbols across the
+                        sheets, add priced estimate lines (Dec 20), edit
+                        or delete markups, name sheets and set scales
+                        (app/aichange.py has the list)
   list_changes          what the AI has changed in a PDF, newest first
   undo_change           take one of those changes back out of the file
 
@@ -139,8 +141,10 @@ def _change_tools():
     return [
         {"name": "make_changes",
          "description": "Change a PDF for the user: add notes, text and "
-                        "shapes, draw takeoff measurements, edit or delete "
-                        "markups, name sheets, set scales. Only make "
+                        "shapes, draw takeoff measurements, count every "
+                        "tag or symbol across the sheets, put priced lines "
+                        "on the estimate, edit or delete markups, name "
+                        "sheets, set scales. Only make "
                         "changes the user asked for. The changes are "
                         "saved into the file, logged, and can be undone "
                         "with undo_change; tell the user what was changed "

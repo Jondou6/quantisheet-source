@@ -190,7 +190,8 @@ def media_names(doc):
 
 
 def used_media(doc):
-    """Every media sha a punch item or a 360 photo still points at."""
+    """Every media sha a punch item, a 360 photo or a daily log (Dec 22)
+    still points at."""
     from . import qa
     used = set()
     data = qa.read(doc)
@@ -206,6 +207,11 @@ def used_media(doc):
             used.add(s.get("sha"))
     except Exception:                                     # noqa: BLE001
         log.debug("360 photos not read", exc_info=True)
+    try:
+        from . import fielddaily
+        used |= fielddaily.media_shas(doc)
+    except Exception:                                     # noqa: BLE001
+        log.debug("daily logs not read", exc_info=True)
     return used
 
 

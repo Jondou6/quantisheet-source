@@ -78,6 +78,8 @@ def sheets_pdf(doc, path):
     try:
         for p in pages:
             out.insert_pdf(doc, from_page=p, to_page=p, annots=True)
+        from . import qs_mark              # Dec 21: QuantiSheet mark
+        qs_mark.apply(out)
         out.save(path, garbage=3, deflate=True)
     finally:
         out.close()

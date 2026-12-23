@@ -35,6 +35,17 @@
       "#qsCalc .ask .inv.on{border-color:#0e6a60;background:#e3f0ed;font-weight:600}" +
       "#qsCalc .rows table{border-collapse:collapse;font-size:13px}#qsCalc .rows td,#qsCalc .rows th{padding:2px 8px 2px 0;vertical-align:top}" +
       "#qsCalc .rows{overflow:auto;padding:0 14px 8px;display:grid;grid-auto-rows:max-content;align-content:start;min-height:0;grid-template-columns:minmax(110px,40%) 1fr;gap:6px 10px;align-items:center}" +
+      // Dec 19: the Calculator card's keypad (quanticalc's Keypad works out each press)
+      "#qsCalc .rows.pad{display:block}#qsCalc .pad .seg{display:inline-flex;gap:4px;margin:0 6px 8px 0}" +
+      "#qsCalc .pad .seg button{height:30px;padding:0 12px;border:1px solid #0e6a60;border-radius:15px;background:#fff;color:#0e6a60;font:600 13px system-ui,sans-serif}" +
+      "#qsCalc .pad .seg button.on{background:#0e6a60;color:#fff}" +
+      "#qsCalc .pad .scr{background:#1b1c1f;color:#fff;border-radius:8px;padding:10px 14px;text-align:right;margin-bottom:8px}" +
+      "#qsCalc .pad .scr input{width:100%;height:auto;border:0;background:transparent!important;box-shadow:none;color:#9a9da6;font:16px ui-monospace,monospace;text-align:right;outline:none}" +
+      "#qsCalc .pad .scr .v{font:700 30px system-ui,sans-serif;min-height:36px;word-break:break-all}#qsCalc .pad .scr .v.err{font-size:15px;color:#f05252}#qsCalc .pad .scr .v.prev{color:#9a9da6}" +
+      "#qsCalc .pad .keys{display:grid;gap:6px;margin-bottom:6px}#qsCalc .pad .keys.b{grid-template-columns:repeat(4,1fr)}#qsCalc .pad .keys.s{grid-template-columns:repeat(5,1fr)}" +
+      "#qsCalc .pad .keys button{height:46px;border:1px solid #c9d6d3;border-radius:8px;background:#fff;color:#1d2b29;font:600 18px system-ui,sans-serif}" +
+      "#qsCalc .pad .keys.s button{height:38px;font-size:14px;background:#f5f6f8}#qsCalc .pad .keys button.op{background:#e2f1ee;color:#0e6a60;border-color:#0e6a60}" +
+      "#qsCalc .pad .keys button.eq{background:#0e6a60;color:#fff;border-color:#0e6a60;font-weight:800}" +
       "#qsCalc .rows label{font-size:13px;color:#4d5f5c}#qsCalc .rows .full{grid-column:1/-1;font-size:12px;color:#6a7a77}" +
       "#qsCalc .rows input,#qsCalc .rows select{height:30px;font:14px system-ui,sans-serif;width:100%;box-sizing:border-box;min-width:0}" +
       "#qsCalc .rows textarea{min-height:110px;font:13px ui-monospace,monospace;width:100%;box-sizing:border-box}" +
@@ -160,7 +171,11 @@
       "#qsCalc .head .units{border-radius:24px}#qsCalc .head .units button{border-radius:20px}" +
       "#qsCalc .head select{flex:1 1 100%;min-height:44px;font-size:16px}" +
       "#qsCalc:not([data-dialog]) .box{border-radius:0}}" +
-      "@media (pointer: coarse){#qsCalc .head .back,#qsCalc .head .units button,#qsCalc .chips button{min-height:44px}}";
+      "@media (pointer: coarse){#qsCalc .head .back,#qsCalc .head .units button,#qsCalc .chips button{min-height:44px}}" +
+      // iPhone zooms in on any text box or list under 16px and stays zoomed
+      // (Dec 20: Concrete "blew up" in QuantiCalc): the search box and the
+      // switch-calculator list too, on a phone, an iPad or a narrow window
+      "@media (pointer: coarse), (max-width: 699px){#qsCalc .home input.find,#qsCalc .head select,#qsCalc input,#qsCalc select,#qsCalc textarea{font-size:16px}}";
     document.head.appendChild(h);
   }
 
@@ -325,7 +340,86 @@
       b.addEventListener("click", () => goTab(i));
       chips.appendChild(b);
     }
-    drawRows(box.querySelector(".rows"), st.rows, set);
+    const rowsBox = box.querySelector(".rows");
+    if (st.tabs[st.tab] === "Calculator") { drawPad(rowsBox); return; }
+    rowsBox.classList.remove("pad");
+    box.querySelector(".res").style.display = "";
+    drawRows(rowsBox, st.rows, set);
+  }
+
+  // ---- Dec 19: the Calculator card - a regular and a scientific
+  // calculator. The keys are drawn here; every press goes to the shared
+  // engine's Keypad (quanticalc/engine/keypad.py), as on the desktop.
+  let padMode = "basic";
+  try { padMode = localStorage.getItem("qsPadMode") || "basic"; } catch (e) { /* private mode */ }
+  function drawPad(rowsBox) {
+    rowsBox.classList.add("pad");
+    const res = box.querySelector(".res");
+    res.innerHTML = ""; res.style.display = "none";
+    box.querySelector(".bar .why").textContent = "";
+    run(async () => { const p = await window.QSPy.call("calc_keypad_open", {}); padState(rowsBox, p); return p; });
+  }
+  function padKeys(div, rows, labels, cls) {
+    div.className = "keys " + cls;
+    for (const row of rows) for (const k of row) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = labels[k] || k;
+      if (k === "=") b.className = "eq"; else if ("÷×−+".includes(k) && k.length === 1) b.className = "op";
+      b.addEventListener("click", () => padPress(k));
+      div.appendChild(b);
+    }
+  }
+  function padState(rowsBox, p) {
+    if (!rowsBox.querySelector(".scr")) {
+      rowsBox.innerHTML = "";
+      const bar = document.createElement("div");
+      const seg = document.createElement("span"); seg.className = "seg";
+      for (const [m, t] of [["basic", "Basic"], ["sci", "Scientific"]]) {
+        const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.dataset.mode = m;
+        b.addEventListener("click", () => { padMode = m; try { localStorage.setItem("qsPadMode", m); } catch (e) { /* private */ } padShow(rowsBox, lastPad); });
+        seg.appendChild(b);
+      }
+      const ang = document.createElement("span"); ang.className = "seg ang";
+      for (const a of ["deg", "rad"]) {
+        const b = document.createElement("button"); b.type = "button"; b.textContent = a === "deg" ? "Deg" : "Rad"; b.dataset.k = a;
+        b.addEventListener("click", () => padPress(a));
+        ang.appendChild(b);
+      }
+      bar.append(seg, ang);
+      const scr = document.createElement("div"); scr.className = "scr";
+      const inp = document.createElement("input"); inp.setAttribute("aria-label", "Expression"); inp.placeholder = "0";
+      inp.addEventListener("input", () => run(async () => { const q = await window.QSPy.call("calc_keypad_set", { expr: inp.value }); padShow(rowsBox, q); return q; }));
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); padPress("="); } });
+      const v = document.createElement("div"); v.className = "v";
+      scr.append(inp, v);
+      const sci = document.createElement("div"); padKeys(sci, p.sci, p.labels, "s");
+      const basic = document.createElement("div"); padKeys(basic, p.basic, p.labels, "b");
+      rowsBox.append(bar, scr, sci, basic);
+    }
+    padShow(rowsBox, p);
+  }
+  let lastPad = null;
+  function padShow(rowsBox, p) {
+    lastPad = p;
+    rowsBox.querySelectorAll(".seg [data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === padMode));
+    rowsBox.querySelectorAll(".seg [data-k]").forEach((b) => b.classList.toggle("on", b.dataset.k === p.angle));
+    rowsBox.querySelector(".ang").style.display = padMode === "sci" ? "" : "none";
+    rowsBox.querySelector(".keys.s").style.display = padMode === "sci" ? "" : "none";
+    const inp = rowsBox.querySelector(".scr input");
+    if (document.activeElement !== inp || p.pressed) inp.value = p.expr === "0" ? "" : p.expr;
+    const v = rowsBox.querySelector(".scr .v");
+    v.className = "v";
+    if (p.error) {
+      if (p.pressed === "=") { v.textContent = p.error; v.classList.add("err"); } else { v.textContent = "…"; v.classList.add("prev"); }
+    } else {
+      v.textContent = p.value;
+      if (!p.done && p.expr !== "0") v.classList.add("prev");
+    }
+    box.dataset.text = p.text || "";
+  }
+  function padPress(k) {
+    const rowsBox = box.querySelector(".rows");
+    return run(async () => { const p = await window.QSPy.call("calc_keypad_press", { key: k }); padShow(rowsBox, p); return p; });
   }
 
   const CONVERTER = 19;
@@ -699,11 +793,11 @@
   // ---- the desktop's other dialogs (app/webapi.py DIALOGS) ----------------
   const TITLES = { datecalc: "Date and Time Calculators", sheathing: "Wood Sheathing Helper",
                    bidbuild: "Bid Build-up", placeholders: "Placeholders & Allowances",
-                   escalation: "Escalation to Buy Date", model: "Model Estimate", quicksf: "Quick $/SF Estimate",
+                   escalation: "Escalation to Buy Date", model: "Model Estimate", quicksf: "Quick $/SF Estimate", export: "Export My Estimate", costpick: "Add From Cost Book",
                    submittal: "Bid Submittal Checklist", bidtabs: "Bid Tabs", location: "Location Factors",
                    labor: "Labor Rates & Crews", costbooks: "Cost Books", priceimport: "Import Your Own Price List", billing: "Billing",
                    proposal: "Create Proposal", heavy: "Civil Estimate", assemblies: "Assemblies", audit: "Measurement Audit",
-                   specmfrs: "Manufacturers in Specs", bidterms: "Find Bid Terms",
+                   specmfrs: "Manufacturers in Specs", buyqty: "Buy Quantities", revlog: "Revision Log", bidterms: "Find Bid Terms", projanalysis: "Project Analysis",
                    svc_calendar: "Dispatch Calendar", svc_techday: "Technician Day",
                    svc_messages: "Reminders & Reviews", svc_online: "Online Booking & Payments",
                    regional: "Regional Cost Database" };
@@ -749,6 +843,38 @@
       m.type = "button"; m.dataset.x = "mail"; m.textContent = "Email invoice to office…";
       m.addEventListener("click", () => run(emailInvoice));
       box.querySelector(".bar").prepend(m);
+    }
+    // Project Analysis (Dec 22): the summary through the person's own Cloud
+    // AI key, and Send to Bid Board onto the page's own Bid Board
+    if (box.dataset.dialog === "projanalysis" && !st.depth && !box.querySelector("[data-x=paai]")) {
+      const bar = box.querySelector(".bar");
+      if (window.QSBidBoard && window.QSBidBoard.addFrom) {
+        const b = document.createElement("button");
+        b.type = "button"; b.dataset.x = "paboard"; b.textContent = "Send to Bid Board";
+        b.title = "A new Bid Board entry filled from these answers: check it, then Save";
+        b.addEventListener("click", () => run(async () => {
+          const got = await window.QSPy.call("pa_board", {});
+          const a = window.PDFViewerApplication;
+          const name = a && (a._docFilename || (a._title || "").replace(/ - .*$/, ""));
+          if (name && !got.item.source) got.item.source = name;
+          box.remove(); box = null;
+          await window.QSBidBoard.addFrom(got.item, got.found.length
+            ? "Filled from the specifications: " + got.found.join(", ").replace(/_/g, " ") + ". Check it, then Save."
+            : "Nothing in the specifications filled the Bid Board's boxes. Type them, then Save.");
+        }));
+        bar.prepend(b);
+      }
+      if (window.QSAI) {
+        const b = document.createElement("button");
+        b.type = "button"; b.dataset.x = "paai"; b.textContent = "Summarize with AI";
+        b.title = "A 3 to 5 sentence scope summary from the first pages, with your own Cloud AI key (AI Connection)";
+        b.addEventListener("click", () => run(async () => {
+          const st2 = await window.QSAI.run((n, a) => window.QSPy.call(n, a), "pa_ai_prompt", "pa_ai_finish", {}, say);
+          if (st2) { say(""); return dlgAfter(st2); }
+          return null;
+        }));
+        bar.prepend(b);
+      }
     }
     if (st.title) box.querySelector(".head b").textContent = st.title.replace(/&&/g, "&");
     // the dialog's own Close / OK / Cancel live in its rows; the window's

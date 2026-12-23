@@ -17,6 +17,8 @@
       <string id="SkipEmailSignIn_Help">Enable on company-managed computers so users aren't asked for their work email the first time they start QuantiSheet.</string>
       <string id="PriceDatabasePath">Shared price database (a UNC path such as \\server\share\prices.db)</string>
       <string id="PriceDatabasePath_Help">Location of the shared price database, normally a UNC path such as \\server\share\QuantiSheet\prices.db. Users can't move or disconnect it while this is set. Every user needs read and write access to the folder.</string>
+      <string id="CloudHost">QuantiSheet Cloud host for cloud projects (Dec 21), e.g. cloud.quantisheet.com</string>
+      <string id="CloudHost_Help">The QuantiSheet Cloud host a company id on its own expands to in Project Center &gt; Share (default cloud.quantisheet.com). A company on QuantiSheet Cloud can instead set RelayURL to its full company address (wss://cloud.quantisheet.com/c/&lt;id&gt;/) and RelayToken to its company key.</string>
       <string id="RelayURL">Collaboration relay address, e.g. ws://quantisheet-relay:8765</string>
       <string id="RelayURL_Help">Address of the company's QuantiSheet collaboration relay, for example ws://quantisheet-relay:8765. Install the relay with QuantiSheet Server Setup (task: collaboration relay).</string>
       <string id="RelayToken">The relay's access token (on the relay server: C:\ProgramData\QuantiSheet\relay\relay-token.txt)</string>
@@ -82,6 +84,9 @@
       </presentation>
       <presentation id="PriceDatabasePath">
         <textBox refId="PriceDatabasePath"><label>PriceDatabasePath:</label></textBox>
+      </presentation>
+      <presentation id="CloudHost">
+        <textBox refId="CloudHost"><label>CloudHost:</label></textBox>
       </presentation>
       <presentation id="RelayURL">
         <textBox refId="RelayURL"><label>RelayURL:</label></textBox>

@@ -537,6 +537,13 @@ THIRD_PARTY = [
     ("Liberation Sans 2.1.5 (Red Hat; Arimo digitized data, Google)",
      "SIL Open Font License 1.1 (text in app/data/fonts/OFL.txt)",
      "The font embedded in the Weekly Owner Report PDF"),
+    ("Dancing Script (Impallari Type; the Dancing Script Project Authors)",
+     "SIL Open Font License 1.1 (text in "
+     "app/data/fonts/DancingScript-OFL.txt)",
+     "The script font for text on a PDF (Edit Text, Text Box, Callout, "
+     "Fill Text), embedded in the PDF where it is used"),
+    ("fontkit (web version)", "MIT",
+     "Lets the web version write the script font into a PDF"),
     ("Kargul Calender Design Prototype (Kargul Studio) - design only, "
      "no code included", "MIT (Copyright (c) 2026 Kargul Studio)",
      "The look of the project Calendar page"),

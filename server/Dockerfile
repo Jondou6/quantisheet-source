@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 WORKDIR /app
 RUN pip install --no-cache-dir "websockets>=13,<16"
-COPY relay_server.py hub.py relaycore.py ./
+COPY relay_server.py hub.py relaycore.py tenants.py ./
 COPY web ./web
 ENV PORT=8765 DATA_DIR=/data
 VOLUME /data

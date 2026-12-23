@@ -20,7 +20,8 @@ except Exception:                                         # noqa: BLE001
 def test_excavation_and_trench():
     e = s.excavation(100, 54, 3)                    # 600 CY bank
     assert e["bank_cy"] == 600 and e["loose_cy"] == 750
-    assert e["compacted_cy"] == 540 and e["loads"] == 63
+    # 750 loose CY in 14 CY trucks (the Haul tab's truck; quanticalc 0.3.1)
+    assert e["compacted_cy"] == 540 and e["loads"] == 54
     assert s.excavation(bank_cy=27)["bank_cy"] == 27
     t = s.trench(100, 6, 3, side_slope=1, pipe_in=0, bedding_in=6)
     assert t["top_width_ft"] == 15 and t["excavation_cy"] == 200
@@ -52,7 +53,7 @@ def test_tabs_and_add_to_estimate(win, tmp_path):
     dd.close()
     assert win.open_path(str(path))
     d = win.calculators(9, show=False)
-    assert d.tabs.count() == 21          # + Electrical, Ductwork (Dec 12), Haul (Dec 15), five more (Dec 18)
+    assert d.tabs.count() == 22          # + Calculator (Dec 19), + Electrical, Ductwork (Dec 12), Haul (Dec 15), five more (Dec 18)
     ew = d.earth
     ew.length.setValue(100)
     ew.wide.setValue(54)

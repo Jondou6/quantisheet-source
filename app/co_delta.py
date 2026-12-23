@@ -159,5 +159,7 @@ def make_pdf(new_doc, new_page, result, path, title="", sheet="",
         a.set_colors(stroke=(0.85, 0.1, 0.1))
         a.set_info(subject="Change order backup", title="QuantiSheet")
         a.update()
+    from . import qs_mark                  # Dec 21: QuantiSheet mark
+    qs_mark.apply(out)
     out.save(path, garbage=3, deflate=True)
     return path

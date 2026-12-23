@@ -1689,7 +1689,7 @@ def export_pdf(report, path, title="Estimating Dashboard"):
         return pg
 
     def need(h):
-        if state["page"] is None or state["y"] + h > H - M:
+        if state["page"] is None or state["y"] + h > H - M - 16:  # QuantiSheet footer
             new_page()
         return state["page"]
 
@@ -1760,7 +1760,7 @@ def export_pdf(report, path, title="Estimating Dashboard"):
             state["y"] += 12
         head_row()
         for r in rows:
-            if state["y"] + 11 > H - M:
+            if state["y"] + 11 > H - M - 16:
                 new_page()
                 head_row()
             p = state["page"]
@@ -1772,6 +1772,8 @@ def export_pdf(report, path, title="Estimating Dashboard"):
         state["y"] += 14
     os.makedirs(os.path.dirname(os.path.abspath(path)) or ".",
                 exist_ok=True)
+    from . import qs_mark                  # Dec 21: QuantiSheet mark
+    qs_mark.apply(out)
     out.save(path)
     out.close()
     return path

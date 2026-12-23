@@ -465,17 +465,19 @@ def ai_summary(doc, rows, ask=None):
     return re.sub(r"\s+", " ", ask(prompt) or "").strip()
 
 
-def with_ai_summary(rows, text):
+def with_ai_summary(rows, text, short=None, name=None):
     """The rows with the AI summary added (or replaced) after the
-    pattern-read summary."""
-    from .ai import review
+    pattern-read summary. `short` / `name`: the AI's names (the web
+    version's own Cloud AI; else the AI picked on this PC)."""
+    if short is None or name is None:
+        from .ai import review
+        short, name = review.short_name(), review.ai_name()
     rows = [r for r in rows if r["key"] != "ai_summary"]
-    short = review.short_name()
     row = {"key": "ai_summary",
            "label": "6. Summary (local AI)" if short == "Local AI" else
            f"6. Summary ({short})",
            "value": text, "page": None, "section": "",
-           "text": f"written by {review.ai_name()} from the first pages - "
+           "text": f"written by {name} from the first pages - "
                    "check it against the specs", "also": []}
     i = next((n + 1 for n, r in enumerate(rows) if r["key"] == "summary"),
              len(rows))

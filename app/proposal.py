@@ -705,4 +705,5 @@ def make_pdf(doc, data, comp=None, page=None):
                       "author": comp.get("name", ""),
                       "subject": f"Proposal {data.get('number', '')}",
                       "creator": "QuantiSheet"})
-    return out
+    from . import qs_mark                  # Dec 21: QuantiSheet mark
+    return qs_mark.apply(out, lift=22)   # above the page line

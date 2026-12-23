@@ -35,7 +35,7 @@ Completed".
 
 | Tool | What it does |
 |---|---|
-| `make_changes` | Adds notes, text, clouds, rectangles, ellipses and highlights; draws length, area and count measurements; edits a markup's comment, subject, status or color; deletes markups; names sheets (a bookmark and page label each); sets takeoff scales. With `preview` it only checks and reports. |
+| `make_changes` | Adds notes, text, clouds, rectangles, ellipses and highlights; draws length, area and count measurements; edits a markup's comment, subject, status or color; deletes markups; names sheets (a bookmark and page label each); sets takeoff scales; counts every tag (`count_label`) or every copy of a symbol (`count_like`) across the sheets; adds priced estimate lines (`add_estimate_line`), linked to a count so the quantity follows it, priced as given or from the price database (Dec 20). With `preview` it only checks and reports. |
 | `list_changes` | What the AI has changed in a PDF, newest first |
 | `undo_change` | Takes one of those changes back out of the file |
 

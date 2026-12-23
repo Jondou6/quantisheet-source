@@ -26,7 +26,9 @@ log = logging.getLogger(__name__)
 EXAMPLES = ("Examples: “Put a cloud around every place this page says "
             "VERIFY IN FIELD, with the comment RFI needed.”  “Name every "
             "sheet from its title block.”  “Set this page's scale to "
-            "1/4\" = 1'-0\".”  “Delete the notes by Roger on this page.”")
+            "1/4\" = 1'-0\".”  “Delete the notes by Roger on this page.”  "
+            "“Count every WP on the E sheets and price them from my price "
+            "book.”")
 
 
 def _by():

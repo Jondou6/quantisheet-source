@@ -343,7 +343,7 @@ def ocr_pages_words(doc, pages, dpi=None, language="eng",
 
 
 def make_searchable(doc, pages=None, dpi=None, language="eng", progress=None,
-                    skipped=None, vertical=None):
+                    skipped=None, vertical=None, min_conf=None):
     """Give scanned pages an invisible text layer so they can be searched,
     selected and copied. Returns the number of pages processed.
 
@@ -352,7 +352,9 @@ def make_searchable(doc, pages=None, dpi=None, language="eng", progress=None,
     words are written over it as invisible text. Sheets are read in tiles
     on several cores (a 36x24 sheet needs ~100 MB, not ~1 GB); words below
     confidence 60 and non-words are dropped; photo pages are skipped (OCR
-    turns them into junk) and listed in `skipped` if given."""
+    turns them into junk) and listed in `skipped` if given. `min_conf`:
+    another confidence floor (Batch Compliance keeps every plausible word,
+    so a faint number isn't dropped before it can be redacted)."""
     if not ocr_engine.engine():
         raise ocr_mod.OCRUnavailable(NO_OCR)
     pages = pages_needing_ocr(doc) if pages is None else list(pages)
@@ -365,12 +367,12 @@ def make_searchable(doc, pages=None, dpi=None, language="eng", progress=None,
     def finish(i, side, flat, turned):
         nonlocal done
         page = doc[i]
-        add_words(page, _new_words(page, _read_tiles(flat)))
+        add_words(page, _new_words(page, _read_tiles(flat, min_conf)))
         if side:
             rot = page.rotation
             try:
                 page.set_rotation((rot + 90) % 360)
-                more = [(r, t) for r, t in _read_tiles(turned)
+                more = [(r, t) for r, t in _read_tiles(turned, min_conf)
                         if _WORDISH.search(t)]
                 add_words(page, _new_words(page, more))
             finally:

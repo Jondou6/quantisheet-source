@@ -540,10 +540,11 @@ def _need_pillow():
 
 
 def _load(image):
-    """(gray uint8 array, dpi or None). Closes a file it opened itself."""
-    _need_pillow()
-    if isinstance(image, np.ndarray):
+    """(gray uint8 array, dpi or None). Closes a file it opened itself.
+    An array needs only numpy (the web build has no Pillow)."""
+    if np is not None and isinstance(image, np.ndarray):
         return _gray_array(image), None
+    _need_pillow()
     pil, close = _open_pil(image)
     try:
         dpi = _dpi_from_pil(pil)

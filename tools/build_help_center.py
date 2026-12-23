@@ -173,9 +173,14 @@ PAGES = [
         ],
         "tips": [
             "Files are made on your device. Nothing is uploaded.",
+            "In the free version, proposal, quote, estimate and takeoff "
+            "sheet PDFs carry a light QuantiSheet watermark and a small "
+            "footer: \u201cMeasured with QuantiSheet \u2014 Free PDF "
+            "Takeoff (quantisheet.com)\u201d. Filled-in bid forms stay "
+            "unmarked.",
         ],
         "words": "export excel xlsx csv proposal pdf word docx download "
-                 "save",
+                 "save watermark footer free edition",
     },
     {
         "slug": "bid-prep",

@@ -124,6 +124,82 @@ def build_parser():
                    default="auto", help="remove invisible text (auto: only "
                    "when the file has some)")
     p.add_argument("--manifest", help="write the proof as JSON here")
+    p = sub.add_parser(
+        "compliance-batch", help="redact a whole folder of PDFs, prove the "
+        "words are gone, add Bates numbers and a retention stamp, and write "
+        "manifest.json and compliance_manifest.pdf: exit 0 when every file "
+        "is proven, 2 when any is not (an unproven file never goes in --out)")
+    p.add_argument("src", nargs="?", help="folder with the PDFs (or --in)")
+    p.add_argument("out", nargs="?", help="output folder (or --out)")
+    p.add_argument("--in", dest="inputs", action="append", default=[],
+                   metavar="DIR_OR_PDF", help="a folder of PDFs or a PDF "
+                   "(repeat for more)")
+    p.add_argument("--out", dest="out_dir", help="output folder (a "
+                   "different folder; files not proven go beside it)")
+    p.add_argument("--profile", metavar="RULES.json", help="a rules file: "
+                   "keywords, regexes, patterns, fixed boxes, bates, stamp, "
+                   "sanitize, sign (the options below add to it or win)")
+    p.add_argument("--keyword", action="append", default=[],
+                   help="a word or phrase to redact (repeat for more)")
+    p.add_argument("--keywords-file", help="a text file, one word or "
+                   "phrase per line")
+    p.add_argument("--regex", action="append", default=[],
+                   help="a regular expression to redact (repeat for more)")
+    p.add_argument("--pattern", action="append", default=[],
+                   help="a built-in pattern: ssn, ein, routing, account, "
+                   "card, dl, dob, phone, email, address, mrn, vin, url, "
+                   "ip, serial, certificate, patient-dates, date (repeat "
+                   "for more)")
+    p.add_argument("--preset", choices=["construction-payroll",
+                                        "court-filing", "hipaa-safe-harbor",
+                                        "public-records"],
+                   help="a ready set of patterns: construction payroll and "
+                   "vendor files; court filing (FRCP 5.2: last 4 digits and "
+                   "year of birth kept); HIPAA Safe Harbor; public records")
+    p.add_argument("--keep-last4", dest="keep_partial", action="store_true",
+                   default=None, help="SSNs, taxpayer IDs, account and card "
+                   "numbers keep their last 4 digits and dates of birth "
+                   "their year (court filing)")
+    p.add_argument("--ocr", action="store_true", default=None,
+                   help="read scanned pages (OCR) first so their words can "
+                   "be found and redacted")
+    p.add_argument("--case", action="store_true", default=None,
+                   help="keywords and expressions are case-sensitive")
+    p.add_argument("--partial-words", action="store_true",
+                   help="keywords also match inside longer words")
+    p.add_argument("--bates", metavar="PREFIX",
+                   help="add Bates numbers with this prefix, continuous "
+                   "across the batch")
+    p.add_argument("--bates-start", type=int)
+    p.add_argument("--bates-digits", type=int)
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--retain-until", metavar="YYYY-MM-DD",
+                   help="stamp every page \"Retain until\" this date")
+    g.add_argument("--retain-years", type=int, metavar="N",
+                   help="stamp every page \"Retain until\" today + N years")
+    p.add_argument("--stamp-text", help="the stamp's words, e.g. "
+                   "\"CONFIDENTIAL - retain until {retain_until}\" "
+                   "({date} and {operator} work too)")
+    p.add_argument("--stamp-position", choices=[
+        "bottom-left", "bottom-center", "bottom-right", "top-left",
+        "top-center", "top-right"])
+    p.add_argument("--sanitize", action="store_true", default=None,
+                   help="also remove hidden information (properties, "
+                   "scripts, attachments, hidden text, layers) and prove it")
+    p.add_argument("--strip-job", action="store_true", default=None,
+                   help="with --sanitize: also remove QuantiSheet's job data")
+    p.add_argument("--allow-scans", action="store_true", default=None,
+                   help="don't fail a file for pages that are only "
+                   "pictures (their words can't be searched)")
+    p.add_argument("--recursive", action="store_true", default=None,
+                   help="include PDFs in subfolders")
+    p.add_argument("--sign", action="store_true", default=None,
+                   help="digitally sign each proven file (your own "
+                   "self-signed key unless --sign-cert/--sign-key)")
+    p.add_argument("--sign-cert", help="PEM certificate to sign with")
+    p.add_argument("--sign-key", help="PEM private key for --sign-cert")
+    p.add_argument("--operator", help="name written in the manifest "
+                   "(default: this computer's user name)")
     p = sub.add_parser("diagnostics", help="support bundle for the help "
                        "desk (no keys, passwords or email addresses)")
     p.add_argument("--out", help="zip file to write (default: "
@@ -142,6 +218,11 @@ def build_parser():
     p = sub.add_parser("genset", help="Generate Set from a brief (same as "
                        "python -m app.genset); exit 2 when no set is made",
                        add_help=False)
+    p.add_argument("rest", nargs=argparse.REMAINDER)
+    p = sub.add_parser("level-folder", help="level every trade's sub "
+                       "quotes in a bid folder (a subfolder per trade); one "
+                       "Excel file per trade (same as python -m "
+                       "app.level_folder)", add_help=False)
     p.add_argument("rest", nargs=argparse.REMAINDER)
     p = sub.add_parser("prebid", help="pre-bid checklist: exit 0 when ready "
                        "to lock, 3 when not")
@@ -215,6 +296,56 @@ def _sanitize(a, opened):
     return 0 if ok else 2
 
 
+def _compliance_batch(a):
+    """Feature #6: the folder, redacted and proven (app/compliance_batch)."""
+    from . import compliance_batch as cb
+    pos = [x for x in (a.src, a.out) if x]
+    if a.out_dir:
+        out, src = a.out_dir, list(a.inputs) + pos
+    else:                       # the last folder named is the output
+        out, src = (pos[-1] if pos else None), list(a.inputs) + pos[:-1]
+    if not src or not out:
+        raise ValueError("give the PDFs (a folder, or --in) and the output "
+                         "folder (or --out)")
+    words = list(a.keyword)
+    if a.keywords_file:
+        with open(a.keywords_file, encoding="utf-8-sig") as f:
+            words += [ln.strip() for ln in f if ln.strip()]
+    sign = None
+    if a.sign or a.sign_cert or a.sign_key:
+        sign = {"cert": a.sign_cert, "key": a.sign_key}
+    given = dict(keywords=words or None, regexes=a.regex or None,
+                 patterns=a.pattern or None, case=a.case, preset=a.preset,
+                 keep_partial=a.keep_partial, ocr=a.ocr,
+                 whole_word=False if a.partial_words else None,
+                 bates_prefix=a.bates, bates_start=a.bates_start,
+                 bates_digits=a.bates_digits, retain_until=a.retain_until,
+                 retain_years=a.retain_years, stamp_text=a.stamp_text,
+                 stamp_position=a.stamp_position, sanitize=a.sanitize,
+                 strip_job=a.strip_job, allow_scans=a.allow_scans,
+                 recursive=a.recursive, sign=sign, operator=a.operator)
+    if a.profile:
+        rules, opts = cb.load_profile(a.profile, **given)
+    else:
+        r_keys = ("keywords", "regexes", "patterns", "case", "whole_word",
+                  "preset", "keep_partial")
+        rules = cb.Rules(**{k: v for k, v in given.items()
+                            if k in r_keys and v is not None})
+        opts = cb.Options(**{k: v for k, v in given.items()
+                             if k not in r_keys and v is not None})
+
+    def progress(i, n, name):
+        if name and not a.json:
+            print(f"[{i + 1}/{n}] {name}", file=sys.stderr, flush=True)
+    rep = cb.run(src[0] if len(src) == 1 else src, out, rules, opts,
+                 progress=progress)
+    if a.json:
+        print(json.dumps(rep.to_dict(), indent=2))
+    else:
+        print("\n".join(cb.summary_lines(rep)))
+    return rep.exit_code()
+
+
 def _printer(argv):
     """`printer --install [--all-users] | --remove | --user-on | --user-off
     | --status` and `print-helper [--once]` (0.12.26): the "QuantiSheet"
@@ -269,6 +400,10 @@ def main(argv=None):
         # its own options (--brief, --sf ...) go straight through
         from .genset.__main__ import main as genset_main
         return genset_main(argv[1:])
+    if argv[:1] == ["level-folder"]:
+        # Dec 21: level every trade in a bid folder, one .xlsx per trade
+        from .level_folder import main as level_main
+        return level_main(argv[1:])
     ap = build_parser()
     a = ap.parse_args(argv)
     try:
@@ -403,6 +538,8 @@ def _run(a, ap):
         return 0 if rep.ok else 3
     elif a.cmd == "sanitize":
         return _sanitize(a, opened)
+    elif a.cmd == "compliance-batch":
+        return _compliance_batch(a)
     elif a.cmd == "diagnostics":
         import datetime
         import os

@@ -104,7 +104,8 @@ def test_plaster_and_stucco():
 def test_framing_and_lumber():
     w = tc.wood_wall(40, 8, 16, openings=2, corners=2, opening_ft=3,
                      waste_pct=0)
-    assert w["studs"] == 30 + 1 + 4 + 4                    # 40 ft at 16"
+    # 40 ft at 16", 4 per opening (2 kings, 2 jacks: quanticalc 0.3.1)
+    assert w["studs"] == 30 + 1 + 8 + 4
     assert w["plate_lf"] == pytest.approx(120)             # bottom + 2 top
     assert w["header_lf"] == pytest.approx(2 * 3.5 * 2)
     j = tc.wood_joists(14, 20, 16, waste_pct=0)
@@ -161,7 +162,7 @@ def test_opens_on_the_cards_and_deep_links_still_go_straight(dlg_cls):
         assert t in titles
     d2 = dlg_cls(None, None, 3)
     assert d2.page == "calc" and d2.tabs.currentIndex() == 3
-    assert d2.tabs.tabText(15) == "Haul" and d2.tabs.count() == 21
+    assert d2.tabs.tabText(15) == "Haul" and d2.tabs.count() == 22   # + Calculator (Dec 19)
 
 
 def test_every_existing_calculator_opens_from_a_card(dlg_cls):
@@ -179,7 +180,7 @@ def test_every_existing_calculator_opens_from_a_card(dlg_cls):
             assert d.page == "calc" and d.tabs.currentIndex() == t
             assert d._tab().out.text()               # an answer at once
             reached.add(t)
-    assert reached == set(range(21))                 # all 16 old + 5 new
+    assert reached == set(range(22))                 # all 16 old + 5 new + Calculator (Dec 19)
 
 
 def test_cards_use_line_icons_not_emoji(dlg_cls):
@@ -294,7 +295,7 @@ def test_add_to_estimate_rows_for_each_new_calculator(dlg_cls):
     assert [r[2:] for r in p] == [("sy", "09 24 00"), ("bag", "09 24 00"),
                                   ("ton", "09 24 00")]
     f = d.framing.estimate_rows()
-    assert f[0][2:] == ("ea", "06 11 00") and f[0][1] == 43
+    assert f[0][2:] == ("ea", "06 11 00") and f[0][1] == 48
     for i, code in ((1, "06 11 00"), (2, "06 10 00"), (3, "06 16 00")):
         d.framing.kind.setCurrentIndex(i)
         assert d.framing.estimate_rows()[0][3] == code
@@ -358,7 +359,7 @@ out["deep"] = [s["page"], s["tab"], s["units"]]
 print(json.dumps(out))
 """, tmp_path)
     ok, page, titles, units = got["home"]
-    assert ok and page == "home" and units == "imperial" and len(titles) == 15
+    assert ok and page == "home" and units == "imperial" and len(titles) == 16   # + Calculator (Dec 19)
     assert got["tiles"][0] == "calc" and "216 tiles - 22 boxes" in got["tiles"][1]
     assert got["tiles"][2] and "Tile length (in)" in got["tiles"][3]
     assert got["metric"][0] == "metric" and "m²" in got["metric"][1]

@@ -4,8 +4,9 @@ With the Edit Text tool on, point at any text: that paragraph - or, on a
 form, that one label or value (app/editunits.py) - is tinted and outlined.
 Click it and type right there: the text is edited in place, in its own
 font and size (a paragraph wraps to its box; a single line grows to the
-right as you type). A small bar for font, size, bold, italic, colour and
-alignment (applied to the selection, or to the whole paragraph) sits at the
+right as you type). A small bar for font (the standard three, the
+paragraph's own, and a script font - scriptfont.py), size, bold, italic,
+colour and alignment (applied to the selection, or to the whole paragraph) sits at the
 top of the window, clear of the page. Click outside or
 press Ctrl+Enter to keep it, Esc to cancel. Double-click empty space to add
 new text. Click a picture to select it; drag to move, drag a corner to
@@ -38,6 +39,14 @@ FAMILIES = [("Helvetica", "Arial", "sans-serif"),
             ("Times", "Times New Roman", "serif"),
             ("Courier", "Courier New", "monospace")]
 _loaded_fonts = {}
+
+
+def families():
+    """FAMILIES, and the script font QuantiSheet ships (Dec 22) when it
+    loads: (label, Qt family, css family)."""
+    from . import scriptfont
+    fam = scriptfont.qt_family()
+    return FAMILIES + ([("Script", fam, scriptfont.CSS)] if fam else [])
 
 
 def screen_family(doc, page, font_name):
@@ -662,7 +671,8 @@ class EditController(QObject):
                 return
         z = v.zoom
         fam, css, label = screen_family(v.doc, v.pg, blk.get("font"))
-        self.family_css = {f[1]: f[2] for f in FAMILIES}
+        fams = families()
+        self.family_css = {f[1]: f[2] for f in fams}
         self.family_css[fam] = css
         self.edit = dict(blk, new=new)
         self._zoom = z
@@ -732,7 +742,7 @@ class EditController(QObject):
                 ed.viewport().mapFrom(v, pos.toPoint())))
         self.bar = _FormatBar(self)
         self.bar.family.addItem(label, fam)
-        for name, qtfam, _css in FAMILIES:
+        for name, qtfam, _css in fams:
             if qtfam != fam:
                 self.bar.family.addItem(name, qtfam)
         self.bar.show()

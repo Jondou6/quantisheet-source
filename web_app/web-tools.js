@@ -13,16 +13,29 @@
 //
 // What a tool carries here is its name and kind. Its colour, line width,
 // wall height, rise, depth and unit cost stay in the file and apply on a
-// computer; tools that are not a length, an area or a count (volume, wall
-// area, clouds, notes) are listed, greyed, as "on a computer".
+// computer. A Wall Area tool measures a run at its wall height and a Volume
+// tool an area at its depth (Dec 22). Markup tools (cloud, note, arrow,
+// line, box, oval, callout; Dec 22) open the editing tools with the tool's
+// colour, and what is drawn carries its width and subject. Tools neither
+// can do (highlight, pen, polygon...) are listed, greyed, as "on a computer".
 (function () {
   "use strict";
   const KEY = "qs-toolchest";
   const FORMAT = "quantisheet-tool-sets";
   const MINE = "My Tools";
   const KIND = { measure_length: "length", measure_polylength: "length",
-                 measure_area: "area", count: "count" };
+                 measure_area: "area", count: "count",
+                 // Dec 22: a run with its wall height, an area with its depth
+                 measure_wall: "length", measure_volume: "area" };
   const KIND_TOOL = { length: "measure_polylength", area: "measure_area", count: "count" };
+  // the desktop's markup tools (viewer.py TOOLS) the editing tools draw
+  // (pen and highlight: PDF.js's own Draw and Highlight, Dec 22)
+  const MARK = { add_cloud: "cloud", add_note: "note", arrow: "arrow", add_line: "line",
+                 add_rect: "rect", add_ellipse: "ellipse", add_ink: "pen", add_highlight: "highlight",
+                 add_polygon: "polygon", add_polyline: "polyline" };
+  const MARK_WORD = { cloud: "cloud", note: "note", arrow: "arrow", line: "line", rect: "box",
+                      ellipse: "oval", callout: "callout", pen: "pen", highlight: "highlight",
+                      polygon: "polygon", polyline: "polyline" };
   const DEFAULT = { "Takeoff": [
     { name: "Interior Wall", tool: "measure_polylength", color: [0.85, 0.1, 0.1], subject: "Interior Wall" },
     { name: "Exterior Wall", tool: "measure_polylength", color: [0.1, 0.3, 0.85], subject: "Exterior Wall" },
@@ -30,7 +43,14 @@
     { name: "Ceiling", tool: "measure_area", color: [0.55, 0.3, 0.75], subject: "Ceiling" },
     { name: "Doors", tool: "count", color: [0.9, 0.45, 0], subject: "Doors" },
     { name: "Outlets", tool: "count", color: [0.85, 0.1, 0.1], subject: "Outlets" },
-    { name: "Light Fixtures", tool: "count", color: [0.75, 0.6, 0], subject: "Light Fixtures" }] };
+    { name: "Light Fixtures", tool: "count", color: [0.75, 0.6, 0], subject: "Light Fixtures" }],
+    // the desktop's Review set (toolchest.py DEFAULT, Dec 22)
+    "Review": [
+      { name: "Revision Cloud", tool: "add_cloud", color: [0.9, 0, 0], width: 2, subject: "Revision" },
+      { name: "Question", tool: "add_note", color: [1, 0.8, 0], width: 1, subject: "Question" },
+      { name: "Callout Arrow", tool: "arrow", color: [0.9, 0, 0], width: 2, subject: "Callout" },
+      { name: "Hold Area", tool: "add_rect", color: [1, 0.5, 0], width: 2, subject: "Hold" },
+      { name: "Approved Highlight", tool: "add_highlight", color: [0.4, 0.9, 0.4], width: 1, subject: "Approved" }] };
   let box = null, editing = false;
 
   function esc(t) {
@@ -132,6 +152,7 @@
 
   function rgb(c) { return "rgb(" + (c || [0.4, 0.4, 0.4]).map((x) => Math.round(x * 255)).join(",") + ")"; }
   const WORD = { length: "length", area: "area", count: "count" };
+  const TOOL_WORD = { measure_wall: "wall area", measure_volume: "volume" };
 
   function draw() {
     const mine = load();
@@ -142,12 +163,12 @@
       const own = !(set in DEFAULT);
       h += "<h3>" + esc(set) + "</h3><div class='set'>";
       tools.forEach((t, i) => {
-        const kind = KIND[t.tool];
+        const kind = KIND[t.tool] || MARK[t.tool];
         if (editing && own) {
           h += "<button class='t del' data-del='" + esc(set) + "' data-i='" + i + "'>Remove " + esc(t.name) + "</button>";
         } else {
           h += "<button class='t' data-set='" + esc(set) + "' data-i='" + i + "'" + (kind ? "" : " disabled") + "><i style='background:" + rgb(t.color) +
-            "'></i><span>" + esc(t.name) + " <small>" + (kind ? WORD[kind] : "on a computer") + "</small></span></button>";
+            "'></i><span>" + esc(t.name) + " <small>" + (kind ? TOOL_WORD[t.tool] || WORD[kind] || MARK_WORD[kind] : "on a computer") + "</small></span></button>";
         }
       });
       h += "</div>";
@@ -188,14 +209,31 @@
   }
 
   function pick(t) {
+    if (MARK[t.tool]) return mark(t);
     const kind = KIND[t.tool];
     const T = window.QSTakeoff;
     if (!kind || !T || !T.takeWith) return;
     if (!window.PDFViewerApplication || !window.PDFViewerApplication.pdfDocument) { say("Open a PDF first.", true); return; }
     close();
-    T.takeWith(t.subject || t.name, kind);
-    tell((t.subject || t.name) + ": " + (kind === "length" ? "tap along the run, then Done."
+    T.takeWith(t.subject || t.name, kind, t);
+    tell((t.subject || t.name) + ": " + (t.tool === "measure_wall" ? "tap along the wall, then Done; it is taken off as wall area at the Wall height." :
+      t.tool === "measure_volume" ? "tap each corner, then Done; it is taken off as volume at the Depth." :
+      kind === "length" ? "tap along the run, then Done."
       : kind === "area" ? "tap each corner, then Done." : "tap each one."));
+  }
+
+  // a markup tool: the editing tools with its kind, colour, width and subject
+  function mark(t) {
+    const E = window.QSEdit;
+    if (!window.PDFViewerApplication || !window.PDFViewerApplication.pdfDocument) { say("Open a PDF first.", true); return; }
+    if (!E || !E.useTool) { say("The editing tools aren't ready yet. Try again in a moment.", true); return; }
+    close();
+    const k = MARK[t.tool];
+    E.useTool(k, t);
+    tell((t.subject || t.name) + ": " + (k === "note" ? "tap where the note goes, then type it." :
+      k === "callout" ? "drag from what it points at to where the words go, then type them." :
+      k === "line" || k === "arrow" ? "drag from one end to the other." : "drag a box around it.") +
+      " On Save PDF it goes in as a PDF markup with its subject.");
   }
 
   // the name typed in the takeoff panel, saved as a tool of the kind picked

@@ -18,6 +18,7 @@ on:
       - tools/web_modules.txt
       - tools/web_test/deploy_check.js
       - tools/fetch_pyodide.py
+      - requirements.txt
       - cloudflare/site/**
       - .github/workflows/web-check.yml
   pull_request:
@@ -29,6 +30,7 @@ on:
       - tools/web_modules.txt
       - tools/web_test/deploy_check.js
       - tools/fetch_pyodide.py
+      - requirements.txt
       - cloudflare/site/**
       - .github/workflows/web-check.yml
   workflow_dispatch:
@@ -52,6 +54,8 @@ jobs:
         with:
           path: _incoming/pyodide
           key: pyodide-0.29.5-${{ hashFiles('tools/build_web_app.py') }}
+      - name: The shared calculators (quanticalc, at the version requirements.txt pins)
+        run: pip install "$(grep -m1 '^quanticalc' requirements.txt | sed 's/ *#.*//')"
       - name: Pyodide (checked against the build's sha256)
         run: python tools/fetch_pyodide.py
       - name: Playwright

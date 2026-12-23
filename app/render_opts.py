@@ -11,11 +11,35 @@ from contextlib import contextmanager
 
 import fitz
 
-STATE = {"thin_lines": True}
+STATE = {"thin_lines": True, "tone": "color"}
+
+# View > Drawing Color (Dec 23): the drawing shown in full colour, in grey,
+# or in faded grey, so takeoff and markup colours stand out on a colourful
+# set (colour-coded MEP sheets, renderings, aerial photos). Only the
+# viewer's picture of the drawing changes - markups and takeoff keep their
+# colours, and the PDF, prints, exports and the automatic tools never see it.
+TONES = ("color", "grey", "faded")
+FADED_BLACK = 0x8C8C8C           # faded grey: black lines show as this grey
 
 
 def set_thin_lines(on):
     STATE["thin_lines"] = bool(on)
+
+
+def set_tone(tone):
+    STATE["tone"] = tone if tone in TONES else "color"
+
+
+def toned(base):
+    """A copy of `base` (an RGB pixmap of the drawing, no markups) in the
+    chosen Drawing Color: unchanged, grey, or grey faded towards white."""
+    tone = STATE.get("tone", "color")
+    if tone not in ("grey", "faded") or base.n < 3:
+        return fitz.Pixmap(base, 0)
+    out = fitz.Pixmap(fitz.csRGB, fitz.Pixmap(fitz.csGRAY, base))
+    if tone == "faded":
+        out.tint_with(FADED_BLACK, 0xFFFFFF)
+    return out
 
 
 def _set(w):

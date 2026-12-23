@@ -66,6 +66,13 @@
         <text id="RelayToken" valueName="RelayToken" required="true" />
       </elements>
     </policy>
+    <policy name="CloudHost" class="Both" displayName="$(string.CloudHost)" explainText="$(string.CloudHost_Help)" presentation="$(presentation.CloudHost)" key="Software\Policies\QuantiSheet">
+      <parentCategory ref="Shared" />
+      <supportedOn ref="SUPPORTED_QuantiSheet" />
+      <elements>
+        <text id="CloudHost" valueName="CloudHost" required="true" />
+      </elements>
+    </policy>
     <policy name="AIHost" class="Both" displayName="$(string.AIHost)" explainText="$(string.AIHost_Help)" presentation="$(presentation.AIHost)" key="Software\Policies\QuantiSheet">
       <parentCategory ref="Shared" />
       <supportedOn ref="SUPPORTED_QuantiSheet" />
