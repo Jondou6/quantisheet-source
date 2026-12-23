@@ -18,7 +18,9 @@ class RequestDialog(QDialog):
     """Who signs, where, and the message. Stays open while you draw
     fields on the page."""
 
-    def __init__(self, win):
+    def __init__(self, win, signers=None, title=""):
+        """`signers` [{name, email, order}], `title`: a signature packet
+        (main_window.open_signature_packet) that already has its boxes."""
         super().__init__(win)
         self.win = win
         self.setWindowTitle("Request Signatures")
@@ -138,8 +140,14 @@ class RequestDialog(QDialog):
         bb.addButton(QDialogButtonBox.Close).clicked.connect(self.close)
         v.addWidget(bb)
         self.roles = []
-        self.add_signer(settings.author(), settings.get("email", ""), 2)
-        self.add_signer()
+        if title:
+            self.title.setText(title)
+        if signers:
+            for s in signers:
+                self.add_signer(s["name"], s["email"], s["order"])
+        else:
+            self.add_signer(settings.author(), settings.get("email", ""), 2)
+            self.add_signer()
         self.refresh()
 
     def add_signer(self, name="", email="", order=1):
@@ -263,6 +271,43 @@ class RequestDialog(QDialog):
             "Track it in Document > Signature Requests. When everyone has "
             "signed, get the signed copy there.")
         self.close()
+
+
+def open_packet(win, spots, data, comp):
+    """The proposal in `win`'s front tab, ready to sign: signature and date
+    boxes on its acceptance lines, saved next to the job under a name of its
+    own, and Request Signatures filled in. Nothing leaves this PC until Send
+    for Signature is pressed there; the saved PDF can be sent or printed
+    instead. Returns the dialog, or None when not saved."""
+    win._view.apply_marks(esign.acceptance_marks(spots))
+    path = getattr(win._tab, "suggest", "") or ""
+    if os.path.isabs(path) and os.path.isdir(os.path.dirname(path)):
+        base, ext = os.path.splitext(path)
+        n = 2
+        while os.path.exists(path):             # never over an earlier one
+            path = f"{base} ({n}){ext}"
+            n += 1
+    else:
+        path = None                             # the job has no folder: ask
+    if not win.save_as(path):
+        win._flash("The signature packet is open but not saved yet")
+        return None
+    old = getattr(win, "_esign_dlg", None)
+    if old is not None:
+        old.close()
+    d = win._esign_dlg = RequestDialog(win, [
+        {"name": data.get("attention") or data.get("client") or "",
+         "email": data.get("client_email") or "", "order": 1},
+        {"name": comp.get("signer") or comp.get("name") or settings.author(),
+         "email": comp.get("email") or settings.get("email", ""),
+         "order": 2}],
+        f"Proposal {data.get('number', '')} - "
+        f"{data.get('project', '')}".strip(" -"))
+    d.show()
+    d.raise_()
+    win._flash("Signature packet saved: " + os.path.basename(win._path) +
+               ". Nothing has been sent")
+    return d
 
 
 def local_time(stamp):

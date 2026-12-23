@@ -4,7 +4,10 @@ French word lists carried sample addresses such as pm@yourcompany.com, and
 the Windows 1.1.71 public setup and Store package were not made). Check
 app/data here, so it shows up before a build."""
 import os
+import subprocess
 import sys
+
+import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -12,14 +15,23 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import build_installer as bi                              # noqa: E402
 
 
+def _tracked():
+    """app/data files in git: a git-ignored local file such as the build
+    PC's company_sender.json never ships (the public copy removes it)."""
+    try:
+        out = subprocess.run(["git", "ls-files", "app/data"], cwd=ROOT,
+                             check=True, capture_output=True,
+                             text=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    return [f for f in out.split("\n") if f]
+
+
 def test_app_data_has_only_allowed_example_addresses():
     found = []
-    for root, _, files in os.walk(os.path.join(ROOT, "app", "data")):
-        for f in files:
-            if not f.lower().endswith(bi._TEXT):
-                continue
-            p = os.path.join(root, f)
+    for rel in _tracked():
+        if rel.lower().endswith(bi._TEXT):
+            p = os.path.join(ROOT, rel)
             with open(p, "rb") as fh:
-                found += bi._scan_bytes(os.path.relpath(p, ROOT), fh.read(),
-                                        True)
+                found += bi._scan_bytes(rel, fh.read(), True)
     assert found == []

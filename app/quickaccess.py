@@ -1937,7 +1937,13 @@ def confirm_scale(win, all_pages=True):
 
 
 MEASURING = ("measure_length", "measure_polylength", "measure_area",
-             "measure_wall", "trace_outline", "measure_volume")
+             "measure_wall", "trace_outline", "measure_volume",
+             "measure_rect", "measure_circle", "measure_arc", "measure_rect3")
+# the measuring tools that need the page's scale before the first click
+NEEDS_SCALE = ("measure_length", "measure_polylength", "measure_area",
+               "measure_wall", "trace_outline", "measure_rect",
+               "measure_circle", "measure_arc", "count_along", "count_grid",
+               "measure_rect3")
 
 
 def scale_gate(win, v, tool, ask=None):

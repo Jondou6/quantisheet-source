@@ -102,6 +102,19 @@ def clean(data):
                 pm.append({"page": t["page"], "n": n})
     if pm:
         out["page_mult"] = pm
+    # Takeoff Areas (Dec 23): named boxes, two corners in the browser's
+    # PDF coordinates
+    areas = []
+    for a in (data.get("areas") or [])[:2000]:
+        if not isinstance(a, dict) or not _is_page(a.get("page")):
+            continue
+        pts = _points(a.get("pts"))
+        name = _text(a.get("name"), 60).strip()
+        if pts is None or len(pts) < 2 or not name:
+            continue
+        areas.append({"page": a["page"], "name": name, "pts": pts[:2]})
+    if areas:
+        out["areas"] = areas
     for m in (data.get("marks") or [])[:MAX_MARKS]:
         if not isinstance(m, dict) or \
                 m.get("type") not in ("length", "area", "count", "cutout"):
@@ -316,6 +329,15 @@ def build(doc, data):
         if kind == "add_polygon":
             payload["fill"] = m.get("color") or color_for("area", group)
         marks.append((pno, kind, payload))
+    from . import takeoffareas
+    for a in data.get("areas") or []:
+        if a["page"] >= n_pages:
+            continue
+        mat = doc[a["page"]].transformation_matrix
+        p0, p1 = (fitz.Point(x, y) * mat for x, y in a["pts"])
+        r = fitz.Rect(p0, p1).normalize()
+        if r.width >= 2 and r.height >= 2:
+            marks.append(takeoffareas.mark(a["page"], r, a["name"]))
     return marks, skipped
 
 

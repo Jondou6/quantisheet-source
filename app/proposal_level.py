@@ -445,6 +445,9 @@ def _amount_below(loc, i, at, used):
             return whole, j
         if whole == 0.0:                              # only the "$"
             continue
+        # Dec 23 (a real quote): "Total", then "Notes:", then the amount
+        if re.fullmatch(r"[A-Za-z][A-Za-z ]{0,19}:", N["text"].strip()):
+            continue
         if cell.get("x0") is None:
             return None
         under = [c for c in N["cells"] if c["x0"] < cell["x1"] + 5 and
@@ -455,6 +458,31 @@ def _amount_below(loc, i, at, used):
         if under:
             return None
     return None
+
+
+def _span(L):
+    """(top, bottom, left, right) of a row's words, or None."""
+    rs = [fitz.Rect(r) for _w, r in L.get("words") or [] if r]
+    if not rs:
+        return None
+    return (min(r.y0 for r in rs), max(r.y1 for r in rs),
+            min(r.x0 for r in rs), max(r.x1 for r in rs))
+
+
+def _amount_level_before(loc, i, used):
+    """The amount alone on the row before a total's label that is really
+    on the label's line: its box overlaps the label's line by at least
+    40% and sits to the right of it. (value, row) or None."""
+    if not i or (i - 1) in used or loc[i - 1]["page"] != loc[i]["page"]:
+        return None
+    v = R.amount_only(loc[i - 1]["text"])
+    a, b = _span(loc[i - 1]), _span(loc[i])
+    if not v or a is None or b is None:
+        return None
+    over = min(a[1], b[1]) - max(a[0], b[0])
+    if over < 0.4 * min(a[1] - a[0], b[1] - b[0]) or a[2] < b[3]:
+        return None
+    return v, i - 1
 
 
 def _amount_beside(loc, i, used):
@@ -718,6 +746,16 @@ def _parse(path, lines=None, customers=(), pictures=False):
                 beside = _form_amount(loc, i)
             got = beside or (None if tot.get("blank") else
                              _amount_below(loc, i, tot["at"], used))
+            side = None if got or tot.get("blank") else \
+                _amount_level_before(loc, i, used)
+            if side:
+                # Dec 23 (a real quote): the amount on the label's line, but
+                # its box starts higher, so it was read as the row before
+                got = side
+                if p["unread"] and p["unread"][-1] == loc[i - 1]["text"]:
+                    p["unread"].pop()
+                    S["unread"].pop()
+                singles = [x for x in singles if x["row"] != i - 1]
             up = R.amount_only(loc[i - 1]["text"]) if i and not got and \
                 re.search(r"\b(?:dollars|sum)\b", tt, re.I) else None
             if up and up >= 100 and loc[i - 1]["page"] == L["page"]:

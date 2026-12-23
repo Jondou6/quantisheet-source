@@ -353,6 +353,30 @@ def looks_like_specs(doc, pages=12):
     return False
 
 
+# the terms a client proposal repeats, in this order (Dec 23). Pre-bid
+# meetings, goals and bonds are the bidder's own homework, not terms.
+PROPOSAL_TERMS = (("contract_time", "Contract time"),
+                  ("retainage", "Retainage"),
+                  ("liquidated", "Liquidated damages"),
+                  ("prevailing_wage", "Prevailing wage"))
+
+
+def proposal_terms(found):
+    """The found terms as lines for a proposal's Terms, each with the page
+    it was read on: "Retainage: 10% (bid documents, page 3)."."""
+    by = {f["key"]: f for f in found}
+    out = []
+    for key, label in PROPOSAL_TERMS:
+        f = by.get(key)
+        if not f:
+            continue
+        value = "as stated" if key == "liquidated" else \
+            "applies" if key == "prevailing_wage" else f["value"]
+        out.append(f"{label}: {value} (bid documents, page "
+                   f"{f['page'] + 1}).")
+    return out
+
+
 def hold_days(found):
     for f in found:
         if f["key"] == "hold_days":

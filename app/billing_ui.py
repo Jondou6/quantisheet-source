@@ -5,7 +5,7 @@ import os
 from PySide6.QtCore import QDate, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
+    QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
     QInputDialog, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
     QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget,
@@ -364,6 +364,7 @@ class BillingDialog(QDialog):
                           ("Execute (CO)…", self._co_execute),
                           ("Reject", self._co_reject),
                           ("Print…", self._co_pdf),
+                          ("Approvals Log…", self._co_approvals),
                           ("Export Log…", self._co_log)):
             b = QPushButton(label)
             b.clicked.connect(lambda _c=False, _f=fn: _f())
@@ -439,11 +440,25 @@ class BillingDialog(QDialog):
             return None
         return self._try(money.update_change, self.doc, cid, **dlg.values())
 
-    def _co_submit(self):
-        cid = self._current_co()
-        return cid and self._try(money.submit, self.doc, cid)
+    def _note(self, title, prompt, note):
+        """The note for the approvals log (Dec 23), asked when not given;
+        None if the person cancelled."""
+        if note is not None:
+            return note
+        text, ok = QInputDialog.getText(self, title, prompt)
+        return text.strip() if ok else None
 
-    def _co_execute(self, amount=None):
+    def _co_submit(self, note=None):
+        cid = self._current_co()
+        if not cid:
+            return None
+        note = self._note("Submit to Owner", "Sent to (optional - the "
+                          "owner's name, email or how it went):", note)
+        if note is None:
+            return None
+        return self._try(money.submit, self.doc, cid, note=note)
+
+    def _co_execute(self, amount=None, note=None):
         cid = self._current_co()
         if not cid:
             return None
@@ -454,11 +469,68 @@ class BillingDialog(QDialog):
                 c["amount"], -1e9, 1e9, 2)
             if not ok:
                 return None
-        return self._try(money.execute, self.doc, cid, amount=amount)
+        note = self._note("Execute Change Order", "Approved by (optional - "
+                          "who signed it, the signed copy or the email):",
+                          note)
+        if note is None:
+            return None
+        return self._try(money.execute, self.doc, cid, amount=amount,
+                         note=note)
 
-    def _co_reject(self):
+    def _co_reject(self, note=None):
         cid = self._current_co()
-        return cid and self._try(money.reject, self.doc, cid)
+        if not cid:
+            return None
+        note = self._note("Reject Change", "Why (optional - who turned it "
+                          "down and why):", note)
+        if note is None:
+            return None
+        return self._try(money.reject, self.doc, cid, note=note)
+
+    def _co_approvals(self, show=True):
+        """Change Order Approvals Log (Dec 23): every step of every change
+        - raised, edited, submitted, executed, rejected - with when, who and
+        the note. The selected change's steps first ask; Export saves the
+        log as a sheet."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Change Order Approvals Log")
+        dlg.resize(860, 420)
+        lay = QVBoxLayout(dlg)
+        only = QCheckBox("Only the selected change")
+        lay.addWidget(only)
+        table = QTableWidget(0, 6)
+        table.setHorizontalHeaderLabels(["When", "Who", "Change", "Title",
+                                         "Step", "Note"])
+        table.horizontalHeader().setSectionResizeMode(5, QHeaderView.Stretch)
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        lay.addWidget(table)
+
+        def fill():
+            r = self.cos.currentRow()
+            it = self.cos.item(r, 0) if r >= 0 else None
+            cid = it.data(Qt.UserRole) if (it and only.isChecked()) else None
+            rows = money.approvals_log(self.doc, cid)
+            table.setRowCount(len(rows))
+            for i, row in enumerate(rows):
+                for col, k in enumerate(("when", "who", "change", "title",
+                                         "action", "note")):
+                    table.setItem(i, col, _item(row[k]))
+            table.resizeColumnsToContents()
+        only.toggled.connect(lambda *_: fill())
+        fill()
+        row = QHBoxLayout()
+        exp = QPushButton("Export…")
+        exp.clicked.connect(lambda *_: self._co_log())
+        row.addWidget(exp)
+        row.addStretch()
+        close = QPushButton("Close")
+        close.clicked.connect(dlg.accept)
+        row.addWidget(close)
+        lay.addLayout(row)
+        dlg.table, dlg.only = table, only
+        if show:
+            dlg.exec()
+        return dlg
 
     def _co_pdf(self):
         cid = self._current_co()

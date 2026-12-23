@@ -950,10 +950,14 @@ class BidDayPage(Page):
             cells = []
             for n in names:
                 c = x["cells"][n]
-                cells.append("MISSING" if c["amount"] is None else
+                cells.append("in lump sum" if c.get("lump") else
+                             "MISSING" if c["amount"] is None else
                              ("plug " if c["plug"] else "") + _fmt(
                                  c["amount"]))
             rows.append([x["id"], x["desc"], x["unit"], x["qty"]] + cells)
+        for label, got in bidday.outside_rows(r):
+            rows.append(["", label, "", ""] +
+                        [_fmt(got[n]) if n in got else "" for n in names])
         by = {b["name"]: b for b in r["bidders"]}
         rows.append(["", "Leveled total", "", ""] +
                     [_fmt(by[n]["total"]) for n in names])

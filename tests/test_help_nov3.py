@@ -51,7 +51,7 @@ def test_whats_new_111():
         assert w in s
     assert not any(n in s for n in NAMES)
     from app import __version__
-    assert __version__ == "1.1.71"
+    assert __version__ == "1.1.72"
 
 
 def test_whats_new_1165():
@@ -918,6 +918,21 @@ def test_whats_new_1162():
     for w in ("Help > About", "developer and publisher",
               "Allstate Services LLC", "v1.1.62", "Extract (Ctrl+E)",
               "Calculators card"):
+        assert w in s
+    for bad in (*NAMES, "Chrome", "Edge", "Brave",
+                "Chief", "Beta", "Consensus", "Dougherty"):
+        assert bad not in s
+
+
+def test_whats_new_1172():
+    p = os.path.join(os.path.dirname(helpcenter.__file__), "data",
+                     "whats_new.json")
+    s = json.load(open(p, encoding="utf-8"))["1.1.72"]
+    for w in ("Rest of the quote's stated total", "unpriced and flagged",
+              "Generate Client Proposal from Leveled Award",
+              "Create Signature Packet", "Arc Length", "Count in an Area",
+              "Takeoff Areas", "Approvals Log", "Mark Up Photo",
+              "web, iPhone, iPad and Android", "v1.1.72"):
         assert w in s
     for bad in (*NAMES, "Chrome", "Edge", "Brave",
                 "Chief", "Beta", "Consensus", "Dougherty"):

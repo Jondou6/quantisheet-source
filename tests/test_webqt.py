@@ -43,7 +43,7 @@ want = calc.concrete("slab", 1, 5.0, length=20, width=20, thick_in=4)
 out["want"] = round(want["cy_with_waste"], 2)
 print(json.dumps(out))
 """, tmp_path)
-    assert len(got) == 23                 # + Calculator (Dec 19), + Electrical, Ductwork (Dec 12), Haul (Dec 15), five more (Dec 18)
+    assert len(got) == 32                 # + Stairs, Right Triangle, Rafter, Circles & Arcs, Fence, Deck, Pavers, Parking Lot, Siding (Dec 23), + Calculator (Dec 19), + Electrical, Ductwork (Dec 12), Haul (Dec 15), five more (Dec 18)
     for name, v in got.items():
         if name == "want":
             continue
