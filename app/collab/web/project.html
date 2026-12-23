@@ -87,7 +87,7 @@ function wsUrl(){
   // host. A "ws" value in the link is ignored - it could send logins,
   // signatures or bids to someone else's server.
   if (location.port === "8766") return `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:8765`;
-  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/`;
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${(location.pathname.match(/^\/c\/[a-z0-9]{8}\//) || ["/"])[0]}`;
 }
 function connect(){
   return new Promise((ok, bad) => {
@@ -133,7 +133,7 @@ function pill(st){ return st ? `<span class="pill ${COLORS[st]||"mut"}">${esc(st
 // the address (it would land in history, logs and Referer). Images and
 // links are filled in from blob: URLs after the page is drawn.
 const ATT = {};
-function photoPath(ref){ return `/hub/att/${encodeURIComponent(S.project)}/${ref.sha256}`; }
+function photoPath(ref){ return `hub/att/${encodeURIComponent(S.project)}/${ref.sha256}`; }
 function photoAttr(ref){ return `data-att="${esc(ref.sha256)}"`; }
 async function attBlob(sha){
   if (!/^[0-9a-f]{64}$/.test(sha)) throw new Error("bad attachment");

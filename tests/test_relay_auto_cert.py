@@ -142,7 +142,8 @@ def test_phone_pages_pick_wss_on_https():
         assert 'location.protocol === "https:" ? "wss" : "ws"' in src
         assert "return `ws://${location.hostname}:8765`" not in src
     idx = open(os.path.join(root, "index.html"), encoding="utf-8").read()
-    assert "`wss://${location.host}`" in idx
+    # served by the relay itself, or a company's /c/<id>/ on a hosted relay
+    assert "`wss://${location.host}${" in idx
 
 
 # ---- Chief's PR 19 review (Dec 4) ------------------------------------------

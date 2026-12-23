@@ -39,8 +39,8 @@ window.QS_HELP_INDEX = [
   "title": "Export quantities, estimates and proposals",
   "summary": "Send your numbers to Excel, a client-ready proposal PDF or a CSV.",
   "url": "export.html",
-  "words": "export excel xlsx csv proposal pdf word docx download save",
-  "text": "Estimate tab > Output: Create Proposal, or Export My Estimate for Excel. File > Export To turns the PDF itself into Word, Excel, PowerPoint, images or PDF/A. In Estimate: Estimate (Excel), Assemblies (Excel) or Proposal (PDF). In Takeoff: Quantities (CSV) for the bare quantities. PDF Tools > Pages: Export to Excel or Save as Word for a report or table in the PDF. Files are made on your device. Nothing is uploaded."
+  "words": "export excel xlsx csv proposal pdf word docx download save watermark footer free edition",
+  "text": "Estimate tab > Output: Create Proposal, or Export My Estimate for Excel. File > Export To turns the PDF itself into Word, Excel, PowerPoint, images or PDF/A. In Estimate: Estimate (Excel), Assemblies (Excel) or Proposal (PDF). In Takeoff: Quantities (CSV) for the bare quantities. PDF Tools > Pages: Export to Excel or Save as Word for a report or table in the PDF. Files are made on your device. Nothing is uploaded. In the free version, proposal, quote, estimate and takeoff sheet PDFs carry a light QuantiSheet watermark and a small footer: \u201cMeasured with QuantiSheet \u2014 Free PDF Takeoff (quantisheet.com)\u201d. Filled-in bid forms stay unmarked."
  },
  {
   "title": "Bid Prep: read the spec book",

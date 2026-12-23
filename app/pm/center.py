@@ -22,7 +22,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup,
                                QHBoxLayout, QHeaderView, QInputDialog,
                                QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMainWindow, QMenu,
-                               QMessageBox, QPushButton, QScrollArea,
+                               QMessageBox, QPushButton, QRadioButton,
+                               QScrollArea,
                                QSizePolicy, QSplitter, QStackedWidget,
                                QStyle, QStyledItemDelegate, QTableView,
                                QTableWidget, QTableWidgetItem,
@@ -1504,8 +1505,24 @@ class ShareDialog(QDialog):
         self.pw.setPlaceholderText("the first person to share sets it")
         self.email = QLineEdit(settings.get("hub_email") or "")
         self.email.setPlaceholderText("only if the project uses logins")
-        f.addRow("Relay address", self.url)
-        f.addRow("Relay token", self.token)
+        # where the shared project lives (Dec 21): the company's own relay,
+        # or QuantiSheet Cloud, where nobody in the company runs a server
+        from ..collab.hubclient import is_cloud
+        self.own = QRadioButton("Our own relay")
+        self.cloud = QRadioButton("QuantiSheet Cloud (nobody here runs a "
+                                  "server)")
+        where = QHBoxLayout()
+        where.addWidget(self.own)
+        where.addWidget(self.cloud)
+        where.addStretch(1)
+        (self.cloud if is_cloud(self.url.text()) else self.own) \
+            .setChecked(True)
+        self.own.toggled.connect(self._where)
+        f.addRow("Where", where)
+        self.url_label = QLabel("Relay address")
+        self.token_label = QLabel("Relay token")
+        f.addRow(self.url_label, self.url)
+        f.addRow(self.token_label, self.token)
         f.addRow("Project name", self.name)
         f.addRow("Your email", self.email)
         f.addRow("Password", self.pw)
@@ -1519,10 +1536,40 @@ class ShareDialog(QDialog):
         go.clicked.connect(self._go)
         bb.addButton(QDialogButtonBox.Cancel).clicked.connect(self.reject)
         v.addWidget(bb)
+        self._where()
+
+    def _where(self, *_):
+        cloud = self.cloud.isChecked()
+        self.url_label.setText("Company address" if cloud else
+                               "Relay address")
+        self.token_label.setText("Company key" if cloud else "Relay token")
+        self.url.setPlaceholderText(
+            "the address or company id QuantiSheet Cloud sent you"
+            if cloud else "wss://relay.yourcompany.com/")
+        self.token.setPlaceholderText(
+            "the company key QuantiSheet Cloud sent you" if cloud else "")
+
+    def _address(self):
+        """The relay address to use, or raise with what's wrong."""
+        from ..collab.hubclient import cloud_address
+        text = self.url.text().strip()
+        if not self.cloud.isChecked():
+            return text
+        url = cloud_address(text)
+        if not url:
+            raise ValueError(
+                "That isn't a QuantiSheet Cloud company address. Paste the "
+                "address (wss://.../c/...) or the 8-letter company id "
+                "QuantiSheet Cloud sent you.")
+        if not self.token.text().strip():
+            raise ValueError("Type the company key QuantiSheet Cloud sent "
+                             "you.")
+        self.url.setText(url)
+        return url
 
     def _go(self):
         try:
-            r = self.store.connect(self.url.text().strip(),
+            r = self.store.connect(self._address(),
                                    self.name.text().strip(), self.pw.text(),
                                    token=self.token.text().strip(),
                                    email=self.email.text().strip() or None)

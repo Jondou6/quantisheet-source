@@ -163,6 +163,11 @@ class CostBookPicker(QDialog):
         hh.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.table.itemChanged.connect(self._ticked)
         self.table.cellDoubleClicked.connect(self._toggle_row)
+        # the web version's stand-in table has no tick boxes (Dec 22): a
+        # tap on a row ticks or unticks it, shown as a check mark
+        self._web = "webqt" in QTableWidgetItem.__module__
+        if self._web:
+            self.table.cellClicked.connect(self._toggle_row)
         rl.addWidget(self.table)
         split.addWidget(right)
         split.setStretchFactor(0, 1)
@@ -388,7 +393,8 @@ class CostBookPicker(QDialog):
             for r, code in enumerate(codes):
                 it = b.items[code]
                 ln = self.priced.get(code) or {}
-                chk = QTableWidgetItem("")
+                chk = QTableWidgetItem("\u2713" if self._web and
+                                       code in self.checked else "")
                 chk.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled |
                              Qt.ItemIsSelectable)
                 chk.setCheckState(Qt.Checked if code in self.checked
@@ -427,9 +433,22 @@ class CostBookPicker(QDialog):
 
     def _toggle_row(self, row, _col):
         it = self.table.item(row, 0)
-        if it is not None:
-            it.setCheckState(Qt.Unchecked if it.checkState() == Qt.Checked
-                             else Qt.Checked)
+        if it is None:
+            return
+        if self._web:
+            code = it.data(ROLE_CODE)
+            on = code not in self.checked
+            (self.checked.add if on else self.checked.discard)(code)
+            it.setCheckState(Qt.Checked if on else Qt.Unchecked)
+            self._filling = True
+            try:
+                it.setText("\u2713" if on else "")
+            finally:
+                self._filling = False
+            self._update_button()
+            return
+        it.setCheckState(Qt.Unchecked if it.checkState() == Qt.Checked
+                         else Qt.Checked)
 
     def set_checked(self, code, on=True):
         """Tick or untick an item (it needn't be showing)."""
@@ -588,8 +607,15 @@ class ExportEstimateDialog(QDialog):
             b.setEnabled(doc is not None)
             btns.addWidget(b)
         # Send with QuantiLink (Jon, Nov 24: in the export windows)
-        from . import quantilink_ui
-        self.ql_btn = quantilink_ui.add_send_button(
+        try:                         # (the web version has no QuantiLink)
+            import sys
+            from . import quantilink_ui
+            if sys.platform == "emscripten":
+                quantilink_ui = None
+        except ImportError:
+            quantilink_ui = None
+        self.ql_btn = None if quantilink_ui is None else \
+            quantilink_ui.add_send_button(
             btns, self, [("PDF", lambda d: self._save_to(d, ".pdf")),
                          ("Excel", lambda d: self._save_to(d, ".xlsx"))],
             "Estimates", lambda: quantilink_ui.project_name(

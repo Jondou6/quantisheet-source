@@ -491,7 +491,8 @@ def make_pdf(s, project="", comp=None):
     out.set_metadata({"title": f"Estimate - {project}" if project else
                       "Estimate", "author": comp.get("name", ""),
                       "creator": "QuantiSheet"})
-    return out
+    from . import qs_mark                  # Dec 21: QuantiSheet mark
+    return qs_mark.apply(out, lift=22)   # above the page line
 
 
 def save_pdf(doc, path, s=None):
@@ -705,7 +706,8 @@ def make_view_pdf(v, project="", comp=None):
                       if project else f"Estimate - {v['name']}",
                       "author": comp.get("name", ""),
                       "creator": "QuantiSheet"})
-    return out
+    from . import qs_mark                  # Dec 21: QuantiSheet mark
+    return qs_mark.apply(out, lift=22)   # above the page line
 
 
 def save_view_pdf(doc, path, v):

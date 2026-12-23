@@ -30,7 +30,7 @@
   // the top row's words, in the website's toolbar order
   const MENUS = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
                  "qsWebEstimate", "qsWebService", "qsWebBid"];
-  const SHAPES = ["rect", "ellipse", "line", "arrow", "cloud", "callout", "note"];
+  const SHAPES = ["rect", "ellipse", "line", "arrow", "polygon", "polyline", "cloud", "callout", "note"];
   // PDF.js's own tools that the rail carries (its Text is QuantiSheet's)
   const PDFJS = [["editorInkButton", "Draw", 15, "editorInkParamsToolbar", "Draw with a finger"],
                  ["editorHighlightButton", "Highlight", 9, "editorHighlightParamsToolbar",

@@ -85,7 +85,9 @@ SKIP_FILES = (
     "tools/install_deps.ps1", "tools/claude_code_info.py",
     # not ours / data
     "app/data/climate_zones_2021.json", "data/energy/pages.json",
-    "web_app/pdf-lib.min.js")
+    "web_app/pdf-lib.min.js", "web_app/fonts/fontkit.umd.min.js",
+    # checks that the web page itself names no AI program
+    "tests/test_field_ai_dec22.py")
 SKIP_DIRS = ("vendor/", "browser_extension/pdfjs/")
 # where a host name may carry a name (it is the address to allow)
 HOST_FILES = ("installer/policy/en-US/QuantiSheet.adml",
@@ -94,8 +96,10 @@ HOST = re.compile(r"[\w*.-]+\.(?:com|net|ai)\b")
 # lines a file format or a licence needs as they are: PDF's own Adobe
 # character collections and their copyright notice, and the class names
 # inside a .btx tool set file that the importer reads, and a field of the
-# XML schedule format
+# XML schedule format, the registered media type of an XFDF file, and the
+# Spanish word for spring (the season) in the screen word list
 KEEP_LINE = re.compile(r"Adobe-(Identity|Japan|GB|CNS|Korea)|Registry \(Adobe\)|"
+                       r"vnd\.adobe\.xfdf|\"Spring\": \"Primavera\"|"
                        r"CriticalSlackLimit|"
                        r"Adobe Systems Incorporated|Adobe CMap|"
                        r"Bluebeam\.PDF\.Annotations|adobe:ns|ns\.adobe\.com")

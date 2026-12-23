@@ -21,7 +21,7 @@ import uuid
 import weakref as _weakref
 
 import fitz
-from . import embfiles
+from . import embfiles, scriptfont
 from .dmoney import c2 as _c2
 
 log = logging.getLogger(__name__)
@@ -402,6 +402,9 @@ def _rich_fonts(doc, page, p, text):
                 # with the same letter widths (fontmatch.py), before a
                 # standard one
                 font = _matched_font(base, b, i, text)
+            if font is None and scriptfont.is_script(fam):
+                # Dec 22: the script font QuantiSheet ships (scriptfont.py)
+                font = scriptfont.fitz_font(b)
             if font is None:
                 like = {"serif": "times", "monospace": "courier"}.get(
                     fam, base if fam == "psorig" else "helvetica")
@@ -749,6 +752,158 @@ def _label_anchor(page, r):
         return fitz.Point(r.x0, r.y1 - 3)
     vr = fitz.Rect(r) * page.rotation_matrix
     return fitz.Point(vr.x0, vr.y1 - 3) * page.derotation_matrix
+
+
+# ---- a text markup in the script font (Dec 22) --------------------------------
+
+TEXT_FONT_KINDS = ("add_textbox", "add_callout", "add_text")
+
+
+def text_font_of(doc, annot):
+    """"Script" / "Script Bold" for a text markup drawn in the script
+    font, else "" (the standard font)."""
+    try:
+        typ, val = doc.xref_get_key(annot.xref, "PSFont")
+    except Exception:                                     # noqa: BLE001
+        return ""
+    return {"/Script": "Script", "/ScriptBold": "Script Bold"}.get(
+        val if typ == "name" else "", "")
+
+
+def set_text_font(doc, annot, name):
+    """Mark a Text Box / Callout / Text markup for the script font ("Script"
+    or "Script Bold") or the standard one (""), and draw it that way."""
+    if not scriptfont.is_script(name):
+        doc.xref_set_key(annot.xref, "PSFont", "null")
+        return False
+    doc.xref_set_key(annot.xref, "PSFont", "/ScriptBold"
+                     if scriptfont.is_bold(name) else "/Script")
+    return restyle_text(doc, annot)
+
+
+_DA_RGB = re.compile(r"([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg")
+_DA_SIZE = re.compile(r"([\d.]+)\s+Tf")
+_NUM = r"(-?[\d.]+)"
+_CM = re.compile(r"\bq\s+" + r"\s+".join([_NUM] * 6) + r"\s+cm\s+BT\b")
+
+
+def _wrap(font, text, size, width):
+    """Lines of `text` that fit `width` (word wrap; a word wider than the
+    box is cut)."""
+    out = []
+    for para in str(text).replace("\r\n", "\n").replace("\r", "\n") \
+            .split("\n"):
+        line = ""
+        for word in para.split(" "):
+            trial = (line + " " + word) if line else word
+            if font.text_length(trial, fontsize=size) <= width or not line:
+                line = trial
+            else:
+                out.append(line)
+                line = word
+            while font.text_length(line, fontsize=size) > width and \
+                    len(line) > 1:
+                k = len(line) - 1
+                while k > 1 and font.text_length(line[:k], fontsize=size) \
+                        > width:
+                    k -= 1
+                out.append(line[:k])
+                line = line[k:]
+        out.append(line)
+    return out
+
+
+def restyle_text(doc, annot):
+    """Draw a text markup's words in the script font. MuPDF draws a Text
+    Box, Callout or Text in Helvetica (its box, fill, leader line and
+    arrow are kept): only its words are replaced, in the same place, size
+    and colour, with the font embedded. Called after every change that
+    redraws the markup (_set_annot). Returns True when drawn."""
+    name = text_font_of(doc, annot)
+    if not name or annot.type[0] != fitz.PDF_ANNOT_FREE_TEXT:
+        return False
+    font = scriptfont.fitz_font(scriptfont.is_bold(name))
+    buf = scriptfont.buffer(scriptfont.is_bold(name))
+    if font is None or not buf:
+        return False
+    try:
+        typ, ap = doc.xref_get_key(annot.xref, "AP/N")
+        if typ != "xref":
+            return False
+        x = int(ap.split()[0])
+        src = doc.xref_stream(x).decode("latin-1")
+        m = _CM.search(src)
+        end = src.rfind("ET")
+        if not m or end < m.end():
+            return False
+        bbox = fitz.Rect(doc.xref_get_key(x, "BBox")[1].strip("[]")
+                         .split())
+        da = doc.xref_get_key(annot.xref, "DA")[1]
+        cm = m.group(0)
+        mrgb = _DA_RGB.search(da)
+        rgb = tuple(float(v) for v in mrgb.groups()) if mrgb else (0, 0, 0)
+        msz = _DA_SIZE.search(da)
+        size = float(msz.group(1)) if msz else 11.0
+        size = size if 2 <= size <= 200 else 11.0
+        rd = [0.0, 0.0, 0.0, 0.0]
+        typ, val = doc.xref_get_key(annot.xref, "RD")
+        if typ == "array":
+            rd = [float(v) for v in val.strip("[]").split()][:4] + \
+                [0.0] * 4
+        w = bbox.width - rd[0] - rd[2] - 1
+        h = bbox.height - rd[1] - rd[3] - 1
+        mat = [float(v) for v in m.groups()]
+        if abs(mat[1]) > 0.5:                # turned a quarter: swapped
+            w, h = h, w
+        text = (annot.info or {}).get("content", "")
+        typ, q = doc.xref_get_key(annot.xref, "Q")
+        align = int(q) if typ == "int" and q in ("1", "2") else 0
+        # the font, once per file, named in this drawing's resources
+        fname = "QSScriptB" if scriptfont.is_bold(name) else "QSScript"
+        fx = _script_font_xref(doc, fname, buf)
+        if not fx:
+            return False
+        lead = size * 1.25
+        lines = _wrap(font, text, size, max(4.0, w - 4))
+        y = h - 1 - font.ascender * size
+        if len(lines) == 1:
+            # a one-line Text is only a little taller than the size: the
+            # tails of g, y and p stay inside it (the ascender has room)
+            y = max(y, -font.descender * size)
+        ops = ["BT", f"{rgb[0]:g} {rgb[1]:g} {rgb[2]:g} rg",
+               f"/{fname} {size:g} Tf"]
+        cx = cy = 0.0
+        for line in lines:
+            lw = font.text_length(line, fontsize=size)
+            lx = {1: (w - lw) / 2, 2: w - 2 - lw}.get(align, 2.0)
+            ops.append(f"{_c2(lx - cx):.2f} {_c2(y - cy):.2f} Td")
+            cx, cy = lx, y
+            gids = "".join(f"{font.has_glyph(ord(ch)) or 0:04x}"
+                           for ch in line)
+            ops.append(f"<{gids}> Tj")
+            y -= lead
+        ops.append("ET")
+        body = src[:m.start()] + cm[:-2] + "\n" + "\n".join(ops) + \
+            src[end + 2:]
+        doc.update_stream(x, body.encode("latin-1"))
+        doc.xref_set_key(x, "Resources/Font/" + fname, f"{fx} 0 R")
+        return True
+    except Exception:                                     # noqa: BLE001
+        log.debug("script font markup", exc_info=True)
+        return False
+
+
+def _script_font_xref(doc, fname, buf):
+    """The xref of the embedded script font in this file: added once, to
+    the first page's resources (MuPDF writes it as Type0, Identity-H,
+    glyph ids, with ToUnicode, so the words can still be searched)."""
+    if not len(doc):
+        return 0
+    page = doc[0]
+    for f in page.get_fonts():
+        if f[4] == fname:
+            return f[0]
+    return page.insert_font(fontname=fname, fontbuffer=buf) or 0
 
 
 def _label(page, pt, text, size, color, boxed):
@@ -1386,6 +1541,8 @@ def _add(doc, page, kind, p, oid):
         doc.xref_set_key(h.xref, "PSHatch", fitz.get_pdf_str(
             _json.dumps(fams)))
     _set_layer(doc, [a] + extra + hatch, p.get("layer"))
+    if kind in TEXT_FONT_KINDS and scriptfont.is_script(p.get("font")):
+        set_text_font(doc, a, p["font"])           # Dec 22: script font
     return True
 
 
@@ -1801,13 +1958,25 @@ def _set_annot(page, p):
                 else:
                     a.update(text_color=c)
                 a.set_info(modDate=fitz.get_pdf_now())
+                restyle_text(page.parent, a)     # its script font, again
                 changed = True
                 continue
             a.set_colors(stroke=c)
             changed = True
+        if "font" in p and atype == fitz.PDF_ANNOT_FREE_TEXT and \
+                not is_label(page.parent, a):
+            want = p["font"] if scriptfont.is_script(p["font"]) else ""
+            if want != text_font_of(page.parent, a):
+                page.parent.xref_set_key(
+                    a.xref, "PSFont", "null" if not want else
+                    "/ScriptBold" if scriptfont.is_bold(want) else
+                    "/Script")
+                changed = True
         if changed:
             a.set_info(modDate=fitz.get_pdf_now())
         a.update()
+        if atype == fitz.PDF_ANNOT_FREE_TEXT:
+            restyle_text(page.parent, a)     # MuPDF drew it in Helvetica
         for fams in rehatch_later:
             rehatch(page.parent, page, a, fams)
         if "color" in p and atype in FILLABLE and not rehatch_later:

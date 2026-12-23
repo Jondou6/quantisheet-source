@@ -510,7 +510,9 @@ def test_web_markups_list_is_built_in_and_reachable_everywhere():
     p = _read_js("web_app/web-phone.js")
     assert '"qsWebPdf", "qsWebMarkups"' in p and "qsWebMarkups: SVG(" in p
     for f in ("web_app/web-phone.js", "web_app/web-tablet.js"):
-        assert '"arrow", "cloud", "callout", "note"]' in _read_js(f)
+        # polygon and polyline joined the shapes on Dec 22 (PR 230)
+        js = _read_js(f)
+        assert '"arrow", "polygon", "polyline", "cloud", "callout", "note"]' in js
 
 
 def test_web_has_one_text_tool():

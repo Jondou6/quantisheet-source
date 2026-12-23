@@ -130,7 +130,7 @@ except Exception:                                         # noqa: BLE001
 
 def test_new_tabs_in_the_calculators_window(win):
     d = win.calculators(3, show=False)
-    assert d.tabs.count() == 21 and d.tabs.currentIndex() == 3   # + Haul (Dec 15), five more (Dec 18)
+    assert d.tabs.count() == 22 and d.tabs.currentIndex() == 3   # + Calculator (Dec 19)   # + Haul (Dec 15), five more (Dec 18)
     assert d.more_actions["date_calculators"].isEnabled()
     rb = d.rebar
     rb.length.setValue(20)

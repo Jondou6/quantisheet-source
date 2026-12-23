@@ -320,7 +320,8 @@ def make_pdf(doc, spec=None, comp=None, data=None, job=None, lib=None):
     out.set_metadata({"title": f"{title} - {data.get('project', '')}",
                       "author": comp.get("name", ""),
                       "creator": "QuantiSheet"})
-    return out
+    from .. import qs_mark                 # Dec 21: QuantiSheet mark
+    return qs_mark.apply(out)
 
 
 def save_pdf(doc, path, spec=None, comp=None, data=None, job=None, lib=None):
@@ -557,7 +558,8 @@ def render_service_quote(q, comp=None, data=None):
     out.set_metadata({"title": title,
                       "author": (comp or {}).get("name") or "",
                       "creator": "QuantiSheet"})
-    return out
+    from .. import qs_mark                 # Dec 21: QuantiSheet mark
+    return qs_mark.apply(out)
 
 
 def save_service_quote(path, q, comp=None, data=None):

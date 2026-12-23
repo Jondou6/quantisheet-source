@@ -18,6 +18,15 @@ OUT_DIR (default web_app/dist) gets:
     sample/practice-floor-plan.pdf
                          a made-up floor plan at 1/4" = 1'-0" for Try
                          Sample Floor Plan on the first screen
+    web-tone.js          Drawing Color: the drawing in grey or faded grey (Dec 23)
+    web-lang.js          the screens in Spanish (Dec 21) and French
+                         (Dec 22): the desktop's word lists (lang/es.json
+                         and lang/fr.json, from app/data/lang) put over
+                         the page's English as it shows; Language
+                         (Idioma, Langue) on the first screen, the >>
+                         menu and the phone's More tools. PDF.js's own
+                         buttons use pdfjs/web/locale/es-ES and fr
+                         (Mozilla's)
     web-telemetry.js     error reports (Sentry) and anonymous usage
                          statistics (PostHog), only after the person
                          chooses on the first-time bar or Privacy Choices
@@ -29,6 +38,8 @@ OUT_DIR (default web_app/dist) gets:
                          1.17.1, MIT)
     web-redact.js        redaction that keeps the page as text (the
                          desktop's, run by the PDF engine) and Search & Redact
+    web-compliance.js    Batch Compliance & Redaction: several PDFs redacted
+                         and proven by the desktop's code, one zip back
     web-sign.js          Fill & Sign: signature, initials, text, check
                          marks and the date, placed with a finger
     web-phone.js         the phone layout (under 700 px): the same tools in
@@ -68,7 +79,14 @@ OUT_DIR (default web_app/dist) gets:
                          unit prices with their pages; clickable contents
     web-rfipin.js        New RFI Here: a pin on the drawing and its RFI
                          in the job's RFI log (the desktop's rfilog.py)
-    web-field.js         punch pins with photos and voice notes, sub packets, 360 site walk
+    web-field.js         punch pins with photos and voice notes, sub packets, 360 site walk, daily log
+    web-offline.js       works offline (Dec 22): registers sw.js (written by
+                         offline_worker from web_app/sw.js), which keeps the
+                         app on the device; Get Ready for Offline keeps the
+                         engine too; a new version switches when no PDF is open
+    web-ai.js            AI on phones (Dec 22): the person's own Cloud AI key,
+                         kept encrypted on the device; the prompts go from the
+                         device to the AI; app/fieldai.py makes and checks them
     web-ifc.js           3D Model: an IFC model's quantities onto the
                          estimate, the model beside the drawings, and
                          clashes between models (BCF out)
@@ -130,14 +148,15 @@ EXT = os.path.join(ROOT, "browser_extension")
 OLD_LINES = ('  <script src="../../core.js"></script>\n'
              '  <script src="../../viewer-qs.js"></script>\n'
              '  <script src="../../takeoff.js"></script>\n')
-SCRIPTS = ("web-telemetry.js", "pdf-lib.min.js", "web-qs.js", "web-brand.js", "takeoff.js", "web-edit.js",
+SCRIPTS = ("web-telemetry.js", "web-lang.js", "web-tone.js", "pdf-lib.min.js", "web-qs.js", "web-brand.js", "takeoff.js", "web-edit.js",
            "web-redact.js", "web-jobs.js", "web-py.js", "web-estimate.js", "web-bid.js",
            "web-calc.js", "web-pdf.js", "web-bidprep.js", "web-rfipin.js",
            "web-field.js", "web-ifc.js", "web-count.js", "web-site.js", "web-extnames.js", "web-chat.js", "web-sign.js", "web-phone.js", "web-tablet.js",
-           "web-ocr.js", "web-protect.js", "web-formcalc.js",
+           "web-ocr.js", "web-protect.js", "web-compliance.js", "web-formcalc.js",
            "web-bidboard.js", "web-homeowner.js", "web-ask.js", "web-review.js",
            "web-translate.js", "web-tools.js", "web-read.js",
-           "web-3d.js", "web-sync.js", "web-markups.js", "web-keys.js", "web-space.js")
+           "web-3d.js", "web-sync.js", "web-markups.js", "web-keys.js", "web-space.js",
+           "web-offline.js", "web-ai.js")
 
 # Web stage W3: the desktop's own estimating code, run in the browser by
 # Pyodide 0.29.5 (Python 3.13, WebAssembly) with PyMuPDF 1.26.3. The
@@ -215,7 +234,29 @@ NOSCRIPT = ('<noscript><p>QuantiSheet on the web needs JavaScript. '
 # w8f: w8e + chief's buyer test P0 fixes: a scale change asks Rescale or Keep and each measurement keeps its own scale, Undo steps back through each action, a reopened PDF asks before bringing kept measurements back, the Leveling Board shows lump-sum quotes, a dialog's OK press survives a redraw (change orders), typing in a table cell survives a redraw (pay apps) (Dec 16)
 # w8g: w8f + a computer's top row keeps eight tools and puts the rest under More (no sideways scroll), and on an iPad the takeoff column starts below the Fill & Sign bar, the Excel workbooks end with OH/profit/bid total, the punch list downloads as PDF or Excel, zoomed-out snap prefers a wall's corner to a dimension tick, and Count Symbol is stricter on small symbols with a Tick at certainty choice (Dec 16)
 # w8h: w8g + the Calculators card home (search, answer first, big Copy and Add to Estimate), Imperial / Metric, and Tiles & Flooring, Plaster & Stucco, Framing & Lumber, Steel & Rebar Weight, Unit Converter, Concrete bagged and site mix (Dec 18)
-WEB_STAGE = "w8h"
+# w8i: w8h + quanticalc 0.3.1, the Dec 20 review fixes: the Calculator card carries on from the full answer, leading zeros, ! and % after brackets; drywall tape on the face layer only, built-up posts (Kf), LRFD design strength, 60/75 C terminations and continuous loads, timber sizes, N.m in Metric; a choice refreshes the answer at once (Dec 20)
+# w8j: w8i + the calculators no longer make an iPhone zoom in: the search box, the switch-calculator list and every box are 16px on a touch screen; quanticalc 0.3.2 (Dec 20)
+# w8k: w8j + screens in Spanish (Language (Idioma), web-lang.js, lang/es.json, the PDF viewer in es-ES) and the sub punch packet in Spanish (Dec 21)
+# w8l: w8k + 2,779 more Spanish phrases for the windows (lang/es.json "phrases"; Dec 21)
+# w8m: w8l + the QuantiSheet mark (light watermark, footer with quantisheet.com and the Free Edition notice, rights in the PDF properties) on proposal, quote and estimate PDFs (app/qs_mark.py, Dec 21)
+# w8n: w8m + sub quotes read as subs really send them (table rows, lump sums, the usual total wordings, letterhead bidder names, alternates, cleaner exclusions; drawings and spec sheets left out) and Whole Bid Folder on the Leveling Board, one Excel file per trade (app/level_folder.py, Dec 21)
+# w8o: w8n + chief's rerun fixes for sub quotes: a liability cap never read as the price, "Amount Due", "Client Total", "in the amount of", totals beside a sales-tax note, unit-price and option quotes named, spec sheets and manuals not called drawings, better bidder names, terms kept out of exclusions (Dec 22)
+# w8p: w8o + screens in French (Language (Idioma, Langue) > Français, lang/fr.json, the PDF viewer in fr) and the sub punch packet in French (Dec 22)
+# w8q: w8p + Daily Log in the Field app (the day's weather, crews, work,
+# delays, deliveries, visitors, equipment, safety and inspections with
+# photos and voice notes, kept inside the PDF; app/fielddaily.py) (Dec 22)
+# w8r: w8q + works offline (sw.js keeps the app on the device, Get Ready
+# for Offline keeps the engine; web-offline.js) (Dec 22)
+# w8s: w8r + Field > Merge Another Copy (another copy's punch items, daily
+# logs, photos and voice notes joined in, nothing overwritten;
+# app/fieldmerge.py) (Dec 22)
+# w9g: w9f + the script font (Script, Script Bold) in Edit > Text, written into the PDF with fontkit (Dec 22)
+# w9h: w9g + Batch Compliance & Redaction (Find & Redact > Many PDFs at once; More > Batch Redact on phones) (Dec 22)
+# w9i: w9h + Drawing Color: the drawing in Full Color, Grey or Faded Grey so takeoff colours stand out (web-tone.js) (Dec 23)
+WEB_STAGE = "w9i"
+SCRIPT_FONT_FILES = ("DancingScript-Regular.ttf", "DancingScript-Bold.ttf",
+                     "DancingScript-OFL.txt")
+LANG_CODES = ("es", "fr")      # the screens' word lists (app/data/lang)
 # w8e: w8d + more room for the drawing: Fit Width on open, panels closed, thin scrollbars, the page number while scrolling, Space-drag pan (web-space.js, Dec 16)
 # w8d: w8c + chief's buyer test fixes: F1 opens the guide and Ctrl+K Command Search (web-keys.js), Erase takes a click on the label or near the line, a typed unit cost survives adding a line, Esc finishes the run or area (Dec 16)
 # w8c: w8b + the 1.1.65 web tools from the Dec 9-12 line: Bid Board, Leads & Homeowners, Ask the Project, Review with others, Translate, Tool Chest, Read Aloud, 3D Check View, Sync and Excel (Dec 16)
@@ -426,7 +467,7 @@ def build(out):
     with open(viewer, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     shutil.copy2(os.path.join(EXT, "takeoff.js"), out)
-    for name in ("web-telemetry.js", "web-qs.js", "web-brand.js", "web-edit.js", "web-redact.js", "web-jobs.js",
+    for name in ("web-telemetry.js", "web-lang.js", "web-tone.js", "web-qs.js", "web-brand.js", "web-edit.js", "web-redact.js", "web-jobs.js",
                  "web-py.js",
                  "web-estimate.js", "web-bid.js", "web-calc.js", "web-pdf.js",
                  "web-bidprep.js", "web-rfipin.js", "web-field.js",
@@ -434,13 +475,43 @@ def build(out):
                  "web-count.js", "web-site.js", "web-extnames.js", "web-chat.js", "open.html", "open.js",
                  "web-sign.js",
                  "web-phone.js", "web-tablet.js", "web-ocr.js",
-                 "web-protect.js", "web-formcalc.js",
+                 "web-protect.js", "web-compliance.js", "web-formcalc.js",
                  "web-bidboard.js", "web-homeowner.js", "web-ask.js",
                  "web-review.js", "web-translate.js",
                  "web-tools.js", "web-read.js", "web-3d.js", "web-sync.js", "web-markups.js",
-                 "web-keys.js", "web-space.js", "pdf-lib.min.js",
+                 "web-keys.js", "web-space.js", "web-offline.js",
+                 "web-ai.js", "pdf-lib.min.js",
                  "pdf-lib.LICENSE.md"):
         shutil.copy2(os.path.join(ROOT, "web_app", name), out)
+    # the script font (Dec 22): Dancing Script, the desktop's own two files
+    # (app/data/fonts, SIL OFL 1.1), and fontkit (MIT) that pdf-lib needs
+    # to write it; web-edit.js loads them the first time Script is picked
+    fonts = os.path.join(out, "fonts")
+    os.makedirs(fonts)
+    for name in SCRIPT_FONT_FILES:
+        shutil.copy2(os.path.join(ROOT, "app", "data", "fonts", name), fonts)
+    for name in ("fontkit.umd.min.js", "fontkit.LICENSE.md"):
+        shutil.copy2(os.path.join(ROOT, "web_app", "fonts", name), fonts)
+    # the same two font files as a script (web-edit.js reads them with a
+    # script tag: it makes no network requests of its own)
+    import base64
+    data = {}
+    for name in SCRIPT_FONT_FILES:
+        if name.endswith(".ttf"):
+            with open(os.path.join(fonts, name), "rb") as f:
+                data[name] = base64.b64encode(f.read()).decode("ascii")
+    with open(os.path.join(fonts, "script-fonts.js"), "w",
+              encoding="ascii", newline="\n") as f:
+        f.write("// Dancing Script (SIL Open Font License 1.1, DancingScript-"
+                "OFL.txt beside this file)\nself.QSScriptFonts = "
+                + json.dumps(data) + ";\n")
+    # the screens in Spanish and French (web-lang.js): the desktop's own
+    # word lists
+    os.makedirs(os.path.join(out, "lang"))
+    for code in LANG_CODES:
+        shutil.copy2(os.path.join(ROOT, "app", "data", "lang",
+                                  code + ".json"),
+                     os.path.join(out, "lang", code + ".json"))
     os.makedirs(os.path.join(out, "sample"))
     with open(os.path.join(out, "sample", "practice-floor-plan.pdf"),
               "wb") as f:
@@ -482,8 +553,61 @@ def build(out):
         if pairs:
             info["translate"] = pairs      # web-translate.js: the pairs
         json.dump(info, f)
+    # works offline (Dec 22): sw.js, stamped with this build's version and
+    # the files it keeps; version.json says how big Get Ready is
+    shell_mb, ready_mb = offline_worker(out)
+    with open(os.path.join(out, "version.json"), encoding="utf-8") as f:
+        info = json.load(f)
+    info["offline"] = {"shell_mb": shell_mb, "ready_mb": ready_mb}
+    with open(os.path.join(out, "version.json"), "w", encoding="utf-8") as f:
+        json.dump(info, f)
     check_public(out)
     return out
+
+
+# What the service worker keeps (web_app/sw.js, Dec 22). The app itself
+# (page, scripts, PDF.js, word lists) is kept when it first opens; the
+# engine and the rest below with Get Ready for Offline, or the first time
+# each is used. The optional engine parts (numpy, OpenCV, segno), OCR and
+# translation models are kept only when used.
+OFFLINE_LATER = ("pyodide/", "py/", "help/", "ocr/", "translate/",
+                 "pdfjs/web/cmaps/", "pdfjs/web/standard_fonts/", "fonts/")
+OFFLINE_READY = ("pyodide/", "py/", "help/", "pdfjs/web/cmaps/",
+                 "pdfjs/web/standard_fonts/", "fonts/")
+OFFLINE_SKIP = ("numpy-", "opencv_python-", "segno-")
+
+
+def offline_worker(out):
+    """Write sw.js from web_app/sw.js with this build's version and its
+    lists. Returns (MB kept at once, MB Get Ready keeps)."""
+    shell, ready, sizes = [], [], {}
+    for base, _dirs, files in os.walk(out):
+        for name in files:
+            p = os.path.join(base, name)
+            rel = os.path.relpath(p, out).replace(os.sep, "/")
+            sizes[rel] = os.path.getsize(p)
+            if rel in ("sw.js",) or rel.endswith(".map"):
+                continue
+            if not rel.startswith(OFFLINE_LATER):
+                shell.append(rel)
+            elif rel.startswith(OFFLINE_READY) and \
+                    not name.startswith(OFFLINE_SKIP):
+                ready.append(rel)
+    shell.sort()
+    ready.sort()
+    with open(os.path.join(ROOT, "web_app", "sw.js"), encoding="utf-8") as f:
+        src = f.read()
+    for key in ("__VERSION__", "__SHELL__", "__READY__"):
+        if key not in src:
+            raise SystemExit(f"web_app/sw.js: {key} is missing")
+    src = (src.replace("__VERSION__", web_version())
+           .replace("__SHELL__", json.dumps(shell))
+           .replace("__READY__", json.dumps(ready)))
+    with open(os.path.join(out, "sw.js"), "w", encoding="utf-8",
+              newline="\n") as f:
+        f.write(src)
+    mb = lambda names: round(sum(sizes[n] for n in names) / 1e6, 1)  # noqa: E731
+    return mb(shell), mb(ready)
 
 
 # Our own files in the build are public: no person's name, no account
@@ -493,6 +617,9 @@ PRIVATE = re.compile(r"\b(Chief|Jon|jdougherty\w*)\b|r2\.dev|pub-[0-9a-f]{8}")
 
 def check_public(out):
     mine = list(SCRIPTS) + ["index.html", "version.json", "open.html",
+                            "sw.js",
+                            ] + [os.path.join("lang", c + ".json")
+                                 for c in LANG_CODES] + [
                             "open.js",
                             os.path.join("pdfjs", "web", "viewer.html")]
     bad = []
@@ -582,6 +709,14 @@ def _module_file(mod):
     if os.path.isfile(os.path.join(p, "__init__.py")):
         return (os.path.join(p, "__init__.py"),
                 "/".join(mod.split(".")) + "/__init__.pyc")
+    # a pip-installed package QuantiSheet shares (quanticalc, Dec 19)
+    import importlib.util
+    spec = importlib.util.find_spec(mod)
+    if spec is not None and spec.origin and spec.origin.endswith(".py"):
+        arc = "/".join(mod.split("."))
+        return spec.origin, (arc + "/__init__.pyc" if
+                             spec.origin.endswith("__init__.py") else
+                             arc + ".pyc")
     raise SystemExit(f"{mod}: no such module")
 
 

@@ -157,7 +157,7 @@ class BulkDialog(QDialog):
         f.addRow("Each person signs as", self.slot)
         v.addLayout(f)
         v.addWidget(QLabel("People, one on a line: name and email "
-                           "(\"Lee Volt, lee@volt.example\"). Paste from "
+                           "(\"Lee Volt, lee@example.com\"). Paste from "
                            "a spreadsheet or load a CSV file."))
         self.text = QPlainTextEdit()
         self.text.textChanged.connect(self._count)

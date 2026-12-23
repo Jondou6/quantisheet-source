@@ -185,6 +185,12 @@ def run(argv=None):
             QMessageBox.warning(None, "Reduce Size",
                                 f"{os.path.basename(verb[1])}: {e}")
         return 0
+    try:                # Dec 21/22: the screens in Spanish or French
+        from . import uilang
+        uilang.install(app)
+    except Exception:                                     # noqa: BLE001
+        logging.getLogger("quantisheet").warning("translated screens off",
+                                                 exc_info=True)
     _mark("screen-reader names")
     from . import startfiles
     files = startfiles.pick(argv[1:])
@@ -280,6 +286,13 @@ def run(argv=None):
     if splash is not None:
         splash.finish(w)
     app.processEvents()
+    try:        # Spanish / French: every command's name (Ctrl+K, tool tips)
+        from . import uilang
+        if uilang.language() != "en":
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, lambda: uilang.translate_window(w))
+    except Exception:                                     # noqa: BLE001
+        logging.getLogger(__name__).debug("ignored", exc_info=True)
     _mark("window shown")
     logging.getLogger("quantisheet").info(
         "start-up: " + ", ".join(f"{n} {s}s" for n, s in _MARKS))

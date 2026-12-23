@@ -43,7 +43,11 @@ def test_wire_size_by_ampacity_and_by_drop():
     assert long_["size"] == "4" and long_["by"] == "voltage drop"
     assert long_["smallest_for_amps"] == "12"
     assert long_["drop"]["pct"] <= 3
-    assert mep.wire_for_load(100, 10, 240, 1, "aluminum")["size"] == "1"
+    # 100 A: 60 C terminations unless listed for 75 C (NEC 110.14(C);
+    # quanticalc 0.3.1)
+    assert mep.wire_for_load(100, 10, 240, 1, "aluminum")["size"] == "1/0"
+    assert mep.wire_for_load(100, 10, 240, 1, "aluminum",
+                             terminals="75")["size"] == "1"
     with pytest.raises(ValueError, match="parallel"):
         mep.wire_for_load(800, 10, 480, 3)
 

@@ -80,6 +80,10 @@ class RevisionLogDialog(QDialog):
                      "\"Check - drawing revised\"")
         b.clicked.connect(self.show_flagged)
         row.addWidget(b)
+        # phones, tablets and the web (Dec 22): no Markups list to filter
+        # there; the slip sheet itself listed the takeoff to re-measure
+        if getattr(window, "web_only", False) is True:
+            b.hide()
         row.addStretch(1)
         b = QPushButton("Export to Excel…")
         b.clicked.connect(lambda: self.export())

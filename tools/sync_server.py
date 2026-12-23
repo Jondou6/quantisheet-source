@@ -13,7 +13,7 @@ import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = ("hub.py", "relaycore.py")
+FILES = ("hub.py", "relaycore.py", "tenants.py")
 
 
 def _pairs():

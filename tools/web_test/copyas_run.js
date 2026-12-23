@@ -90,6 +90,16 @@ const srv = http.createServer((q, r) => {
   await btn('#qsUndo');
   r = await rows();
   say(r.includes('area Footing 576.0'), 'Undo takes the last copy off');
+  // a room's outline as its walls: with a Wall height typed, Copy As gives wall area (Dec 22)
+  await page.evaluate(() => { const g = document.getElementById('qsGroup'); g.value = 'Walls'; g.dispatchEvent(new Event('input'));
+    document.getElementById('qsHeight').value = "9'"; });
+  await click(200, 600);
+  await btn('#qsCopyAs');
+  r = await rows();
+  say(r.includes('wall area Walls 720.0') || r.includes('wall area Walls 864.0'),
+      'with a 9 ft Wall height the outline is wall area (80 ft x 9 = 720, or the 24 ft footing: 864): ' + r.join(' | '));
+  await page.evaluate(() => { document.getElementById('qsHeight').value = ''; });
+  await btn('#qsUndo');
   // the run
   await page.evaluate(() => { const g = document.getElementById('qsGroup'); g.value = ''; g.dispatchEvent(new Event('input')); });
   await click(400, 500);

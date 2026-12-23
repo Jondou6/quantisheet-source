@@ -154,17 +154,25 @@ class ProjectAnalysisDialog(QDialog):
         self.hold_btn = bb.addButton("Put Hold Days in the Bid Checklist",
                                      QDialogButtonBox.ActionRole)
         self.hold_btn.clicked.connect(lambda: self.use_hold())
-        # Nov 21 (Jon: inside Project Analysis): a scope summary written by
-        # the AI on this PC
-        from .ai import review
-        self.ai_btn = bb.addButton(f"Summarize with {review.short_name()}",
-                                   QDialogButtonBox.ActionRole)
-        self.ai_btn.clicked.connect(lambda: self.ai_summary())
-        # Nov 23 (Jon: both places): a new Bid Board entry from these
-        # answers, for the user to check and save
-        self.board_btn = bb.addButton("Send to Bid Board",
-                                      QDialogButtonBox.ActionRole)
-        self.board_btn.clicked.connect(lambda: self.send_to_board())
+        # Dec 22: the web version (phones, tablets, browsers) runs this
+        # window too; it has no AI on this PC and keeps its Bid Board in the
+        # page, so those two buttons are on a computer only
+        import sys
+        web = sys.platform == "emscripten"
+        self.ai_btn = self.board_btn = None
+        if not web:
+            # Nov 21 (Jon: inside Project Analysis): a scope summary written
+            # by the AI on this PC
+            from .ai import review
+            self.ai_btn = bb.addButton(
+                f"Summarize with {review.short_name()}",
+                QDialogButtonBox.ActionRole)
+            self.ai_btn.clicked.connect(lambda: self.ai_summary())
+            # Nov 23 (Jon: both places): a new Bid Board entry from these
+            # answers, for the user to check and save
+            self.board_btn = bb.addButton("Send to Bid Board",
+                                          QDialogButtonBox.ActionRole)
+            self.board_btn.clicked.connect(lambda: self.send_to_board())
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
         self.fill()

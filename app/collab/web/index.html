@@ -772,7 +772,7 @@ const params = new URLSearchParams(location.search);
 function defaultWs() {
   if (INVITE.w) return `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:${INVITE.w}`;
   return location.protocol === "https:" && location.port !== "8766"
-    ? `wss://${location.host}`        // served by the relay itself (Dec 4)
+    ? `wss://${location.host}${(location.pathname.match(/^\/c\/[a-z0-9]{8}\//) || [""])[0]}`        // served by the relay itself (Dec 4); a company on a hosted relay (Dec 21)
     : `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname || "localhost"}:8765`;
 }
 $("wsUrl").value = params.get("ws") || store.get("quantisheet.ws", defaultWs());

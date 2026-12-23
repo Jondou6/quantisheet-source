@@ -37,6 +37,7 @@
       "#qsPdf input[type=text],#qsPdf input[type=number]{color:#1d2b29;font-weight:400;min-width:120px}" +
       "#qsPdf button.b{cursor:pointer}#qsPdf button.go{background:#0e6a60;color:#fff}" +
       "#qsPdf button.b:disabled{opacity:.45;cursor:default}" +
+      "#qsPdf ul.hid{list-style:none;padding:0;margin:6px 0}#qsPdf ul.hid li{padding:3px 0}#qsPdf ul.hid li.ok{color:#1d6b35}#qsPdf ul.hid li.no{color:#b3261e;font-weight:600}#qsPdf ul.hid span{color:#4d5f5c}" +
       "#qsPdf .msg{padding:0 12px 6px;color:#4d5f5c;font-size:13px;min-height:18px}#qsPdf .msg.warn{color:#b3261e;font-weight:600}" +
       "#qsPdf .note{margin:6px 0;padding:8px 10px;background:#f6f8f7;border-left:3px solid #0e6a60;font-size:13px;color:#33443f}" +
       "#qsPdf .foot{padding:6px 12px 10px;font-size:12px;color:#5d6d69;border-top:1px solid #e3e9e7}" +
@@ -53,9 +54,16 @@
       "#qsPdf .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}" +
       "#qsPdf textarea{width:100%;min-height:70px;font:14px system-ui,sans-serif;box-sizing:border-box}" +
       "#qsPdf .fig{max-width:100%;max-height:200px;border:1px solid #d5dedc;background:#f4f6f6}" +
+      "#qsPdf .ct{margin:8px 0;font:13px ui-monospace,Menlo,Consolas,monospace}#qsPdf .ct>b{font-family:system-ui,sans-serif;cursor:pointer}" +
+      "#qsPdf .ctm{color:#b3261e;white-space:pre-wrap}#qsPdf .ctp{color:#1b6e2a;white-space:pre-wrap}" +
+      "#qsPdf .hfgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}#qsPdf .hfgrid input{width:100%;box-sizing:border-box}" +
       "#qsPdf .split{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}" +
       "@media (max-width: 700px){#qsPdf .box{width:100vw;height:100vh;border-radius:0}#qsPdf .split{grid-template-columns:1fr}" +
-      "#qsPdf .tabs button{flex:1 1 auto;padding:8px 6px}}" +
+      "#qsPdf .tabs button{flex:1 1 auto;padding:8px 6px}" +
+      // Dec 23: a phone's Pages tab has more buttons than fit, so the whole
+      // window scrolls (the answer below the buttons was squeezed to nothing)
+      "#qsPdf .box{overflow:auto}#qsPdf .tabs,#qsPdf .top,#qsPdf .foot{flex:none}" +
+      "#qsPdf .msg{position:sticky;top:0;background:#fff;z-index:2;padding-top:6px}#qsPdf .body{flex:none;overflow:visible;min-height:40vh}}" +
       // an iPad's top row is full: there PDF Tools is in the >> menu
       "html body.qsTablet #qsWebPdf{display:none!important}";
     document.head.appendChild(s);
@@ -419,10 +427,23 @@
   async function pagesTab(body, top) {
     top.innerHTML = btn("Delete Blank Pages", { a: "blank" }) + btn("Trim White Margins", { a: "trim" }) +
       btn("Find Duplicate Pages", { a: "dup" }) + btn("Reverse Page Order", { a: "rev" }) + btn("Straighten Scanned Pages", { a: "straight" }) +
-      btn("Compare Revisions…", { a: "compare", title: "This PDF against another issue of the same set: what was added, removed and changed" }) + btn("Word Count", { a: "words" }) +
+      btn("Replace Pages…", { a: "repl", title: "Swap sheets for the revised ones from an addendum or another PDF; each keeps its scale" }) +
+      btn("Import Markups…", { a: "mkin", title: "Every markup of another copy of this PDF, or of an XFDF file, put on the same pages here" }) +
+      btn("Export Markups (XFDF)", { a: "mkout", title: "The markups as an XFDF file for other PDF programs" }) +
+      btn("Booklet / N-up", { a: "bklt", title: "The pages laid out for printing: a fold-and-staple booklet, or 2 or 4 pages per sheet" }) +
+      btn("Reduce File Size", { a: "small", title: "A smaller copy to email or upload: pictures brought down, everything compressed" }) +
+      btn("Header & Footer", { a: "hf", title: "Text on every page: a project name, the date, the file name, Page 1 of 20" }) +
+      btn("Page Numbers", { a: "pn" }) + btn("Bates Numbering", { a: "bates" }) +
+      btn("Watermark", { a: "wm", title: "See-through words across every page: DRAFT, NOT FOR CONSTRUCTION, BID SET" }) +
+      btn("Flatten Markups & Fields", { a: "flat", title: "Burn markups and form entries into the pages so they can't be changed" }) +
+      btn("Stitch Sheets at Match Lines", { a: "stitch", title: "A road, pipeline or site plan cut across sheets: one long page joined at the match lines, to measure a run end to end" }) +
+      btn("Compare Revisions…", { a: "compare", title: "This PDF against another issue of the same set: what was added, removed and changed" }) + btn("Compare Text With…", { a: "ctext", title: "The words that changed between this PDF and another issue, page by page: a spec section, a contract, a schedule" }) +
+      btn("Word Count", { a: "words" }) +
       btn("Export to Excel", { a: "excel", title: "A report or a table in this PDF as an Excel workbook, in its rows and columns" }) +
       btn("Read Aloud", { a: "read", title: "The page read out by this device's own voice" }) +
-      btn("Save as Word", { a: "word" }) + btn("Print Check", { a: "print" });
+      btn("Save as Word", { a: "word" }) + btn("Print Check", { a: "print" }) +
+      btn("Remove Hidden Information", { a: "hidden", title: "Before the file goes outside: metadata, attached files, scripts, hidden text, links and thumbnails taken out, then checked" }) +
+      btn("External Issue (no prices)", { a: "ext", title: "A copy for subs, owners and other outsiders: markups kept; the estimate, prices, margins, audit trail and hidden information left out" });
     body.innerHTML = "<p>Tidy a scanned or combined set: take out blank sheets and repeated pages, crop away empty white borders, put a set scanned backwards in order, or turn scanned pages that went through the scanner crooked level. Undo in the editing tools takes a change back.</p><p><b>Export to Excel</b> saves a report or a table in this PDF as a workbook, in its rows and columns.</p>";
     const list = (ps) => ps.map((p) => p + 1).join(", ");
     on(top, "blank", () => run(async () => {
@@ -443,6 +464,44 @@
       await write("pages_delete", { pages: drop }); say("Deleted " + drop.length + " duplicate page(s).");
     }));
     on(top, "rev", () => run(async () => { await write("pages_reverse", {}); say("Page order reversed."); }));
+    // Dec 22: File > Export > External Issue (strip pricing), as on the desktop
+    on(top, "ext", () => run(async () => {
+      say("Making the external copy…");
+      const out = "/job/out-external.pdf";
+      const r = await call("external_issue", { out });
+      const line = (x) => "<li class='" + (x[0] === "PASS" ? "ok" : "no") + "'>" + (x[0] === "PASS" ? "✔ " : "✖ ") + esc(x[1]) +
+        (x[2] ? " <span>(" + esc(x[2]) + ")</span>" : "") + "</li>";
+      const base = ((W().name && W().name()) || "document.pdf").replace(/\.pdf$/i, "");
+      const name = base + " - external.pdf";
+      if (r.bad) {
+        body.innerHTML = "<p class='hid-head'><b>The external copy didn't pass its check, so it wasn't saved.</b></p><ul class='hid'>" + r.rows.map(line).join("") + "</ul>";
+        return say("The external copy didn't pass its check, so it wasn't saved.", true);
+      }
+      const bytes = await window.QSPy.readFile(out);
+      download(bytes, name, "application/pdf");
+      const what = r.left_out.length ? r.left_out.join(", ") : "none";
+      body.innerHTML = "<p class='hid-head'><b>Saved " + esc(name) + " without job data (" + esc(what) + ") or hidden information.</b></p>" +
+        "<p>Opened again and checked:</p><ul class='hid'>" + r.rows.map(line).join("") + "</ul>" +
+        "<p>Markups and form entries are in it. The PDF open here wasn't changed, so keep working in it and send the external copy.</p>";
+      say("Saved " + name + " without prices.");
+    }));
+    // Dec 22: PDF Management > Remove Hidden Information, as on the desktop
+    on(top, "hidden", () => run(async () => {
+      if (!confirm("Remove metadata, attached files, scripts, hidden text, links and thumbnails? Markups and form entries are kept.\n\n" +
+                   "QuantiSheet's job data (estimate, prices, margins) is also kept. To send the file outside without prices, use External Issue beside this button.")) return;
+      const r = await write("sanitize", {});
+      const line = (x) => "<li class='" + (x[0] === "PASS" ? "ok" : "no") + "'>" + (x[0] === "PASS" ? "✔ " : "✖ ") + esc(x[1]) +
+        (x[2] ? " <span>(" + esc(x[2]) + ")</span>" : "") + "</li>";
+      const proof = r.rows.filter((x) => x[1].indexOf("Redaction proof") === 0);
+      const rest = r.rows.filter((x) => proof.indexOf(x) < 0);
+      const head = r.proof_bad ? "Something is still left under a redaction box. Don't send this file outside: redact that area again and check it."
+        : (r.bad || r.failed.length) ? "Not everything could be removed from this file (it looks damaged). Check before sending it outside."
+        : "Hidden information removed. Checked after cleaning:";
+      body.innerHTML = "<p class='hid-head'><b>" + esc(head) + "</b></p><ul class='hid'>" + rest.map(line).join("") + "</ul>" +
+        (proof.length ? "<p><b>Redaction proof</b></p><ul class='hid'>" + proof.map(line).join("") + "</ul>" : "") +
+        "<p>Markups, form entries and QuantiSheet's job data (scales, takeoff, prices) were kept. Save the PDF to keep the clean copy; Undo in the editing tools takes it back.</p>";
+      say(r.proof_bad || r.bad || r.failed.length ? head : "Hidden information removed and checked.", !!(r.proof_bad || r.bad || r.failed.length));
+    }));
     // Dec 11: preflight for print against a profile, and the PDF/X fixes
     on(top, "print", () => run(async () => {
       let profile = "PDF/X-4";
@@ -495,6 +554,261 @@
         (r.count ? "<p>Save PDF keeps the straightened pages. Undo in the editing tools puts them back.</p>" : "");
       say(r.count ? "Straightened " + r.count + " page(s)." : "No scanned page needed straightening.");
     }));
+    const fileName = () => (W().name && W().name()) || "document.pdf";
+    // Dec 23: Pages > Booklet / N-up, as on the desktop (booklet.write): a
+    // new PDF to print; the open one isn't changed
+    on(top, "bklt", () => {
+      const opt = (pairs, sel) => pairs.map(([v, t]) => "<option value='" + v + "'" + (v === sel ? " selected" : "") + ">" + t + "</option>").join("");
+      body.innerHTML = "<p>Lays the pages out for printing in a new PDF. This PDF isn't changed.</p>" +
+        "<div class='row'><label>Layout <select data-k='bm'>" + opt([["booklet", "Booklet (fold and staple)"], ["2up", "2 pages per sheet"], ["4up", "4 pages per sheet"]], "booklet") + "</select></label> " +
+        "<label>Sheet size <select data-k='bp'>" + opt([["auto", "Automatic (from the pages)"], ["letter", "Letter"], ["legal", "Legal"], ["tabloid", "Tabloid (11×17)"], ["a4", "A4"], ["a3", "A3"]], "auto") + "</select></label></div>" +
+        "<div class='row'><label>Gutter <input type='number' data-k='bg' value='0' min='0' max='144' style='width:4.5em'> pt</label> " +
+        "<label data-k='bcl'>Creep <input type='number' data-k='bc' value='0' min='0' max='10' step='0.25' style='width:4.5em'> pt per sheet</label></div>" +
+        "<div class='row'><label><input type='checkbox' data-k='bf'> Turn the back of each sheet upside down (printer flips on the short edge)</label></div>" +
+        "<div class='row'><label><input type='checkbox' data-k='bk' checked> Include markups</label></div>" +
+        "<p class='note'>72 pt is an inch. Gutter is the space between the pages on a sheet; creep pulls the outer edge of a thick booklet's inner pages in so nothing is trimmed off (0 for most jobs).</p>" +
+        "<div class='row'>" + btn("Make the Layout", { a: "bgo", cls: "go" }) + "</div>";
+      const k = (n) => body.querySelector("[data-k=" + n + "]");
+      const sync = () => { k("bcl").style.display = k("bm").value === "booklet" ? "" : "none"; };
+      k("bm").onchange = sync; sync();
+      on(body, "bgo", () => run(async () => {
+        const mode = k("bm").value, out = "/job/out-booklet.pdf";
+        const r = await call("booklet", { out, mode, paper: k("bp").value, gutter: +k("bg").value || 0, creep: +k("bc").value || 0,
+                                          flip_back: k("bf").checked, markups: k("bk").checked });
+        const name = fileName().replace(/\.pdf$/i, "") + "_" + mode + ".pdf";
+        download(await window.QSPy.readFile(out), name, "application/pdf");
+        const what = mode === "booklet" ? r.sheets + " sheet(s), both sides" : r.sheets + " sheet(s)";
+        say("Saved " + name + ": " + what + ".");
+      }));
+    });
+    // Dec 23: File > Compare > Compare Text With, as on the desktop
+    // (versions.compare): removed and added lines page by page, and the
+    // report PDF to save. Nothing in either PDF is changed.
+    on(top, "ctext", async () => {
+      const f = await pickFile(".pdf,application/pdf");
+      if (!f) return null;
+      return run(async () => {
+        say("Comparing the words page by page…");
+        const OTHER = "/tmp/qs-ctext-other.pdf", OUT = "/tmp/qs-ctext-report.pdf";
+        const r = await call("compare_text", { other: OTHER, out: OUT }, { [OTHER]: f.bytes });
+        const me = fileName();
+        let h = "<p><b>" + (r.total ? r.changed + " page(s) with changes: " + r.removed + " line(s) only in " + esc(me) + " (red, -), " + r.added + " only in " + esc(f.name) + " (green, +)."
+          : "No text changes between " + esc(me) + " and " + esc(f.name) + ".") + "</b>" +
+          (r.shown < r.total ? " The first " + r.shown + " are shown here; the report has them all." : "") + "</p>";
+        for (const pg of r.pages) {
+          h += "<div class='ct' data-p='" + pg.page + "'><b>Page " + pg.page + "</b>" + pg.lines.map((x) => "<div class='" + (x[0] === "-" ? "ctm" : "ctp") + "'>" + x[0] + " " + esc(x[1]) + "</div>").join("") + "</div>";
+        }
+        h += "<div class='row'>" + btn("Save Report PDF", { a: "ctsave" }) + "</div><p class='note'>Scanned pages have no words to compare: Make Searchable (OCR) first. Tap a page's heading to go to it.</p>";
+        body.innerHTML = h;
+        for (const d of body.querySelectorAll(".ct[data-p] > b")) d.onclick = () => { window.PDFViewerApplication.page = +d.parentNode.dataset.p; };
+        const bytes = await window.QSPy.readFile(OUT);
+        on(body, "ctsave", () => {
+          const name = me.replace(/\.pdf$/i, "") + " vs " + f.name.replace(/\.pdf$/i, "") + " - text changes.pdf";
+          download(bytes, name, "application/pdf");
+          say("Saved " + name + ".");
+        });
+        say(r.total ? r.total + " changed line(s) on " + r.changed + " page(s)." : "No text changes.");
+      });
+    });
+    // Dec 23: Pages > Replace Pages, as on the desktop (pdfcore2.replace_pages)
+    on(top, "repl", async () => {
+      const f = await pickFile(".pdf,application/pdf");
+      if (!f) return null;
+      const n = window.PDFViewerApplication.pagesCount;
+      body.innerHTML = "<p>Swap sheets of this PDF for pages of <b>" + esc(f.name) + "</b>, such as revised sheets from an addendum. " +
+        "Each new sheet keeps the old one's scale. Markups from a computer on a replaced sheet go with the old page; " +
+        "takeoff measured here stays and is flagged <i>Check - drawing revised</i> so you can re-measure it.</p>" +
+        "<div class='row'><label>Replace starting at page <input type='number' data-k='rf' value='" + (page() + 1) + "' min='1' max='" + n + "' style='width:5em'></label> " +
+        "<label>How many pages <input type='number' data-k='rc' value='1' min='1' max='" + n + "' style='width:5em'></label> " +
+        "<label>From its page <input type='number' data-k='rs' value='1' min='1' style='width:5em'></label></div>" +
+        "<div class='row'>" + btn("Replace", { a: "rgo", cls: "go" }) + "</div>";
+      const v = (k) => +body.querySelector("[data-k=" + k + "]").value;
+      on(body, "rgo", () => run(async () => {
+        const OTHER = "/tmp/qs-replace-with.pdf";
+        const r = await write("pages_replace", { other: OTHER, first: v("rf") - 1, count: v("rc"), src_first: v("rs") - 1 }, { [OTHER]: f.bytes });
+        if (window.QSJobs && window.QSJobs.opened) await window.QSJobs.opened(window.PDFViewerApplication);
+        const first = v("rf"), last = first + r.count - 1;
+        body.innerHTML = "<p><b>Replaced page" + (r.count > 1 ? "s " + first + "-" + last : " " + first) + " with " + esc(f.name) + ".</b> " +
+          (r.flagged ? r.flagged + " takeoff measurement(s) on " + (r.count > 1 ? "them" : "it") + " are flagged Check - drawing revised: re-measure them, then Mark All Checked in the takeoff panel. " : "") +
+          "Save PDF or Save Job keeps it; Undo in the editing tools takes it back.</p>";
+        say("Replaced " + r.count + " page(s).");
+      }));
+    });
+    // Dec 23: File > Import Markups (PDF or XFDF) and Export Markups (XFDF),
+    // as on the desktop (annotate.import_ops, xfdf.py)
+    on(top, "mkin", async () => {
+      const f = await pickFile(".pdf,.xfdf,.xml,application/pdf");
+      if (!f) return null;
+      return run(async () => {
+        say("Reading the markups in " + f.name + "…");
+        const OTHER = /\.(xfdf|xml)$/i.test(f.name) ? "/tmp/qs-markups-in.xfdf" : "/tmp/qs-markups-in.pdf";
+        const r = await call("markups_import", { out: NEXT, other: OTHER, name: f.name }, { [OTHER]: f.bytes });
+        if (!r.count) {
+          body.innerHTML = "<p>" + esc(f.name) + " has no markups to bring in.</p>";
+          return say("No markups to import.");
+        }
+        if (window.QSEdit && window.QSEdit.reloadBytes) await window.QSEdit.reloadBytes(await window.QSPy.readFile(NEXT), "the imported markups");
+        body.innerHTML = "<p><b>Imported " + r.count + " markup(s) from " + esc(f.name) + "</b> onto the same pages. Save PDF keeps them; Undo in the editing tools takes them back.</p>";
+        say("Imported " + r.count + " markup(s).");
+      });
+    });
+    on(top, "mkout", () => run(async () => {
+      const out = "/job/out-markups.xfdf";
+      const r = await call("markups_export", { out });
+      if (!r.count) return say("There are no markups in this PDF to export.");
+      const name = fileName().replace(/\.pdf$/i, "") + ".xfdf";
+      download(await window.QSPy.readFile(out), name, "application/xml");
+      body.innerHTML = "<p><b>Saved " + esc(name) + " with " + r.count + " markup(s).</b> Other PDF programs import it onto the same PDF; Import Markups here brings it back.</p>";
+      say("Exported " + r.count + " markup(s).");
+    }));
+    // Dec 23: File > Reduce File Size, as on the desktop (pdfcore.reduce_size):
+    // a smaller copy saved to the device, kept only when it is smaller.
+    on(top, "small", () => {
+      body.innerHTML = "<p>Makes a smaller copy to email or upload: pictures and scans are brought down to the detail you pick and everything is compressed. " +
+        "This PDF isn't changed. The copy is kept only when it comes out smaller.</p>" +
+        "<div class='row'><b>Pictures:</b> <label><input type='radio' name='qsDpi' value='100'> Smallest (100 dpi)</label> " +
+        "<label><input type='radio' name='qsDpi' value='150' checked> Normal (150 dpi)</label> " +
+        "<label><input type='radio' name='qsDpi' value='200'> Sharper (200 dpi)</label></div>" +
+        "<div class='row'>" + btn("Make a Smaller Copy", { a: "smgo", cls: "go" }) + "</div><div data-k='sm'></div>";
+      on(body, "smgo", () => run(async () => {
+        const dpi = +(body.querySelector("input[name=qsDpi]:checked") || { value: 150 }).value;
+        say("Making the smaller copy…");
+        const out = "/job/out-smaller.pdf";
+        const r = await call("reduce_size", { out, dpi });
+        const kb = (b) => Math.round(b / 1024).toLocaleString() + " KB";
+        if (r.not_smaller) {
+          body.querySelector("[data-k=sm]").innerHTML = "<p>" + esc(r.not_smaller) + "</p>";
+          return say("Already as small as it gets.");
+        }
+        const bytes = await window.QSPy.readFile(out);
+        const name = fileName().replace(/\.pdf$/i, "") + " - smaller.pdf";
+        download(bytes, name, "application/pdf");
+        body.querySelector("[data-k=sm]").innerHTML = "<p><b>Saved " + esc(name) + ": " + kb(r.before) + " → " + kb(r.after) + ".</b></p>" +
+          "<div class='row'>" + btn("Open the Smaller Copy Here", { a: "smopen", title: "Keep working in the smaller copy" }) + "</div>";
+        say("Saved " + name + ", " + kb(r.after) + ".");
+        on(body, "smopen", () => run(async () => {
+          if (!confirm("Open the smaller copy in place of this PDF? Save PDF or Save Job first if this PDF has changes you want to keep.")) return;
+          close();
+          if (W().setName) W().setName(name);
+          await window.PDFViewerApplication.open({ data: bytes });
+        }));
+      }));
+    });
+    // Dec 23: Document > Header & Footer, Page Numbers, Bates Numbering and
+    // Watermark, as on the desktop (pdfcore.header_footer, page_ops). Each
+    // writes onto every page; Undo in the editing tools takes it back.
+    const hfPanel = (numbersOnly) => {
+      const cell = (pos) => "<input type='text' data-hf='" + pos + "' placeholder='" + (pos.startsWith("top") ? "Header " : "Footer ") + pos.split("_")[1] + "'>";
+      body.innerHTML = "<p>" + (numbersOnly ? "Page numbers on every page. " : "Text on every page. ") +
+        "Use {page}, {pages}, {date} and {file} in the text; leave a box empty to skip it.</p>" +
+        "<div class='hfgrid'>" + ["top_left", "top_center", "top_right", "bottom_left", "bottom_center", "bottom_right"].map(cell).join("") + "</div>" +
+        "<div class='row'><label>Font size <input type='number' data-k='size' value='9' min='5' max='48' style='width:4.5em'></label> " +
+        "<label>First page number <input type='number' data-k='start' value='1' min='0' style='width:5em'></label> " +
+        "<label>Margin (points) <input type='number' data-k='margin' value='24' min='4' max='144' style='width:4.5em'></label></div>" +
+        "<div class='row'>" + btn(numbersOnly ? "Add Page Numbers" : "Add to Every Page", { a: "hfgo", cls: "go" }) + "</div>";
+      if (numbersOnly) body.querySelector("[data-hf=bottom_center]").value = "Page {page} of {pages}";
+      const k = (n) => body.querySelector("[data-k=" + n + "]").value;
+      on(body, "hfgo", () => run(async () => {
+        const texts = {};
+        for (const e of body.querySelectorAll("[data-hf]")) if (e.value.trim()) texts[e.dataset.hf] = e.value;
+        if (!Object.keys(texts).length) return say("Type the text for at least one place.", true);
+        const r = await write("header_footer", { texts, size: +k("size") || 9, start: +k("start") || 0, margin: +k("margin") || 24, file: fileName() });
+        say((numbersOnly ? "Numbered " : "Added to ") + r.count + " page(s). Save PDF keeps it; Undo in the editing tools takes it back.");
+      }));
+    };
+    on(top, "hf", () => hfPanel(false));
+    on(top, "pn", () => hfPanel(true));
+    on(top, "bates", () => {
+      body.innerHTML = "<p>Bates numbers stamp every page with a prefix and a running six-digit number at the bottom right (DOC000001, DOC000002…), " +
+        "so each page of a submittal or claim can be named exactly.</p>" +
+        "<div class='row'><label>Prefix <input type='text' data-k='bp' value='DOC' style='width:8em'></label> " +
+        "<label>Start number <input type='number' data-k='bs' value='1' min='0' style='width:7em'></label></div>" +
+        "<div class='row'>" + btn("Add Bates Numbers", { a: "bgo", cls: "go" }) + "</div>";
+      on(body, "bgo", () => run(async () => {
+        const r = await write("bates", { prefix: body.querySelector("[data-k=bp]").value, start: +body.querySelector("[data-k=bs]").value || 0 });
+        say("Numbered " + r.count + " page(s), " + r.first + " to " + r.last + ". Save PDF keeps it; Undo in the editing tools takes it back.");
+      }));
+    });
+    on(top, "wm", () => {
+      body.innerHTML = "<p>See-through grey words across the middle of every page.</p>" +
+        "<div class='row'><label>Text <input type='text' data-k='wt' value='DRAFT' list='qsWmList' style='width:14em'></label>" +
+        "<datalist id='qsWmList'><option>DRAFT</option><option>NOT FOR CONSTRUCTION</option><option>BID SET</option><option>PRELIMINARY</option><option>VOID</option><option>COPY</option></datalist> " +
+        "<label>Opacity <input type='number' data-k='wo' value='25' min='5' max='100' style='width:4.5em'> %</label></div>" +
+        "<div class='row'>" + btn("Add Watermark", { a: "wgo", cls: "go" }) + "</div>";
+      on(body, "wgo", () => run(async () => {
+        const text = body.querySelector("[data-k=wt]").value.trim();
+        if (!text) return say("Type the watermark's words.", true);
+        const r = await write("watermark", { text, opacity: +body.querySelector("[data-k=wo]").value || 25 });
+        say("Watermarked " + r.count + " page(s). Save PDF keeps it; Undo in the editing tools takes it back.");
+      }));
+    });
+    // Dec 23: Document > Flatten Markups & Fields, as on the desktop
+    // (pdfcore.flatten). Takeoff made here is kept apart and stays live.
+    on(top, "flat", () => run(async () => {
+      const n = await call("flatten_info", {});
+      if (!n.markups && !n.fields) {
+        body.innerHTML = "<p>There are no markups or form fields in this PDF to flatten.</p>";
+        return say("Nothing to flatten.");
+      }
+      body.innerHTML = "<p>Flatten burns markups and form entries into the pages, so they print and send exactly as they look and can't be changed or taken off. " +
+        "Undo in the editing tools takes it back until you save.</p>" +
+        "<div class='row'><label><input type='checkbox' data-k='fm' checked" + (n.markups ? "" : " disabled") + "> Markups (" + n.markups + ")</label> " +
+        "<label><input type='checkbox' data-k='ff' checked" + (n.fields ? "" : " disabled") + "> Form fields (" + n.fields + ")</label></div>" +
+        (n.takeoff ? "<div class='note'>This includes " + n.takeoff + " takeoff measurement(s) made on a computer: they become plain drawing and drop out of the quantities and the estimate. " +
+          "Save Job first to keep a working copy.</div>" : "") +
+        "<p class='note'>Takeoff measured here is kept with the job and stays a takeoff.</p>" +
+        "<div class='row'>" + btn("Flatten", { a: "flatgo", cls: "go" }) + "</div>";
+      say(n.markups + " markup(s) and " + n.fields + " form field(s).");
+      on(body, "flatgo", () => run(async () => {
+        const fm = body.querySelector("[data-k=fm]").checked && n.markups > 0, ff = body.querySelector("[data-k=ff]").checked && n.fields > 0;
+        if (!fm && !ff) return say("Tick markups, form fields or both.", true);
+        const r = await call("flatten", { out: NEXT, markups: fm, fields: ff });
+        if (r.unchanged) return say("Nothing to flatten.");
+        if (window.QSEdit && window.QSEdit.reloadBytes) await window.QSEdit.reloadBytes(await window.QSPy.readFile(NEXT), "the flattened pages");
+        const what = [fm ? r.markups + " markup(s)" : "", ff ? r.fields + " form field(s)" : ""].filter(Boolean).join(" and ");
+        body.innerHTML = "<p><b>Flattened " + esc(what) + " into the pages.</b> Save PDF keeps it; Undo in the editing tools takes it back.</p>";
+        say("Flattened " + what + ".");
+      }));
+    }));
+    // Dec 23: Takeoff > Stitch Sheets at Match Lines, as on the desktop
+    // (stitch.py). The strip is a new PDF: saved to the device, and opened
+    // here if asked. The open set isn't changed.
+    on(top, "stitch", () => run(async () => {
+      say("Looking for match lines…");
+      const f = await call("stitch_find", {});
+      if (!f.runs.length) {
+        body.innerHTML = "<p>No sheets that share a match line were found. This looks for the words MATCH LINE with a station (STA 15+00), a letter, " +
+          "or a See Sheet note, as text on two sheets. Scanned sheets need Make Searchable (OCR) first.</p>";
+        return say("No match lines found.");
+      }
+      body.innerHTML = "<p>Joins the sheets of a road, pipeline or site plan at their match lines into one long page, so a run can be measured end to end. " +
+        "This set isn't changed: the strip is a new PDF. Takeoff already on the sheets isn't copied to it.</p>" +
+        "<div class='st-runs'>" + f.runs.map((r, i) => "<label><input type='radio' name='qsStRun' value='" + i + "'" + (i ? "" : " checked") + "> " + esc(r.label) + "</label>").join("<br>") + "</div>" +
+        "<div class='row'>" + btn("Stitch These Sheets", { a: "stgo", cls: "go" }) + "</div><div data-k='st'></div>";
+      say("Pick a run, then Stitch These Sheets.");
+      on(body, "stgo", () => run(async () => {
+        const pick = body.querySelector("input[name=qsStRun]:checked");
+        const runP = f.runs[pick ? +pick.value : 0].pages;
+        say("Joining the sheets…");
+        const out = "/job/out-strip.pdf";
+        const r = await call("stitch_make", { out, pages: runP });
+        const bytes = await window.QSPy.readFile(out);
+        const base = ((W().name && W().name()) || "drawings.pdf").replace(/\.pdf$/i, "");
+        const name = base + " - stitched pages " + (r.pages[0] + 1) + "-" + (r.pages[r.pages.length - 1] + 1) + ".pdf";
+        download(bytes, name, "application/pdf");
+        body.querySelector("[data-k=st]").innerHTML = "<p><b>Saved " + esc(name) + ".</b></p><p>" + r.lines.map(esc).join("<br>") + "</p>" +
+          "<div class='row'>" + btn("Open the Strip Here", { a: "stopen", cls: "go", title: "Measure on the strip. Save this set first if it has changes" }) + "</div>";
+        say("Saved " + name + ".");
+        const res = body.querySelector("[data-k=st]");
+        if (res.scrollIntoView) res.scrollIntoView({ block: "nearest" });
+        on(body, "stopen", () => run(async () => {
+          if (!confirm("Open the strip in place of this set? Save PDF or Save Job first if this set has changes you want to keep.")) return;
+          close();
+          if (W().setName) W().setName(name);
+          await window.PDFViewerApplication.open({ data: bytes });
+        }));
+      }));
+    }));
     // Read Aloud (web-read.js): its bar stays on the page, so this closes
     on(top, "read", () => { close(); if (window.QSRead) window.QSRead.open(); });
     // Compare Revisions (Dec 10): the desktop's overlay.py. The other
@@ -525,8 +839,32 @@
               (a.value === null ? "" : esc(Number(a.value).toFixed(2) + " " + a.unit)) + "</td><td>" + esc(a.sheet || "Page " + (a.page + 1)) + "</td></tr>").join("") + "</table>"
             : r.changed ? "<p>No takeoff quantity sits on a changed area.</p>" : "") +
           (r.left_out ? "<p>The first " + r.rows.length + " sheets were compared; " + r.left_out + " more were left out. Compare a set that long on a computer.</p>" : "") +
-          "<p>The open PDF was only read. Slip-sheeting the new issue under your takeoff is on a computer (Review &gt; Compare Revisions).</p>";
+          (newer ? "<p>The open PDF was only read. To carry your takeoff onto the new issue, open the older set (the one with your takeoff), compare it with this issue and choose <b>Slip Sheet</b>.</p>"
+            : "<p>" + btn("Slip Sheet: Update This Set to the Newer Revision", { a: "slip", cls: "go", title: "The newer drawings go in under your takeoff and markups, sheet by sheet; the old drawing is kept as a hidden layer" }) + "</p>" +
+              "<p>The open PDF was only read so far. <b>Slip Sheet</b> puts the newer drawings into this set under your takeoff and markups, lined up sheet by sheet, and keeps the old drawings as a hidden layer.</p>");
         on(body, "cmpsave", save);
+        // Dec 22: Slip Sheet (Takeoff > Carry Takeoff Forward on a computer)
+        on(body, "slip", () => run(async () => {
+          const label = ((window.QSWeb && window.QSWeb.name && window.QSWeb.name()) || "previous").replace(/\.pdf$/i, "");
+          if (!confirm("Put the newer drawings into this document? Your markups and takeoffs stay; the old drawings are kept as the hidden layer \"Previous drawing (" + label + ")\". You can undo this.")) return;
+          say("Putting the newer drawings in under your takeoff…");
+          const s2 = await write("slip_sheet", { other: OTHER, label, other_label: f.name.replace(/\.pdf$/i, "") }, { [OTHER]: f.bytes });
+          if (window.QSJobs && window.QSJobs.opened) await window.QSJobs.opened(window.PDFViewerApplication);
+          const aff = s2.affected || [];
+          body.innerHTML = "<p class='hid-head'><b>Updated " + s2.replaced + " sheet(s), added " + s2.added + " new sheet(s).</b> " +
+            (aff.length ? aff.length + " takeoff(s) sit on changed areas: re-measure them." : "No takeoff sits on a changed area.") +
+            (s2.at_risk ? " They carry $" + Math.round(s2.at_risk).toLocaleString() + " of the bid." : "") + "</p>" +
+            "<table class='slip'><tr><th>Sheet</th><th>What happened</th></tr>" + s2.rows.map((x) => "<tr><td>" + esc(x.sheet) + "</td><td>" + esc(x.what) + "</td></tr>").join("") + "</table>" +
+            (aff.length ? "<p><b>Re-measure these:</b></p><table class='aff'><tr><th>Item</th><th>Kind</th><th>Quantity</th><th>Sheet</th></tr>" +
+              aff.map((a) => "<tr><td>" + esc(a.name) + "</td><td>" + esc(a.type) + "</td><td>" + (a.value === null ? "" : esc(Number(a.value).toFixed(2) + " " + a.unit)) +
+                "</td><td>" + esc(a.sheet || "Page " + (a.page + 1)) + "</td></tr>").join("") + "</table>" : "") +
+            "<p>Each change has a cloud (layer \"Revision changes\"). The old drawing is the hidden layer \"" + esc(s2.layer) + "\". " +
+            (s2.flagged ? s2.flagged + " measurement(s) are marked \"Check - drawing revised\" (an orange dashed outline) until you re-measure them or choose Mark All Checked in the takeoff column. " : "") +
+            "The revision is kept in the job's Revision Log, with the bid as it stood. Save the PDF to keep it; Undo in the editing tools takes it back.</p>" +
+            "<p>" + btn("Revision Log", { a: "revlog", title: "What each drawing revision did to the bid" }) + "</p>";
+          on(body, "revlog", () => window.QSCalc && window.QSCalc.openDialog("revlog"));
+          say("Updated " + s2.replaced + " sheet(s) to the newer issue.");
+        }));
         say(r.changed ? r.changed + " sheet(s) changed. Save the comparison PDF to see them." : "No changes found.");
       });
     });
@@ -579,7 +917,29 @@
   }
 
   async function textTab(body, top) {
-    top.innerHTML = btn("Find and Replace", { a: "fr", cls: "go" }) + btn("Enhance Scans", { a: "scan" }) + btn("Read Aloud", { a: "read" });
+    top.innerHTML = btn("Find and Replace", { a: "fr", cls: "go" }) + btn("Enhance Scans", { a: "scan" }) +
+      btn("Check Scan Quality", { a: "sq", title: "Which scanned pages will read badly (coarse, tilted, blank) before anyone trusts their text" }) + btn("Read Aloud", { a: "read" });
+    // Dec 22: Document > Check Scan Quality, as on the desktop (scan_check.py)
+    on(top, "sq", () => run(async () => {
+      say("Getting the scan measure ready…");
+      await window.QSPy.ensure(["numpy", "opencv-python"], say);
+      say("Checking the scanned pages…");
+      const r = await call("scan_quality", {});
+      body.innerHTML = "<div class='sq-head'>" + r.summary.map((l) => "<p>" + esc(l) + "</p>").join("") + "</div>" +
+        (r.rows.length ? "<table class='sq'><tr><th>Page</th><th>DPI</th><th>Tilt</th><th>What to fix</th></tr>" + r.rows.map((x) =>
+          "<tr data-p='" + (x.page - 1) + "'><td>" + x.page + "</td><td>" + (x.dpi == null ? "" : esc(String(x.dpi))) + "</td><td>" +
+          (x.skew == null ? "" : esc(Number(x.skew).toFixed(1)) + "°") + "</td><td>" + esc(x.reasons.join(" ") || "OK") + "</td></tr>").join("") + "</table>" : "") +
+        (r.tilted.length ? "<p>" + btn("Straighten Tilted Pages", { a: "sqfix", cls: "go", title: "Turn the tilted scanned pages level; Undo puts them back" }) + "</p>" : "") +
+        "<p>Nothing in the PDF was changed and no OCR was run. Tap a row to go to that page.</p>";
+      for (const tr of body.querySelectorAll("table.sq tr[data-p]")) tr.onclick = () => { window.PDFViewerApplication.page = +tr.dataset.p + 1; };
+      on(body, "sqfix", () => run(async () => {
+        // as Pages > Straighten Scanned Pages: nothing is reloaded when no page changed
+        const f = await call("pages_straighten", { out: NEXT, pages: r.tilted });
+        if (f.count && window.QSEdit && window.QSEdit.reloadBytes) await window.QSEdit.reloadBytes(await window.QSPy.readFile(NEXT), "the straightened pages");
+        say(f.count ? "Straightened " + f.count + " page(s). Undo in the editing tools puts them back; Save PDF keeps them." : (f.lines || []).join(" "));
+      }));
+      say(r.poor ? r.poor + " scanned page(s) may read badly." : r.scans ? "The scanned pages are good enough to read." : "No scanned pages here.");
+    }));
     const fr = () => {
       body.innerHTML = "<p>Change words everywhere they are in the PDF's own text: a date, a project name, a misspelt company. Each line with a match is written again in its own font, size and colour.</p>" +
         "<div class='row'><input type='text' data-k='find' placeholder='Find (December 18, 2026)'>" +
@@ -775,12 +1135,19 @@
                 ["pages", "Pages", pagesTab], ["text", "Text & Scans", textTab], ["forms", "Form Math", formsTab],
                 ["tags", "Accessibility", tagsTab]];
 
+  let armed = false;            // a tool's button was tapped (phone scroll)
   function showTab(t) {
     tab = t;
     for (const b of box.querySelectorAll(".tabs [data-t]")) b.classList.toggle("on", b.dataset.t === t);
     // fresh boxes, so a list still loading for the last tab can't land here
     const body = box.querySelector(".body").cloneNode(false), top = box.querySelector(".top").cloneNode(false);
     box.querySelector(".body").replaceWith(body); box.querySelector(".top").replaceWith(top); say("");
+    armed = false;
+    new MutationObserver(() => {
+      if (!armed || !window.matchMedia("(max-width: 700px)").matches) return;
+      armed = false;
+      if (body.scrollIntoView) body.scrollIntoView({ block: "start" });
+    }).observe(body, { childList: true });
     return TABS.find((x) => x[0] === t)[2](body, top);
   }
 
@@ -797,6 +1164,12 @@
     document.body.appendChild(box);
     box.querySelector(".x").onclick = close;
     for (const b of box.querySelectorAll(".tabs [data-t]")) b.onclick = () => showTab(b.dataset.t);
+    // on a phone the answer is below the buttons: bring it up when a tap on
+    // a tool's button fills it (not when a tab opens with its introduction)
+    box.addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest("button");
+      if (b && !b.closest(".tabs")) armed = true;
+    }, true);
     return showTab(t || tab);
   }
 

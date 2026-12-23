@@ -187,8 +187,8 @@ CLOUD_AI_BASE_ERROR = "AnthropicError"      # its base exception
 CLOUD_AI_HOST = "api.anthropic.com"
 CLOUD_AI_CONSOLE = "console.anthropic.com"  # where a key is made
 CLOUD_AI_MODELS = (                         # (model id, what to tell the user)
-    ("claude-opus-5-5", "Most capable (default)"),
-    ("claude-sonnet-5-5", "Faster, half the price"),
+    ("claude-opus-5-6", "Most capable (default)"),
+    ("claude-sonnet-5-6", "Faster, half the price"),
     ("claude-haiku-5-5", "Fastest and cheapest"),
 )
 

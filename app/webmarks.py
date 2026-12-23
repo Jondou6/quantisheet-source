@@ -21,6 +21,12 @@ every number is checked, pages must exist, and the amounts are capped.
                 {"page": 0, "type": "area", "pts": [...], "group": ""},
                 {"page": 0, "type": "count", "pts": [[x, y]], "group": "Doors"}]}
 
+A length may carry "height" (and "height_unit"): it comes in as wall area,
+as the Wall Area tool makes it; an area may carry "depth" ("depth_unit"):
+it comes in as volume (Dec 22); a length may carry "rise" ("rise_unit"),
+a vertical rise or drop added to it. "" as the unit is the sheet's own. An area
+may carry "pitch" (rise in 12): it comes in as a roof facet.
+
 Points are in the PDF's own coordinates (as the browser viewer reports
 them); `ppu` is PDF points per unit.
 """
@@ -87,6 +93,15 @@ def clean(data):
             out["scales"][-1]["ppu_y"] = py
             out["scales"][-1]["y_axis"] = "x" if s.get("y_axis") == "x" \
                 else "y"
+    # Typical Sheet (Dec 22): pages whose takeoff counts N times
+    pm = []
+    for t in (data.get("page_mult") or [])[:100000]:
+        if isinstance(t, dict) and _is_page(t.get("page")):
+            n = _num(t.get("n"))
+            if n is not None and 0 < n <= 9999 and n != 1:
+                pm.append({"page": t["page"], "n": n})
+    if pm:
+        out["page_mult"] = pm
     for m in (data.get("marks") or [])[:MAX_MARKS]:
         if not isinstance(m, dict) or \
                 m.get("type") not in ("length", "area", "count", "cutout"):
@@ -110,10 +125,36 @@ def clean(data):
                     mark["sc"]["ppu_y"] = py
                     mark["sc"]["y_axis"] = "x" if own.get("y_axis") == "x" \
                         else "y"
+        # a run's wall height / an area's depth as typed (Dec 22): a
+        # number and its unit ("" = the sheet's own)
+        for key, kind in (("height", "length"), ("depth", "area"),
+                          ("rise", "length")):
+            v = _num(m.get(key))
+            if m["type"] == kind and v is not None and 0 < v < 1e5:
+                u = m.get(key + "_unit")
+                mark[key] = v
+                mark[key + "_unit"] = u if u in UNITS else ""
+        # a wall run's openings, in its square unit (Dec 22)
+        ov = _num(m.get("openings"))
+        if m["type"] == "length" and mark.get("height") and ov is not None \
+                and 0 < ov < 1e6:
+            mark["openings"] = ov
+            u = m.get("openings_unit")
+            mark["openings_unit"] = u if u in UNITS else ""
+        # a roof facet's pitch, rise in 12 (Dec 22)
+        pv = _num(m.get("pitch"))
+        if m["type"] == "area" and pv is not None and 0 < pv <= 12:
+            mark["pitch"] = pv
+            mark.pop("depth", None)
+            mark.pop("depth_unit", None)
         c = m.get("color")              # a Tool Chest tool's (Dec 11)
         if isinstance(c, list) and len(c) == 3 and all(
                 _num(x) is not None and 0 <= x <= 1 for x in c):
             mark["color"] = [float(x) for x in c]
+        # Slip Sheet put a revised drawing under it (Dec 22): "Check -
+        # drawing revised" until it is re-measured
+        if m.get("revised") is True:
+            mark["revised"] = True
         out["marks"].append(mark)
     return out
 
@@ -177,7 +218,17 @@ def build(doc, data):
             scales[p] = {k: s[k] for k in ("ppu", "unit", "ppu_y", "y_axis")
                          if s.get(k)}
     counts = {}                         # (page, group) -> how many so far
-    for m in data["marks"]:
+
+    def flagging(seq):
+        # a measurement marked revised: its op says so (take_web sets the
+        # desktop's "Check - drawing revised" status on what it makes)
+        for m in seq:
+            start = len(marks)
+            yield m
+            if m.get("revised") and len(marks) > start:
+                marks[-1][2]["_revised"] = True
+
+    for m in flagging(data["marks"]):
         if m["type"] == "cutout":       # after the areas are in: cutouts()
             continue
         pno = m["page"]
@@ -213,31 +264,71 @@ def build(doc, data):
         if not sc or not sc.get("ppu"):
             skipped += 1
             continue
+        mtype, extra = m["type"], {}
         if m["type"] == "length":
             value = takeoff.path_length(
                 takeoff.real_pts(ppts, sc)) / sc["ppu"]
             kind = "add_line" if len(ppts) == 2 else "add_polyline"
+            # with a wall height (Dec 22): wall area, as the Wall Area tool
+            h = _in_unit(m.get("height"), m.get("height_unit"), sc["unit"])
+            r = _in_unit(m.get("rise"), m.get("rise_unit"), sc["unit"])
+            if r:           # a run's rise or drop (Dec 22)
+                extra["rise"] = round(r, 4)
+            if h:
+                extra["height"] = round(h, 4)
+                kind = "add_polyline"
+                o = m.get("openings")
+                if o:
+                    ou = m.get("openings_unit") or sc["unit"]
+                    f = takeoff.convert(1.0, ou, sc["unit"]) \
+                        if ou != sc["unit"] else 1.0
+                    extra["openings"] = round(o * f * f, 4)
+            if extra:
+                mtype, value = measure_extra.run_value(value, extra)
         else:
             value = takeoff.polygon_area(
                 takeoff.real_pts(ppts, sc)) / sc["ppu"] ** 2
             kind = "add_polygon"
+            # with a depth (Dec 22): volume, as the Volume tool
+            d = _in_unit(m.get("depth"), m.get("depth_unit"), sc["unit"])
+            if d:
+                mtype, value = "volume", value * d
         if not value > 0:
             skipped += 1
             continue
-        value, unit_text = measure_extra.to_units(m["type"], value,
+        value, unit_text = measure_extra.to_units(mtype, value,
                                                   sc["unit"], {})
-        label = measure_extra.label_text(m["type"], value, unit_text, group,
-                                         {}, takeoff.fmt)
+        label = measure_extra.label_text(mtype, value, unit_text, group,
+                                         extra, takeoff.fmt)
         payload = {"pts": [[q.x, q.y] for q in ppts],
-                   "color": m.get("color") or color_for(m["type"], group),
+                   "color": m.get("color") or color_for(
+                       "area" if mtype == "volume" else m["type"], group),
                    "label": label,
-                   "measure": {"type": m["type"], "value": round(value, 4),
+                   "measure": {"type": mtype, "value": round(value, 4),
                                "unit": unit_text, "group": group,
                                "method": METHOD}}
+        if extra:
+            payload["extra"] = extra
+        if m.get("pitch"):
+            # a roof facet: the plan area is kept and the roof's pitch
+            # turns it into the sloped area (app/roof.py), as on a computer
+            payload["roof"] = {"type": "facet", "pitch": f"{m['pitch']:g}"}
         if kind == "add_polygon":
             payload["fill"] = m.get("color") or color_for("area", group)
         marks.append((pno, kind, payload))
     return marks, skipped
+
+
+def _in_unit(v, u, unit):
+    """A height or depth (value, its unit or "") in the sheet's unit, or 0."""
+    if not v:
+        return 0
+    if not u or u == unit:
+        return v
+    try:
+        return takeoff.convert(v, u, unit)
+    except Exception:                                     # noqa: BLE001
+        return 0
 
 
 def _point_in(pt, verts):
@@ -320,6 +411,19 @@ def cutouts(doc, data):
     return marks, skipped
 
 
+def page_mults(doc, data):
+    """Set the typical sheets the browser's takeoff carries on `doc`'s
+    pages (annotate.set_page_multiplier); returns how many were set."""
+    from . import annotate
+    data = clean(data) if data is not None and "v" in data else data
+    n = 0
+    for t in (data or {}).get("page_mult") or []:
+        if t["page"] < doc.page_count:
+            annotate.set_page_multiplier(doc, t["page"], t["n"])
+            n += 1
+    return n
+
+
 def read(path):
     """The marks waiting beside `path`, or None."""
     side = sidecar(path)
@@ -381,6 +485,11 @@ def take(view, path):
             added += len(more)
     finally:
         view.method_hint = hint
+    if page_mults(view.doc, data):
+        try:
+            view.update()
+        except Exception:                                 # noqa: BLE001
+            pass
     if inside:
         _drop_embedded(view.doc)
     else:

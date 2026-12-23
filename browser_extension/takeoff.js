@@ -41,7 +41,18 @@
   const TOOLSET_FORMAT = "quantisheet-tool-sets";
   // desktop tool id -> what can be clicked out here
   const WEB_KIND = { measure_length: "length", measure_polylength: "length",
-                     measure_area: "area", count: "count" };
+                     measure_area: "area", count: "count",
+                     // Dec 22: wall area (a run x its height) and volume (an
+                     // area x its depth), as the desktop's Wall Area and Volume
+                     measure_wall: "length", measure_volume: "area" };
+  // Dec 22: the desktop's markup tools the web app's editing tools draw
+  // (web-edit.js QSEdit.useTool; not in the browser add-on, which has none)
+  const WEB_MARK = { add_cloud: "cloud", add_note: "note", arrow: "arrow", add_line: "line",
+                     add_rect: "rect", add_ellipse: "ellipse", add_ink: "pen", add_highlight: "highlight",
+                     add_polygon: "polygon", add_polyline: "polyline" };
+  function markKind(t) {
+    return t && WEB_MARK[t.tool] && window.QSEdit && window.QSEdit.useTool ? WEB_MARK[t.tool] : null;
+  }
   // the desktop's default sets (app/toolchest.py DEFAULT), the tools this
   // viewer can draw; the tests compare them
   const DEFAULT_SETS = {
@@ -143,6 +154,19 @@
   function applyTool(t, m) {
     if (!fitsMark(t, m)) return false;
     m.group = String(t.subject || t.name).slice(0, 60);
+    // a Wall Area tool gives a run its height, a Volume tool an area its
+    // depth; a plain Length or Area tool takes them off
+    delete m.h; delete m.d; delete m.r;
+    const dm = toolDims(t);
+    if (m.type === "length" && dm.r) m.r = dm.r;
+    if (m.type === "length" && dm.h) m.h = dm.h;
+    delete m.o; delete m.ou;
+    if (m.type === "length" && dm.h && dm.ot) {
+      const su = scaleFor(m.page) ? scaleFor(m.page).unit : "";
+      const on = openingsOf(dm.ot, su);
+      if (on > 0) { m.o = +on.toFixed(4); m.ou = su; }
+    }
+    if (m.type === "area" && dm.d) m.d = dm.d;
     if (okColor(t.color)) m.color = t.color.slice();
     else delete m.color;
     return true;
@@ -207,6 +231,7 @@
     scales: {},          // page (from 0) -> { ppu, unit, name }
     everyPage: null,     // a scale set for all pages, or null
     marks: [],           // { page, type, pts: [[x, y]...], group } PDF coords
+    pageMult: {},        // page (from 0) -> how many times it counts (a typical floor)
     tool: null,          // "length" | "area" | "count" | "calibrate" | null
     now: null            // the measurement being clicked out
   };
@@ -254,6 +279,94 @@
       return { value: parseFloat(m[1]) + inches / 12, unit: "ft" };
     }
     return inches > 0 ? { value: inches, unit: "in" } : null;
+  }
+
+  // ---- wall height and depth (Dec 22) -------------------------------------
+  // kept on a measurement as {v, u} (as typed: 9' is {v: 9, u: "ft"}); a
+  // plain number is in the sheet's unit
+  const METRES = { ft: 0.3048, in: 0.0254, yd: 0.9144, m: 1, cm: 0.01, mm: 0.001 };
+  function dimOf(text) {
+    const got = parseLength(text);
+    if (!got || !(got.value > 0) || got.value > 1e5) return null;
+    return { v: +got.value.toFixed(4), u: got.unit && METRES[got.unit] ? got.unit : null };
+  }
+  function dimIn(dm, unit) {
+    if (!dm || !(dm.v > 0)) return 0;
+    if (!dm.u || dm.u === unit || !METRES[unit]) return dm.v;
+    return dm.v * METRES[dm.u] / METRES[unit];
+  }
+  function dimText(dm) {
+    if (!dm) return "";
+    if (dm.u === "ft") {
+      const ft = Math.floor(dm.v + 1e-9), inch = Math.round((dm.v - ft) * 12 * 100) / 100;
+      return inch ? ft + "'-" + inch + '"' : ft + "'";
+    }
+    return dm.u === "in" ? dm.v + '"' : dm.v + (dm.u ? " " + dm.u : "");
+  }
+  // Openings typed as sizes, in square `unit`s, as the desktop reads them
+  // (measure_extra.parse_openings): "3x7", "3x7 x2" or "2 x 3x7", several
+  // with commas ("3'x7' x2, 6x4"), or a plain area ("42"). null if unreadable.
+  function openingsOf(text, unit) {
+    text = String(text == null ? "" : text).trim();
+    if (!text) return 0;
+    if (/^[\d,]*\.?\d+$/.test(text)) return Math.max(0, Number(text.replace(/,/g, "")));
+    let total = 0;
+    for (const part of text.split(/[;,]/)) {
+      if (!part.trim()) continue;
+      const g = /^\s*(?:(\d+)\s*[x@*]\s+)?(.+?)\s*[x\u00d7*]\s*(.+?)(?:\s*[x\u00d7*@]\s*(\d+))?\s*$/i.exec(part);
+      if (!g) return null;
+      const n = Number(g[1] || g[4] || 1), w = dimOf(g[2].trim()), h = dimOf(g[3].trim());
+      if (!w || !h) return null;
+      total += n * dimIn(w, unit) * dimIn(h, unit);
+    }
+    return total > 0 && total < 1e6 ? total : null;
+  }
+  function toolDims(t) {
+    const out = {};
+    if (t && t.tool === "measure_wall" && t.height != null) out.h = dimOf(String(t.height));
+    if (t && t.tool === "measure_wall" && t.openings) out.ot = String(t.openings);
+    if (t && t.tool === "measure_volume" && t.depth != null) out.d = dimOf(String(t.depth));
+    if (t && WEB_KIND[t.tool] === "length" && t.rise != null && Number(t.rise) !== 0) out.r = dimOf(String(t.rise).replace("-", ""));
+    return out;
+  }
+  // a roof pitch, rise in 12 (Dec 22): "6", "6/12", "6:12", "6 in 12",
+  // "1/4" or "1/4:12"; null outside 0-12 (as app/roof.py parse_pitch)
+  function pitchOf(text) {
+    let t = String(text == null ? "" : text).trim().toLowerCase().replace(/"/g, "");
+    if (!t) return null;
+    const m12 = /^(.+?)\s*(?::|\/|in)\s*12$/.exec(t);
+    if (m12) t = m12[1];
+    let r = null, m;
+    if ((m = /^(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(t))) r = Number(m[3]) ? Number(m[1]) + Number(m[2]) / Number(m[3]) : null;
+    else if ((m = /^(\d*\.?\d+)\s*\/\s*(\d*\.?\d+)$/.exec(t))) r = Number(m[2]) ? Number(m[1]) / Number(m[2]) : null;
+    else if (/^\d*\.?\d+$/.test(t)) r = Number(t);
+    return r != null && isFinite(r) && r > 0 && r <= 12 ? +r.toFixed(4) : null;
+  }
+  function slopeFactor(rise) { return Math.sqrt(1 + (rise / 12) * (rise / 12)); }
+
+  // a volume's unit: cubic yards on a sheet in feet, cubic metres in metres
+  function volumeOf(cubic, unit) {
+    if (unit === "ft") return { value: cubic / 27, unit: "cu yd" };
+    return { value: cubic, unit: "cu " + unit };
+  }
+  // what a measurement comes to, by its kind: {type, value, unit}
+  function amount(m, sc) {
+    if (m.type === "length") {
+      // a rise or drop (Dec 22): the vertical part of a run (a conduit or
+      // pipe going up a wall), added to its plan length, as on a computer
+      const len = pathLength(realPts(m.pts, sc)) / sc.ppu + dimIn(m.r, sc.unit);
+      const h = dimIn(m.h, sc.unit);
+      // less the openings typed for the run (sq ft of doors and windows), never below 0
+      const op = h && m.o > 0 ? m.o * Math.pow(dimIn({ v: 1, u: m.ou || null }, sc.unit), 2) : 0;
+      return h ? { type: "wall area", value: Math.max(0, len * h - op), unit: "sq " + sc.unit, len, op }
+        : { type: "length", value: len, unit: sc.unit };
+    }
+    const a = polygonArea(realPts(m.pts, sc)) / (sc.ppu * sc.ppu);
+    // a roof facet: the plan area on the slope (a pitch wins over a depth)
+    if (m.type === "area" && m.p > 0) return { type: "roof area", value: a * slopeFactor(m.p), unit: "sq " + sc.unit, area: a };
+    const d = m.type === "area" ? dimIn(m.d, sc.unit) : 0;
+    if (d) { const v = volumeOf(a * d, sc.unit); return { type: "volume", value: v.value, unit: v.unit, area: a }; }
+    return { type: m.type, value: a, unit: "sq " + sc.unit };
   }
 
   // The drawing scale a page's own words state, when they state exactly
@@ -647,7 +760,7 @@
   const history = [];
   function remember() {
     history.push(JSON.stringify({ scales: state.scales, everyPage: state.everyPage,
-                                  marks: state.marks }));
+                                  marks: state.marks, pageMult: state.pageMult }));
     if (history.length > 100) history.shift();
   }
 
@@ -664,6 +777,7 @@
     state.scales = d.scales || {};
     state.everyPage = d.everyPage || null;
     state.marks = d.marks || [];
+    state.pageMult = cleanMult(d.pageMult);
     if (state.pick >= state.marks.length) state.pick = -1;
     hideRescale();
     changed();
@@ -685,8 +799,20 @@
     if (mark.type === "count") return "";
     const sc = markScale(mark);
     if (!sc) return "no scale";
+    const am = amount(mark, sc);
+    if (am.type === "wall area") {
+      return am.len.toFixed(2) + " " + sc.unit + " x " + dimText(mark.h) + (am.op ? " less " + am.op.toFixed(1) + " " + am.unit + " openings" : "") +
+        " = " + am.value.toFixed(2) + " " + am.unit + " wall";
+    }
+    if (am.type === "roof area") {
+      return am.area.toFixed(2) + " sq " + sc.unit + " plan at " + mark.p + "/12 = " + am.value.toFixed(2) + " " + am.unit +
+        (sc.unit === "ft" ? " (" + (am.value / 100).toFixed(2) + " squares)" : "");
+    }
+    if (am.type === "volume") {
+      return am.area.toFixed(2) + " sq " + sc.unit + " x " + dimText(mark.d) + " deep = " + am.value.toFixed(2) + " " + am.unit;
+    }
     if (mark.type === "length") {
-      return (pathLength(realPts(mark.pts, sc)) / sc.ppu).toFixed(2) + " " + sc.unit;
+      return am.value.toFixed(2) + " " + sc.unit + (mark.r ? " (incl. " + dimText(mark.r) + " rise/drop)" : "");
     }
     return (mark.type === "cutout" ? "Cutout -" : "") +
       (polygonArea(realPts(mark.pts, sc)) / (sc.ppu * sc.ppu)).toFixed(2) +
@@ -714,6 +840,35 @@
     return best;
   }
 
+  // Typical Sheet (Dec 22, the desktop's Takeoff > Typical Sheet): how many
+  // times a page's takeoff counts in the totals (a typical floor plan used
+  // for floors 2-6 counts 5 times); 1 when not set
+  function multOf(page) {
+    const k = state.pageMult[page];
+    return k > 0 ? k : 1;
+  }
+
+  function cleanMult(d) {
+    const out = {};
+    for (const [k, v] of Object.entries(d || {})) {
+      const n = Number(v), p = Number(k);
+      if (Number.isInteger(p) && p >= 0 && Number.isFinite(n) && n > 0 && n !== 1 && n <= 9999) out[p] = n;
+    }
+    return out;
+  }
+
+  function setPageMult(page, n) {
+    n = Number(n);
+    if (!Number.isFinite(n) || n <= 0) n = 1;
+    n = Math.min(9999, Math.round(n * 1000) / 1000);
+    if (multOf(page) === n) return n;
+    remember();
+    if (n === 1) delete state.pageMult[page];
+    else state.pageMult[page] = n;
+    changed();
+    return n;
+  }
+
   // byPage (Dec 16, a buyer's test: the quantities CSV had no sheet):
   // one row per page and name, each with its page
   function totals(byPage) {
@@ -723,22 +878,42 @@
       // a cut-out comes off its area's line; one outside every area is
       // shown on its own, because QuantiSheet will leave it out
       const of = m.type === "cutout" ? areaOf(m) : null;
-      const type = of ? "area" : m.type;
+      // a cut-out in an area with a depth comes off its volume
+      const am = sc && m.type !== "count" && m.type !== "cutout" ? amount(m, sc) : null;
+      const cutAm = of && sc ? amount(Object.assign({}, of, { pts: m.pts }), sc) : null;
+      const type = of ? (cutAm ? cutAm.type : "area") : am ? am.type : m.type;
       const group = of ? of.group : m.group;
       const unit = type === "count" ? "ea"
         : type === "cutout" ? "not inside an area"
-          : !sc ? "?" : type === "length" ? sc.unit : "sq " + sc.unit;
+          : !sc ? "?" : (cutAm || am).unit;
       const key = (byPage ? m.page + "|" : "") + type + "|" + (group || "") + "|" + unit;
-      const size = type === "count" ? 1 : !sc ? 0
-        : type === "length" ? pathLength(realPts(m.pts, sc)) / sc.ppu
-          : polygonArea(realPts(m.pts, sc)) / (sc.ppu * sc.ppu);
+      const size = type === "count" ? 1 : !sc ? 0 : (cutAm || am) ? (cutAm || am).value
+        : polygonArea(realPts(m.pts, sc)) / (sc.ppu * sc.ppu);
       const row = rows.get(key) || Object.assign({ type, group: group || "", unit,
                                      value: 0, n: 0 }, byPage ? { page: m.page } : {});
-      row.value += of ? -size : size;
-      if (!of) row.n += 1;
+      // a typical sheet (Typical Sheet, Dec 22) counts its takeoff N times
+      const k = multOf(m.page);
+      row.value += (of ? -size : size) * k;
+      if (!of) row.n += type === "count" ? k : 1;
       rows.set(key, row);
     }
     return [...rows.values()];
+  }
+
+  // A measurement as a saved job carries it (data(): height, depth, pitch,
+  // rise, openings) back to how this page keeps it (h, d, p, r, o), so a
+  // job opened again keeps its wall heights and depths (Dec 22: they were
+  // lost on Save Job and on opening)
+  function fromSaved(m) {
+    const dim = (v, u) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? { v: n, u: typeof u === "string" ? u : "" } : null; };
+    if (m.type === "length" && !m.h && m.height != null) { const h = dim(m.height, m.height_unit); if (h) m.h = h; }
+    if (m.type === "length" && !m.r && m.rise != null) { const r = dim(m.rise, m.rise_unit); if (r) m.r = r; }
+    if (m.type === "length" && m.h && !(m.o > 0) && Number(m.openings) > 0) { m.o = Number(m.openings); m.ou = typeof m.openings_unit === "string" ? m.openings_unit : ""; }
+    if (m.type === "area" && !m.d && m.depth != null) { const dd = dim(m.depth, m.depth_unit); if (dd) m.d = dd; }
+    if (m.type === "area" && !(m.p > 0) && Number(m.pitch) > 0) m.p = Number(m.pitch);
+    if (m.revised === true) m.rv = true;
+    for (const k of ["height", "height_unit", "rise", "rise_unit", "openings", "openings_unit", "depth", "depth_unit", "pitch", "revised"]) delete m[k];
+    return m;
   }
 
   // What goes to QuantiSheet: clicks and scales, never a quantity.
@@ -750,13 +925,24 @@
     for (const [page, sc] of Object.entries(state.scales)) {
       scales.push(Object.assign({ page: Number(page), all: false }, sc));
     }
+    const pm = Object.entries(state.pageMult).map(([k, n]) => ({ page: Number(k), n }));
     return {
       v: 1, scales,
+      ...(pm.length ? { page_mult: pm } : {}),
       marks: state.marks.map((m) => Object.assign({
         page: m.page, type: m.type, group: m.group || "",
         pts: m.pts.map((p) => [p[0], p[1]])
       }, okColor(m.color) ? { color: m.color.slice() } : {},
-      m.type !== "count" && m.sc && m.sc.ppu > 0 ? { sc: scaleCopy(m.sc) } : {}))
+      m.type !== "count" && m.sc && m.sc.ppu > 0 ? { sc: scaleCopy(m.sc) } : {},
+      // Dec 22: a run's wall height, an area's depth, as typed (QuantiSheet
+      // works the wall area and the volume out itself)
+      m.type === "length" && m.h ? { height: m.h.v, height_unit: m.h.u || "" } : {},
+      m.type === "length" && m.r ? { rise: m.r.v, rise_unit: m.r.u || "" } : {},
+      m.type === "length" && m.h && m.o > 0 ? { openings: m.o, openings_unit: m.ou || "" } : {},
+      m.type === "area" && m.d && !(m.p > 0) ? { depth: m.d.v, depth_unit: m.d.u || "" } : {},
+      m.type === "area" && m.p > 0 ? { pitch: m.p } : {},
+      // Slip Sheet put a revised drawing under it, not re-measured yet
+      m.rv ? { revised: true } : {}))
     };
   }
 
@@ -794,13 +980,14 @@
     if (offered) return;            // asked, not answered: the kept one stays
     try {
       if (!state.marks.length && !state.everyPage &&
-          !Object.keys(state.scales).length) {
+          !Object.keys(state.scales).length && !Object.keys(state.pageMult).length) {
         shelf().removeItem(KEY);
         return;
       }
       shelf().setItem(KEY, JSON.stringify({
         at: Date.now(),
-        scales: state.scales, everyPage: state.everyPage, marks: state.marks
+        scales: state.scales, everyPage: state.everyPage, marks: state.marks,
+        pageMult: state.pageMult
       }));
     } catch (e) { /* private window: kept for this page only */ }
   }
@@ -818,8 +1005,9 @@
       if (!got) return null;
       const marks = Array.isArray(got.marks) ? got.marks : [];
       const scales = got.scales || {};
-      if (!marks.length && !got.everyPage && !Object.keys(scales).length) return null;
-      return { at: got.at || 0, scales, everyPage: got.everyPage || null, marks };
+      const pageMult = cleanMult(got.pageMult);
+      if (!marks.length && !got.everyPage && !Object.keys(scales).length && !Object.keys(pageMult).length) return null;
+      return { at: got.at || 0, scales, everyPage: got.everyPage || null, marks, pageMult };
     } catch (e) { return null; }
   }
 
@@ -830,6 +1018,7 @@
       // only a scale was kept: a setting, not work - it comes back
       state.scales = got.scales;
       state.everyPage = got.everyPage;
+      state.pageMult = got.pageMult || {};
       return;
     }
     offered = got;
@@ -845,6 +1034,9 @@
       if (!(k in state.scales)) state.scales[k] = v;
     }
     if (!state.everyPage && got.everyPage) state.everyPage = got.everyPage;
+    for (const [k, v] of Object.entries(got.pageMult || {})) {
+      if (!(k in state.pageMult)) state.pageMult[k] = v;
+    }
     state.marks = got.marks.concat(state.marks);
     stampScales();
     changed();
@@ -974,6 +1166,17 @@
     }
     const pts = m.pts.map((p) => toScreen(m.page, p));
     const color = colorFor(m);
+    // the drawing was revised under it (Slip Sheet, Dec 22): an orange
+    // dashed halo until it is re-measured or marked checked
+    if (m.rv && !live) {
+      const halo = m.type === "count"
+        ? el("circle", { cx: pts[0][0], cy: pts[0][1], r: 14 })
+        : el(m.type === "length" ? "polyline" : "polygon", { points: pts.map((q) => q.join(",")).join(" ") });
+      halo.setAttribute("fill", "none"); halo.setAttribute("stroke", "#e07b00");
+      halo.setAttribute("stroke-width", "7"); halo.setAttribute("stroke-dasharray", "10 6");
+      halo.setAttribute("stroke-opacity", "0.8"); halo.setAttribute("class", "qsRevised");
+      svg.appendChild(halo);
+    }
     if (m.type === "count") {
       const [x, y] = pts[0];
       svg.appendChild(el("circle", { cx: x, cy: y, r: 9, fill: color,
@@ -1149,8 +1352,8 @@
       return;
     }
     if (!state.now || state.now.page !== page) {
-      state.now = withColor({ page, type: state.tool, pts: [],
-                              group: group() });
+      state.now = withDims(withColor({ page, type: state.tool, pts: [],
+                                        group: group() }));
     }
     if (e.detail > 1) return;            // the second click of a double
     state.now.pts.push(pt);
@@ -1160,6 +1363,26 @@
     }
     draw(page);
     hint();
+  }
+
+  // Wall height / Depth typed in the panel go on what is clicked out
+  function withDims(m) {
+    const h = panel && panel.querySelector("#qsHeight"), d = panel && panel.querySelector("#qsDepth");
+    const dh = h ? dimOf(h.value) : null, dd = d ? dimOf(d.value) : null;
+    if (m.type === "length" && dh) m.h = dh;
+    if (m.type === "area" && dd) m.d = dd;
+    const rv = panel && panel.querySelector("#qsRise");
+    const dr = rv ? dimOf(rv.value) : null;
+    if (m.type === "length" && dr) m.r = dr;
+    // Openings: square feet (or the sheet's square unit) off each wall run
+    const ov = panel && panel.querySelector("#qsOpen");
+    const su = scaleFor(m.page) ? scaleFor(m.page).unit : "";
+    const on = ov ? openingsOf(ov.value, su) : 0;
+    if (m.type === "length" && dh && on > 0) { m.o = +on.toFixed(4); m.ou = su; }
+    const pv = panel && panel.querySelector("#qsPitch");
+    const pp = pv ? pitchOf(pv.value) : null;
+    if (m.type === "area" && pp) m.p = pp;
+    return m;
   }
 
   // the Tool Chest tool in use gives its colour to what is clicked out
@@ -1204,6 +1427,7 @@
       const to = snap(page, toPdf(page, svg, e));
       m.pts[d.corner] = held;
       m.pts[d.corner] = to;
+      delete m.rv;                     // re-measured (Dec 22)
       draw(page);
       showPanel();
       return;
@@ -1330,6 +1554,8 @@
     const area = m.type === "area";
     const as = box.querySelector("#qsCopyAs");
     as.textContent = area ? "Outline as a Length" : "As an Area";
+    as.title = area ? "With a Wall height typed, the outline is wall area (a room's walls)"
+      : "With a Depth or Roof pitch typed, a volume or a roof area";
     as.hidden = !area && m.pts.length < 3;
     const side = box.querySelector("#qsCopySide");
     const want = area ? ["Outside", "Inside"] : ["Left", "Right"];
@@ -1343,7 +1569,8 @@
     }
     box.querySelector("#qsCopyWhat").textContent =
       (m.group || "(no name)") + (area ? ", area" : ", length") +
-      ". The copy takes the name typed above, or keeps this one.";
+      ". The copy takes the name typed above, or keeps this one" +
+      (area ? "; with a Wall height typed, the outline is wall area." : "; with a Depth or Roof pitch typed, it takes them.");
   }
 
   // a copy measures at the scale its first was taken at
@@ -1360,13 +1587,15 @@
     if (m.type === "area") {
       pts.push([pts[0][0], pts[0][1]]);
       remember();
-      state.marks.push(withScale({ page: m.page, type: "length", pts, group: name }, m));
+      // with a Wall height typed, the outline is the room's walls (Dec 22)
+      state.marks.push(withDims(withScale({ page: m.page, type: "length", pts, group: name }, m)));
     } else {
       const n = pts.length;
       if (n > 3 && Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) < 1) pts.pop();
       if (pts.length < 3) return;
       remember();
-      state.marks.push(withScale({ page: m.page, type: "area", pts, group: name }, m));
+      // with a Depth or Roof pitch typed, a volume or a roof facet (Dec 22)
+      state.marks.push(withDims(withScale({ page: m.page, type: "area", pts, group: name }, m)));
     }
     changed();
     say("Added. The first measurement is still there; Undo takes the copy off.");
@@ -1390,7 +1619,10 @@
       return;
     }
     remember();
-    state.marks.push(withScale({ page: m.page, type: m.type, pts: got, group: group() || m.group }, m));
+    // an offset copy keeps the first's height, depth, rise, openings and pitch
+    const c = withScale({ page: m.page, type: m.type, pts: got, group: group() || m.group }, m);
+    for (const k of ["h", "d", "r", "o", "ou", "p"]) if (m[k] != null) c[k] = typeof m[k] === "object" ? Object.assign({}, m[k]) : m[k];
+    state.marks.push(c);
     changed();
     say("Offset copy added " + side.toLowerCase() + ". Undo takes it off.");
   }
@@ -1398,6 +1630,7 @@
   function setTool(tool) {
     finish();
     state.tool = state.tool === tool ? null : tool;
+    if (state.tool !== "calibrate") state.calY = false;
     state.pick = -1;
     showCopy();
     state.at = null;
@@ -1432,6 +1665,28 @@
     if (how === "rescale") for (const m of hit) m.sc = scaleCopy(sc);
     changed();
     return how || "set";
+  }
+
+  // A separate vertical scale (a profile or section drawn stretched, 1" = 40'
+  // across and 1" = 4' up), as on a computer (Dec 22): `ppuY` points to the
+  // sheet's unit up the page; null puts it back to one scale. The page's
+  // own scale stays the horizontal one. "y_axis" is the page axis that runs
+  // up the screen: "x" on a page turned a quarter.
+  function setVertical(page, ppuY, every) {
+    const base = every ? state.everyPage : scaleFor(page);
+    if (!base) return "no scale";
+    const sc = { ppu: base.ppu, unit: base.unit, name: String(base.name || "").replace(/ \u00b7 vertical .*$/, "") };
+    if (ppuY > 0 && Math.abs(ppuY - base.ppu) > 1e-6 * base.ppu) {
+      sc.ppu_y = ppuY;
+      let turn = 0;
+      try { turn = ((view(page).viewport.rotation || 0) % 180 + 180) % 180; } catch (e) { turn = 0; }
+      sc.y_axis = turn === 90 ? "x" : "y";
+    }
+    return setScale(page, sc, every);
+  }
+  // a preset or two clicked points in another unit, in the sheet's unit
+  function ppuIn(ppu, from, to) {
+    return from === to || !METRES[from] || !METRES[to] ? ppu : ppu * METRES[to] / METRES[from];
   }
 
   function hideRescale() {
@@ -1473,7 +1728,13 @@
       const real = typed ? typed.value : 0;
       const unit = (typed && typed.unit) ||
         panel.querySelector("#qsCalUnit").value;
-      const dist = pathLength(now.pts);
+      const vert = !!state.calY;
+      let dist = pathLength(now.pts);
+      if (vert) {           // only the run up the page counts
+        let side = false;
+        try { side = ((view(now.page).viewport.rotation || 0) % 180 + 180) % 180 === 90; } catch (e) { side = false; }
+        dist = Math.abs(side ? now.pts[1][0] - now.pts[0][0] : now.pts[1][1] - now.pts[0][1]);
+      }
       if (!(real > 0) || !(dist > 0) || !UNITS.includes(unit)) {
         say("Type the real length of the line you clicked, for example " +
             "20 or 12' 6\".");
@@ -1482,6 +1743,14 @@
       box.hidden = true;
       state.now = null;
       state.tool = null;
+      state.calY = false;
+      if (vert) {
+        const base = panel.querySelector("#qsEvery").checked ? state.everyPage : scaleFor(now.page);
+        if (!base) { say("Set the page's scale first; the vertical scale goes with it."); return; }
+        setVertical(now.page, ppuIn(dist / real, unit, base.unit), panel.querySelector("#qsEvery").checked);
+        say("Vertical scale set from the two points.");
+        return;
+      }
       setScale(now.page, { ppu: dist / real, unit,
                            name: Number(real.toFixed(4)) + " " + unit +
                              " by two points" },
@@ -1506,6 +1775,7 @@
         : t === "cutout" ? "Click each corner of the opening, inside an " +
           "area you measured. Double-click, Enter or Done to finish."
         : t === "count" ? "Click each one. Click Count again when done."
+          : t === "calibrate" && state.calY ? "Click the two ends of a known height up the page (only the run up the page counts)."
           : t === "calibrate" ? "Click the two ends of a known dimension."
             : t === "erase" ? "Click a measurement to remove it. Click " +
               "Erase again when done."
@@ -1540,6 +1810,9 @@
         (sc.ppu_y > 0 && sc.ppu_y !== sc.ppu
           ? " \u00b7 vertical " + (sc.ppu_y >= sc.ppu ? +(sc.ppu_y / sc.ppu).toFixed(3) + "x" : "1/" + +(sc.ppu / sc.ppu_y).toFixed(3) + "x") : "")
       : "Page " + (page + 1) + ": no scale set";
+    if (multOf(page) !== 1) panel.querySelector("#qsScaleNow").textContent += " \u00b7 typical sheet x" + multOf(page);
+    const typ = panel.querySelector("#qsTyp");
+    if (typ && document.activeElement !== typ) typ.value = String(multOf(page));
     suggest(page, !!sc);
     const list = panel.querySelector("#qsTotals");
     list.textContent = "";
@@ -1552,12 +1825,44 @@
       // Dec 16 (a buyer's test: a second run with the same name looked
       // dropped): runs of one name add up on one line, which says so
       const runs = r.type !== "count" && r.n > 1
-        ? " (" + r.n + " " + (r.type === "area" ? "areas" : "runs") + ")" : "";
+        ? " (" + r.n + " " + (r.type === "area" || r.type === "volume" || r.type === "roof area" ? "areas" : "runs") + ")" : "";
       li.textContent = (r.group || "(no name)") + " - " +
         r.type + ": " + what + runs;
       list.appendChild(li);
     }
+    const typical = Object.entries(state.pageMult).sort((a, b) => a[0] - b[0]);
+    if (state.marks.length && typical.length) {
+      const li = document.createElement("div");
+      li.style.color = "#4d5f5c";
+      li.textContent = "Typical sheets: " + typical.map(([k, n]) => "page " + (Number(k) + 1) + " x" + n).join(", ");
+      list.appendChild(li);
+    }
+    const rev = state.marks.filter((m) => m.rv);
+    if (rev.length) {
+      const li = document.createElement("div");
+      li.id = "qsRevised";
+      li.style.cssText = "color:#8a4b00;font-weight:600;margin-top:4px";
+      const where = [...new Set(rev.map((m) => (m.group || "(no name)") + " on page " + (m.page + 1)))].slice(0, 4).join(", ");
+      li.textContent = "Check - drawing revised: " + rev.length + " measurement(s) (" + where + (rev.length > 4 ? "..." : "") +
+        "). Move a corner to re-measure one, or ";
+      const b = document.createElement("button");
+      b.textContent = "Mark All Checked";
+      b.id = "qsRevisedOk";
+      b.onclick = () => { clearRevised(); };
+      li.appendChild(b);
+      list.appendChild(li);
+    }
     if (!state.marks.length) list.textContent = "Nothing measured yet.";
+  }
+
+  // Slip Sheet's "Check - drawing revised" (Dec 22): which measurements a
+  // revision ran through, set by the engine on the saved job; cleared by
+  // re-measuring (a corner moved) or here
+  function clearRevised() {
+    let n = 0;
+    for (const m of state.marks) if (m.rv) { delete m.rv; n++; }
+    if (n) { keep(); if (app && app.pdfViewer) drawAll(); showPanel(); }
+    return n;
   }
 
   // What the page's own words say its scale is, offered as a button.
@@ -1644,6 +1949,13 @@
       "</button>" +
       "<label style='display:block;margin:3px 0'><input type='checkbox' " +
       "id='qsEvery'> for every page</label>" +
+      // a separate vertical scale, for a profile or section (Dec 22)
+      "<div id='qsVertRow' style='margin:3px 0'>" +
+      "<select id='qsPresetY' style='max-width:150px' title='A separate scale up the page, for a profile or section drawn stretched'>" +
+      "<option value=''>Vertical scale...</option><option value='same'>Same as across</option>" + opts + "</select> " +
+      "<button id='qsCalY' style=\"" + btn + "\">Vertical by two points</button></div>" +
+      "<div id='qsTypRow' style='margin:3px 0' title='A typical floor: everything taken off on this sheet counts this many times in the totals (5 for floors 2-6)'>" +
+      "<label>Typical sheet: counts <input id='qsTyp' type='number' min='1' max='999' step='1' inputmode='numeric' style='width:4em' aria-label='How many times this sheet counts'> time(s)</label></div>" +
       "<label style='display:block;margin:3px 0'><input type='checkbox' " +
       "id='qsSnap' checked> Snap to the drawing's line ends</label>" +
       "<div id='qsCal' hidden style='margin:4px 0'>Real length: " +
@@ -1661,7 +1973,18 @@
       "<div style='margin-top:3px'>Also as: <input id='qsAlso' size='18' " +
       "maxlength='300' placeholder='Ceiling, Base: length' title='Trace " +
       "once, take off several items: names separated by commas. An area " +
-      "gives a length item its perimeter.'></div></div>" +
+      "gives a length item its perimeter.'></div>" +
+      // Dec 22: wall area and volume, as the desktop's Wall Area and Volume
+      "<div id='qsDims' style='margin-top:3px'><label title='A Length with a height is taken off as wall area (length x height)'>Wall height: " +
+      "<input id='qsHeight' size='5' maxlength='12' placeholder=\"9'\" inputmode='decimal'></label> " +
+      "<label title='Doors and windows to take off each wall run, as sizes (3x7 x2, 6x4) or an area (with a Wall height)'>Openings: " +
+      "<input id='qsOpen' size='7' maxlength='60' placeholder='3x7 x2'></label> " +
+      "<label title='An Area with a depth is taken off as volume (cubic yards on a sheet in feet)'>Depth: " +
+      "<input id='qsDepth' size='5' maxlength='12' placeholder='4\"' inputmode='decimal'></label> " +
+      "<label title='Each Length gets this vertical rise or drop added (a conduit or pipe going up or down a wall)'>Rise/drop: " +
+      "<input id='qsRise' size='5' maxlength='12' placeholder=\"10'\" inputmode='decimal'></label> " +
+      "<label title='An Area with a roof pitch is taken off on the slope (plan area x the slope factor), as a roof facet'>Roof pitch: " +
+      "<input id='qsPitch' size='5' maxlength='10' placeholder='6/12'></label></div></div>" +
       "<div id='qsTools' style='margin-top:4px'>" +
       "<button data-tool='length' style=\"" + btn + "\">Length</button>" +
       "<button data-tool='area' style=\"" + btn + "\">Area</button>" +
@@ -1715,6 +2038,38 @@
     document.head.appendChild(css);
     const sel = panel.querySelector("#qsPreset");
     PRESETS.forEach((p, i) => { sel.options[i + 1].textContent = p[0]; });
+    const typ = panel.querySelector("#qsTyp");
+    typ.addEventListener("change", () => {
+      const page = (app.page || 1) - 1;
+      const n = setPageMult(page, typ.value);
+      typ.value = String(n);
+      say(n === 1 ? "Page " + (page + 1) + " counts once." : "Page " + (page + 1) + "'s takeoff counts " + n + " times in the totals (a typical sheet).");
+    });
+    const selY = panel.querySelector("#qsPresetY");
+    PRESETS.forEach((p, i) => { selY.options[i + 2].textContent = p[0]; });
+    selY.addEventListener("change", () => {
+      const page = (app.page || 1) - 1, every = panel.querySelector("#qsEvery").checked;
+      const base = every ? state.everyPage : scaleFor(page);
+      const v = selY.value;
+      selY.value = "";
+      if (!v) return;
+      if (!base) { say("Set the page's scale first; the vertical scale goes with it."); return; }
+      if (v === "same") { setVertical(page, null, every); say("One scale both ways again."); return; }
+      const p = PRESETS[Number(v)];
+      if (!p) return;
+      setVertical(page, ppuIn(p[1], p[2], base.unit), every);
+      say("Vertical scale set: " + p[0] + ".");
+    });
+    panel.querySelector("#qsCalY").addEventListener("click", () => {
+      const page = (app.page || 1) - 1;
+      if (!(panel.querySelector("#qsEvery").checked ? state.everyPage : scaleFor(page))) {
+        say("Set the page's scale first; the vertical scale goes with it.");
+        return;
+      }
+      if (state.tool !== "calibrate") setTool("calibrate");
+      state.calY = true;
+      hint();
+    });
     const cu = panel.querySelector("#qsCalUnit");
     for (const u of UNITS) {
       const o = document.createElement("option");
@@ -1833,7 +2188,7 @@
 
   function chip(t, where, i) {
     const b = document.createElement("button");
-    const kind = WEB_KIND[t.tool];
+    const kind = WEB_KIND[t.tool] || markKind(t);
     const c = okColor(t.color) ? "rgb(" + t.color.map((v) =>
       Math.round(v * 255)).join(",") + ")" : "#888";
     b.style.cssText = "padding:5px 9px;margin:2px 3px 2px 0;border:1px " +
@@ -1882,7 +2237,7 @@
     const shown = (t) => words.every((w) =>
       (t.name + " " + (t.subject || "") + " " + (WEB_KIND[t.tool] || ""))
         .toLowerCase().includes(w));
-    const rec = chest.recent.filter((t) => WEB_KIND[t.tool] && shown(t));
+    const rec = chest.recent.filter((t) => (WEB_KIND[t.tool] || markKind(t)) && shown(t));
     if (rec.length && !removing) {
       const h = document.createElement("div");
       h.textContent = "Recent";
@@ -1905,6 +2260,13 @@
   // Use a tool: its name goes in the name box and its colour on what is
   // clicked out; with Apply to tapped on, tapped measurements become it
   function useChestTool(t) {
+    const mk = markKind(t);
+    if (mk) {                  // a markup: the editing tools draw it
+      noteRecent(t);
+      if (state.tool) setTool(state.tool);      // the takeoff tool steps aside
+      window.QSEdit.useTool(mk, t);
+      return;
+    }
     const kind = WEB_KIND[t.tool];
     if (!kind) return;
     noteRecent(t);
@@ -1918,11 +2280,26 @@
     const g = panel.querySelector("#qsGroup");
     const name = String(t.subject || t.name).slice(0, 60);
     g.value = name;
+    setDims(t);
     state.color = okColor(t.color) ? { group: name, color: t.color.slice() } : null;
     if (state.tool !== kind) setTool(kind);
     renderChest();
     say("Tool Chest: " + t.name + ". " + (kind === "count" ?
       "Tap each one." : "Tap the corners; Done to finish."));
+  }
+
+  // a Wall Area tool fills Wall height, a Volume tool Depth; others clear them
+  function setDims(t) {
+    const dm = toolDims(t);
+    const h = panel.querySelector("#qsHeight"), d = panel.querySelector("#qsDepth");
+    if (h) h.value = dm.h ? dimText(dm.h) : "";
+    const ov = panel.querySelector("#qsOpen");
+    if (ov) ov.value = dm.ot || "";
+    if (d) d.value = dm.d ? dimText(dm.d) : "";
+    const pv = panel.querySelector("#qsPitch");
+    if (pv) pv.value = "";
+    const rv = panel.querySelector("#qsRise");
+    if (rv) rv.value = dm.r ? dimText(dm.r) : "";
   }
 
   // what is being clicked out now, kept as a tool in "My Tools"
@@ -1935,7 +2312,16 @@
           "as tool keeps them as one tool.");
       return;
     }
-    const tool = { length: "measure_polylength", area: "measure_area",
+    // with a Wall height or Depth typed: a Wall Area or Volume tool (Dec 22)
+    const hv = panel.querySelector("#qsHeight"), dv = panel.querySelector("#qsDepth");
+    const openText = () => {
+      const ov = panel.querySelector("#qsOpen");
+      const tx = ov ? String(ov.value).trim() : "";
+      return tx && openingsOf(tx, "ft") > 0 ? tx : "";
+    };
+    const dh = kind === "length" && hv ? dimOf(hv.value) : null;
+    const dd = kind === "area" && dv ? dimOf(dv.value) : null;
+    const tool = dh ? "measure_wall" : dd ? "measure_volume" : { length: "measure_polylength", area: "measure_area",
                    count: "count" }[kind];
     let color = state.color && state.color.group === name ? state.color.color
       : null;
@@ -1945,7 +2331,9 @@
       color = PALETTE[sum % PALETTE.length].slice();
     }
     const set = chest.sets["My Tools"] || (chest.sets["My Tools"] = []);
-    const t = cleanTool({ name, tool, color, subject: name });
+    const t = cleanTool(Object.assign({ name, tool, color, subject: name },
+      dh ? { height: dimText(dh) } : {}, dd ? { depth: dimText(dd) } : {},
+      dh && openText() ? { openings: openText() } : {}));
     const at = set.findIndex((x) => x.name === name && x.tool === tool);
     if (at >= 0) set[at] = t; else set.push(t);
     chest.set = "My Tools";
@@ -2061,12 +2449,12 @@
   }
 
   if (typeof module !== "undefined") {          // the tests, outside a page
-    module.exports = { pathLength, polygonArea, PRESETS, data, totals,
+    module.exports = { pathLength, polygonArea, PRESETS, data, totals, setPageMult, multOf, load,
                        state, markAt, parseLength, scaleInText, lineEnds,
                        gridOf, nearest, nearestDrawn, square, cornerAt, PALETTE,
                        colorFor, cleanTool, readSets, writeSets, fitsMark,
                        applyTool, DEFAULT_SETS, WEB_KIND, okColor, alsoItems,
-                       offsetPoints, realPts };
+                       offsetPoints, realPts, dimOf, dimIn, amount, preview, toolDims, pitchOf, openingsOf, setVertical, ppuIn, copyAs, copyOffset, WEB_MARK };
     return;
   }
   document.addEventListener("webviewerloaded", () => {
@@ -2081,6 +2469,7 @@
     state.scales = {};
     state.everyPage = null;
     state.marks = [];
+    state.pageMult = {};
     state.now = null;
     state.hover = null;
     state.tool = null;
@@ -2113,6 +2502,11 @@
       if (k in to) sc[to[k]] = v;
     }
     state.scales = sc;
+    const pm = {};
+    for (const [k, v] of Object.entries(state.pageMult)) {
+      if (k in to) pm[to[k]] = v;
+    }
+    state.pageMult = pm;
     snaps.clear();
     keep();
     return state.marks.length;
@@ -2129,6 +2523,11 @@
     state.hover = null;
     state.scales = {};
     state.everyPage = null;
+    state.pageMult = {};
+    for (const pm of (d && d.page_mult) || []) {
+      if (pm && Number.isInteger(pm.page)) state.pageMult[pm.page] = pm.n;
+    }
+    state.pageMult = cleanMult(state.pageMult);
     for (const sc of (d && d.scales) || []) {
       const v = { ppu: sc.ppu, unit: sc.unit, name: sc.name || "" };
       if (sc.ppu_y > 0 && sc.ppu_y !== sc.ppu) { v.ppu_y = sc.ppu_y; v.y_axis = sc.y_axis === "x" ? "x" : "y"; }
@@ -2136,7 +2535,7 @@
       else state.scales[sc.page] = v;
     }
     state.marks = ((d && d.marks) || []).filter((m) => m && Array.isArray(m.pts))
-      .map((m) => Object.assign({}, m, { pts: m.pts.map((p) => [p[0], p[1]]) }));
+      .map((m) => fromSaved(Object.assign({}, m, { pts: m.pts.map((p) => [p[0], p[1]]) })));
     history.length = 0;
     stampScales();
     snaps.clear();
@@ -2151,7 +2550,7 @@
   }
 
   window.QSTakeoff = { data, totals, useKey,
-                       load,
+                       load, clearRevised, revised: () => state.marks.filter((m) => m.rv).length,
                        marksFull: () => state.marks.map((m) => Object.assign({}, m,
                          { pts: m.pts.map((p) => [p[0], p[1]]) })),
                        stop: () => { if (state.tool) setTool(state.tool); },
@@ -2165,7 +2564,7 @@
                        // the whole takeoff as text, and put back from it
                        // (the web version's Undo of a page change)
                        snapshot: () => JSON.stringify({ scales: state.scales, everyPage: state.everyPage,
-                                                        marks: state.marks }),
+                                                        marks: state.marks, pageMult: state.pageMult }),
                        restore: (text) => {
                          const d = JSON.parse(text);
                          state.now = null;
@@ -2173,11 +2572,16 @@
                          state.scales = d.scales || {};
                          state.everyPage = d.everyPage || null;
                          state.marks = d.marks || [];
+                         state.pageMult = cleanMult(d.pageMult);
                          snaps.clear();
                          keep();
                          if (app && app.pdfViewer) drawAll();
                        },
                        count: () => state.marks.length,
+                       // Typical Sheet: {page: n} for the pages that count more than once
+                       pageMults: () => Object.assign({}, state.pageMult),
+                       pageMult: (page) => multOf(page),
+                       setPageMult: (page, n) => setPageMult(page, n),
                        // the measurement under a PDF point of a page (the
                        // website's right-click menu), and taking it out
                        markNear: (page, p) => {
@@ -2230,11 +2634,12 @@
                        // measure with an assembly (the web's Assemblies
                        // Take Off, as the desktop's): its name goes on the
                        // takeoff, so its parts and costs fill in
-                       takeWith: (name, measure) => {
+                       takeWith: (name, measure, chestTool) => {
                          if (!panel) return false;
                          dock(true); showPanel();
                          const g = panel.querySelector("#qsGroup");
                          if (g) { g.value = String(name || ""); g.dispatchEvent(new Event("input")); }
+                         setDims(chestTool || {});
                          const tool = { length: "length", area: "area", count: "count" }[measure] || "length";
                          if (state.tool !== tool) setTool(tool);
                          return true;

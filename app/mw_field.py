@@ -322,6 +322,87 @@ class FieldToolsMixin:
             dlg.open_spot(spot)
         return dlg
 
+    def field_daily(self):
+        """Project > Daily Logs in This PDF (Dec 22): the daily logs
+        written on a phone (web build Field > Daily Log) or here, kept
+        inside the PDF; reports and Copy to Project Center."""
+        v = self._view
+        if not v or not v.doc:
+            QMessageBox.information(
+                self, "Daily Logs in This PDF", "Open the job's drawing "
+                "first: the daily logs are kept inside its PDF.")
+            return None
+        from .fielddaily_ui import FieldDailyDialog
+        dlg = getattr(self, "_daily_dlg", None)
+        if dlg is None or dlg.doc is not v.doc:
+            dlg = FieldDailyDialog(v.doc, self)
+            dlg.edited.connect(self._project_edited)
+            self._daily_dlg = dlg
+        dlg.refresh()
+        dlg.show()
+        dlg.raise_()
+        return dlg
+
+    def merge_field_copy(self, path=None, quiet=False):
+        """Project > Merge Field Work From Another Copy (Dec 22): another
+        copy's punch items, daily logs, photos and voice notes into the
+        open PDF, item by item, nothing overwritten (fieldmerge.py)."""
+        v = self._view
+        if not v or not v.doc:
+            QMessageBox.information(
+                self, "Merge Field Work", "Open the job's PDF first, then "
+                "pick the other copy.")
+            return None
+        if path is None:
+            from PySide6.QtWidgets import QFileDialog
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Merge Field Work From Another Copy",
+                os.path.dirname(self._path or ""), "PDF (*.pdf)")
+            if not path:
+                return None
+        import fitz
+        from . import fieldmerge
+        try:
+            other = fitz.open(path)
+        except Exception as e:                            # noqa: BLE001
+            QMessageBox.warning(self, "Merge Field Work",
+                                f"That file couldn't be opened: {e}")
+            return None
+        try:
+            if other.needs_pass:
+                raise fieldmerge.MergeError(
+                    "That copy has a password: open it, take the password "
+                    "off, and try again.")
+            rep = fieldmerge.merge(v.doc, other)
+        except fieldmerge.MergeError as e:
+            QMessageBox.warning(self, "Merge Field Work", str(e))
+            return None
+        finally:
+            other.close()
+        self._project_edited()
+        for name in ("_daily_dlg", "_quality_dlg"):
+            dlg = getattr(self, name, None)
+            if dlg is not None and hasattr(dlg, "refresh"):
+                try:
+                    dlg.refresh()
+                except Exception:                         # noqa: BLE001
+                    log.debug("not refreshed", exc_info=True)
+        if not quiet:
+            lines = [fieldmerge.summary(rep)]
+            for title, xs in (("Punch items added", rep["punch"]["added"]),
+                              ("Brought up to date",
+                               rep["punch"]["updated"]),
+                              ("Daily logs added", rep["daily"]["added"]),
+                              ("Daily logs joined", rep["daily"]["merged"])):
+                if xs:
+                    lines.append(f"{title}: " + ", ".join(xs))
+            lines.append("Where the two copies wrote a day differently, "
+                         "both are kept (marked \"From the other copy\"). "
+                         "Save the PDF to keep the merged copy.")
+            QMessageBox.information(self, "Merge Field Work",
+                                    "\n\n".join(lines))
+        return rep
+
     def open_field_pin(self, kind, key):
         if kind == "walk":
             return self.site_walk(key)

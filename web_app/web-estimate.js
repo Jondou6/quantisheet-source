@@ -18,12 +18,12 @@
       // twice); the calculators that live in Civil or Estimate on a PC
       // (Haul, Traced Grades, Sheathing, Date and Time) are here
       "<optgroup label='Calculators'><option value='calc:home'>All Calculators (cards)…</option><option value='calc:0'>Concrete Calculator…</option><option value='calc:1'>Brick and Block Calculator…</option><option value='calc:2'>Roofing Calculator…</option><option value='calc:3'>Rebar Calculator…</option><option value='calc:4'>Beam and Header Calculator…</option><option value='calc:5'>Column and Post Calculator…</option><option value='calc:6'>Footing Size Calculator…</option><option value='calc:7'>Metal Stud Framing Calculator…</option><option value='calc:8'>Structural Steel Calculator…</option><option value='calc:9'>Earthwork Calculator…</option><option value='calc:10'>Aggregate and Asphalt Calculator…</option><option value='calc:11'>Drywall Calculator…</option><option value='calc:12'>Paint Calculator…</option><option value='calc:13'>Electrical (Voltage Drop, Wire, Conduit Fill) Calculator…</option><option value='calc:14'>Ductwork Calculator…</option><option value='calc:15'>Haul Calculator…</option><option value='calc:16'>Tiles and Flooring Calculator…</option><option value='calc:17'>Plaster and Stucco Calculator…</option><option value='calc:18'>Framing and Lumber Calculator…</option><option value='calc:19'>Unit Converter…</option><option value='calc:20'>Steel and Rebar Weight Calculator…</option><option value='grades'>Earthwork From Traced Grades (Cut/Fill)…</option><option value='datecalc'>Date and Time Calculators…</option><option value='sheathing'>Wood Sheathing Helper…</option></optgroup>" +
-      "<optgroup label='Estimate'><option value='assemblies'>Assemblies…</option><option value='model'>Model Estimate…</option><option value='quicksf'>Quick $/SF Estimate…</option>" +
+      "<optgroup label='Estimate'><option value='costpick'>Add From Cost Book…</option><option value='assemblies'>Assemblies…</option><option value='model'>Model Estimate…</option><option value='quicksf'>Quick $/SF Estimate…</option><option value='export'>Export My Estimate (Layouts)…</option>" +
       "<option value='labor'>Labor Rates &amp; Crews…</option><option value='costbooks'>Cost Books…</option><option value='priceimport'>Import Your Own Price List…</option>" +
       "<option value='location'>Location Factors…</option><option value='regional'>Regional Cost Database…</option>" +
       "<option value='xlsync'>Excel Live Sync…</option><option value='bidtabs'>Bid Tabs…</option>" +
       "</optgroup>" +
-      "<optgroup label='Takeoff'><option value='count'>Count Symbol…</option></optgroup><optgroup label='3D Model'><option value='ifc'>3D Model Quantities (IFC)…</option><option value='clash'>Check Model Clashes (IFC)…</option></optgroup>" +
+      "<optgroup label='Takeoff'><option value='count'>Count Symbol…</option><option value='buyqty'>Buy Quantities (Sheets, Boxes, Rolls)…</option></optgroup><optgroup label='3D Model'><option value='ifc'>3D Model Quantities (IFC)…</option><option value='clash'>Check Model Clashes (IFC)…</option></optgroup>" +
       "<optgroup label='Bid'><option value='bidbuild'>Bid Build-up…</option><option value='proposal'>Create Proposal…</option>" +
       "<option value='placeholders'>Placeholders &amp; Allowances…</option><option value='escalation'>Escalation to Buy Date…</option>" +
       "<option value='submittal'>Bid Submittal Checklist…</option></optgroup>" +
@@ -34,7 +34,7 @@
       "<option value='heavy:13'>Bid Day (Unbalancing &amp; What-If)…</option></optgroup>" +
       "<optgroup label='Billing'><option value='billing:1'>Schedule of Values…</option><option value='billing:2'>Change Orders…</option>" +
       "<option value='billing:3'>Pay Applications…</option><option value='billing:4'>Lien Waivers…</option></optgroup>" +
-      "<optgroup label='Review'><option value='audit'>Measurement Audit…</option><option value='bidterms'>Find Bid Terms…</option>" +
+      "<optgroup label='Review'><option value='audit'>Measurement Audit…</option><option value='projanalysis'>Project Analysis (Bid Date, Bonds, LDs)…</option><option value='bidterms'>Find Bid Terms…</option>" +
       "<option value='specmfrs'>Manufacturers in Specs…</option></optgroup>" +
       "<optgroup label='Field'><option value='fieldforms'>Custom Forms (Make, Fill In, PDF)…</option><option value='selections'>Client Selections (Allowances, Approvals)…</option></optgroup></select>";
 
@@ -71,7 +71,7 @@
       "#qsEst .bar button:disabled{opacity:.5;cursor:default}" +
       "#qsEst .bar select{height:32px;border:1px solid #0e6a60;border-radius:4px;color:#0e6a60;font:600 13px system-ui,sans-serif;background:#fff}" +
       "#qsEst .bar .go{background:#0e6a60;color:#fff}" +
-      "#qsEst .prob{color:#b3261e;font-size:12px}" +
+      "#qsEst .prob{color:#b3261e;font-size:12px}#qsEst .buy{color:#0e6a60;font-size:12px}" +
       "#qsEst .bid{font-size:13px;color:#4d5f5c;margin-left:6px}" +
       "#qsEst .add{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 14px 0}" +
       "#qsEst .add input.desc{width:220px;text-align:left}#qsEst .add input.unit{width:54px;text-align:left}" +
@@ -224,10 +224,19 @@
       rows.push({ kind: "takeoff", group: key, desc: g.name, qty: g.quantity, unit: g.unit,
                   unit_cost: g.unit_cost, total: 0, code: g.code, problem: "" });
     }
+    const buy = est.buy || {};
     for (const it of rows) {
       const tr = document.createElement("tr");
       const td = (t, cls) => { const c = document.createElement("td"); c.textContent = t; if (cls) c.className = cls; return c; };
       const desc = td(it.desc, "d");
+      // Buy Quantities (Dec 22): what to order, from the item's size and waste
+      const gname = Array.isArray(it.group) ? it.group[0] : "";
+      if (gname && buy[gname]) {
+        const b = document.createElement("div");
+        b.className = "buy";
+        b.textContent = "buy " + buy[gname];
+        desc.appendChild(b);
+      }
       if (it.problem) {
         const p = document.createElement("div");
         p.className = "prob";

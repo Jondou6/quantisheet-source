@@ -55,7 +55,7 @@ function wsUrl(){
   // host. A "ws" value in the link is ignored - it could send logins,
   // signatures or bids to someone else's server.
   if (location.port === "8766") return `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:8765`;
-  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/`;
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${(location.pathname.match(/^\/c\/[a-z0-9]{8}\//) || ["/"])[0]}`;
 }
 function call(op, args){
   return new Promise((ok, bad) => {
@@ -84,7 +84,7 @@ function render(){
     <p class="muted" style="font-size:14px;margin:8px 0 0">Click each highlighted box to fill it in, then press <b>Finish</b>. Boxes marked * are required.</p>
     <label class="consent"><input type="checkbox" id="consent"><span>I agree to use electronic records and signatures, and that my electronic signature is as valid as my handwritten signature.</span></label></div>`;
   info.pages.forEach((p, n) => {
-    html += `<div class="page" data-n="${n}" style="max-width:${Math.round(p.w*1.6)}px"><img src="/hub/env/${encodeURIComponent(envId())}/p${n}.png?t=${encodeURIComponent(token)}" alt="Page ${n+1}">`;
+    html += `<div class="page" data-n="${n}" style="max-width:${Math.round(p.w*1.6)}px"><img src="hub/env/${encodeURIComponent(envId())}/p${n}.png?t=${encodeURIComponent(token)}" alt="Page ${n+1}">`;
     for (const f of info.fields.filter(f => f.page === n)) {
       const [x0,y0,x1,y1] = f.rect;
       const st = `left:${x0/p.w*100}%;top:${y0/p.h*100}%;width:${(x1-x0)/p.w*100}%;height:${(y1-y0)/p.h*100}%`;

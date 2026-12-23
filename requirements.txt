@@ -1,3 +1,4 @@
+quanticalc @ git+https://github.com/Jondou6/quanticalc@cfdd29ab912418c31a8e1685c3d8eafaf598ff79  # QuantiCalc 0.3.2 (PRs 3 and 4: no iPhone zoom on fields; tag v0.3.2 to follow). The shared calculators (QuantiCalc); app/calc*.py re-export it
 pymupdf>=1.28.2,<2  # 2.0 loses takeoff items on save; lift after that is fixed
 numpy>=1.26
 opencv-python-headless>=4.9

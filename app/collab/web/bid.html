@@ -79,7 +79,7 @@ function wsUrl(){
   // host. A "ws" value in the link is ignored - it could send logins,
   // signatures or bids to someone else's server.
   if (location.port === "8766") return `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:8765`;
-  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/`;
+  return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${(location.pathname.match(/^\/c\/[a-z0-9]{8}\//) || ["/"])[0]}`;
 }
 function call(op, args){
   return new Promise((ok, bad) => {
@@ -114,7 +114,7 @@ function render(msg){
    ${countdown(i)}</div>
   ${i.scope ? `<div class="card"><div class="big">Scope of work</div><pre>${esc(i.scope)}</pre></div>` : ""}
   <div class="card"><div class="big">Bid documents</div>
-   ${i.documents.length ? i.documents.map(d => `<div class="doc"><a href="/hub/bid/${encodeURIComponent(token)}/${d.sha256}" download="${esc(d.name)}">${esc(d.name)}</a><span class="muted">${size(d.size)}</span></div>`).join("") : '<p class="muted">No documents posted yet.</p>'}</div>
+   ${i.documents.length ? i.documents.map(d => `<div class="doc"><a href="hub/bid/${encodeURIComponent(token)}/${d.sha256}" download="${esc(d.name)}">${esc(d.name)}</a><span class="muted">${size(d.size)}</span></div>`).join("") : '<p class="muted">No documents posted yet.</p>'}</div>
   ${i.addenda.length ? `<div class="card"><div class="big">Addenda</div><p class="muted" style="margin:4px 0 6px">Tick each addendum to confirm it's included in your bid.</p>
    ${i.addenda.map(a => `<label class="ack"><input type="checkbox" class="ackbox" value="${esc(a.number)}" ${acks.has(a.number)?"checked":""} ${i.closed?"disabled":""}><span><b>Addendum ${esc(a.number)}</b> ${a.date?`<span class="muted">(${esc(fmtDate(a.date))})</span>`:""}<br>${esc(a.description)}</span></label>`).join("")}</div>` : ""}
   <div class="card">${i.closed ? '<div class="big">Bidding has closed. Thank you.</div>' : `

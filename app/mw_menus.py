@@ -15,6 +15,31 @@ from .mw_pdftools import PdfToolsMixin
 class MenusMixin(PdfToolsMixin, OfficePdfMixin):
     """MainWindow's menus methods (see main_window.py)."""
 
+    def set_drawing_tone(self, tone):
+        """View > Drawing Color: Full Color, Grey or Faded Grey (Dec 23).
+        Only the screen's picture of the drawing changes."""
+        from . import render_opts
+        if tone not in render_opts.TONES:
+            tone = "color"
+        settings.set("drawing_tone", tone)
+        render_opts.set_tone(tone)
+        a = getattr(self, "tone_actions", {}).get(tone)
+        if a is not None and not a.isChecked():
+            a.setChecked(True)
+        self._redraw_all_views()
+
+    def _redraw_all_views(self):
+        from .pagestrip import DocTab
+        for i in range(self.tabs.count()):
+            t = self.tabs.widget(i)
+            if isinstance(t, DocTab):
+                t.view._tiles.clear()
+                t.view._preview = None
+                t.view._content_raster = None
+                t.view._pf_forget()
+        if self._view:
+            self._view._render()
+
     def _build_menus(self):
         mb = self.menuBar()
         f = mb.addMenu("&File")
@@ -209,6 +234,28 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                                     is not False)
         self.thin_action.toggled.connect(self.set_thin_lines)
         v.addAction(self.thin_action)
+        # View > Drawing Color (Dec 23): the drawing in grey or faded grey
+        # so takeoff and markup colours stand out (markups keep theirs)
+        dc = v.addMenu("Drawing Color")
+        dc.setToolTip("Show the drawing in grey or faded grey so takeoff "
+                      "and markup colors stand out")
+        self.tone_group = QActionGroup(self)
+        self.tone_actions = {}
+        cur = settings.get("drawing_tone", "color")
+        for tone, label, tip in (
+                ("color", "Full Color", "The drawing as it is printed"),
+                ("grey", "Grey", "The drawing in grey; takeoff and markups "
+                 "keep their colors"),
+                ("faded", "Faded Grey", "The drawing in light grey, so "
+                 "takeoff and markups stand out the most")):
+            a = QAction(label, self, checkable=True)
+            a.setToolTip(tip)
+            a.setChecked(tone == cur)
+            a.triggered.connect(lambda _c=False, t=tone:
+                                self.set_drawing_tone(t))
+            self.tone_group.addAction(a)
+            dc.addAction(a)
+            self.tone_actions[tone] = a
         v.addSeparator()
         # Read Aloud (Dec 10): the page said by the computer's own voice
         ra = v.addMenu("Read Aloud")
@@ -243,6 +290,21 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
             ta.setChecked(_theme.mode() == key)
             ta.triggered.connect(lambda _c=False, k=key: self.set_theme(k))
             tg.addAction(ta)
+        # Dec 21: the screens in Spanish, Dec 22 French (app/uilang.py).
+        # Named in each language so someone who can't read the others
+        # finds it.
+        from . import uilang as _ul
+        lm = v.addMenu("Language (Idioma, Langue)")
+        lg = QActionGroup(self)
+        self._lang_actions = []
+        for key, label in _ul.LANGS:
+            la = QAction(label, self)
+            lm.addAction(la)
+            self._lang_actions.append(la)
+            la.setCheckable(True)
+            la.setChecked(_ul.choice() == key)
+            la.triggered.connect(lambda _c=False, k=key: self.set_language(k))
+            lg.addAction(la)
         self._act(v, "Command Search…", "Ctrl+K",
                   lambda: self.command_search(), False)
         self._act(v, "Show Ribbon", "Ctrl+F1",
@@ -705,6 +767,9 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
         self._act(tl, "Action Wizard (Batch Process)…", None, self.batch,
                   False)
         self._act(tl, "Macros…", None, self.open_macros)
+        # Dec 22 (feature #6): a folder redacted, proven and Bates-numbered
+        self._act(tl, "Batch Compliance && Redaction…", None,
+                  lambda: self.compliance_batch(), False)
         self._act(tl, "Package Tracker…", None, self.package_tracker, False)
         self._act(tl, "Back Up My QuantiSheet Data…", None,
                   lambda: self.backup_data(), False)
@@ -853,6 +918,10 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                   lambda: self.site_walk())
         self._act(pj, "Add 360 Photo…", None,
                   lambda: self.add_360_at(None))
+        self._act(pj, "Daily Logs in This PDF…", None,
+                  lambda: self.field_daily())
+        self._act(pj, "Merge Field Work From Another Copy…", None,
+                  lambda: self.merge_field_copy())
         self._act(pj, "Three-Phase Inspections…", None,
                   lambda: self.quality(1))
         self._act(pj, "Custom Forms (Make, Fill In, PDF)…", None,
@@ -1041,6 +1110,12 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
             self._file_menu.insertSeparator(exit_a)
         else:
             self._file_menu.addMenu(h)
+
+    def set_language(self, code, ask=True):
+        """View > Language (Idioma, Langue): saved, takes effect next
+        start."""
+        from . import uilang
+        return uilang.choose(code, self if ask else None)
 
     def _ribbon_only_actions(self):
         """Commands that are on the ribbon only, with no menu entry (Jon

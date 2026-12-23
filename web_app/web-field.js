@@ -14,14 +14,19 @@
 //   Packet makes the file a sub opens in any browser, Import Reply reads
 //   their answer back. 360 Photo Here pins a 360 photo (or a plain one)
 //   on the spot; Site Walk looks around in each spot's photos and puts
-//   two walks side by side. Save PDF keeps all of it. Nothing is uploaded.
+//   two walks side by side. Daily Log (Dec 22) keeps each day's weather,
+//   crews, work done, delays, deliveries, visitors, equipment, safety and
+//   inspections with photos and voice notes in the PDF too (Draft from
+//   Notes sorts typed field notes into those parts; PDF / Excel report).
+//   Merge Another Copy brings in another copy's punch items and daily logs.
+//   Save PDF keeps all of it. Nothing is uploaded.
 (function () {
   "use strict";
   const JOB = "/job/job.pdf", NEXT = "/job/job-next.pdf";
   const PHOTO_SIDE = 2400, PANO_KEEP = 15 * 1024 * 1024, PANO_SIDE = 5376;
   let placing = null, banner = null, box = null, busy = false;
   const TIP = "Field: punch items with photos and voice notes pinned on the plan, " +
-    "packets for subs, and 360 photos of the site";
+    "packets for subs, daily logs, and 360 photos of the site";
 
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
   function app() { return window.PDFViewerApplication; }
@@ -65,6 +70,10 @@
       "#qsField .thumbs{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}#qsField .thumbs img{width:64px;height:64px;object-fit:cover;border-radius:6px;cursor:pointer}" +
       "#qsField .chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}#qsField .chips button{border-radius:999px;height:30px}" +
       "#qsField .chips button.on{background:#16181d;color:#fff;border-color:#16181d}" +
+      "#qsField .ck{padding:8px 0;border-top:1px solid #eef0f2}#qsField .ck .t{font-weight:600}" +
+      "#qsField .ck .chips{margin:6px 0 4px}#qsField .ck .chips button.on.fail{background:#b3261e;border-color:#b3261e}" +
+      "#qsField .ck .chips button.on.pass{background:#15803d;border-color:#15803d}" +
+      "#qsField .st-failed{color:#b3261e;font-weight:600}#qsField .st-passed{color:#15803d;font-weight:600}" +
       "#qsField .walk{display:flex;gap:12px;height:100%}#qsField .walk .list{width:240px;flex:none;overflow:auto}" +
       "#qsField .walk .list .sp{padding:8px;border-radius:8px;cursor:pointer}#qsField .walk .list .sp.on{background:#e8efff}" +
       "#qsField .walk .vw{flex:1;display:flex;flex-direction:column;min-width:0}" +
@@ -72,6 +81,13 @@
       "#qsField .walk canvas{flex:1;min-width:0;width:100%;height:100%;background:#18191c;border-radius:8px;touch-action:none;cursor:grab}" +
       "#qsField .walk .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}" +
       "#qsField .walk .bar select{width:auto;min-width:140px}" +
+      "#qsField .ln .lnrow{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;padding:6px 0;border-bottom:1px dashed #e5e7eb}" +
+      "#qsField .ln label{font-weight:500;font-size:12px;margin:0 0 2px;color:#5f6470}#qsField label.sm{font-weight:500;font-size:12px;margin:0 0 2px;color:#5f6470}" +
+      "#qsField .ln .lnx{flex:none}#qsField .lnadd{margin-top:6px;height:32px;border-style:dashed}" +
+      "#qsField .two.wx{flex-wrap:wrap}#qsField .two.wx>div{flex:1 1 90px}" +
+      "#qsField .aiofr{margin:8px 0;padding:10px 12px;border:1px solid #9fc9c2;border-left:5px solid #0e6a60;border-radius:8px;background:#f4faf9}" +
+      "#qsField .aiofr .aiv{margin:6px 0}#qsField .aiofr .sm{font-size:12px;color:#5f6470;display:block}#qsField .aiofr p.sm{margin:6px 0 0}" +
+      "#qsField .thumbs.have .ph{position:relative}#qsField .thumbs.have .ph button{position:absolute;top:2px;right:2px;height:22px;width:22px;min-height:0;min-width:0;padding:0;border-radius:999px;font-size:12px}" +
       "#qsFieldPick{position:fixed;z-index:199500;background:#fff;border:1px solid #d1d5db;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:4px;min-width:200px}" +
       "#qsFieldPick button{display:block;width:100%;text-align:left;border:none;background:none;padding:9px 14px;font:14px system-ui,sans-serif;cursor:pointer;border-radius:6px;color:#16181d}" +
       "#qsFieldPick button:hover{background:#f1f3f5}" +
@@ -332,11 +348,28 @@
     "<input type='file' class='pickvn' accept='audio/*,.m4a,.webm,.ogg,.mp3,.wav' hidden>";
 
   // ---- New Punch Item Here ------------------------------------------------------
+  // The AI's wording shown beside what was typed: Use This puts it in
+  // the box, Keep Mine leaves the box as it was (Dec 22).
+  function offer(wrap, rows, d, say) {
+    if (!wrap) return;
+    wrap.innerHTML = "<div class='aiofr'><b>The AI's wording</b>" + rows.map(([t, v], i) => "<div class='aiv'><span class='sm'>" + esc(t) +
+      "</span><div data-i='" + i + "'>" + esc(v).replace(/\n/g, "<br>") + "</div></div>").join("") +
+      "<div class='two'><button type='button' class='main' data-o='use'>Use This</button><button type='button' data-o='keep'>Keep Mine</button></div>" +
+      "<p class='sm'>Read it first. The AI isn't allowed to add a number, and QuantiSheet checked.</p></div>";
+    wrap.querySelector("[data-o=use]").onclick = () => {
+      rows.forEach(([, v, sel]) => { const el = d.querySelector(sel); if (el) el.value = v; });
+      wrap.innerHTML = ""; say("The AI's wording is in. Change anything you like, then save.");
+    };
+    wrap.querySelector("[data-o=keep]").onclick = () => { wrap.innerHTML = ""; say("Kept your own wording."); };
+    say("Here's the AI's wording. Use it or keep yours.");
+  }
+
   function punchForm(pno, pt) {
     const d = dialog(
       "<div class='hd'><b>New Punch Item Here</b><div class='sub'>Page " + (pno + 1) +
       " - a pin goes on the spot you picked, with the photos and voice notes</div></div>" +
       "<div class='bd'><label for='qsFdD'>What needs fixing</label><textarea id='qsFdD' placeholder='e.g. Cracked tile at the shower curb'></textarea>" +
+      (window.QSAI ? "<div class='two'><button type='button' data-a='ai'>Word It with AI</button></div><div class='aiwrap'></div>" : "") +
       "<div class='two'><div><label for='qsFdL'>Location</label><input id='qsFdL' placeholder='Room 204, north wall'></div>" +
       "<div><label for='qsFdT'>Trade</label><input id='qsFdT' placeholder='Tile'></div></div>" +
       "<div class='two'><div><label for='qsFdA'>Assigned to (sub)</label><input id='qsFdA' list='qsFdSubs' placeholder='Who fixes it'><datalist id='qsFdSubs'></datalist></div>" +
@@ -349,6 +382,22 @@
     const media = mediaPicker(d, say);
     d.querySelector("[data-a=cancel]").onclick = () => { if (!busy) close(); };
     setTimeout(() => d.querySelector("#qsFdD").focus(), 30);
+    // Word It with AI (Dec 22, web-ai.js): one clear line and a trade, from
+    // the person's own Cloud AI; nothing changes until they tap Use This
+    const aiB = d.querySelector("[data-a=ai]");
+    if (aiB) aiB.onclick = async () => {
+      if (busy) return;
+      const fields = { description: d.querySelector("#qsFdD").value.trim(), location: d.querySelector("#qsFdL").value.trim(),
+                       trade: d.querySelector("#qsFdT").value.trim() };
+      if (!fields.description) { say("Say what needs fixing first.", true); return; }
+      busy = true; aiB.disabled = true;
+      try {
+        const r = await window.QSAI.run((n, a) => call(n, a), "ai_punch_prompt", "ai_punch_check", { fields }, say);
+        if (r) offer(d.querySelector(".aiwrap"), [["What needs fixing", r.fields.description, "#qsFdD"]].concat(
+          !fields.trade && r.fields.trade ? [["Trade", r.fields.trade, "#qsFdT"]] : []), d, say);
+      } catch (e) { say("That didn't work: " + (e && e.message), true); }
+      busy = false; aiB.disabled = false;
+    };
     // the subs already on the list, for Assigned to
     call("punch_list", {}).then((got) => {
       const subs = [...new Set((got.items || []).map((x) => x.assignee).filter(Boolean))];
@@ -502,8 +551,9 @@
       "its photos and voice notes. They open it in any web browser, no account, tick what's done and send back a reply file; " +
       "Import Reply reads it in.</div></div><div class='bd'><label for='qsFdSub'>Sub</label><select id='qsFdSub'></select>" +
       "<div class='two'><div><label for='qsFdGc'>From (your company)</label><input id='qsFdGc'></div>" +
-      "<div><label for='qsFdEm'>Replies to (email)</label><input id='qsFdEm' type='email' placeholder='pm@yourcompany.com'></div></div>" +
-      "<label for='qsFdPj'>Project</label><input id='qsFdPj'></div>" +
+      "<div><label for='qsFdEm'>Replies to (email)</label><input id='qsFdEm' type='email' placeholder='pm@example.com'></div></div>" +
+      "<label for='qsFdPj'>Project</label><input id='qsFdPj'>" +
+      "<label for='qsFdLang'>Packet language</label><select id='qsFdLang'><option value='en'>English</option><option value='es'>Español</option><option value='fr'>Français</option></select></div>" +
       "<div class='ft'><span class='msg'></span><button type='button' data-a='cancel'>Back</button>" +
       "<button type='button' class='main' data-a='make'>Make Packet</button></div>");
     const say = msgOf(d);
@@ -511,6 +561,9 @@
     try {
       d.querySelector("#qsFdGc").value = localStorage.getItem("qsPunchGc") || "";
       d.querySelector("#qsFdEm").value = localStorage.getItem("qsPunchEmail") || "";
+      // the sub's language: last one picked, else the screens' own (web-lang.js)
+      d.querySelector("#qsFdLang").value = localStorage.getItem("qsPunchLang") ||
+        (window.QSLang && ["es", "fr"].includes(window.QSLang.lang()) ? window.QSLang.lang() : "en");
     } catch (e) { /* none */ }
     const got = await call("punch_list", {}, say);
     const n = {};
@@ -520,11 +573,12 @@
     if (!sel.options.length) { say("No open item has a sub in Assigned to yet.", true); d.querySelector("[data-a=make]").disabled = true; return; }
     d.querySelector("[data-a=make]").onclick = async () => {
       const sub = sel.value, gc = d.querySelector("#qsFdGc").value.trim(), em = d.querySelector("#qsFdEm").value.trim();
-      try { localStorage.setItem("qsPunchGc", gc); localStorage.setItem("qsPunchEmail", em); } catch (e) { /* none */ }
+      const lang = ["es", "fr"].includes(d.querySelector("#qsFdLang").value) ? d.querySelector("#qsFdLang").value : "en";
+      try { localStorage.setItem("qsPunchGc", gc); localStorage.setItem("qsPunchEmail", em); localStorage.setItem("qsPunchLang", lang); } catch (e) { /* none */ }
       busy = true; lockAll(d, true);
       try {
         const out = "/job/packet.html";
-        const r = await call("punch_packet", { out, assignee: sub, gc, gc_email: em, project: d.querySelector("#qsFdPj").value.trim() }, say);
+        const r = await call("punch_packet", { out, assignee: sub, gc, gc_email: em, project: d.querySelector("#qsFdPj").value.trim(), lang }, say);
         const html = await window.QSPy.readFile(out);
         // the job remembers the packet (so the reply is taken)
         const job = await window.QSPy.readFile(r.job);
@@ -541,6 +595,313 @@
         lockAll(d, false);
         say("Saved " + name + " (" + r.items + " item(s)). Email it to " + sub + ". Save PDF keeps the record of it.");
       } catch (e) { busy = false; lockAll(d, false); say("That didn't work: " + (e && e.message), true); }
+    };
+  }
+
+  // ---- Daily Log (Dec 22) --------------------------------------------------------------
+  // the day's weather, crews, work done, delays, deliveries, visitors,
+  // equipment, safety and inspections, with photos and voice notes, kept
+  // inside the PDF (app/fielddaily.py) - no server. The desktop opens the
+  // same PDF (a Sync Folder carries it) and copies each day into Project
+  // Center.
+  const DAY_LINES = {
+    manpower: { title: "Manpower", add: "Add crew", cols: [["company", "Company", "text", 3, "companies"], ["trade", "Trade", "text", 2, "trades"],
+      ["workers", "Workers", "number", 1], ["hours", "Hours each", "number", 1], ["notes", "Work done", "text", 4]] },
+    delays: { title: "Delays", add: "Add delay", cols: [["cause", "Cause", ["", "Weather", "Owner", "Design", "Sub", "Material", "Inspection", "Other"], 2],
+      ["hours", "Hours lost", "number", 1], ["description", "Description", "text", 5]] },
+    deliveries: { title: "Deliveries", add: "Add delivery", cols: [["time", "Time", "text", 1], ["supplier", "Supplier", "text", 2],
+      ["contents", "Contents", "text", 4], ["received_by", "Received by", "text", 2]] },
+    visitors: { title: "Visitors", add: "Add visitor", cols: [["name", "Name", "text", 2], ["company", "Company", "text", 2],
+      ["purpose", "Purpose", "text", 4], ["time", "Time", "text", 1]] },
+    equipment: { title: "Equipment", add: "Add equipment", cols: [["item", "Equipment", "text", 3, "equipment"], ["hours", "Hours", "number", 1],
+      ["idle", "Idle hours", "number", 1], ["notes", "Notes", "text", 4]] },
+  };
+  const WX = [["sky", "Sky", "Cloudy"], ["high", "High °F", ""], ["low", "Low °F", ""], ["precip", "Rain in", ""], ["wind", "Wind mph", ""]];
+  function today() { const t = new Date(); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+
+  function linesBox(d, key, rows, known) {
+    const spec = DAY_LINES[key], wrap = d.querySelector(".ln[data-k='" + key + "']");
+    const st = { rows: (rows || []).map((r) => Object.assign({}, r)) };
+    const cell = (c, r, i) => {
+      const [k, label, type, grow, list] = c, v = r[k] == null ? "" : r[k];
+      const id = "qsDl_" + key + "_" + k + "_" + i;
+      let input;
+      if (Array.isArray(type)) input = "<select id='" + id + "' data-c='" + k + "'>" + type.map((o) => "<option" + (o === v ? " selected" : "") + ">" + esc(o) + "</option>").join("") + "</select>";
+      else input = "<input id='" + id + "' data-c='" + k + "'" + (type === "number" ? " type='number' inputmode='decimal' min='0' step='any'" : "") +
+        (list ? " list='qsDlList_" + list + "'" : "") + " value='" + esc(v) + "'>";
+      return "<div style='flex:" + grow + " 1 " + (grow * 60) + "px'><label for='" + id + "'>" + label + "</label>" + input + "</div>";
+    };
+    const draw = () => {
+      wrap.innerHTML = st.rows.map((r, i) => "<div class='lnrow' data-i='" + i + "'>" + spec.cols.map((c) => cell(c, r, i)).join("") +
+        "<div class='lnx'><button type='button' data-x='" + i + "' aria-label='Remove'>✕</button></div></div>").join("");
+      wrap.querySelectorAll("[data-c]").forEach((inp) => {
+        inp.oninput = inp.onchange = () => { st.rows[+inp.closest(".lnrow").dataset.i][inp.dataset.c] = inp.value; };
+      });
+      wrap.querySelectorAll("button[data-x]").forEach((b) => { b.onclick = () => { st.rows.splice(+b.dataset.x, 1); draw(); }; });
+    };
+    st.add = (r) => { st.rows.push(r || {}); draw(); };
+    st.set = (rows) => { st.rows = (rows || []).map((r) => Object.assign({}, r)); draw(); };
+    d.querySelector("[data-add='" + key + "']").onclick = () => { st.add({}); const last = wrap.querySelector(".lnrow:last-child input,.lnrow:last-child select"); if (last) last.focus(); };
+    draw();
+    return st;
+  }
+
+  async function daily() {
+    if (!app() || !app().pdfDocument) return note("Open a drawing first.");
+    const d = dialog("<div class='hd'><b>Daily Log</b><div class='sub'>The job's daily logs, kept inside the PDF with their photos and voice notes " +
+      "(the desktop copies them into Project Center)</div></div><div class='bd'><div class='items'><p class='msg'>Reading…</p></div></div>" +
+      "<div class='ft'><span class='msg'></span><button type='button' data-a='merge'>Merge Another Copy</button><button type='button' data-x='pdf'>PDF</button>" +
+      "<button type='button' data-x='xlsx'>Excel</button><button type='button' data-a='close'>Close</button><button type='button' class='main' data-a='new'>New Day</button></div>");
+    const say = msgOf(d);
+    d.querySelector("[data-a=close]").onclick = close;
+    d.querySelector("[data-a=merge]").onclick = () => merge();
+    let got = { days: [], known: {} };
+    d.querySelector("[data-a=new]").onclick = () => {
+      const t = today(), have = got.days.find((x) => x.date === t);
+      dayForm(have || null, got.known);
+    };
+    d.querySelectorAll("[data-x]").forEach((b) => {
+      b.onclick = async () => {
+        if (!got.days.length) { say("There are no daily logs yet. New Day starts today's.", true); return; }
+        const kind = b.dataset.x, out = "/job/daily." + kind;
+        busy = true; lockAll(d, true);
+        try {
+          const r = await call("daily_export", { out, kind }, say);
+          const bytes = await window.QSPy.readFile(out);
+          const type = kind === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type }));
+          a.download = "Daily Log." + kind; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+          say("Saved Daily Log." + kind + " (" + r.days + " day(s)).");
+        } catch (e) { say("That didn't work: " + (e && e.message), true); }
+        busy = false; lockAll(d, false);
+      };
+    });
+    const body = d.querySelector(".items");
+    try { got = await call("daily_list", {}, (t) => { body.firstChild.textContent = t || "Reading…"; }); }
+    catch (e) { body.innerHTML = "<p class='msg warn'>That didn't work: " + esc(e && e.message) + "</p>"; return; }
+    if (!box || box !== d) return;
+    const days = got.days || [];
+    const men = days.reduce((n, x) => n + (x.man_hours || 0), 0);
+    say(days.length ? days.length + " day(s) · " + Math.round(men) + " man-hours" : "");
+    body.innerHTML = days.length ? days.map((x, i) =>
+      "<div class='row'><div class='w'><b>" + esc(x.weekday + " " + x.date) + "</b> <span class='q'>" + esc(x.id) + "</span>" +
+      "<div class='q'>" + esc([x.weather_text, x.workers ? x.workers + " workers, " + x.man_hours + " man-hours" : "",
+        x.hours_lost ? x.hours_lost + " hours lost" : "", (x.photos || []).length ? x.photos.length + " photo(s)" : "",
+        (x.voice || []).length ? x.voice.length + " voice note(s)" : "", x.status,
+        x.copied && x.copied.no ? "in Project Center as " + x.copied.no : ""].filter(Boolean).join(" · ")) + "</div>" +
+      (x.work ? "<div class='q'>" + esc(x.work.split("\n")[0].slice(0, 160)) + "</div>" : "") +
+      "<div class='acts'><button type='button' data-o='" + i + "'>Open</button></div></div></div>").join("")
+      : "<p>No daily logs here yet. New Day starts today's: crews, work done, delays, photos and voice notes.</p>";
+    body.querySelectorAll("[data-o]").forEach((b) => { b.onclick = () => dayForm(days[+b.dataset.o], got.known); });
+  }
+
+  function dayForm(day, known) {
+    known = known || {};
+    const locked = !!(day && day.status === "Submitted");
+    const sec = (key) => "<label>" + DAY_LINES[key].title + "</label><div class='ln' data-k='" + key + "'></div>" +
+      "<button type='button' class='lnadd' data-add='" + key + "'>+ " + DAY_LINES[key].add + "</button>";
+    const lists = ["companies", "trades", "equipment"].map((k) => "<datalist id='qsDlList_" + k + "'>" +
+      (known[k] || []).map((v) => "<option value='" + esc(v) + "'>").join("") + "</datalist>").join("");
+    const d = dialog("<div class='hd'><b>" + (day ? "Daily Log " + esc(day.weekday + " " + day.date) : "New Day") + "</b><div class='sub'>" +
+      (day ? esc(day.id) + " · " + esc(day.status) + (locked ? " - reopen it to change it" : "") : "Today's daily log, saved inside the PDF") + "</div></div>" +
+      "<div class='bd'>" + lists +
+      "<div class='two'><div><label for='qsDlDate'>Date</label><input id='qsDlDate' type='date'></div>" +
+      "<div><label for='qsDlBy'>Author</label><input id='qsDlBy'></div></div>" +
+      "<label>Weather</label><div class='two wx'>" + WX.map(([k, t, ph]) => "<div><label for='qsDlW_" + k + "' class='sm'>" + t + "</label><input id='qsDlW_" + k + "' placeholder='" + ph + "'" +
+        (k === "sky" ? "" : " inputmode='decimal'") + "></div>").join("") + "</div>" +
+      "<label for='qsDlNotes'>Field notes</label><textarea id='qsDlNotes' placeholder='One per line: Acme Drywall 6 guys hanging L2 / Rain stopped work 2 hrs / Delivered rebar from Nucor 9am / City inspector passed footing'></textarea>" +
+      "<div class='two' style='flex-wrap:wrap'><button type='button' data-a='draft'>Draft from Notes</button><button type='button' data-a='crew'>Same crew as last time</button>" +
+      (window.QSAI ? "<button type='button' data-a='ai'>Clean Up with AI</button>" : "") + "</div><div class='aiwrap'></div>" +
+      sec("manpower") +
+      "<label for='qsDlWork'>Work performed</label><textarea id='qsDlWork'></textarea>" +
+      sec("delays") + sec("deliveries") + sec("visitors") + sec("equipment") +
+      "<label for='qsDlSafe'>Safety and incidents</label><textarea id='qsDlSafe'></textarea>" +
+      "<label for='qsDlInsp'>Inspections today</label><textarea id='qsDlInsp'></textarea>" +
+      "<label>Photos and voice notes on this day</label><div class='thumbs have'></div><div class='havevn'></div>" +
+      MEDIA_HTML.replace("<label>Photos and voice notes</label>", "<label>Add photos and voice notes</label>") + "</div>" +
+      "<div class='ft'><span class='msg'></span><button type='button' data-a='back'>Back</button>" +
+      (day && !locked ? "<button type='button' data-a='del'>Delete</button>" : "") +
+      (locked ? "<button type='button' class='blue' data-a='reopen'>Reopen</button>" :
+        "<button type='button' data-a='submit'>Save and Submit</button><button type='button' class='main' data-a='save'>Save Draft</button>") + "</div>", true);
+    const say = msgOf(d), q = (s) => d.querySelector(s);
+    const media = mediaPicker(d, say);
+    const boxes = {};
+    Object.keys(DAY_LINES).forEach((k) => { boxes[k] = linesBox(d, k, day ? day[k] : [], known); });
+    q("#qsDlDate").value = day ? day.date : today();
+    q("#qsDlBy").value = day ? day.author || "" : "";
+    WX.forEach(([k]) => { q("#qsDlW_" + k).value = day && day.weather ? day.weather[k] || "" : ""; });
+    q("#qsDlNotes").value = day ? day.notes || "" : "";
+    q("#qsDlWork").value = day ? day.work || "" : "";
+    q("#qsDlSafe").value = day ? day.safety || "" : "";
+    q("#qsDlInsp").value = day ? day.inspections_note || "" : "";
+    const fields = () => {
+      const f = { date: q("#qsDlDate").value, author: q("#qsDlBy").value.trim(), notes: q("#qsDlNotes").value,
+        work: q("#qsDlWork").value, safety: q("#qsDlSafe").value, inspections_note: q("#qsDlInsp").value, weather: {} };
+      WX.forEach(([k]) => { f.weather[k] = q("#qsDlW_" + k).value.trim(); });
+      Object.keys(boxes).forEach((k) => { f[k] = boxes[k].rows; });
+      return f;
+    };
+    if (locked) lockAll(d.querySelector(".bd"), true);
+    q("[data-a=back]").onclick = () => { if (!busy) { stopRec(); daily(); } };
+    if (!locked) {
+      q("[data-a=draft]").onclick = async () => {
+        const notes = q("#qsDlNotes").value.trim();
+        if (!notes) { say("Type the day's notes first, one per line.", true); return; }
+        try {
+          const cur = fields();
+          const r = await call("daily_draft", { notes, date: cur.date }, say);
+          const g = r.fields || {};
+          // added to what the form says now: crews already there aren't counted twice
+          Object.keys(boxes).forEach((k) => {
+            const have = boxes[k].rows;
+            (g[k] || []).forEach((row) => {
+              if (k === "manpower") {
+                const same = have.find((m) => String(m.company || "").toLowerCase() === String(row.company || "").toLowerCase());
+                if (same) { if (!same.notes) same.notes = row.notes || ""; return; }
+              }
+              // a line already there (drafted before) isn't added twice
+              const key = (r) => DAY_LINES[k].cols.map((c) => String(r[c[0]] == null ? "" : r[c[0]]).trim().toLowerCase()).join("|");
+              if (have.some((x) => key(x) === key(row))) return;
+              have.push(row);
+            });
+            boxes[k].set(have);
+          });
+          [["work", "#qsDlWork"], ["safety", "#qsDlSafe"], ["inspections_note", "#qsDlInsp"]].forEach(([k, s]) => {
+            const t = (g[k] || "").trim(), el = q(s);
+            if (t && !el.value.includes(t)) el.value = el.value.trim() ? el.value.trim() + "\n" + t : t;
+          });
+          say("Sorted into crews, work, delays, deliveries, visitors, safety and inspections. Check it, then Save.");
+        } catch (e) { say("That didn't work: " + (e && e.message), true); }
+      };
+      // Clean Up with AI (Dec 22, web-ai.js): work, safety and inspections
+      // reworded as clear log entries by the person's own Cloud AI; shown
+      // first, and used only when they tap Use This
+      if (q("[data-a=ai]")) q("[data-a=ai]").onclick = async (e) => {
+        if (busy) return;
+        busy = true; e.target.disabled = true;
+        try {
+          const r = await window.QSAI.run((n, a) => call(n, a), "ai_daily_prompt", "ai_daily_check", { fields: fields() }, say);
+          if (r) offer(q(".aiwrap"), [["Work performed", r.fields.work, "#qsDlWork"], ["Safety and incidents", r.fields.safety, "#qsDlSafe"],
+            ["Inspections today", r.fields.inspections_note, "#qsDlInsp"]].filter((x) => x[1]), d, say);
+        } catch (err) { say("That didn't work: " + (err && err.message), true); }
+        busy = false; e.target.disabled = false;
+      };
+      q("[data-a=crew]").onclick = async () => {
+        try {
+          const r = await call("daily_last_crew", { before: q("#qsDlDate").value }, say);
+          if (!(r.manpower || []).length) { say("No earlier day has crews on it yet.", true); return; }
+          const have = boxes.manpower.rows;
+          r.manpower.forEach((m) => { if (!have.some((x) => String(x.company || "").toLowerCase() === String(m.company || "").toLowerCase())) have.push(m); });
+          boxes.manpower.set(have);
+          say("Crews from the last day added. Change the counts if they're different today.");
+        } catch (e) { say("That didn't work: " + (e && e.message), true); }
+      };
+    }
+    // the day's own photos and voice notes, read out of the PDF
+    (async () => {
+      if (!day) return;
+      const th = q(".thumbs.have"), vn = q(".havevn");
+      const rm = (sha) => async () => {
+        if (busy || locked) return;
+        busy = true; lockAll(d, true);
+        try { const r = await call("daily_remove_media", { out: NEXT, did: day.id, sha }, say); await reload(); busy = false; dayForm(r, known); }
+        catch (e) { busy = false; lockAll(d, false); say("That didn't work: " + (e && e.message), true); }
+      };
+      for (const p of day.photos || []) {
+        if (!box || box !== d) return;
+        try {
+          const u = blobUrl(await mediaBytes(p.sha), p.mime || "image/jpeg");
+          const w = document.createElement("div"); w.className = "ph";
+          w.innerHTML = "<img alt=''>" + (locked ? "" : "<button type='button' aria-label='Remove'>✕</button>");
+          w.querySelector("img").src = u; w.querySelector("img").onclick = () => viewPhoto(u);
+          if (!locked) w.querySelector("button").onclick = rm(p.sha);
+          th.appendChild(w);
+        } catch (e) { /* skipped */ }
+      }
+      for (const v of day.voice || []) {
+        if (!box || box !== d) return;
+        try {
+          const u = blobUrl(await mediaBytes(v.sha), v.mime || "audio/mp4");
+          const w = document.createElement("div"); w.className = "vn";
+          w.innerHTML = "<audio controls preload='none'></audio>" + (locked ? "" : "<button type='button'>Remove</button>");
+          w.querySelector("audio").src = u;
+          if (!locked) w.querySelector("button").onclick = rm(v.sha);
+          vn.appendChild(w);
+        } catch (e) { /* skipped */ }
+      }
+    })();
+    const save = async (submit) => {
+      if (busy) return;
+      stopRec();
+      const f = fields();
+      if (!f.date) { say("Pick the day.", true); return; }
+      busy = true; lockAll(d, true);
+      try {
+        const m = media.files();
+        let r = await call("daily_save", { out: NEXT, did: day ? day.id : null, fields: f, photos: m.photos, voice: m.voice }, say, m.files);
+        if (submit) { await reload(); r = await call("daily_status", { out: NEXT, did: r.id, status: "Submitted" }, say); }
+        await reload();
+        busy = false;
+        await daily();
+        note(r.id + " (" + r.date + ") " + (submit ? "submitted" : "saved") + ". Save PDF keeps it.");
+      } catch (e) {
+        console.error("daily log:", e, e && e.trace);
+        busy = false; lockAll(d, false);
+        say("That didn't work: " + (e && e.message), true);
+      }
+    };
+    if (locked) {
+      q("[data-a=reopen]").disabled = false; q("[data-a=back]").disabled = false;
+      q("[data-a=reopen]").onclick = async () => {
+        busy = true;
+        try { const r = await call("daily_status", { out: NEXT, did: day.id, status: "Draft" }, say); await reload(); busy = false; dayForm(r, known); }
+        catch (e) { busy = false; say("That didn't work: " + (e && e.message), true); }
+      };
+    } else {
+      q("[data-a=save]").onclick = () => save(false);
+      q("[data-a=submit]").onclick = () => save(true);
+      const del = q("[data-a=del]");
+      if (del) {
+        del.onclick = async () => {
+          if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "Delete " + day.id + "?"; say("Tap again to delete this day, its photos and voice notes."); return; }
+          busy = true; lockAll(d, true);
+          try { await call("daily_remove", { out: NEXT, did: day.id }, say); await reload(); busy = false; daily(); }
+          catch (e) { busy = false; lockAll(d, false); say("That didn't work: " + (e && e.message), true); }
+        };
+      }
+    }
+  }
+
+  // ---- Merge Another Copy (Dec 22) ---------------------------------------------------
+  // the punch items, daily logs, photos and voice notes of another copy of
+  // this job PDF (the office's, or a "conflicted copy" from a Sync Folder)
+  // brought into the open one, item by item, nothing overwritten
+  // (app/fieldmerge.py)
+  function merge() {
+    if (!app() || !app().pdfDocument) return note("Open the job's PDF first, then pick the other copy.");
+    const d = dialog("<div class='hd'><b>Merge Another Copy</b><div class='sub'>Two copies of this job PDF both changed (the phone's and the " +
+      "office's, or a conflicted copy in a Sync Folder)? Pick the other one: its punch items, daily logs, photos and voice notes come into " +
+      "this one, item by item. Nothing here is overwritten.</div></div><div class='bd'><div class='res'></div></div>" +
+      "<div class='ft'><span class='msg'></span><button type='button' data-a='close'>Close</button>" +
+      "<button type='button' class='main' data-a='pick'>Pick the Other Copy</button></div><input type='file' class='oth' accept='application/pdf,.pdf' hidden>");
+    const say = msgOf(d), inp = d.querySelector(".oth"), res = d.querySelector(".res");
+    d.querySelector("[data-a=close]").onclick = () => { if (!busy) close(); };
+    d.querySelector("[data-a=pick]").onclick = () => inp.click();
+    inp.onchange = async () => {
+      const f = inp.files[0]; inp.value = "";
+      if (!f) return;
+      busy = true; lockAll(d, true);
+      try {
+        const got = await call("field_merge", { out: NEXT, other: "/job/other.pdf" }, say, { "/job/other.pdf": new Uint8Array(await f.arrayBuffer()) });
+        await reload();
+        const li = (t, xs) => xs && xs.length ? "<p><b>" + t + ":</b> " + xs.map(esc).join(", ") + "</p>" : "";
+        res.innerHTML = "<p>" + esc(got.summary) + "</p>" + li("Punch items added", got.punch.added) + li("Punch items brought up to date", got.punch.updated) +
+          li("Daily logs added", got.daily.added) + li("Daily logs joined", got.daily.merged) +
+          "<p class='q'>Where the two copies wrote a day differently, both are kept (marked From the other copy). Tap Save PDF to keep the merged copy.</p>";
+        say("Merged from " + (f.name || "the other copy") + ".");
+      } catch (e) { say("That didn't work: " + (e && e.message), true); }
+      busy = false; lockAll(d, false);
     };
   }
 
@@ -765,6 +1126,154 @@
     await pickSpot(at);
   }
 
+  // ---- Three-phase inspections (Dec 22) ----------------------------------------------
+  // preparatory, initial and follow-up inspections of a feature of work, the
+  // desktop's Project > Three-Phase Inspections (app/qa.py), kept inside the
+  // PDF: each check passed, failed or n/a with a note; closing it puts the
+  // failed checks on the punch list; the next phase starts from it.
+  async function inspections() {
+    if (!app() || !app().pdfDocument) return note("Open a drawing first.");
+    const d = dialog("<div class='hd'><b>Three-Phase Inspections</b><div class='sub'>Preparatory, initial and follow-up inspections, kept inside the PDF " +
+      "(failed checks go on the punch list)</div></div><div class='bd'><div class='items'><p>Reading…</p></div></div>" +
+      "<div class='ft'><span class='msg'></span><button type='button' data-a='close'>Close</button><button type='button' class='main' data-a='new'>New Inspection</button></div>");
+    const say = msgOf(d);
+    d.querySelector("[data-a=close]").onclick = close;
+    let got = null;
+    d.querySelector("[data-a=new]").onclick = () => { if (got) inspNew(got); };
+    const body = d.querySelector(".items");
+    try { got = await call("insp_list", {}, (t) => { body.firstChild.textContent = t || "Reading…"; }); }
+    catch (e) { body.innerHTML = "<p class='warn'>That didn't work: " + esc(e && e.message) + "</p>"; return; }
+    if (!box || box !== d) return;
+    const items = got.items || [];
+    const open = items.filter((i) => i.status === "open").length;
+    say(items.length ? items.length + " inspection(s) · " + open + " open" : "");
+    body.innerHTML = items.length ? items.map((i, n) =>
+      "<div class='row'><div class='w'><b>" + esc(i.phase_label + ": " + i.feature) + "</b> <span class='q'>" + esc(i.id) + "</span>" +
+      "<div class='q'>" + esc([i.date, i.area, i.trade, i.answered + " of " + i.items.length + " checked",
+        i.fails ? i.fails + " failed" : "", (i.punch || []).length ? "punch " + i.punch.join(", ") : ""].filter(Boolean).join(" · ")) +
+      " · <span class='st-" + esc(i.status) + "'>" + esc(i.status === "open" ? "Open" : i.status === "passed" ? "Passed" : "Failed") + "</span></div>" +
+      "<div class='acts'><button type='button' data-o='" + n + "'>Open</button></div></div></div>").join("")
+      : "<p>No inspections here yet. New Inspection starts one: the preparatory meeting, the initial work, or the follow-up.</p>";
+    body.querySelectorAll("[data-o]").forEach((b) => { b.onclick = () => inspForm(items[+b.dataset.o], got); });
+  }
+
+  function inspNew(got) {
+    const phases = got.phases || [];
+    const d = dialog("<div class='hd'><b>New Inspection</b><div class='sub'>One feature of work, such as Metal stud framing, Level 2</div></div><div class='bd'>" +
+      "<div class='two'><div><label for='qsQiPhase'>Phase</label><select id='qsQiPhase'>" +
+        phases.map(([k, t]) => "<option value='" + esc(k) + "'>" + esc(t) + "</option>").join("") + "</select></div>" +
+      "<div><label for='qsQiDate'>Date</label><input id='qsQiDate' type='date'></div></div>" +
+      "<label for='qsQiFeat'>Feature of work</label><input id='qsQiFeat' placeholder='Metal stud framing, Level 2'>" +
+      "<div class='two'><div><label for='qsQiArea'>Area</label><input id='qsQiArea'></div><div><label for='qsQiTrade'>Trade</label><input id='qsQiTrade'></div></div>" +
+      "<div class='two'><div><label for='qsQiSpec'>Spec section</label><input id='qsQiSpec' placeholder='09 22 16'></div>" +
+      "<div><label for='qsQiBy'>Inspector</label><input id='qsQiBy'></div></div>" +
+      "<label for='qsQiWho'>Attendees</label><input id='qsQiWho'>" +
+      "<label for='qsQiChecks'>Checklist (one check per line)</label><textarea id='qsQiChecks' rows='8'></textarea></div>" +
+      "<div class='ft'><span class='msg'></span><button type='button' data-a='back'>Back</button><button type='button' class='main' data-a='go'>Start Inspection</button></div>", true);
+    const say = msgOf(d), q = (s) => d.querySelector(s);
+    const tpl = got.templates || {};
+    let touched = false;
+    const fill = () => { if (!touched) q("#qsQiChecks").value = (tpl[q("#qsQiPhase").value] || []).join("\n"); };
+    q("#qsQiChecks").oninput = () => { touched = true; };
+    q("#qsQiPhase").onchange = fill;
+    q("#qsQiDate").value = today();
+    fill();
+    q("[data-a=back]").onclick = () => { if (!busy) inspections(); };
+    q("[data-a=go]").onclick = async () => {
+      const feature = q("#qsQiFeat").value.trim();
+      if (!feature) { say("Name the feature of work being inspected.", true); q("#qsQiFeat").focus(); return; }
+      const checks = q("#qsQiChecks").value.split("\n").map((x) => x.trim()).filter(Boolean);
+      if (!checks.length) { say("The checklist is empty.", true); return; }
+      busy = true; lockAll(d, true);
+      try {
+        const r = await call("insp_new", { out: NEXT, phase: q("#qsQiPhase").value, feature, area: q("#qsQiArea").value.trim(),
+          trade: q("#qsQiTrade").value.trim(), spec: q("#qsQiSpec").value.trim(), attendees: q("#qsQiWho").value.trim(),
+          inspector: q("#qsQiBy").value.trim(), date: q("#qsQiDate").value, checks }, say);
+        await reload();
+        busy = false;
+        inspForm(r, got);
+        note(r.id + " started. Save PDF keeps it.");
+      } catch (e) { busy = false; lockAll(d, false); say("That didn't work: " + (e && e.message), true); }
+    };
+  }
+
+  function inspForm(i, got) {
+    const open = i.status === "open";
+    const last = (got.phases || []).length && i.phase === got.phases[got.phases.length - 1][0];
+    const R = [["pass", "Pass"], ["fail", "Fail"], ["n/a", "N/A"]];
+    const d = dialog("<div class='hd'><b>" + esc(i.phase_label + " inspection: " + i.feature) + "</b><div class='sub'>" +
+      esc([i.id, i.date, i.area, i.trade, i.spec, i.inspector].filter(Boolean).join(" · ")) + " · <span class='st-" + esc(i.status) + "'>" +
+      esc(open ? "Open" : i.status === "passed" ? "Passed" : "Failed") + "</span></div></div><div class='bd'>" +
+      i.items.map((x, n) => "<div class='ck' data-n='" + n + "'><div class='t'>" + (n + 1) + ". " + esc(x.check) + "</div>" +
+        "<div class='chips'>" + R.map(([k, t]) => "<button type='button' class='" + (k === "n/a" ? "na" : k) + (x.result === k ? " on" : "") +
+          "' data-r='" + k + "' aria-pressed='" + (x.result === k) + "'>" + t + "</button>").join("") + "</div>" +
+        "<input data-note placeholder='Note (what failed, where)' aria-label='Note for check " + (n + 1) + "' value='" + esc(x.note || "") + "'></div>").join("") +
+      "<label for='qsQiNotes'>Notes</label><textarea id='qsQiNotes'></textarea>" +
+      (open ? "<label for='qsQiDue'>Fix failed checks by (punch item due date)</label><input id='qsQiDue' type='date'>" : "") +
+      ((i.punch || []).length ? "<p class='q'>Added to the punch list: " + esc(i.punch.join(", ")) + "</p>" : "") + "</div>" +
+      "<div class='ft'><span class='msg'></span><button type='button' data-a='back'>Back</button><button type='button' data-a='pdf'>PDF</button>" +
+      (open ? "<button type='button' data-a='save'>Save</button><button type='button' class='main' data-a='done'>Close Inspection</button>"
+        : (last ? "" : "<button type='button' class='main' data-a='next'>Start Next Phase</button>")) + "</div>", true);
+    const say = msgOf(d), q = (s) => d.querySelector(s);
+    const ans = i.items.map((x) => ({ result: x.result || "", note: x.note || "" }));
+    q("#qsQiNotes").value = i.notes || "";
+    d.querySelectorAll(".ck").forEach((c) => {
+      const n = +c.dataset.n;
+      c.querySelectorAll("[data-r]").forEach((b) => {
+        b.onclick = () => {
+          ans[n].result = ans[n].result === b.dataset.r ? "" : b.dataset.r;
+          c.querySelectorAll("[data-r]").forEach((o) => { const on = o.dataset.r === ans[n].result; o.classList.toggle("on", on); o.setAttribute("aria-pressed", on); });
+          const left = ans.filter((a) => !a.result).length, fails = ans.filter((a) => a.result === "fail").length;
+          say(left ? left + " check(s) left" + (fails ? " · " + fails + " failed" : "") : fails ? fails + " failed: closing puts them on the punch list" : "Every check passed or n/a");
+        };
+      });
+      c.querySelector("[data-note]").oninput = (e) => { ans[n].note = e.target.value; };
+    });
+    if (!open) lockAll(d.querySelector(".bd"), true);
+    q("[data-a=back]").onclick = () => { if (!busy) inspections(); };
+    const run = async (fn) => {
+      busy = true; lockAll(d, true);
+      try { await fn(); } catch (e) { say("That didn't work: " + (e && e.message), true); }
+      busy = false; if (box === d) { lockAll(d, false); if (!open) lockAll(d.querySelector(".bd"), true); }
+    };
+    q("[data-a=pdf]").onclick = () => run(async () => {
+      if (open) { await call("insp_save", { out: NEXT, iid: i.id, answers: ans, notes: q("#qsQiNotes").value }, say); await reload(); }
+      const out = "/job/inspection.pdf";
+      await call("insp_pdf", { out, iid: i.id }, say);
+      const bytes = await window.QSPy.readFile(out);
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      a.download = "Inspection " + i.id + ".pdf"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      say("Saved Inspection " + i.id + ".pdf.");
+    });
+    if (open) {
+      const save = (closeIt) => run(async () => {
+        if (closeIt) {
+          const left = ans.map((a, n) => a.result ? 0 : n + 1).filter(Boolean);
+          if (left.length) { say("Mark every check first (still open: " + left.join(", ") + ").", true); return; }
+        }
+        let pg = null; try { pg = app().page - 1; } catch (e) { /* none */ }
+        const r = await call("insp_save", { out: NEXT, iid: i.id, answers: ans, notes: q("#qsQiNotes").value, close: closeIt,
+          due: q("#qsQiDue").value, page: pg }, say);
+        await reload();
+        busy = false;
+        inspForm(r, got);
+        note(closeIt ? r.id + " closed: " + (r.status === "passed" ? "passed" : r.fails + " failed, added to the punch list (" + r.punch.join(", ") + ")") + ". Save PDF keeps it."
+          : r.id + " saved. Save PDF keeps it.");
+      });
+      q("[data-a=save]").onclick = () => save(false);
+      q("[data-a=done]").onclick = () => save(true);
+    } else if (q("[data-a=next]")) {
+      q("[data-a=next]").onclick = () => run(async () => {
+        const r = await call("insp_next", { out: NEXT, iid: i.id }, say);
+        await reload();
+        busy = false;
+        inspForm(r, got);
+        note(r.id + " (" + r.phase_label + ") started for " + r.feature + ". Save PDF keeps it.");
+      });
+    }
+  }
+
   // ---- the Field chooser and buttons ------------------------------------------------
   let pick = null;
   function closePick() { if (pick) { pick.remove(); pick = null; } }
@@ -773,7 +1282,7 @@
     pick = document.createElement("div");
     pick.id = "qsFieldPick";
     const rows = [["Punch Pin (New Punch Item Here)", () => startPlacing("punch")], ["Punch List", () => list()],
-                  ["Sub Packet", () => packet()], ["360 Photo Here", () => startPlacing("pano")], ["Site Walk (360 Photos)", () => walk()]];
+                  ["Daily Log", () => daily()], ["Inspections", () => inspections()], ["Sub Packet", () => packet()], ["Merge Another Copy", () => merge()], ["360 Photo Here", () => startPlacing("pano")], ["Site Walk (360 Photos)", () => walk()]];
     pick.innerHTML = rows.map((r, i) => "<button type='button' data-i='" + i + "'>" + r[0] + "</button>").join("");
     pick.querySelectorAll("button").forEach((b) => { b.onclick = () => { closePick(); rows[+b.dataset.i][1](); }; });
     const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: innerWidth / 2 - 110, bottom: innerHeight / 2 - 120, top: 0 };
@@ -819,6 +1328,8 @@
       };
       const items = [mk("qsPunchMenuBtn", "Punch Pin (New Punch Item Here)", () => startPlacing("punch"), "A punch item with photos and voice notes, pinned on the plan"),
                      mk("qsPunchListBtn", "Punch List", () => list(), "The job's punch list; packets for subs"),
+                     mk("qsDailyMenuBtn", "Daily Log", () => daily(), "The day's crews, work, delays, photos and voice notes, kept in the PDF"),
+                     mk("qsInspMenuBtn", "Three-Phase Inspections", () => inspections(), "Preparatory, initial and follow-up inspections; failed checks go on the punch list"),
                      mk("qsWalkMenuBtn", "Site Walk (360 Photos)", () => walk(), "360 photos tied to spots on the plan")];
       const after = document.getElementById("qsRfiListBtn") || document.getElementById("qsRfiMenuBtn");
       if (after && sec.contains(after)) { let at = after; for (const m of items) { at.after(m); at = m; } }
@@ -826,7 +1337,7 @@
     }
   }
 
-  window.QSField = { place: startPlacing, punchForm, list, packet, pano, walk, close, stop: stopPlacing, chooser };
+  window.QSField = { place: startPlacing, punchForm, list, packet, pano, walk, daily, dayForm, inspections, inspForm, merge, close, stop: stopPlacing, chooser };
   document.addEventListener("webviewerloaded", () => {
     window.PDFViewerApplication.initializedPromise.then(() => null).then(() => null)
       .then(() => setTimeout(() => setTimeout(start, 120), 0)).catch((e) => console.error("field:", e));

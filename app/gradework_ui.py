@@ -141,6 +141,8 @@ class GradeworkDialog(QDialog):
                           "\n\nMap: " + ", ".join(gw.LEGEND) +
                           " (red is cut, blue is fill).",
                           fontsize=11, fontname="helv")
+        from . import qs_mark              # Dec 21: QuantiSheet mark
+        qs_mark.apply(out)
         out.save(path, garbage=3, deflate=True)
         out.close()
         return path
