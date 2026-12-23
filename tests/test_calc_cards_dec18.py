@@ -162,7 +162,7 @@ def test_opens_on_the_cards_and_deep_links_still_go_straight(dlg_cls):
         assert t in titles
     d2 = dlg_cls(None, None, 3)
     assert d2.page == "calc" and d2.tabs.currentIndex() == 3
-    assert d2.tabs.tabText(15) == "Haul" and d2.tabs.count() == 22   # + Calculator (Dec 19)
+    assert d2.tabs.tabText(15) == "Haul" and d2.tabs.count() == 31   # + Calculator (Dec 19), + 4 and 5 more (Dec 23)
 
 
 def test_every_existing_calculator_opens_from_a_card(dlg_cls):
@@ -180,7 +180,7 @@ def test_every_existing_calculator_opens_from_a_card(dlg_cls):
             assert d.page == "calc" and d.tabs.currentIndex() == t
             assert d._tab().out.text()               # an answer at once
             reached.add(t)
-    assert reached == set(range(22))                 # all 16 old + 5 new + Calculator (Dec 19)
+    assert reached == set(range(31))                 # all 16 old + 5 new + Calculator (Dec 19) + 4 (Dec 23)
 
 
 def test_cards_use_line_icons_not_emoji(dlg_cls):
@@ -359,7 +359,7 @@ out["deep"] = [s["page"], s["tab"], s["units"]]
 print(json.dumps(out))
 """, tmp_path)
     ok, page, titles, units = got["home"]
-    assert ok and page == "home" and units == "imperial" and len(titles) == 16   # + Calculator (Dec 19)
+    assert ok and page == "home" and units == "imperial" and len(titles) == 22   # + Calculator (Dec 19), + 6 cards (Dec 23)
     assert got["tiles"][0] == "calc" and "216 tiles - 22 boxes" in got["tiles"][1]
     assert got["tiles"][2] and "Tile length (in)" in got["tiles"][3]
     assert got["metric"][0] == "metric" and "m²" in got["metric"][1]
@@ -387,3 +387,27 @@ def test_the_web_page_draws_cards_and_the_entry_points_open_them():
                encoding="utf-8").read()
     for n in range(16, 21):
         assert f"value='calc:{n}'" in est
+
+
+def test_the_web_gets_the_feet_inch_keypad_and_new_cards(tmp_path):
+    """quanticalc 0.4.0 (Dec 23): Feet-Inch on the Calculator card, and the
+    Stairs, Triangles & Rafters and Circles & Arcs cards."""
+    got = _web("""
+from app import webapi
+call = lambda n, **a: json.loads(webapi.call(n, json.dumps(a)))
+s = call("calc_open")
+keys = [c["key"] for c in s["cards"]]
+tabs = s["tabs"]
+p = call("calc_ftin_open")
+for k in ["1", "2", "ft", "6", "in", "3", "/", "8", "+", "4", "ft", "9", "in", "1", "/", "2", "="]:
+    p = call("calc_ftin_press", key=k)
+q = call("calc_ftin_set", expr="12' x 10'")
+st = call("calc_tab", tab=tabs.index("Stairs"))
+print(json.dumps([keys, p["expr"], p["value"], p["lines"][:1], q["value"],
+                  st["result"]]))
+""", tmp_path)
+    keys, expr, value, lines, area, stairs = got
+    assert {"stairs", "triangle", "circle"} <= set(keys)
+    assert expr == "12' 6-3/8\" + 4' 9-1/2\"" and value == "17' 3-7/8\""
+    assert lines == ["17.3229 ft"] and area == "120 sq ft"
+    assert "14 risers of 7-5/8\"" in stairs

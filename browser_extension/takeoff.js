@@ -44,7 +44,9 @@
                      measure_area: "area", count: "count",
                      // Dec 22: wall area (a run x its height) and volume (an
                      // area x its depth), as the desktop's Wall Area and Volume
-                     measure_wall: "length", measure_volume: "area" };
+                     measure_wall: "length", measure_volume: "area",
+                     // Dec 23: Rectangle Area and Circle Area are areas
+                     measure_rect: "area", measure_circle: "area" };
   // Dec 22: the desktop's markup tools the web app's editing tools draw
   // (web-edit.js QSEdit.useTool; not in the browser add-on, which has none)
   const WEB_MARK = { add_cloud: "cloud", add_note: "note", arrow: "arrow", add_line: "line",
@@ -232,6 +234,7 @@
     everyPage: null,     // a scale set for all pages, or null
     marks: [],           // { page, type, pts: [[x, y]...], group } PDF coords
     pageMult: {},        // page (from 0) -> how many times it counts (a typical floor)
+    areas: [],           // Takeoff Areas (Dec 23): { page, name, pts: [[x, y], [x, y]] }
     tool: null,          // "length" | "area" | "count" | "calibrate" | null
     now: null            // the measurement being clicked out
   };
@@ -760,7 +763,7 @@
   const history = [];
   function remember() {
     history.push(JSON.stringify({ scales: state.scales, everyPage: state.everyPage,
-                                  marks: state.marks, pageMult: state.pageMult }));
+                                  marks: state.marks, pageMult: state.pageMult, areas: state.areas }));
     if (history.length > 100) history.shift();
   }
 
@@ -778,6 +781,7 @@
     state.everyPage = d.everyPage || null;
     state.marks = d.marks || [];
     state.pageMult = cleanMult(d.pageMult);
+    state.areas = cleanAreas(d.areas);
     if (state.pick >= state.marks.length) state.pick = -1;
     hideRescale();
     changed();
@@ -871,9 +875,9 @@
 
   // byPage (Dec 16, a buyer's test: the quantities CSV had no sheet):
   // one row per page and name, each with its page
-  function totals(byPage) {
+  function totals(byPage, list) {
     const rows = new Map();
-    for (const m of state.marks) {
+    for (const m of (list || state.marks)) {
       const sc = markScale(m);
       // a cut-out comes off its area's line; one outside every area is
       // shown on its own, because QuantiSheet will leave it out
@@ -926,9 +930,13 @@
       scales.push(Object.assign({ page: Number(page), all: false }, sc));
     }
     const pm = Object.entries(state.pageMult).map(([k, n]) => ({ page: Number(k), n }));
+    // Takeoff Areas made here (one that came from the PDF is in it already)
+    const areas = state.areas.filter((a) => !a.desk).map((a) => ({ page: a.page, name: a.name,
+                                                               pts: a.pts.map((p) => [p[0], p[1]]) }));
     return {
       v: 1, scales,
       ...(pm.length ? { page_mult: pm } : {}),
+      ...(areas.length ? { areas } : {}),
       marks: state.marks.map((m) => Object.assign({
         page: m.page, type: m.type, group: m.group || "",
         pts: m.pts.map((p) => [p[0], p[1]])
@@ -979,7 +987,7 @@
   function keep() {
     if (offered) return;            // asked, not answered: the kept one stays
     try {
-      if (!state.marks.length && !state.everyPage &&
+      if (!state.marks.length && !state.everyPage && !state.areas.length &&
           !Object.keys(state.scales).length && !Object.keys(state.pageMult).length) {
         shelf().removeItem(KEY);
         return;
@@ -987,7 +995,7 @@
       shelf().setItem(KEY, JSON.stringify({
         at: Date.now(),
         scales: state.scales, everyPage: state.everyPage, marks: state.marks,
-        pageMult: state.pageMult
+        pageMult: state.pageMult, areas: state.areas
       }));
     } catch (e) { /* private window: kept for this page only */ }
   }
@@ -1006,8 +1014,9 @@
       const marks = Array.isArray(got.marks) ? got.marks : [];
       const scales = got.scales || {};
       const pageMult = cleanMult(got.pageMult);
-      if (!marks.length && !got.everyPage && !Object.keys(scales).length && !Object.keys(pageMult).length) return null;
-      return { at: got.at || 0, scales, everyPage: got.everyPage || null, marks, pageMult };
+      const areas = cleanAreas(got.areas);
+      if (!marks.length && !got.everyPage && !areas.length && !Object.keys(scales).length && !Object.keys(pageMult).length) return null;
+      return { at: got.at || 0, scales, everyPage: got.everyPage || null, marks, pageMult, areas };
     } catch (e) { return null; }
   }
 
@@ -1038,6 +1047,7 @@
       if (!(k in state.pageMult)) state.pageMult[k] = v;
     }
     state.marks = got.marks.concat(state.marks);
+    state.areas = (got.areas || []).concat(state.areas);
     stampScales();
     changed();
     if (panel) { dock(true); showPanel(); }
@@ -1101,6 +1111,8 @@
       svg.addEventListener("click", (e) => onClick(e, page, svg));
       svg.addEventListener("dblclick", (e) => {
         e.preventDefault();
+        // a Takeoff Area's corner tapped twice is still its first corner
+        if (state.now && (state.now.type === "tarea" || state.now.arc || state.now.rect3)) return;
         finish();
       });
       svg.addEventListener("mousemove", (e) => onMove(e, page, svg));
@@ -1144,6 +1156,20 @@
     for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
     if (text !== undefined) n.textContent = text;
     return n;
+  }
+
+  // Captions (Dec 23, as the desktop's Takeoff > Captions): what the
+  // labels say - "Name: quantity", the quantity only or the name only; a
+  // shape being drawn always shows its quantity
+  function captionMode() {
+    const sel = panel && panel.querySelector("#qsCaption");
+    const v = sel ? sel.value : "both";
+    return v === "value" || v === "name" ? v : "both";
+  }
+  function captionOf(m, live) {
+    const mode = live ? "both" : captionMode(), q = preview(m);
+    if (!m.group) return q;
+    return mode === "value" ? q : mode === "name" ? m.group : m.group + ": " + q;
   }
 
   function label(svg, at, text, color) {
@@ -1204,20 +1230,163 @@
         "stroke-dasharray": m.type === "calibrate" ? "6 4" : ""
       }));
     }
-    for (const p of pts) {
+    // corner dots, but not round a Circle Area's 72-point outline (Dec 23)
+    if (pts.length <= 24) for (const p of pts) {
       svg.appendChild(el("circle", { cx: p[0], cy: p[1], r: 3,
                                      fill: "#fff", stroke: color }));
     }
+    if (!live && (m.type === "length" || m.type === "area" || m.type === "cutout") && pts.length <= 24) drawSides(svg, m, pts);
     if (m.type !== "calibrate") {
-      label(svg, pts[pts.length - 1],
-            (m.group ? m.group + ": " : "") + preview(m), color);
+      label(svg, pts[pts.length - 1], captionOf(m, live), color);
     }
+  }
+
+  // Side Lengths (Dec 23): each side labelled with its real length, along
+  // the side (as View > Side Lengths on a computer, app/sidelengths.py)
+  function feetText(v, unit) {
+    if (unit !== "ft") return v.toFixed(2) + " " + unit;
+    let ft = Math.floor(v + 1e-9), inch = Math.round((v - ft) * 12 * 10) / 10;
+    if (inch >= 12) { ft += 1; inch = 0; }
+    return ft + "' " + inch + '"';
+  }
+  function drawSides(svg, m, pts) {
+    const box = panel && panel.querySelector("#qsSides");
+    if (!box || !box.checked) return;
+    const sc = markScale(m);
+    if (!sc) return;
+    const real = realPts(m.pts, sc), n = pts.length, closed = m.type !== "length" && n > 2;
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const j = (i + 1) % n, a = pts[i], b = pts[j];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 30) continue;            // too short to label
+      const len = Math.hypot(real[j][0] - real[i][0], real[j][1] - real[i][1]) / sc.ppu;
+      let ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+      if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
+      const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+      svg.appendChild(el("text", { x, y: y - 5, "text-anchor": "middle", "font-size": 11, "font-weight": 700,
+                                   "font-family": "system-ui, sans-serif", fill: "#005aaa", stroke: "#fff",
+                                   "stroke-width": 3, "paint-order": "stroke", class: "qsSide",
+                                   transform: "rotate(" + ang.toFixed(1) + " " + x.toFixed(1) + " " + y.toFixed(1) + ")" },
+                              feetText(len, sc.unit)));
+    }
+  }
+
+  // ---- Takeoff Areas (Dec 23) -------------------------------------------
+  // Named boxes (Level 2, Building A, Phase 1): each measurement counts in
+  // the area its middle is in - an area's centroid, a run's halfway point,
+  // a count's spot - the smaller one where two overlap; as on a computer
+  // (app/takeoffareas.py)
+  const AREA_COLOR = "#1c59d9", NO_AREA = "Not in an area";
+  function cleanAreas(list) {
+    return (Array.isArray(list) ? list : []).filter((a) => a && Number.isInteger(a.page) && typeof a.name === "string" &&
+      a.name.trim() && Array.isArray(a.pts) && a.pts.length >= 2 && a.pts.every((p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])))
+      .map((a) => Object.assign({ page: a.page, name: a.name.trim().slice(0, 60), pts: a.pts.slice(0, 2).map((p) => [+p[0], +p[1]]) }, a.desk ? { desk: true } : {}));
+  }
+  function boxOf(a) {
+    const [p, q] = a.pts;
+    return { x0: Math.min(p[0], q[0]), y0: Math.min(p[1], q[1]), x1: Math.max(p[0], q[0]), y1: Math.max(p[1], q[1]) };
+  }
+  function drawArea(svg, a, i, live) {
+    const s0 = toScreen(a.page, a.pts[0]), s1 = toScreen(a.page, a.pts[1]);
+    const x = Math.min(s0[0], s1[0]), y = Math.min(s0[1], s1[1]);
+    const g = el("g", i >= 0 ? { "data-area": i } : {});
+    g.appendChild(el("rect", { x, y, width: Math.abs(s1[0] - s0[0]), height: Math.abs(s1[1] - s0[1]),
+                               fill: live ? "rgba(28,89,217,.06)" : "none", stroke: AREA_COLOR, "stroke-width": 2,
+                               "stroke-dasharray": "8 4" }));
+    g.appendChild(el("text", { x: x + 6, y: y + 18, fill: AREA_COLOR, "font-size": 14, "font-weight": 700,
+                               "font-family": "system-ui, sans-serif", stroke: "#fff", "stroke-width": 3,
+                               "paint-order": "stroke" }, a.name));
+    svg.appendChild(g);
+  }
+  function areaEdgeAt(page, pt, reach, e) {
+    const g = e && e.target && e.target.closest ? e.target.closest("[data-area]") : null;
+    if (g && e.target.tagName === "text") return Number(g.getAttribute("data-area"));
+    let best = -1, bestD = reach;
+    state.areas.forEach((a, i) => {
+      if (a.page !== page) return;
+      const b = boxOf(a);
+      const inX = pt[0] >= b.x0 - reach && pt[0] <= b.x1 + reach, inY = pt[1] >= b.y0 - reach && pt[1] <= b.y1 + reach;
+      if (!inX || !inY) return;
+      const d = Math.min(inY ? Math.abs(pt[0] - b.x0) : 1e9, inY ? Math.abs(pt[0] - b.x1) : 1e9,
+                         inX ? Math.abs(pt[1] - b.y0) : 1e9, inX ? Math.abs(pt[1] - b.y1) : 1e9);
+      if (d <= bestD) { best = i; bestD = d; }
+    });
+    return best;
+  }
+  function markSpot(m) {
+    const p = m.pts;
+    if ((m.type === "area" || m.type === "cutout") && p.length >= 3) {
+      let a = 0, cx = 0, cy = 0;
+      for (let i = 0; i < p.length; i++) {
+        const q = p[i], r = p[(i + 1) % p.length], c = q[0] * r[1] - r[0] * q[1];
+        a += c; cx += (q[0] + r[0]) * c; cy += (q[1] + r[1]) * c;
+      }
+      if (Math.abs(a) > 1e-9) return [cx / (3 * a), cy / (3 * a)];
+      return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
+    }
+    if (m.type === "length" && p.length >= 2) {
+      let left = pathLength(p) / 2;
+      for (let i = 1; i < p.length; i++) {
+        const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+        if (d >= left && d > 0) { const k = left / d; return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k]; }
+        left -= d;
+      }
+      return p[p.length - 1];
+    }
+    return p[0];
+  }
+  function areaFor(m) {
+    const pt = markSpot(m);
+    let best = null, bestA = Infinity;
+    for (const a of state.areas) {
+      if (a.page !== m.page) continue;
+      const b = boxOf(a);
+      if (pt[0] >= b.x0 && pt[0] <= b.x1 && pt[1] >= b.y0 && pt[1] <= b.y1) {
+        const s = (b.x1 - b.x0) * (b.y1 - b.y0);
+        if (s < bestA) { best = a.name; bestA = s; }
+      }
+    }
+    return best || NO_AREA;
+  }
+  // {cols, lines: [{group, type, unit, by: {area: value}, total}]} from the
+  // same totals the panel shows, one measurement at a time
+  function byArea() {
+    const names = [];
+    for (const a of state.areas) if (!names.includes(a.name)) names.push(a.name);
+    const lines = new Map(), used = new Set();
+    for (const m of state.marks) {
+      const r = totals(false, [m])[0];
+      if (!r || r.type === "cutout" || r.unit.startsWith("?")) continue;
+      // a cut-out counts (taken off) where its area counts
+      const of = m.type === "cutout" ? areaOf(m) : null;
+      const area = areaFor(of || m);
+      used.add(area);
+      const key = r.type + "|" + r.group + "|" + r.unit;
+      const ln = lines.get(key) || { group: r.group, type: r.type, unit: r.type === "count" ? "ea" : r.unit, by: {}, total: 0 };
+      const v = r.type === "count" ? r.n : r.value;
+      ln.by[area] = (ln.by[area] || 0) + v;
+      ln.total += v;
+      lines.set(key, ln);
+    }
+    const cols = names.filter((n) => used.has(n)).concat(used.has(NO_AREA) ? [NO_AREA] : []);
+    return { cols, lines: [...lines.values()].sort((a, b) => (a.group || "").localeCompare(b.group || "")) };
+  }
+  function areasCsv() {
+    const { cols, lines } = byArea();
+    const cell = (v) => { let t = String(v === null || v === undefined ? "" : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+    const fmt = (v, type) => type === "count" ? String(Math.round(v)) : v.toFixed(2);
+    const out = [["Item", "Unit"].concat(cols, ["Total"])];
+    for (const ln of lines) out.push([ln.group || "(no name)", ln.unit].concat(cols.map((c) => c in ln.by ? fmt(ln.by[c], ln.type) : ""), [fmt(ln.total, ln.type)]));
+    return out.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
   }
 
   function draw(page) {
     const svg = overlay(page);
     if (!svg) return;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    state.areas.forEach((a, i) => { if (a.page === page) drawArea(svg, a, i, false); });
+    if (state.now && state.now.type === "tarea" && state.now.page === page && state.hover && state.hover.page === page) {
+      drawArea(svg, { page, name: state.now.name, pts: [state.now.pts[0], state.hover.pt] }, -1, true);
+    }
     const n = {};
     state.marks.forEach((m, i) => {
       if (m.type === "count") {
@@ -1235,11 +1404,13 @@
                                    fill: "none", stroke: "#0e6a60",
                                    "stroke-width": 1.5 }));
     }
-    if (state.now && state.now.page === page && state.now.pts.length) {
+    if (state.now && state.now.type !== "tarea" && state.now.page === page && state.now.pts.length) {
       const live = Object.assign({}, state.now);
       if (state.hover && state.hover.page === page) {
         live.pts = live.pts.concat([state.hover.pt]);
       }
+      if (live.arc && live.pts.length >= 3) live.pts = arcPoints(live.pts[0], live.pts[1], live.pts[2]);
+      if (live.rect3 && live.pts.length >= 3) live.pts = rect3Points(live.pts[0], live.pts[1], live.pts[2]);
       drawMark(svg, live, true);
     }
   }
@@ -1316,7 +1487,37 @@
         remember();
         state.marks.splice(i, 1);
         changed();
+        return;
       }
+      // a Takeoff Area: tap its name or its edge
+      const reach = (e && e.pointerType === "touch" ? REACH_TOUCH : REACH_MOUSE) / (view(page).viewport.scale || 1);
+      const ai = areaEdgeAt(page, pt, reach, e);
+      if (ai >= 0) {
+        if (state.areas[ai].desk) { say("That Takeoff Area was drawn on a computer: change it in QuantiSheet there."); return; }
+        remember();
+        state.areas.splice(ai, 1);
+        changed();
+      }
+      return;
+    }
+    if (state.tool === "tarea") {
+      // Takeoff Area (Dec 23): a named box, one corner then the opposite
+      const box = panel && panel.querySelector("#qsAreaName");
+      const name = ((box && box.value) || "").replace(/\s+/g, " ").trim().slice(0, 60);
+      if (!name) { say("Type the area's name first (Level 2, Building A, Phase 1), then click two corners."); if (box) box.focus(); return; }
+      if (!state.now || state.now.page !== page || state.now.type !== "tarea") {
+        state.now = { page, type: "tarea", pts: [pt], name };
+        draw(page);
+        return;
+      }
+      const a = state.now.pts[0];
+      state.now = null;
+      state.hover = null;
+      if (Math.abs(pt[0] - a[0]) < 2 || Math.abs(pt[1] - a[1]) < 2) { draw(page); return; }
+      remember();
+      state.areas.push({ page, name, pts: [[a[0], a[1]], [pt[0], pt[1]]] });
+      changed();
+      say("Takeoff Area \"" + name + "\" added. Measurements whose middle is inside it count under that name.");
       return;
     }
     if (state.tool === "apply") {
@@ -1340,7 +1541,7 @@
     if (state.tool === "copy") {
       const i = clickedMark(e, page, pt);
       const m = i >= 0 ? state.marks[i] : null;
-      state.pick = m && (m.type === "length" || m.type === "area") ? i : -1;
+      state.pick = m && (m.type === "length" || m.type === "area" || m.type === "count") ? i : -1;
       showCopy();
       return;
     }
@@ -1351,9 +1552,75 @@
       changed();
       return;
     }
+    if (state.tool === "rect3") {
+      // Angled Rectangle (Dec 23): two corners along one side, then a point
+      // on the opposite side; an ordinary area with four corners
+      if (!state.now || state.now.page !== page || state.now.type !== "area" || !state.now.rect3) {
+        state.now = withDims(withColor({ page, type: "area", pts: [pt], rect3: true, group: group() }));
+        draw(page);
+        hint();
+        return;
+      }
+      if (e.detail > 1) return;
+      state.now.pts.push(pt);
+      if (state.now.pts.length >= 3) {
+        const [a, b, c] = state.now.pts;
+        state.now.pts = rect3Points(a, b, c);
+        delete state.now.rect3;
+        if (Math.abs(polygonArea(state.now.pts)) < 1) { cancel(); say("The third tap must be off the first side."); return; }
+        finish();
+        return;
+      }
+      draw(page);
+      hint();
+      return;
+    }
+    if (state.tool === "arc") {
+      // Arc Length (Dec 23): one end, the other end, a point on the curve;
+      // an ordinary length along the curve
+      if (!state.now || state.now.page !== page || state.now.type !== "length" || !state.now.arc) {
+        state.now = withDims(withColor({ page, type: "length", pts: [pt], arc: true, group: group() }));
+        draw(page);
+        hint();
+        return;
+      }
+      if (e.detail > 1) return;
+      state.now.pts.push(pt);
+      if (state.now.pts.length >= 3) {
+        const [a, b, c] = state.now.pts;
+        state.now.pts = arcPoints(a, b, c);
+        delete state.now.arc;
+        if (pathLength(state.now.pts) < 1) { cancel(); return; }
+        finish();
+        return;
+      }
+      draw(page);
+      hint();
+      return;
+    }
+    if (SHAPES[state.tool]) {
+      // Rectangle Area / Circle Area (Dec 23): one corner (the center)
+      // then the opposite corner (a point on the edge); an ordinary area
+      if (!state.now || state.now.page !== page || !state.now.start) {
+        state.now = withDims(withColor({ page, type: "area", pts: [pt], start: pt,
+                                          group: group() }));
+        draw(page);
+        hint();
+        return;
+      }
+      const pts = SHAPES[state.tool](state.now.start, pt);
+      delete state.now.start;
+      state.now.pts = pts;
+      if (Math.abs(polyArea(pts)) < 1) { cancel(); return; }
+      finish();
+      return;
+    }
     if (!state.now || state.now.page !== page) {
-      state.now = withDims(withColor({ page, type: state.tool, pts: [],
-                                        group: group() }));
+      // Count Along a Run (Dec 23) is clicked out as a run
+      // Count in an Area (Dec 23) is clicked out as an outline
+      const t = state.tool === "along" ? "length" : state.tool === "grid" ? "area" : state.tool;
+      state.now = withDims(withColor(Object.assign({ page, type: t, pts: [], group: group() },
+                                                   state.tool === "along" ? { along: true } : state.tool === "grid" ? { grid: true } : {})));
     }
     if (e.detail > 1) return;            // the second click of a double
     state.now.pts.push(pt);
@@ -1363,6 +1630,141 @@
     }
     draw(page);
     hint();
+  }
+
+  // Count Along a Run (Dec 23): spots along the run no more than `step`
+  // apart, evenly spaced, one at each end (as app/takeoff.py points_along)
+  function pointsAlong(pts, step) {
+    const segs = [];
+    for (let i = 1; i < pts.length; i++) segs.push(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const total = segs.reduce((a, b) => a + b, 0);
+    if (!(total > 0) || !(step > 0)) return pts.slice(0, 1);
+    const n = Math.max(1, Math.ceil(total / step - 1e-9)), out = [];
+    let i = 0, done = 0;
+    for (let k = 0; k <= n; k++) {
+      const want = total * k / n;
+      while (i < segs.length - 1 && done + segs[i] < want - 1e-9) { done += segs[i]; i++; }
+      const a = pts[i], b = pts[i + 1], f = segs[i] > 0 ? Math.min(1, Math.max(0, (want - done) / segs[i])) : 0;
+      out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+    }
+    return out;
+  }
+  // Count in an Area (Dec 23): grid spots inside the outline, no more than
+  // sx across and sy down, evenly over its box with half a space at the
+  // edges (as app/takeoff.py points_in)
+  function pointsIn(poly, sx, sy) {
+    if (poly.length < 3 || !(sx > 0) || !(sy > 0)) return [];
+    const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
+    const nx = Math.max(1, Math.ceil(w / sx - 1e-9)), ny = Math.max(1, Math.ceil(h / sy - 1e-9));
+    if (nx * ny > 200000) return new Array(nx * ny);
+    const inside = (x, y) => {
+      let hit = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i], [xj, yj] = poly[j];
+        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
+      }
+      return hit;
+    };
+    const out = [];
+    for (let r = 0; r < ny; r++) {
+      const y = y0 + h * (r + 0.5) / ny;
+      for (let c = 0; c < nx; c++) { const x = x0 + w * (c + 0.5) / nx; if (inside(x, y)) out.push([x, y]); }
+    }
+    return out;
+  }
+  // "8' x 10'", "10'", "1.2 m by 2.4 m" -> [across, down] dims, or null
+  function spacingOf(text) {
+    const parts = String(text || "").trim().split(/\s*(?:[x\u00d7*]|\bby\b)\s*/i).filter(Boolean);
+    if (parts.length < 1 || parts.length > 2) return null;
+    const got = parts.map(dimOf);
+    if (got.some((g) => !g)) return null;
+    if (got.length === 1) got.push(got[0]);
+    if (!got[0].u) got[0] = { v: got[0].v, u: got[1].u };
+    if (!got[1].u) got[1] = { v: got[1].v, u: got[0].u };
+    return got;
+  }
+  function gridDone(now) {
+    if (now.pts.length < 3) { draw(now.page); hint(); return; }
+    const box = panel && panel.querySelector("#qsSpacing");
+    const sp = spacingOf(box ? box.value : "");
+    const sc = scaleFor(now.page);
+    if (!sc) { draw(now.page); say("Set this page's scale first; the spacing is a real distance."); return; }
+    if (!sp) { draw(now.page); say("Type the spacing (8' x 10', or 10' both ways), then click the outline again."); if (box) box.focus(); return; }
+    const spots = pointsIn(now.pts, dimIn(sp[0], sc.unit) * sc.ppu, dimIn(sp[1], sc.unit) * sc.ppu);
+    if (spots.length > 2000) { draw(now.page); say("That is more than 2,000 counts - check the spacing."); return; }
+    if (!spots.length) { draw(now.page); say("No spot of the grid fell inside the outline."); return; }
+    remember();
+    for (const p of spots) state.marks.push(withColor({ page: now.page, type: "count", pts: [p], group: now.group }));
+    changed();
+    say(spots.length + " " + (now.group || "counts") + " in the area, at most " + dimText(sp[0]) + " x " + dimText(sp[1]) + " apart.");
+  }
+
+  // the run clicked out: count markers along it at the spacing typed
+  function alongDone(now) {
+    if (now.pts.length < 2) { draw(now.page); hint(); return; }
+    const box = panel && panel.querySelector("#qsSpacing");
+    const sp = dimOf(box ? box.value : "");
+    const sc = scaleFor(now.page);
+    if (!sc) { draw(now.page); say("Set this page's scale first; the spacing is a real distance."); return; }
+    if (!sp) { draw(now.page); say("Type the spacing (8', 16\" or 2.4 m), then click the run again."); if (box) box.focus(); return; }
+    const spots = pointsAlong(now.pts, dimIn(sp, sc.unit) * sc.ppu);
+    if (spots.length > 2000) { draw(now.page); say("That is more than 2,000 counts - check the spacing."); return; }
+    remember();
+    for (const p of spots) state.marks.push(withColor({ page: now.page, type: "count", pts: [p], group: now.group }));
+    changed();
+    say(spots.length + " " + (now.group || "counts") + " along the run, at most " + dimText(sp) + " apart.");
+  }
+
+  // Angled Rectangle (Dec 23): one side a-b, the opposite side through c
+  // (as app/takeoff.py rect3_points)
+  function rect3Points(a, b, c) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    if (!(L > 0)) return [a, a, a, a];
+    const nx = -dy / L, ny = dx / L, d = (c[0] - b[0]) * nx + (c[1] - b[1]) * ny;
+    return [[a[0], a[1]], [b[0], b[1]], [b[0] + nx * d, b[1] + ny * d], [a[0] + nx * d, a[1] + ny * d]];
+  }
+
+  // Arc Length (Dec 23): the arc from a to b through c, as a run of points
+  // (48 pieces, as the desktop's app/takeoff.py arc_points)
+  function arcPoints(a, b, c, steps) {
+    steps = steps || 48;
+    const [ax, ay] = a, [bx, by] = b, [cx, cy] = c;
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    const span = Math.hypot(bx - ax, by - ay);
+    if (!span || Math.abs(d) < 1e-9 * Math.max(1, span) ** 2) return [[ax, ay], [bx, by]];
+    const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+    const ox = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
+    const oy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+    const r = Math.hypot(ax - ox, ay - oy), tau = 2 * Math.PI;
+    const ta = Math.atan2(ay - oy, ax - ox), tb = Math.atan2(by - oy, bx - ox), tc = Math.atan2(cy - oy, cx - ox);
+    const ccw = (t0, t1) => ((t1 - t0) % tau + tau) % tau;
+    const sweep = ccw(ta, tc) <= ccw(ta, tb) ? ccw(ta, tb) : ccw(ta, tb) - tau;
+    const out = [];
+    for (let i = 0; i <= steps; i++) out.push([ox + r * Math.cos(ta + sweep * i / steps), oy + r * Math.sin(ta + sweep * i / steps)]);
+    return out;
+  }
+
+  // Rectangle Area and Circle Area (Dec 23): the outline from two points
+  const CIRCLE_SIDES = 72;               // as the desktop's: 0.13 % under a true circle
+  const SHAPES = {
+    rect: (a, b) => [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]],
+    circle: (c, e) => {
+      const r = Math.hypot(e[0] - c[0], e[1] - c[1]), out = [];
+      for (let i = 0; i < CIRCLE_SIDES; i++) {
+        const t = 2 * Math.PI * i / CIRCLE_SIDES;
+        out.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]);
+      }
+      return out;
+    }
+  };
+  function polyArea(pts) {
+    let s = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      s += a[0] * b[1] - b[0] * a[1];
+    }
+    return s / 2;
   }
 
   // Wall height / Depth typed in the panel go on what is clicked out
@@ -1438,6 +1840,14 @@
       draw(page);
       return;
     }
+    if (SHAPES[state.tool] && state.now.start) {
+      // the box or circle follows the pointer until the second click
+      state.now.pts = SHAPES[state.tool](state.now.start, pt);
+      if (state.now.pts.length < 3 || Math.abs(polyArea(state.now.pts)) < 1) state.now.pts = [state.now.start];
+      state.hover = null;
+      draw(page);
+      return;
+    }
     state.hover = { page, pt };
     draw(page);
   }
@@ -1486,6 +1896,10 @@
     state.now = null;
     state.hover = null;
     if (!now) return;
+    delete now.start;                    // Rectangle / Circle Area's first point
+    if (now.type === "tarea" || now.arc || now.rect3) { draw(now.page); hint(); return; }
+    if (now.along) { alongDone(now); return; }
+    if (now.grid) { gridDone(now); return; }
     const need = now.type === "area" || now.type === "cutout" ? 3 : 2;
     if (now.type !== "calibrate" && now.pts.length >= need) {
       now.batch = Date.now() + ":" + Math.random();
@@ -1551,12 +1965,14 @@
     const m = state.tool === "copy" && state.pick >= 0 ? state.marks[state.pick] : null;
     box.hidden = !m;
     if (!m) return;
-    const area = m.type === "area";
+    const area = m.type === "area", count = m.type === "count";
+    // a count is only copied several times (Copy Several Times, Dec 23)
+    box.querySelector("#qsOffRow").hidden = count;
     const as = box.querySelector("#qsCopyAs");
     as.textContent = area ? "Outline as a Length" : "As an Area";
     as.title = area ? "With a Wall height typed, the outline is wall area (a room's walls)"
       : "With a Depth or Roof pitch typed, a volume or a roof area";
-    as.hidden = !area && m.pts.length < 3;
+    as.hidden = count || (!area && m.pts.length < 3);
     const side = box.querySelector("#qsCopySide");
     const want = area ? ["Outside", "Inside"] : ["Left", "Right"];
     if (side.options.length !== 2 || side.options[0].value !== want[0]) {
@@ -1567,7 +1983,7 @@
         side.appendChild(o);
       }
     }
-    box.querySelector("#qsCopyWhat").textContent =
+    box.querySelector("#qsCopyWhat").textContent = count ? (m.group || "(no name)") + ", count. Copy it several times, a set distance apart." :
       (m.group || "(no name)") + (area ? ", area" : ", length") +
       ". The copy takes the name typed above, or keeps this one" +
       (area ? "; with a Wall height typed, the outline is wall area." : "; with a Depth or Roof pitch typed, it takes them.");
@@ -1627,6 +2043,38 @@
     say("Offset copy added " + side.toLowerCase() + ". Undo takes it off.");
   }
 
+  // Copy Several Times (Dec 23, as the desktop's Copy Several Times): the
+  // measurement picked, copied n times a set real distance apart toward
+  // Right / Down / Left / Up as seen on screen; one Undo takes them all
+  function copySeveral() {
+    const m = state.marks[state.pick];
+    if (!m) return;
+    const sc = markScale(m);
+    if (!sc) { say("Set the scale first."); return; }
+    const n = Math.round(Number(panel.querySelector("#qsRepN").value));
+    if (!(n >= 1 && n <= 500)) { say("Copies: 1 to 500."); return; }
+    const gap = dimOf(panel.querySelector("#qsRepGap").value);
+    if (!gap) { say("Enter a spacing, for example 10'."); return; }
+    const d = dimIn(gap, sc.unit) * sc.ppu;               // page points
+    const dir = panel.querySelector("#qsRepDir").value;
+    const u = { Right: [1, 0], Down: [0, 1], Left: [-1, 0], Up: [0, -1] }[dir] || [1, 0];
+    // the page direction that shows as `dir` on screen (a page may be turned)
+    const vp = view(m.page).viewport, s0 = toScreen(m.page, m.pts[0]);
+    const a = vp.convertToPdfPoint(s0[0], s0[1]), b = vp.convertToPdfPoint(s0[0] + u[0] * 100, s0[1] + u[1] * 100);
+    const q0 = a, q1 = b;                                  // (marks are in PDF points)
+    const L = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]);
+    if (!(L > 0)) return;
+    const dx = (q1[0] - q0[0]) / L * d, dy = (q1[1] - q0[1]) / L * d;
+    remember();
+    for (let i = 1; i <= n; i++) {
+      const c = withScale({ page: m.page, type: m.type, pts: m.pts.map((p) => [p[0] + dx * i, p[1] + dy * i]), group: m.group }, m);
+      for (const k of ["h", "d", "r", "o", "ou", "p", "color"]) if (m[k] != null) c[k] = typeof m[k] === "object" ? JSON.parse(JSON.stringify(m[k])) : m[k];
+      state.marks.push(c);
+    }
+    changed();
+    say(n + " cop" + (n === 1 ? "y" : "ies") + " of " + (m.group || "the measurement") + " added, " + dimText(gap) + " apart " + dir.toLowerCase() + ". Undo takes them off.");
+  }
+
   function setTool(tool) {
     finish();
     state.tool = state.tool === tool ? null : tool;
@@ -1640,6 +2088,24 @@
                             { source: window, mode: 0 });
     }
     if (state.tool) loadSnaps((app.page || 1) - 1);
+    const al = panel && panel.querySelector("#qsAlongRow");
+    if (al) {
+      al.hidden = state.tool !== "along" && state.tool !== "grid";
+      const sb = panel.querySelector("#qsSpacing");
+      // one box for both: a run's spacing (8') or a grid's (8' x 10')
+      // (a single size is a grid's spacing both ways; a run takes one size)
+      if (sb && state.tool === "along" && /x|\u00d7|by/i.test(sb.value)) sb.value = "8'";
+    }
+    const ar = panel && panel.querySelector("#qsAreaRow");
+    if (ar) {
+      ar.hidden = state.tool !== "tarea";
+      const box = panel.querySelector("#qsAreaName");
+      if (!ar.hidden && box && !box.value) {
+        const last = state.areas.length ? state.areas[state.areas.length - 1].name : "";
+        box.value = last;
+        box.focus();
+      }
+    }
     drawAll();
     hint();
   }
@@ -1772,6 +2238,15 @@
       "straight or 45-degree line."
       : t === "area" ? "Click each corner. Double-click, Enter, Esc or Done " +
         "to finish; Esc again puts the tool down. Hold Shift to square up."
+        : t === "rect" ? "Click one corner of the room or slab, then the opposite corner."
+        : t === "circle" ? "Click the center of the round area, then a point on its edge."
+        : t === "grid" ? "Type the spacing (8' x 10', or 10' both ways), then click around the room or slab. Double-click, Enter or Done to finish: counts go on a grid inside it, evenly, no more than the spacing apart."
+        : t === "along" ? "Type the spacing, then click along the run (a fence, a wall, a row of lights). Double-click, Enter or Done to finish: counts go on evenly, no more than the spacing apart, one at each end."
+        : t === "rect3" ? (state.now && state.now.rect3 && state.now.pts.length === 2 ? "Now click a point on the opposite side."
+          : state.now && state.now.rect3 ? "Click the other corner along the same side." : "Click two corners along one side of the building or room, then a point on the opposite side. For anything drawn at an angle.")
+        : t === "arc" ? (state.now && state.now.arc && state.now.pts.length === 2 ? "Now click a point on the curve."
+          : state.now && state.now.arc ? "Click the other end of the curve." : "Click one end of the curve (a curved wall, curb or pipe), then the other end, then a point on the curve.")
+        : t === "tarea" ? "Type the area's name (Level 2, Building A, Phase 1), then click one corner and the opposite corner. Use the same name on other pages to add them together."
         : t === "cutout" ? "Click each corner of the opening, inside an " +
           "area you measured. Double-click, Enter or Done to finish."
         : t === "count" ? "Click each one. Click Count again when done."
@@ -1853,6 +2328,47 @@
       list.appendChild(li);
     }
     if (!state.marks.length) list.textContent = "Nothing measured yet.";
+    if (state.areas.length) areasPanel(list);
+  }
+
+  // the totals split by Takeoff Area, under the totals (Dec 23)
+  function areasPanel(list) {
+    const box = document.createElement("div");
+    box.id = "qsByArea";
+    box.style.cssText = "margin-top:6px;border-top:1px solid #e0e6e5;padding-top:4px";
+    const { cols, lines } = byArea();
+    const head = document.createElement("div");
+    head.innerHTML = "<b>By Takeoff Area</b> ";
+    const dl = document.createElement("button");
+    dl.id = "qsAreasCsv";
+    dl.textContent = "Quantities by Area (CSV)";
+    dl.onclick = () => {
+      if (!lines.length) { say("Nothing measured yet."); return; }
+      const url = URL.createObjectURL(new Blob([areasCsv()], { type: "text/csv" }));
+      const a = document.createElement("a");
+      const nm = (window.QSWeb && window.QSWeb.name ? window.QSWeb.name() : "takeoff").replace(/\.pdf$/i, "");
+      a.href = url; a.download = nm + " - quantities by area.csv";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    };
+    head.appendChild(dl);
+    box.appendChild(head);
+    if (!lines.length) {
+      const d = document.createElement("div");
+      d.textContent = state.areas.length + " Takeoff Area(s); nothing measured in them yet.";
+      box.appendChild(d);
+    }
+    for (const c of cols) {
+      const d = document.createElement("div");
+      d.className = "qsAreaLine";
+      const parts = lines.filter((ln) => c in ln.by).map((ln) => (ln.group || "(no name)") + " " +
+        (ln.type === "count" ? Math.round(ln.by[c]) + " ea" : ln.by[c].toFixed(2) + " " + ln.unit));
+      d.innerHTML = "<span style='color:#1c59d9;font-weight:600'></span>: ";
+      d.firstChild.textContent = c;
+      d.appendChild(document.createTextNode(parts.join(", ")));
+      box.appendChild(d);
+    }
+    list.appendChild(box);
   }
 
   // Slip Sheet's "Check - drawing revised" (Dec 22): which measurements a
@@ -1958,6 +2474,10 @@
       "<label>Typical sheet: counts <input id='qsTyp' type='number' min='1' max='999' step='1' inputmode='numeric' style='width:4em' aria-label='How many times this sheet counts'> time(s)</label></div>" +
       "<label style='display:block;margin:3px 0'><input type='checkbox' " +
       "id='qsSnap' checked> Snap to the drawing's line ends</label>" +
+      "<label style='display:block;margin:3px 0' title='Side Lengths: each side of every run and area labelled with its real length'><input type='checkbox' " +
+      "id='qsSides'> Side lengths</label>" +
+      "<label style='display:block;margin:3px 0'>Labels: <select id='qsCaption' aria-label='What the labels say'>" +
+      "<option value='both'>Name and quantity</option><option value='value'>Quantity only</option><option value='name'>Name only</option></select></label>" +
       "<div id='qsCal' hidden style='margin:4px 0'>Real length: " +
       "<input id='qsCalLen' size='6'> <select id='qsCalUnit'></select> " +
       "<button id='qsCalOk' style=\"" + btn + "\">Set</button></div>" +
@@ -1988,6 +2508,13 @@
       "<div id='qsTools' style='margin-top:4px'>" +
       "<button data-tool='length' style=\"" + btn + "\">Length</button>" +
       "<button data-tool='area' style=\"" + btn + "\">Area</button>" +
+      "<button data-tool='rect' title='Rectangle Area: click one corner, then the opposite corner' style=\"" + btn + "\">Rectangle</button>" +
+      "<button data-tool='circle' title='Circle Area: click the center, then a point on the edge' style=\"" + btn + "\">Circle</button>" +
+      "<button data-tool='rect3' title='Angled Rectangle: two corners along one side, then a point on the opposite side' style=\"" + btn + "\">Angled Rect</button>" +
+      "<button data-tool='arc' title='Arc Length: click one end of the curve, the other end, then a point on the curve' style=\"" + btn + "\">Arc</button>" +
+      "<button data-tool='along' title='Count Along a Run: click along a fence, wall or row of lights, then Done; counts go on at the spacing' style=\"" + btn + "\">Count Along</button>" +
+      "<button data-tool='grid' title='Count in an Area: click around the room or slab, then Done; counts go on a grid at the spacing (8 x 10 ft)' style=\"" + btn + "\">Count in Area</button>" +
+      "<button data-tool='tarea' title='Takeoff Area: a named box (Level 2, Building A, Phase 1); quantities are split by area' style=\"" + btn + "\">Takeoff Area</button>" +
       "<button data-tool='cutout' style=\"" + btn + "\">Cut-out</button>" +
       "<button data-tool='count' style=\"" + btn + "\">Count</button>" +
       "<button data-tool='move' style=\"" + btn + "\">Move</button>" +
@@ -1998,6 +2525,10 @@
       "<button id='qsDone' style=\"" + btn + "\">Done</button>" +
       "<button id='qsUndo' style=\"" + btn + "\">Undo</button>" +
       "<button id='qsClear' style=\"" + btn + "\">Clear</button></div>" +
+      "<div id='qsAlongRow' hidden style='margin-top:4px'><label>Spacing " +
+      "<input id='qsSpacing' size='10' maxlength='30' placeholder=\"8'\" value=\"8'\"></label></div>" +
+      "<div id='qsAreaRow' hidden style='margin-top:4px'><label>Area name " +
+      "<input id='qsAreaName' size='16' maxlength='60' placeholder='Level 2'></label></div>" +
       "<div id='qsChest' style='margin-top:6px;border-top:1px solid " +
       "#e0e6e5;padding-top:4px'>" +
       "<div style='display:flex;gap:6px;align-items:center;flex-wrap:wrap'>" +
@@ -2017,10 +2548,15 @@
       "<div id='qsCopy' hidden style='margin-top:6px;border-top:1px solid " +
       "#e0e6e5;padding-top:4px'><div id='qsCopyWhat' style='margin-bottom:" +
       "4px'></div><button id='qsCopyAs' style=\"" + btn + "\"></button>" +
-      "<div style='margin-top:4px'>Offset copy: <input id='qsCopyDist' " +
+      "<div id='qsOffRow' style='margin-top:4px'>Offset copy: <input id='qsCopyDist' " +
       "size='6' placeholder=\"2'\" aria-label='Offset distance'> " +
       "<select id='qsCopySide' aria-label='Side'></select> " +
-      "<button id='qsCopyOff' style=\"" + btn + "\">Add</button></div></div>" +
+      "<button id='qsCopyOff' style=\"" + btn + "\">Add</button></div>" +
+      // Copy Several Times (Dec 23, as the desktop's)
+      "<div style='margin-top:4px'>Copy several: <input id='qsRepN' type='number' min='1' max='500' value='3' inputmode='numeric' style='width:3.5em' aria-label='How many copies'> " +
+      "x <input id='qsRepGap' size='6' value=\"10'\" aria-label='Spacing'> " +
+      "<select id='qsRepDir' aria-label='Direction'><option>Right</option><option>Down</option><option>Left</option><option>Up</option></select> " +
+      "<button id='qsRepOk' style=\"" + btn + "\">Copy</button></div></div>" +
       "<div id='qsTotals' style='margin-top:6px;" +
       "border-top:1px solid #e0e6e5;padding-top:4px'></div>" +
       "<div id='qsHint' style='margin-top:6px;color:#4d5f5c'></div>";
@@ -2038,6 +2574,18 @@
     document.head.appendChild(css);
     const sel = panel.querySelector("#qsPreset");
     PRESETS.forEach((p, i) => { sel.options[i + 1].textContent = p[0]; });
+    const sides = panel.querySelector("#qsSides");
+    try { sides.checked = localStorage.getItem("qsSides") === "1"; } catch (e) { /* private mode */ }
+    sides.addEventListener("change", () => {
+      try { localStorage.setItem("qsSides", sides.checked ? "1" : "0"); } catch (e) { /* private mode */ }
+      drawAll();
+    });
+    const cap = panel.querySelector("#qsCaption");
+    try { const v = localStorage.getItem("qsCaption"); if (v === "value" || v === "name") cap.value = v; } catch (e) { /* private mode */ }
+    cap.addEventListener("change", () => {
+      try { localStorage.setItem("qsCaption", cap.value); } catch (e) { /* private mode */ }
+      drawAll();
+    });
     const typ = panel.querySelector("#qsTyp");
     typ.addEventListener("change", () => {
       const page = (app.page || 1) - 1;
@@ -2093,6 +2641,7 @@
     panel.querySelector("#qsDone").addEventListener("click", () => finish());
     panel.querySelector("#qsCopyAs").addEventListener("click", copyAs);
     panel.querySelector("#qsCopyOff").addEventListener("click", copyOffset);
+    panel.querySelector("#qsRepOk").addEventListener("click", copySeveral);
     panel.querySelector("#qsUndo").addEventListener("click", () => {
       if (!undo()) say("Nothing to undo.");
       else showCopy();
@@ -2507,6 +3056,7 @@
       if (k in to) pm[to[k]] = v;
     }
     state.pageMult = pm;
+    state.areas = state.areas.filter((a) => a.page in to).map((a) => Object.assign({}, a, { page: to[a.page] }));
     snaps.clear();
     keep();
     return state.marks.length;
@@ -2536,6 +3086,7 @@
     }
     state.marks = ((d && d.marks) || []).filter((m) => m && Array.isArray(m.pts))
       .map((m) => fromSaved(Object.assign({}, m, { pts: m.pts.map((p) => [p[0], p[1]]) })));
+    state.areas = cleanAreas(d && d.areas);
     history.length = 0;
     stampScales();
     snaps.clear();
@@ -2564,7 +3115,7 @@
                        // the whole takeoff as text, and put back from it
                        // (the web version's Undo of a page change)
                        snapshot: () => JSON.stringify({ scales: state.scales, everyPage: state.everyPage,
-                                                        marks: state.marks, pageMult: state.pageMult }),
+                                                        marks: state.marks, pageMult: state.pageMult, areas: state.areas }),
                        restore: (text) => {
                          const d = JSON.parse(text);
                          state.now = null;
@@ -2573,11 +3124,16 @@
                          state.everyPage = d.everyPage || null;
                          state.marks = d.marks || [];
                          state.pageMult = cleanMult(d.pageMult);
+                         state.areas = cleanAreas(d.areas);
                          snaps.clear();
                          keep();
                          if (app && app.pdfViewer) drawAll();
                        },
                        count: () => state.marks.length,
+                       // Takeoff Areas (Dec 23)
+                       areas: () => state.areas.map((a) => Object.assign({}, a, { pts: a.pts.map((p) => [p[0], p[1]]) })),
+                       byArea: () => byArea(),
+                       areasCsv: () => areasCsv(),
                        // Typical Sheet: {page: n} for the pages that count more than once
                        pageMults: () => Object.assign({}, state.pageMult),
                        pageMult: (page) => multOf(page),

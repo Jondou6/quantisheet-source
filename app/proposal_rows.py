@@ -399,6 +399,11 @@ def total_on(t, starts=(0,)):
                 continue
             rest = body[m.end():]
             label = m.group(0)
+            # Dec 23 (a real earthwork quote): "Base Total" closes the stone
+            # base section; it's a subtotal, not the bid ("Base Bid" is BASE)
+            if rank == STRONG and re.fullmatch(r"base\s+total", label.strip(),
+                                               re.I):
+                rank = SUBTOTAL
             if not re.search(r"\d", rest):
                 if rank != SUBTOTAL and (re.match(
                         r"[\s:.]*(?:\$\s*(?:_|[a-z])|\$?\s*_{3,})", rest) or
@@ -729,6 +734,15 @@ _TITLE = re.compile(
 _BARE_DATE = re.compile(r"^\W*(?:date\s*:?\s*)?(?:\d{1,2}[-/.]\d{1,2}[-/.]"
                         r"\d{2,4}|(?:[A-Z][a-z]{2,8}day,?\s+)?[A-Z][a-z]{2,8}"
                         r"\.?\s+\d{1,2},?\s+\d{4})\W*$")
+# "12 Drop ..." or "Twelve (12) Drop ...": a count of items ("Four Seasons
+# Roofing" too, so one whose number is in the file's name, or in the
+# largest type at the top, is kept)
+_COUNT = re.compile(
+    r"(?:\d+|(?:(?:twen|thir|for|fif|six|seven|eigh|nine)ty[\s-]*)?"
+    r"(?:one|two|three|four|five|six|seven|eight|nine)|ten|eleven|twelve|"
+    r"(?:thir|four|fif|six|seven|eigh|nine)teen|"
+    r"(?:twen|thir|for|fif|six|seven|eigh|nine)ty)\s*(?:\(\d+\)\s*)?"
+    r"(?<=[\s)])", re.I)
 _ADDRESS = re.compile(r"^\W*(?:p\.?\s?o\.?\s+box\b|\d+\s+\w+.*\b(?:st|street|"
                       r"ave|avenue|rd|road|blvd|dr|drive|ln|lane|hwy|"
                       r"highway|way|ct|court|pkwy|parkway|suite|ste|unit|"
@@ -890,6 +904,7 @@ def bidder(loc, path, customers=()):
                     site, site_row = d, at
     ftok = _tokens(file_name_bidder(path))
     stem = _tokens(os.path.splitext(os.path.basename(path))[0])
+    opening = {_key(w) for w in file_name_bidder(path).split()}
 
     def says(t):
         k = _key(t)
@@ -978,8 +993,9 @@ def bidder(loc, path, customers=()):
                 continue
             n = _name_text(t)
             if not n or _NEVER_NAME.search(t) or \
-                    not legal and re.match(r"\d+\s", n) and not (
-                        _tokens(n) & ftok) or \
+                    not legal and _COUNT.match(n) and not (
+                        _key(n.split()[0]) in opening or
+                        i <= 5 and lead(c)) or \
                     (i > 5 or not lead(c)) and (
                         "," in n and not legal or
                         any(x[4] for x in amounts(tidy(ln["text"])))):

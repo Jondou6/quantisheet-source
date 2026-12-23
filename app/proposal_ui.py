@@ -1,12 +1,14 @@
 """Create Proposal dialog."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog,
-                               QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox,
+                               QDateEdit, QDialog, QDialogButtonBox,
+                               QDoubleSpinBox, QFileDialog, QFormLayout,
+                               QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QMessageBox, QPlainTextEdit, QPushButton,
-                               QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+                               QSpinBox, QTableWidget, QTableWidgetItem,
+                               QTabWidget, QVBoxLayout, QWidget)
 
-from . import proposal
+from . import proposal, theme
 
 
 def _text(value="", height=70):
@@ -16,12 +18,14 @@ def _text(value="", height=70):
 
 
 class ProposalDialog(QDialog):
-    def __init__(self, doc, parent=None, page=None, warning=None):
+    def __init__(self, doc, parent=None, page=None, warning=None,
+                 packet=None):
         super().__init__(parent)
         self.setWindowTitle("Create Proposal")
         self.resize(700, 600)
         self.doc = doc
         self.page = page
+        self.packet = False      # True: OK was Create Signature Packet
         data = proposal.read(doc)
         comp = proposal.company()
         lay = QVBoxLayout(self)
@@ -30,6 +34,7 @@ class ProposalDialog(QDialog):
         self.warning_label = None
         if warning:
             self.warning_label = QLabel(warning)
+            self.warning_label.setTextFormat(Qt.PlainText)
             self.warning_label.setWordWrap(True)
             self.warning_label.setStyleSheet(
                 "QLabel { background: #fff4ce; color: #5c4400; "
@@ -66,13 +71,14 @@ class ProposalDialog(QDialog):
         f = QFormLayout(w)
         self.d = {}
         for key, label in (("client", "Client"), ("attention", "Attention"),
+                           ("client_email", "Client email"),
                            ("project", "Project"), ("number", "Proposal no.")):
             self.d[key] = QLineEdit(str(data.get(key, "")))
             f.addRow(label + ":", self.d[key])
         self.d["client_address"] = _text(data.get("client_address", ""), 54)
         f.insertRow(2, "Client address:", self.d["client_address"])
         self.d["project_address"] = _text(data.get("project_address", ""), 54)
-        f.insertRow(4, "Project address:", self.d["project_address"])
+        f.insertRow(5, "Project address:", self.d["project_address"])
         self.date = QDateEdit()
         self.date.setCalendarPopup(True)
         from PySide6.QtCore import QDate
@@ -122,6 +128,9 @@ class ProposalDialog(QDialog):
         self.summary.setTextFormat(Qt.RichText)
         f.addRow(self.summary)
         tabs.addTab(w, "Pricing")
+        self.tabs = tabs
+        self._alternates_tab(tabs, data)
+        self._payments_tab(tabs, data)
 
         # --- wording ---
         w = QWidget()
@@ -159,6 +168,20 @@ class ProposalDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.Cancel)
         make = bb.addButton("Create Proposal", QDialogButtonBox.AcceptRole)
         make.setDefault(True)
+        # where the window can open it for signature; the web build
+        # (packet=True) downloads the packet instead (Dec 23)
+        self.packet_btn = None
+        if packet is None:
+            packet = hasattr(parent, "open_signature_packet")
+        if packet:
+            self.packet_btn = bb.addButton("Create Signature Packet",
+                                           QDialogButtonBox.ActionRole)
+            self.packet_btn.setToolTip(
+                "Creates the proposal, puts Sign Here and date boxes on the "
+                "acceptance, saves it next to the job and opens Request "
+                "Signatures. Nothing is sent until you press Send for "
+                "Signature there")
+            self.packet_btn.clicked.connect(lambda: self.make_packet())
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -189,9 +212,191 @@ class ProposalDialog(QDialog):
         data["crew_size"] = self.crew.value()
         data["show_whyus"] = self.why_on.isChecked()
         data["why_us"] = self.why_job.toPlainText()
+        data["milestones"] = self.milestone_values()
+        data["alternates"] = self.alternate_values()
         if getattr(self, "job_info", None) is not None:
             data.update(self.job_info.values())
         return data
+
+    # ---- alternates and payment schedule (Dec 23) --------------------------
+    def _table(self, heads, stretch):
+        t = QTableWidget(0, len(heads))
+        t.setHorizontalHeaderLabels(heads)
+        t.verticalHeader().setVisible(False)
+        t.setSelectionBehavior(QAbstractItemView.SelectRows)
+        t.setMinimumHeight(190)
+        for c in range(len(heads)):
+            t.horizontalHeader().setSectionResizeMode(
+                c, QHeaderView.Stretch if c in stretch
+                else QHeaderView.ResizeToContents)
+        return t
+
+    def _row_buttons(self, lay, *buttons):
+        row = QHBoxLayout()
+        for text, fn in buttons:
+            b = QPushButton(text)
+            b.setAutoDefault(False)
+            b.clicked.connect(lambda _c=False, f=fn: f())
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+    def _set_rows(self, t, r, values):
+        t.blockSignals(True)
+        if r == t.rowCount():
+            t.insertRow(r)
+        for c, v in enumerate(values):
+            t.setItem(r, c, QTableWidgetItem(v))
+        t.blockSignals(False)
+
+    def _remove_row(self, t):
+        if t.currentRow() >= 0:
+            t.removeRow(t.currentRow())
+            self._update_total()
+
+    def _alternates_tab(self, tabs, data):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        note = QLabel("Tick the alternates to offer. Each prints at the "
+                      "client price, which is your cost with this job's "
+                      "markups, and stays out of the proposal total. Use a "
+                      "minus for a deduct.")
+        note.setWordWrap(True)
+        v.addWidget(note)
+        self.alts = self._table(["Alternate", "Your cost", "Client price"],
+                                (0,))
+        self.alts.itemChanged.connect(lambda _i: self._update_total())
+        v.addWidget(self.alts)
+        for a in data.get("alternates") or []:
+            self.add_alternate(a)
+        self._row_buttons(
+            v, ("Add Alternate", lambda: self.add_alternate({"on": True})),
+            ("Remove", lambda: self._remove_row(self.alts)))
+        tabs.addTab(w, "Alternates")
+
+    def add_alternate(self, a=None):
+        a = a or {}
+        r = self.alts.rowCount()
+        self._set_rows(self.alts, r, [str(a.get("desc") or ""),
+                                      str(a.get("cost") or ""), ""])
+        self.alts.blockSignals(True)
+        it = self.alts.item(r, 0)
+        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+        it.setCheckState(Qt.Checked if a.get("on") else Qt.Unchecked)
+        it.setData(Qt.UserRole, {k: a[k] for k in ("package", "bidder",
+                                                   "trade") if a.get(k)})
+        it = self.alts.item(r, 2)
+        it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+        self.alts.blockSignals(False)
+
+    def _cost(self, r):
+        return self.alts.item(r, 1).text().replace("$", "").replace(
+            ",", "").strip()
+
+    def alternate_values(self):
+        out = []
+        for r in range(self.alts.rowCount()):
+            it = self.alts.item(r, 0)
+            cost = self._cost(r)
+            if not it.text().strip() and not cost:
+                continue
+            out.append({**(it.data(Qt.UserRole) or {}),
+                        "desc": it.text().strip(), "cost": cost,
+                        "on": it.checkState() == Qt.Checked})
+        return out
+
+    def _payments_tab(self, tabs, data):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        note = QLabel("Optional. Give each milestone a percent of the "
+                      "contract (40%) or an amount ($5,000). Together they "
+                      "must come to the whole contract.")
+        note.setWordWrap(True)
+        v.addWidget(note)
+        self.miles = self._table(["Milestone", "% or $", "Amount",
+                                  "When it is due"], (0, 3))
+        self.miles.itemChanged.connect(self._mile_changed)
+        v.addWidget(self.miles)
+        self.mile_note = QLabel("")
+        self.mile_note.setWordWrap(True)
+        v.addWidget(self.mile_note)
+        for m in data.get("milestones") or []:
+            self.add_milestone(m)
+        self._row_buttons(
+            v, ("Use Standard Schedule", self.standard_milestones),
+            ("Add Milestone", self.add_milestone),
+            ("Remove", lambda: self._remove_row(self.miles)))
+        self.pay_tab = tabs.addTab(w, "Payment Schedule")
+
+    def add_milestone(self, m=None):
+        m = m or {}
+        r = self.miles.rowCount()
+        self._set_rows(self.miles, r, [
+            str(m.get("label") or ""), str(m.get("pct_or_amount") or ""), "",
+            str(m.get("trigger") or "")])
+        it = self.miles.item(r, 2)
+        self.miles.blockSignals(True)
+        it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+        self.miles.blockSignals(False)
+
+    def standard_milestones(self):
+        self.miles.setRowCount(0)
+        for m in proposal.STANDARD_MILESTONES:
+            self.add_milestone(m)
+        self._update_total()
+
+    def _mile_changed(self, it):
+        if it.column() == 1:            # a plain 40 is a percent, and says so
+            t = it.text().strip()
+            if t.replace(".", "", 1).isdigit() and 0 < float(t) <= 100:
+                self.miles.blockSignals(True)
+                it.setText(t + "%")
+                self.miles.blockSignals(False)
+        self._update_total()
+
+    def milestone_values(self):
+        out = []
+        for r in range(self.miles.rowCount()):
+            label, share, when = (self.miles.item(r, c).text().strip()
+                                  for c in (0, 1, 3))
+            if label or share or when:
+                out.append({"label": label, "pct_or_amount": share,
+                            "trigger": when})
+        return out
+
+    def _show_shares(self, data, priced):
+        """The dollar columns, and whether the payments add up."""
+        total = proposal.contract_total(priced)
+        plan = proposal.milestone_plan(data["milestones"], total)
+        rows = iter(plan["rows"])
+        self.miles.blockSignals(True)
+        for r in range(self.miles.rowCount()):
+            filled = any(self.miles.item(r, c).text().strip()
+                         for c in (0, 1, 3))
+            self.miles.item(r, 2).setText(
+                proposal._money(next(rows)["amount"]) if filled else "")
+        self.miles.blockSignals(False)
+        self.mile_note.setText(plan["message"] or "No payment schedule on "
+                               "this proposal.")
+        color = "ok" if plan["ok"] else "danger"
+        self.mile_note.setStyleSheet(
+            f"color: {theme.color(color).name()}; font-weight: 600"
+            if plan["rows"] else "")
+        self.alts.blockSignals(True)
+        for r in range(self.alts.rowCount()):
+            cost = self._cost(r)
+            trade = (self.alts.item(r, 0).data(Qt.UserRole) or {}).get(
+                "trade")
+            self.alts.item(r, 2).setText(proposal._signed(
+                proposal.alternate_price(data, cost, trade)) if cost else "")
+        self.alts.blockSignals(False)
+        return plan
+
+    def make_packet(self):
+        self.packet = True
+        self.accept()
+        if self.result() != QDialog.Accepted:
+            self.packet = False
 
     def _job_info_tab(self, tabs, data):
         """Job Info: description, website / contact, job ZIP (picks the
@@ -367,7 +572,9 @@ class ProposalDialog(QDialog):
                     else w.text()) for k, w in self.c.items()}
 
     def _update_total(self):
-        p = proposal.price(self.doc, self.values(), self.page)
+        data = self.values()
+        p = proposal.price(self.doc, data, self.page)
+        self._show_shares(data, p)
         if not p["lines"]:
             self.summary.setText("<b>No assembly takeoff yet.</b> Take off "
                                  "with assemblies first (Takeoff > Assembly "
@@ -399,10 +606,25 @@ class ProposalDialog(QDialog):
 
     def accept(self):
         data = self.values()
-        if not proposal.price(self.doc, data, self.page)["lines"]:
+        priced = proposal.price(self.doc, data, self.page)
+        if not priced["lines"]:
             QMessageBox.information(
                 self, "Proposal", "There's nothing to price yet. Take off "
                 "with assemblies first (Takeoff > Assembly Library).")
+            return
+        plan = self._show_shares(data, priced)
+        if not plan["ok"]:
+            self.tabs.setCurrentIndex(self.pay_tab)
+            QMessageBox.warning(self, "Payment Schedule", plan["message"] +
+                                "\n\nFix the milestones, or remove them all "
+                                "to leave the schedule off.")
+            return
+        bad = [a["desc"] or "(no description)" for a in data["alternates"]
+               if a["on"] and not proposal._num(a["cost"])]
+        if bad:
+            QMessageBox.warning(self, "Alternates", "These ticked alternates "
+                                "have no cost that can be read: " +
+                                ", ".join(bad))
             return
         if getattr(self, "job_info", None) is not None:
             if not self.job_info.commit():      # image refused: say so

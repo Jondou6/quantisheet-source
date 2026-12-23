@@ -42,7 +42,7 @@
       "#qsCalc .pad .scr{background:#1b1c1f;color:#fff;border-radius:8px;padding:10px 14px;text-align:right;margin-bottom:8px}" +
       "#qsCalc .pad .scr input{width:100%;height:auto;border:0;background:transparent!important;box-shadow:none;color:#9a9da6;font:16px ui-monospace,monospace;text-align:right;outline:none}" +
       "#qsCalc .pad .scr .v{font:700 30px system-ui,sans-serif;min-height:36px;word-break:break-all}#qsCalc .pad .scr .v.err{font-size:15px;color:#f05252}#qsCalc .pad .scr .v.prev{color:#9a9da6}" +
-      "#qsCalc .pad .keys{display:grid;gap:6px;margin-bottom:6px}#qsCalc .pad .keys.b{grid-template-columns:repeat(4,1fr)}#qsCalc .pad .keys.s{grid-template-columns:repeat(5,1fr)}" +
+      "#qsCalc .pad .keys{display:grid;gap:6px;margin-bottom:6px}#qsCalc .pad .keys.b{grid-template-columns:repeat(4,1fr)}#qsCalc .pad .keys.s,#qsCalc .pad .keys.f{grid-template-columns:repeat(5,1fr)}#qsCalc .pad .scr .ln{color:#5b6b68;font-size:13px;margin-top:2px}#qsCalc .pad .den{margin-left:8px;height:32px;border:1px solid #c9d6d3;border-radius:16px;font-weight:700}" +
       "#qsCalc .pad .keys button{height:46px;border:1px solid #c9d6d3;border-radius:8px;background:#fff;color:#1d2b29;font:600 18px system-ui,sans-serif}" +
       "#qsCalc .pad .keys.s button{height:38px;font-size:14px;background:#f5f6f8}#qsCalc .pad .keys button.op{background:#e2f1ee;color:#0e6a60;border-color:#0e6a60}" +
       "#qsCalc .pad .keys button.eq{background:#0e6a60;color:#fff;border-color:#0e6a60;font-weight:800}" +
@@ -357,7 +357,7 @@
     const res = box.querySelector(".res");
     res.innerHTML = ""; res.style.display = "none";
     box.querySelector(".bar .why").textContent = "";
-    run(async () => { const p = await window.QSPy.call("calc_keypad_open", {}); padState(rowsBox, p); return p; });
+    padOpen(rowsBox);
   }
   function padKeys(div, rows, labels, cls) {
     div.className = "keys " + cls;
@@ -374,9 +374,9 @@
       rowsBox.innerHTML = "";
       const bar = document.createElement("div");
       const seg = document.createElement("span"); seg.className = "seg";
-      for (const [m, t] of [["basic", "Basic"], ["sci", "Scientific"]]) {
+      for (const [m, t] of [["basic", "Basic"], ["sci", "Scientific"], ["ftin", "Feet-Inch"]]) {
         const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.dataset.mode = m;
-        b.addEventListener("click", () => { padMode = m; try { localStorage.setItem("qsPadMode", m); } catch (e) { /* private */ } padShow(rowsBox, lastPad); });
+        b.addEventListener("click", () => { padMode = m; try { localStorage.setItem("qsPadMode", m); } catch (e) { /* private */ } padOpen(rowsBox); });
         seg.appendChild(b);
       }
       const ang = document.createElement("span"); ang.className = "seg ang";
@@ -385,26 +385,50 @@
         b.addEventListener("click", () => padPress(a));
         ang.appendChild(b);
       }
-      bar.append(seg, ang);
+      // Feet-Inch answers round to this fraction of an inch
+      const den = document.createElement("select"); den.className = "den"; den.setAttribute("aria-label", "Round to");
+      for (const d of [2, 4, 8, 16, 32, 64]) { const o = document.createElement("option"); o.value = "1/" + d; o.textContent = "1/" + d + "\u2033"; den.appendChild(o); }
+      den.value = "1/16";
+      den.addEventListener("change", () => padPress(den.value));
+      bar.append(seg, ang, den);
       const scr = document.createElement("div"); scr.className = "scr";
       const inp = document.createElement("input"); inp.setAttribute("aria-label", "Expression"); inp.placeholder = "0";
-      inp.addEventListener("input", () => run(async () => { const q = await window.QSPy.call("calc_keypad_set", { expr: inp.value }); padShow(rowsBox, q); return q; }));
+      inp.addEventListener("input", () => run(async () => { const q = await window.QSPy.call(padFn("set"), { expr: inp.value }); padShow(rowsBox, q); return q; }));
       inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); padPress("="); } });
       const v = document.createElement("div"); v.className = "v";
-      scr.append(inp, v);
-      const sci = document.createElement("div"); padKeys(sci, p.sci, p.labels, "s");
-      const basic = document.createElement("div"); padKeys(basic, p.basic, p.labels, "b");
-      rowsBox.append(bar, scr, sci, basic);
+      const lines = document.createElement("div"); lines.className = "ln";
+      scr.append(inp, v, lines);
+      const sci = document.createElement("div"); padKeys(sci, p.sci || [], p.labels || {}, "s");
+      const basic = document.createElement("div"); padKeys(basic, p.basic || [], p.labels || {}, "b");
+      const ft = document.createElement("div"); ft.className = "keys f";
+      rowsBox.append(bar, scr, sci, basic, ft);
+    }
+    if (p.ftin && !rowsBox.querySelector(".keys.f button")) padKeys(rowsBox.querySelector(".keys.f"), p.ftin, p.ftlabels, "f");
+    if (p.basic && !rowsBox.querySelector(".keys.b button")) {
+      padKeys(rowsBox.querySelector(".keys.s"), p.sci, p.labels, "s");
+      padKeys(rowsBox.querySelector(".keys.b"), p.basic, p.labels, "b");
     }
     padShow(rowsBox, p);
+  }
+  const padFn = (n) => (padMode === "ftin" ? "calc_ftin_" : "calc_keypad_") + n;
+  function padOpen(rowsBox) {
+    run(async () => { const p = await window.QSPy.call(padFn("open"), {}); padState(rowsBox, p); return p; });
   }
   let lastPad = null;
   function padShow(rowsBox, p) {
     lastPad = p;
     rowsBox.querySelectorAll(".seg [data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === padMode));
     rowsBox.querySelectorAll(".seg [data-k]").forEach((b) => b.classList.toggle("on", b.dataset.k === p.angle));
+    const ft = padMode === "ftin";
     rowsBox.querySelector(".ang").style.display = padMode === "sci" ? "" : "none";
     rowsBox.querySelector(".keys.s").style.display = padMode === "sci" ? "" : "none";
+    rowsBox.querySelector(".keys.b").style.display = ft ? "none" : "";
+    rowsBox.querySelector(".keys.f").style.display = ft ? "" : "none";
+    const den = rowsBox.querySelector(".den");
+    den.style.display = ft ? "" : "none";
+    if (ft && p.denom) den.value = "1/" + p.denom;
+    rowsBox.querySelector(".scr input").placeholder = ft ? "12\u2032 6-3/8\u2033" : "0";
+    rowsBox.querySelector(".scr .ln").textContent = (ft && !p.error && p.lines) ? p.lines.join("  \u00b7  ") : "";
     const inp = rowsBox.querySelector(".scr input");
     if (document.activeElement !== inp || p.pressed) inp.value = p.expr === "0" ? "" : p.expr;
     const v = rowsBox.querySelector(".scr .v");
@@ -419,7 +443,7 @@
   }
   function padPress(k) {
     const rowsBox = box.querySelector(".rows");
-    return run(async () => { const p = await window.QSPy.call("calc_keypad_press", { key: k }); padShow(rowsBox, p); return p; });
+    return run(async () => { const p = await window.QSPy.call(padFn("press"), { key: k }); padShow(rowsBox, p); return p; });
   }
 
   const CONVERTER = 19;

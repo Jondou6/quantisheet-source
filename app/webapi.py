@@ -19,6 +19,9 @@ The page calls one function, with JSON in and JSON out:
     assemblies_xlsx {path, out}          the assembly estimate workbook
     estimate_xlsx {path, out}            the estimate (every item) workbook
     proposal_pdf  {path, out}            the proposal PDF
+    level_award_info {path, package}, level_award {path, out, package,
+    bidder?, price_gaps?}                Generate Client Proposal from
+                                         Leveled Award (Dec 23)
     bidform_pages {path, sheet?}         where the bid form is in the PDF
     bidform_fill  {path, out, sheet, pages?, only_form?}
                                          the spreadsheet's prices on the bid
@@ -686,6 +689,56 @@ def level_cell(path, out, package, bidder, row_id, status, amount=None):
         doc.close()
 
 
+def level_award_info(path, package):
+    """Generate Client Proposal from Leveled Award on the web (Dec 23): the
+    bidders and who would be awarded (the one in the estimate, else the
+    leveled low)."""
+    from .estimating import levelboard as LB
+    doc = _open(path)
+    try:
+        b = LB.board(doc, package)
+        return {"awarded": LB.awarded(doc, package), "low": b["low"],
+                "bidders": [{"name": x["name"],
+                             "total": f"{_c2(x['total']):.2f}",
+                             "gaps": x["gaps"],
+                             "unpluggable": x["unpluggable"]}
+                            for x in b["bidders"]]}
+    finally:
+        doc.close()
+
+
+def level_award(path, out, package, bidder=None, price_gaps=False):
+    """The award into the estimate and the proposal's details filled from
+    the board (levelboard.award_to_proposal), written into the job; the
+    page then opens Create Proposal. With price_gaps the plugs are worked
+    out on the takeoff as the desktop counts it (the browser's included);
+    the job is written as it is, so the browser's takeoff stays the
+    browser's."""
+    from .estimating import bidday, levelboard as LB
+    seen = _open(path)
+    doc = _raw(path)
+    try:
+        if price_gaps:
+            plugs = {r["id"]: r["plug"] for r in LB.board(seen, package)["rows"]
+                     if r["plug"] is not None}
+            sheet = bidday.load(doc, package)
+            if sheet is not None:
+                for row in sheet["scope"]:
+                    if row["id"] in plugs and not row.get("plug"):
+                        row["plug"] = f"{_c2(plugs[row['id']]):.2f}"
+                bidday.save(doc, bidday.new_sheet(package, sheet["scope"],
+                                                  sheet["bidders"]))
+        got = LB.award_to_proposal(doc, package, bidder or None,
+                                   bool(price_gaps))
+        res = _save(doc, out)
+        res.update(bidder=got["bidder"], total=f"{_c2(got['total']):.2f}",
+                   notes=got["notes"], alternates=len(got["alternates"]))
+        return res
+    finally:
+        seen.close()
+        doc.close()
+
+
 # ---- estimate settings (web stage W5) --------------------------------------
 
 PROPOSAL_FIELDS = ("client", "attention", "client_address", "project",
@@ -1109,6 +1162,7 @@ CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
          "level_packages": level_packages, "level_new": level_new,
          "level_quote": level_quote, "level_board": level_board,
          "level_cell": level_cell, "level_folder": level_folder,
+         "level_award_info": level_award_info, "level_award": level_award,
          "assemblies_xlsx": assemblies_xlsx, "estimate_xlsx": estimate_xlsx,
          "proposal_pdf": proposal_pdf,
          "bidprep_read": bidprep_read, "bidprep_toc": bidprep_toc,
@@ -1176,6 +1230,20 @@ def calc_keypad_set(expr):
     return _calc().keypad_set(expr)
 
 
+# Dec 23: the Feet-Inch keypad (quanticalc 0.4.0, engine/ftin.py)
+
+def calc_ftin_open():
+    return _calc().ftin_open()
+
+
+def calc_ftin_press(key):
+    return _calc().ftin_press(key)
+
+
+def calc_ftin_set(expr):
+    return _calc().ftin_set(expr)
+
+
 def calc_add(path, out):
     """The tab's quantities onto the job's estimate as lines (the
     desktop's Add to Estimate), written into the job."""
@@ -1203,7 +1271,10 @@ CALLS.update({"calc_open": calc_open, "calc_tab": calc_tab,
               "calc_home": calc_home, "calc_units": calc_units,
               "calc_keypad_open": calc_keypad_open,
               "calc_keypad_press": calc_keypad_press,
-              "calc_keypad_set": calc_keypad_set})
+              "calc_keypad_set": calc_keypad_set,
+              "calc_ftin_open": calc_ftin_open,
+              "calc_ftin_press": calc_ftin_press,
+              "calc_ftin_set": calc_ftin_set})
 
 
 # ---- the desktop's other form dialogs, headless (web stage W5) -------------
@@ -1252,7 +1323,7 @@ def _proposal(doc):
     gate = bidgate_ui.gate_text(doc)
     if gate:
         warning = (warning + "\n\n" if warning else "") + gate
-    return (doc, None, None, warning), _proposal_done
+    return (doc, None, None, warning, True), _proposal_done
 
 
 def _proposal_done(dlg, doc):
@@ -1261,11 +1332,20 @@ def _proposal_done(dlg, doc):
     from . import proposal
     data, comp = dlg.result_data, dlg.company_values()
     proposal.save_company(comp)
-    out = proposal.make_pdf(doc, data, comp)
-    proposal.write(doc, data)
+    out, spots = proposal.make_packet(doc, data, comp)
     from .reportname import report_file_name
     name = report_file_name("Proposal", data.get("project") or "",
                             data.get("number") or None, data.get("date"))
+    if getattr(dlg, "packet", False):
+        # Dec 23: Create Signature Packet - the Sign Here and date boxes on
+        # the acceptance, downloaded; sending it for e-signature is done
+        # from QuantiSheet on a computer (or sign it with Fill & Sign)
+        from . import annotate, esign
+        for pno, kind, payload in esign.acceptance_marks(spots):
+            annotate.apply_op(out, annotate.new_op(kind, pno, **payload))
+        base = name[:-4] if name.lower().endswith(".pdf") else name
+        name = base + " - for signature.pdf"
+    proposal.write(doc, data)
     path = os.path.join(os.path.dirname(os.path.abspath(_DLG["path"])),
                         "out-proposal-dialog.pdf")
     out.save(path)

@@ -253,7 +253,11 @@ NOSCRIPT = ('<noscript><p>QuantiSheet on the web needs JavaScript. '
 # w9g: w9f + the script font (Script, Script Bold) in Edit > Text, written into the PDF with fontkit (Dec 22)
 # w9h: w9g + Batch Compliance & Redaction (Find & Redact > Many PDFs at once; More > Batch Redact on phones) (Dec 22)
 # w9i: w9h + Drawing Color: the drawing in Full Color, Grey or Faded Grey so takeoff colours stand out (web-tone.js) (Dec 23)
-WEB_STAGE = "w9i"
+# w9j: w9i + quanticalc 0.4.0: the Feet-Inch keypad on the Calculator card, and Stairs, Triangles & Rafters and Circles & Arcs cards (Dec 23)
+# w9k: w9j + quanticalc 0.4.1: Fence & Deck, Pavers & Parking and Siding & Trim cards, recently used first (Dec 23)
+# w9l: w9k + Client Proposal from Award on the Leveling Board, the Payment Schedule and Alternates tabs and Create Signature Packet in Create Proposal (PR 253, chief's Feature #5 Phase 1) (Dec 23)
+# w9m: w9l + Leveling Board totals match the quotes: the stated total kept, two quotes from one company, no hidden plugs, "Base Total" a subtotal (Dec 23)
+WEB_STAGE = "w9m"
 SCRIPT_FONT_FILES = ("DancingScript-Regular.ttf", "DancingScript-Bold.ttf",
                      "DancingScript-OFL.txt")
 LANG_CODES = ("es", "fr")      # the screens' word lists (app/data/lang)

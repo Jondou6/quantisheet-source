@@ -1,4 +1,4 @@
-quanticalc @ git+https://github.com/Jondou6/quanticalc@cfdd29ab912418c31a8e1685c3d8eafaf598ff79  # QuantiCalc 0.3.2 (PRs 3 and 4: no iPhone zoom on fields; tag v0.3.2 to follow). The shared calculators (QuantiCalc); app/calc*.py re-export it
+quanticalc @ git+https://github.com/Jondou6/quanticalc@b593a669e5abc8bee2e2fa43099bba8e0fe7ec8d  # QuantiCalc 0.4.1 (PRs 13 and 14: Fence & Deck, Pavers & Parking, Siding & Trim, recently used first). The shared calculators (QuantiCalc); app/calc*.py re-export it
 pymupdf>=1.28.2,<2  # 2.0 loses takeoff items on save; lift after that is fixed
 numpy>=1.26
 opencv-python-headless>=4.9

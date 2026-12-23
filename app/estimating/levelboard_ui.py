@@ -17,10 +17,13 @@ FIXED = ["Item", "Qty", "Unit", "Our plug"]
 
 
 class LevelBoard(QDialog):
-    def __init__(self, doc, parent=None, on_change=None):
+    def __init__(self, doc, parent=None, on_change=None, on_proposal=None):
+        """`on_proposal(notes)`: opens Create Proposal on this job (the
+        proposal button shows only with it)."""
         super().__init__(parent)
         self.doc = doc
         self.on_change = on_change
+        self.on_proposal = on_proposal
         self.setWindowTitle("Leveling Board")
         self.resize(1100, 620)
         lay = QVBoxLayout(self)
@@ -42,6 +45,30 @@ class LevelBoard(QDialog):
             top.addWidget(b)
         top.addStretch(1)
         lay.addLayout(top)
+        # Dec 23: the award straight into a client proposal
+        self.award_btn = QPushButton(
+            "Generate Client Proposal from Leveled Award")
+        self.award_btn.setAutoDefault(False)
+        self.award_btn.setToolTip(
+            "Puts the leveled low (or the quote already in the estimate) in "
+            "the estimate and opens Create Proposal with its prices, gaps, "
+            "alternates and terms")
+        self.award_btn.clicked.connect(lambda: self.to_proposal())
+        self.award_more = QPushButton("Award Options")
+        self.award_more.setAutoDefault(False)
+        self.award_more.setToolTip("Use another sub, or price the gaps at "
+                                   "your plugs")
+        self.award_menu = QMenu(self.award_more)
+        self.award_menu.aboutToShow.connect(self._fill_award_menu)
+        self.award_more.setMenu(self.award_menu)
+        for b in (self.award_btn, self.award_more):
+            b.setVisible(on_proposal is not None)
+        self.price_gaps = False
+        row = QHBoxLayout()
+        row.addWidget(self.award_btn)
+        row.addWidget(self.award_more)
+        row.addStretch(1)
+        lay.addLayout(row)
         lay.addWidget(QLabel(
             "<span style='background:#d6f1de'>&nbsp;confirmed&nbsp;</span> "
             "<span style='background:#fff1bd'>&nbsp;unclear&nbsp;</span> "
@@ -414,17 +441,61 @@ class LevelBoard(QDialog):
                 return None
         return LB.scope_csv(sheet, path)
 
+    def _fill_award_menu(self):
+        m = self.award_menu
+        m.clear()
+        for b in (self.data or {}).get("bidders") or []:
+            m.addAction(f"From {b['name']}",
+                        lambda n=b["name"]: self.to_proposal(n))
+        m.addSeparator()
+        a = m.addAction("Price gaps at our plugs instead of excluding them")
+        a.setCheckable(True)
+        a.setChecked(self.price_gaps)
+        a.toggled.connect(lambda on: setattr(self, "price_gaps", on))
+
+    def to_proposal(self, bidder=None, reason=None):
+        """Generate Client Proposal from Leveled Award
+        (levelboard.award_to_proposal), then Create Proposal."""
+        p = self.package()
+        if not p or not self.data or not self.data["bidders"]:
+            QMessageBox.information(self, self.windowTitle(),
+                                    "Add a sub's quote to the board first.")
+            return None
+        from .. import qualify_ui
+        try:
+            who = bidder or LB.awarded(self.doc, p)
+            ov = self._confirm_award(who, reason)
+            if ov == qualify_ui.CANCELLED:
+                return None
+            got = LB.award_to_proposal(self.doc, p, who, self.price_gaps)
+        except bidday.BidDayError as e:
+            QMessageBox.warning(self, self.windowTitle(), str(e))
+            return None
+        bidday.set_extra(self.doc, p, "award_override",
+                         ov if isinstance(ov, dict) else None)
+        self.refresh()
+        head = (f"{p}: {got['bidder']}, ${_c2(got['total']):,.2f} before "
+                "your markups. Only you see this note.")
+        if self.on_proposal and self.on_proposal(
+                "\n".join([head] + got["notes"])) is not None:
+            self.close()
+        return got
+
+    def _confirm_award(self, who, reason=None):
+        from .. import qualify_ui
+        d = self.data or LB.board(self.doc, self.package())
+        amt = next((b["total"] for b in d["bidders"] if b["name"] == who),
+                   None)
+        return qualify_ui.confirm(self, who, amt, self.windowTitle(),
+                                  reason=reason) if who else \
+            qualify_ui.NO_WARNING
+
     def use_low(self, bidder=None, reason=None):
         if not self.package():
             return None
         from .. import qualify_ui
         d = self.data or LB.board(self.doc, self.package())
-        who = bidder or d["low"]
-        amt = next((b["total"] for b in d["bidders"] if b["name"] == who),
-                   None)
-        ov = qualify_ui.confirm(self, who, amt, self.windowTitle(),
-                                reason=reason) if who else \
-            qualify_ui.NO_WARNING
+        ov = self._confirm_award(bidder or d["low"], reason)
         if ov == qualify_ui.CANCELLED:
             return None
         try:

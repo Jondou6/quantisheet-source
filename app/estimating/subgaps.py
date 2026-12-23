@@ -214,6 +214,14 @@ def _about(exclusion):
     return (t or str(exclusion or "")).lower()
 
 
+def plain(exclusion):
+    """An exclusion as a proposal would list it: the sub's words without
+    "by others" and the like. 'Fire alarm by GC.' -> 'Fire alarm'."""
+    t = " ".join(str(exclusion or "").split()).strip(" .;:,")
+    t = _TAIL.sub("", t).strip(" .;:,-") or t
+    return t[:1].upper() + t[1:]
+
+
 def _cost(items):
     total, priced = Decimal("0.00"), 0
     for it in items:

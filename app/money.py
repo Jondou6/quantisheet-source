@@ -324,9 +324,24 @@ def new_change(doc, title, amount=0.0, days=0, reason="", refs=(), rfi="",
     return cid
 
 
+def _what_changed(before, c):
+    """': amount $1,200.00 -> $1,450.00, days 2 -> 3' for the approvals
+    log (Dec 23), or '' when nothing that matters changed."""
+    out = []
+    if before["amount"] != c["amount"]:
+        out.append(f"amount ${_c2(before['amount']):,.2f} -> "
+                   f"${_c2(c['amount']):,.2f}")
+    if before["days"] != c["days"]:
+        out.append(f"days {before['days']} -> {c['days']}")
+    if before["title"] != c["title"]:
+        out.append(f"title \"{before['title']}\" -> \"{c['title']}\"")
+    return (": " + ", ".join(out)) if out else ""
+
+
 def update_change(doc, cid, **fields):
     data = read(doc)
     c = _find(data, cid)
+    before = {k: c.get(k) for k in ("amount", "days", "title")}
     if c["stage"] in ("co", "void"):
         raise BillingError(f"{c.get('co_no') or c['id']} is "
                            f"{STAGE_LABEL[c['stage']].lower()} and can't be "
@@ -346,7 +361,7 @@ def update_change(doc, cid, **fields):
             float(fields["markup_pct"])
     if "refs" in fields:
         c["refs"] = [dict(r) for r in fields["refs"]]
-    _log(c, "edited")
+    _log(c, "edited" + _what_changed(before, c))
     write(doc, data)
     return c
 
@@ -917,6 +932,28 @@ def pay_app_xlsx(doc, no, path):
     return path
 
 
+def approvals_log(doc, cid=None):
+    """Change Order Approvals Log (Dec 23): every step of every change -
+    raised, edited, submitted, executed, rejected or voided - with when, who
+    and the note typed (who signed it, the owner's email, why it was
+    turned down), oldest first. `cid` keeps one change's steps. Rows are
+    dicts: when, who, change (its latest number), id, title, action, note."""
+    data = doc if isinstance(doc, dict) else read(doc)
+    rows = []
+    for c in data["changes"]:
+        if cid and c["id"] != cid:
+            continue
+        no = c.get("co_no") or c.get("cor_no") or c["id"]
+        for h in c.get("history") or []:
+            rows.append({"when": str(h.get("when", "")).replace("T", " "),
+                         "who": h.get("who", ""),
+                         "change": no, "id": c["id"], "title": c["title"],
+                         "action": h.get("action", ""),
+                         "note": h.get("note", "")})
+    rows.sort(key=lambda r: (r["when"], r["id"]))
+    return rows
+
+
 def change_log_xlsx(doc, path):
     from . import pdfcore
     rows = [["PCO", "COR", "CO", "Title", "Stage", "Amount", "Approved",
@@ -929,7 +966,11 @@ def change_log_xlsx(doc, path):
                      c.get("approved_days", 0), c.get("raised", ""),
                      c.get("submitted", ""), c.get("executed", ""),
                      c.get("rfi", ""), c.get("reason", "")])
-    pdfcore.write_xlsx(path, [("Change Orders", rows)])
+    log = [["When", "Who", "Change", "PCO", "Title", "Step", "Note"]] + [
+        [r["when"], r["who"], r["change"], r["id"], r["title"], r["action"],
+         r["note"]] for r in approvals_log(doc)]
+    pdfcore.write_xlsx(path, [("Change Orders", rows),
+                              ("Approvals Log", log)])
     return path
 
 
@@ -996,6 +1037,22 @@ def change_pdf(doc, cid, path):
     for x, label in ((36, "Owner"), (226, "Architect"), (416, "Contractor")):
         pg.line((x, y), (x + 160, y))
         pg.text(x, y + 11, f"{label}  (signature, date)", 7.5)
+    # its approvals log (Dec 23): who did what, when, as far as the page goes
+    steps = approvals_log(data, cid)
+    if steps:
+        y += 40
+        pg.text(36, y, "History", 9.5, True)
+        y += 14
+        for r in steps:
+            if y > 770:
+                pg.text(36, y, f"... {len(steps)} steps in all; see the "
+                        "Approvals Log.", 7.5)
+                break
+            line = f"{r['when']}   {r['who']}   {r['action']}"
+            if r["note"]:
+                line += f"  -  {r['note']}"
+            pg.text(36, y, line[:150], 7.5)
+            y += 11
     safeio.atomic_save(out, path)
     out.close()
     return path

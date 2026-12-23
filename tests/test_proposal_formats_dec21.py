@@ -828,3 +828,41 @@ def test_a_count_of_items_is_not_a_company(tmp_path):
         "PROJECT: Oak Annex", "12 Drop Wireless Controls System",
         "Package Includes:", "PRICE .... $9,000.00"]))
     assert p["bidder"] == "Delta Controls"
+
+
+@pytest.mark.parametrize("n", ["Twelve", "Twelve (12)", "Twenty-Four"])
+def test_a_spelled_out_count_of_items_is_not_a_company(tmp_path, n):
+    p = pl.parse(_pdf(tmp_path / "Delta Controls quote.pdf", [
+        "PROJECT: Oak Annex", n + " Drop Wireless Controls System",
+        "Package Includes:", "PRICE .... $9,000.00"]))
+    assert p["bidder"] == "Delta Controls" and p["bidder_note"]
+
+
+def test_a_company_whose_name_starts_with_a_number_word(tmp_path):
+    for k, name in enumerate(("Four Seasons Roofing LLC",
+                              "Seven Oaks Paving")):
+        p = pl.parse(_pdf(tmp_path / f"Seven Oaks quote {k}.pdf", [
+            name, "Proposal", "Total $9,000.00"]))
+        assert p["bidder"] == name
+
+
+def test_a_number_word_company_in_the_largest_type(tmp_path):
+    _draw(tmp_path / "Oak Annex.pdf", [
+        (50, 50, "Four Seasons Roofing", 18), (50, 70, "Proposal", 10),
+        (50, 90, "Remove and replace the roof as shown", 10),
+        (50, 120, "Total $9,000.00", 10)])
+    assert pl.parse(str(tmp_path / "Oak Annex.pdf"))["bidder"] == \
+        "Four Seasons Roofing"
+
+
+@pytest.mark.parametrize("n", ["Twelve", "Twelve (12)", "12"])
+def test_a_count_of_the_product_the_file_is_named_for(tmp_path, n):
+    """The file's one word is the product in the middle of the item."""
+    p = pl.parse(_pdf(tmp_path / "Zentra.pdf", [
+        "DATE: 12/01/2026", "PROPOSAL FOR: Jane Roe", "PROJECT: Oak Annex",
+        "PROJECT SCOPE: Provide the system shown",
+        "EQUIPMENT, MATERIAL AND LABOR PRICE:", "Server Building:", "Main",
+        n + " Drop Zentra Fire Alarm System", "Package Includes:",
+        "Control panel", "PRICE .... $9,000.00"]))
+    assert "Drop" not in p["bidder"]
+    assert p["bidder"] == "Zentra" and p["bidder_note"]

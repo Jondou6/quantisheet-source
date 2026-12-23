@@ -10,8 +10,9 @@ import os
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
-    QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSplitter,
+    QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
+    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
+    QSplitter,
     QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
 
 from . import fielddaily
@@ -223,6 +224,11 @@ class DayDialog(QDialog):
         pr.addWidget(self.photo_lbl)
         pr.addStretch(1)
         pr.addWidget(pb)
+        mb = QPushButton("Mark Up Photo…")
+        mb.setToolTip("Draw arrows, circles, boxes and notes on a photo "
+                      "you are adding")
+        mb.clicked.connect(lambda: self.mark_up())
+        pr.addWidget(mb)
         v.addLayout(pr)
         scroll.setWidget(body)
         outer.addWidget(scroll)
@@ -301,11 +307,50 @@ class DayDialog(QDialog):
         self.photos.extend(files)
         self.photo_lbl.setText(self._photo_text())
 
+    def mark_up(self, which=None, data_fn=None):
+        """Draw on one of the photos being added (a file or one already
+        marked up); the marked-up picture is added instead."""
+        from .photomarkup_ui import PhotoMarkupDialog
+        if not self.photos:
+            QMessageBox.information(self, "Mark Up Photo",
+                                    "Add photos first, then mark one up.")
+            return None
+        names = [p if isinstance(p, str) else p[0] for p in self.photos]
+        if which is None:
+            which = len(names) - 1
+            if len(names) > 1:
+                pick, ok = QInputDialog.getItem(
+                    self, "Mark Up Photo", "Photo:",
+                    [os.path.basename(n) for n in names], which, False)
+                if not ok:
+                    return None
+                which = [os.path.basename(n) for n in names].index(pick)
+        src = self.photos[which]
+        try:
+            if isinstance(src, str):
+                with open(src, "rb") as fh:
+                    data = fh.read()
+            else:
+                data = src[1]
+            dlg = PhotoMarkupDialog(data, self)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Mark Up Photo", str(e))
+            return None
+        out = data_fn(dlg) if data_fn else (
+            dlg.result_bytes() if dlg.exec() == QDialog.Accepted else None)
+        if out:
+            base = os.path.splitext(os.path.basename(names[which]))[0]
+            self.photos[which] = (base + "-marked.jpg", out)
+        return out
+
     def save(self):
         try:
             d = fielddaily.save_day(self.doc, self.fields(),
                                     (self.day or {}).get("id"))
             for p in self.photos:
+                if not isinstance(p, str):
+                    fielddaily.add_photo(self.doc, d["id"], p[1], p[0])
+                    continue
                 with open(p, "rb") as fh:
                     fielddaily.add_photo(self.doc, d["id"], fh.read(),
                                          os.path.basename(p))

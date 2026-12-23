@@ -375,3 +375,126 @@ def convert(value, from_unit, to_unit):
     if from_unit not in FT_PER or to_unit not in FT_PER:
         return value
     return value * FT_PER[from_unit] / FT_PER[to_unit]
+
+
+ARC_STEPS = 48          # an arc as 48 straight pieces: 0.01 % short at 90 degrees
+
+
+def arc_points(a, b, c, steps=ARC_STEPS):
+    """Arc Length (Dec 23): the arc from `a` to `b` through `c` (a point
+    on the curve), as a list of (x, y) points from a to b. Three points in
+    a line give the straight line [a, b]."""
+    ax, ay = float(a[0]), float(a[1])
+    bx, by = float(b[0]), float(b[1])
+    cx, cy = float(c[0]), float(c[1])
+    d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    span = math.hypot(bx - ax, by - ay)
+    if span == 0 or abs(d) < 1e-9 * max(1.0, span) ** 2:
+        return [(ax, ay), (bx, by)]
+    a2, b2, c2 = ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy
+    ox = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
+    oy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
+    r = math.hypot(ax - ox, ay - oy)
+    ta = math.atan2(ay - oy, ax - ox)
+    tb = math.atan2(by - oy, bx - ox)
+    tc = math.atan2(cy - oy, cx - ox)
+    tau = 2 * math.pi
+
+    def ccw(t0, t1):
+        return (t1 - t0) % tau
+    # go the way round from a to b that passes c
+    sweep = ccw(ta, tb) if ccw(ta, tc) <= ccw(ta, tb) else ccw(ta, tb) - tau
+    return [(ox + r * math.cos(ta + sweep * i / steps),
+             oy + r * math.sin(ta + sweep * i / steps))
+            for i in range(steps + 1)]
+
+
+def rect3_points(a, b, c):
+    """Angled Rectangle (Dec 23): the rectangle with one side from a to b
+    and the opposite side through c - for a building, a slab or a room
+    drawn at an angle. Three points in a line give a flat (zero) box."""
+    ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
+    dx, dy = bx - ax, by - ay
+    L = math.hypot(dx, dy)
+    if L <= 0:
+        return [(ax, ay)] * 4
+    nx, ny = -dy / L, dx / L
+    d = (float(c[0]) - bx) * nx + (float(c[1]) - by) * ny
+    return [(ax, ay), (bx, by), (bx + nx * d, by + ny * d),
+            (ax + nx * d, ay + ny * d)]
+
+
+def parse_spacing(text):
+    """'4\' x 6\'', '10 ft', '600 x 1200 mm', '2.4m by 3m' -> ((a, unit),
+    (b, unit)) for Count in an Area (Dec 23); one size is used both ways.
+    None if it can't be read."""
+    import re as _re
+    parts = [p for p in _re.split(r"\s*(?:[x\u00d7*]|\bby\b)\s*",
+                                   str(text or "").strip(), flags=_re.I) if p]
+    if not 1 <= len(parts) <= 2:
+        return None
+    got = [parse_length(p) for p in parts]
+    if not all(g and g[0] > 0 for g in got):
+        return None
+    if len(got) == 1:
+        got = got * 2
+    (a, ua), (b, ub) = got
+    return (a, ua or ub), (b, ub or ua)
+
+
+def points_in(poly, sx, sy):
+    """Count in an Area (Dec 23): spots on a grid inside the outline `poly`
+    ((x, y) in one unit), no more than `sx` apart across and `sy` down,
+    spaced evenly over the outline's box with half a space at each edge -
+    as lights, sprinkler heads, piers or ceiling grid go in."""
+    pts = [(float(p[0]), float(p[1])) for p in poly]
+    if len(pts) < 3 or sx <= 0 or sy <= 0:
+        return []
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    x0, y0, w, h = min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
+    nx = max(1, math.ceil(w / sx - 1e-9))
+    ny = max(1, math.ceil(h / sy - 1e-9))
+    if nx * ny > 200000:
+        return [None] * (nx * ny)                  # too many: the caller says so
+
+    def inside(x, y):
+        hit, j = False, len(pts) - 1
+        for i in range(len(pts)):
+            (xi, yi), (xj, yj) = pts[i], pts[j]
+            if (yi > y) != (yj > y) and \
+                    x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                hit = not hit
+            j = i
+        return hit
+    out = []
+    for r in range(ny):
+        y = y0 + h * (r + 0.5) / ny
+        for c in range(nx):
+            x = x0 + w * (c + 0.5) / nx
+            if inside(x, y):
+                out.append((x, y))
+    return out
+
+
+def points_along(pts, step):
+    """Count Along a Run (Dec 23): spots along the run `pts` ((x, y) in
+    one unit) no more than `step` apart, evenly spaced, with one at each
+    end - posts, joists, studs, fixtures. A run shorter than `step` gets
+    its two ends."""
+    pts = [(float(p[0]), float(p[1])) for p in pts]
+    segs = [math.hypot(b[0] - a[0], b[1] - a[1])
+            for a, b in zip(pts, pts[1:])]
+    total = sum(segs)
+    if total <= 0 or not step or step <= 0:
+        return pts[:1]
+    n = max(1, math.ceil(total / step - 1e-9))
+    out, i, done = [], 0, 0.0
+    for k in range(n + 1):
+        want = total * k / n
+        while i < len(segs) - 1 and done + segs[i] < want - 1e-9:
+            done += segs[i]
+            i += 1
+        a, b = pts[i], pts[i + 1]
+        f = 0.0 if segs[i] <= 0 else min(1.0, max(0.0, (want - done) / segs[i]))
+        out.append((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f))
+    return out

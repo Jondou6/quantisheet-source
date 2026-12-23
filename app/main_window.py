@@ -72,6 +72,7 @@ TOOL_MENU = [
     ("Takeoff", "Wall Area (Length x Height)", "measure_wall", "Shift+W",
      True),
     ("Takeoff", "Area", "measure_area", "Shift+A", True),
+    ("Takeoff", "Rectangle Area", "measure_rect", None, False), ("Takeoff", "Circle Area", "measure_circle", None, False), ("Takeoff", "Arc Length", "measure_arc", None, False), ("Takeoff", "Angled Rectangle", "measure_rect3", None, False),  # noqa: E501
     ("Takeoff", "Cutout (Deduct)", "measure_cutout", "Shift+X", True),
     ("Takeoff", "Volume", "measure_volume", "Shift+V", True),
     ("Takeoff", "Angle", "measure_angle", None, False),
@@ -83,7 +84,7 @@ TOOL_MENU = [
     ("Takeoff", "Trace Outline (Snap to Drawing)", "trace_outline",
      "Shift+O", False),
     ("Takeoff", "Viewport (Scale Region)", "viewport", None, False),
-    ("Takeoff", "Count", "count", "Shift+C", True),
+    ("Takeoff", "Count", "count", "Shift+C", True), ("Takeoff", "Count Along a Run", "count_along", None, False), ("Takeoff", "Count in an Area", "count_grid", None, False),  # noqa: E501
     ("Takeoff", "Count Symbol", "symbol", None, True),
     ("Takeoff", "Erase (Click a Markup)", "erase", "Shift+E", False),
 ]
@@ -103,7 +104,7 @@ TAKEOFF_MODE_TOOLS = frozenset({
     "calibrate", "measure_length", "measure_polylength", "measure_wall",
     "measure_area", "measure_cutout", "measure_volume", "measure_angle",
     "measure_radius", "measure_diameter", "viewport", "auto_area",
-    "trace_length", "trace_outline", "count", "symbol", "symbol_sample",
+    "measure_rect", "measure_circle", "measure_arc", "measure_rect3", "count_along", "count_grid", "trace_length", "trace_outline", "count", "symbol", "symbol_sample",
     "missed_example",
 })
 
@@ -134,6 +135,7 @@ MEASURE_NAMED = {
                                   "Paint, Wall Tile) - blank for a plain "
                                   "Wall Area"),
 }
+MEASURE_NAMED.update(dict.fromkeys(("measure_rect", "measure_circle", "measure_rect3"), MEASURE_NAMED["measure_area"]), measure_arc=MEASURE_NAMED["measure_length"])  # noqa: E501
 
 
 def user_writable(folder):
@@ -347,11 +349,12 @@ from .mw_menus import MenusMixin            # noqa: E402
 from .mw_ai import AiCommandsMixin          # noqa: E402
 from .mw_exchange import ExchangeMixin      # noqa: E402
 from .mw_field import FieldToolsMixin       # noqa: E402
+from .mw_proposal import ProposalMixin      # noqa: E402
 from .mw_sync import SyncMixin              # noqa: E402
 
 
 class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
-                 SyncMixin,
+                 SyncMixin, ProposalMixin,
                  QMainWindow):
     def setWindowTitle(self, title):
         """Beta copies carry who they're licensed to in the title bar."""
@@ -761,11 +764,12 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                                 ("Cutout (Deduct)", "Cutout",
                                  "measure_cutout"),
                                 ("Volume", "Volume", "measure_volume"),
-                                ["Wall Area (Length x Height)", "Angle",
+                                ["Wall Area (Length x Height)",
+                                 "Rectangle Area", "Angled Rectangle", "Circle Area", "Arc Length", "Angle",  # noqa: E501
                                  "Radius", "Diameter"],
                                 ["Multi-Item Takeoff (Trace Once, Several "
                                  "Items)", "Erase (Click a Markup)"]]),
-        ("Takeoff", "Count", [("Count", "Count", "count"),
+        ("Takeoff", "Count", [("Count", "Count", "count"), ("Count Along a Run", "Along a Run", "count_along"), ("Count in an Area", "In an Area", "count_grid"),  # noqa: E501
                               ("Count Symbol", "Symbol", "symbol"),
                               ("Count From a Picture", "From Picture",
                                "symbol"),
@@ -1781,7 +1785,7 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
         if not self._view:
             return
         v = self._view
-        if tool == "count" and ask:
+        if tool in ("count", "count_along", "count_grid") and ask:
             item = getattr(v, "takeoff_item", None) or {}
             group, ok = QInputDialog.getText(
                 self, "Count", "What are you counting? (e.g. Outlets, Doors)",
@@ -1797,14 +1801,13 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                         a.setChecked(False)
                 return
             v.count_group = group.strip()
-        if tool in ("measure_length", "measure_polylength", "measure_area",
-                    "measure_wall", "trace_outline") and not v.scale():
+        from . import quickaccess
+        if tool in quickaccess.NEEDS_SCALE and not v.scale():
             QMessageBox.information(
                 self, "Takeoff", "This page has no scale yet. Choose a "
                 "standard scale from Takeoff > Scale Presets, or drag along "
                 "a dimension you know and type its length.")
             tool = "calibrate"
-        from . import quickaccess
         if ask and tool in quickaccess.MEASURING:
             # a scale read from the title block is checked before the
             # first measurement on that sheet (reviews 1 and 2, Nov 4)
@@ -2712,8 +2715,21 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
         if not self._view:
             return None
         from .estimating.levelboard_ui import LevelBoard
+        job = self._view
+
+        def award(notes):
+            """The board's award is in this job: mark it edited and open
+            Create Proposal on it, whatever tab is in front."""
+            i = next((i for i in range(self.tabs.count()) if getattr(
+                self.tabs.widget(i), "view", None) is job), None)
+            if i is None:
+                return None
+            self.tabs.setCurrentIndex(i)
+            self._doc_edited()
+            return self.create_proposal(note=notes)
         dlg = LevelBoard(self._view.doc, self,
-                         on_change=lambda: self._doc_edited())
+                         on_change=lambda: self._doc_edited(),
+                         on_proposal=award)
         if show:
             dlg.show()
         return dlg
@@ -4267,53 +4283,6 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
             proposal.write(v.doc, dlg.data)
             self._doc_edited()
         return dlg
-
-    def create_proposal(self, data=None, comp=None):
-        """Build a client proposal PDF from the assembly estimate and open
-        it in a new tab (a priced bid). Returns the new document."""
-        from . import proposal
-        v = self._view
-        if not v:
-            return None
-        if data is None:
-            from . import prebid
-            warning = None
-            if not prebid.lock_state(v.doc):
-                # shown inside the proposal dialog rather than as a modal
-                # box of its own first (review 0.12.35 #20)
-                warning = UNLOCKED_BID_WARNING
-                self._flash(warning, 10000)
-            from .estimating import bidgate_ui
-            gate = bidgate_ui.gate_text(v.doc)    # Addenda Gate (Nov 3)
-            if gate:
-                warning = (warning + "\n\n" if warning else "") + gate
-            from .proposal_ui import ProposalDialog
-            dlg = ProposalDialog(v.doc, self, warning=warning)
-            if not dlg.exec():
-                return None
-            data, comp = dlg.result_data, dlg.company_values()
-            proposal.save_company(comp)
-        comp = comp if comp is not None else proposal.company()
-        try:
-            out = proposal.make_pdf(v.doc, data, comp)
-        except Exception as ex:
-            log.exception("proposal")
-            QMessageBox.warning(self, "Proposal",
-                                f"Could not create the proposal:\n{ex}")
-            return None
-        proposal.write(v.doc, data)          # remembered with the job
-        self._doc_edited()
-        src = self._path
-        self.open_document(out, f"Proposal {data.get('number', '')}")
-        if self._tab is not None:            # Save As default: company rule
-            from .reportname import report_file_name
-            name = report_file_name("Proposal", data.get("project") or "",
-                                    data.get("number") or None,
-                                    data.get("date"))
-            self._tab.suggest = os.path.join(os.path.dirname(src), name) \
-                if src else name
-        self._flash("Proposal created - use File > Save As to keep it")
-        return out
 
     def open_document(self, doc, title):
         """Show an in-memory document (e.g. combined files) in a new tab.

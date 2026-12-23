@@ -645,6 +645,14 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                   lambda: stitch_ui.open_dialog(self))
         self._act(t, "Typical Sheet (Count This Sheet N Times)…", None,
                   lambda: self.page_multiplier())
+        from . import takeoffareas_ui            # Dec 23
+        ta = t.addMenu("Takeoff Areas")
+        self._act(ta, "Draw a Takeoff Area", None,
+                  lambda: self._view and self._view.set_tool("takeoff_area"))
+        self._act(ta, "Quantities by Takeoff Area…", None,
+                  lambda: takeoffareas_ui.show(self))
+        self._act(ta, "Clear Takeoff Areas on This Page", None,
+                  lambda: takeoffareas_ui.clear_page(self))
         self._act(t, "Wood Sheathing Helper…", None,
                   lambda: self.sheathing_helper())
         self._act(t, "Buy Quantities (Sheets, Boxes, Rolls)…", None,

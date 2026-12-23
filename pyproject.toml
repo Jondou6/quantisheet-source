@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quantisheet"
-version = "1.1.71"
+version = "1.1.72"
 description = "Cross-platform PDF review, markup, takeoff, live collaboration and signing"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "quanticalc @ git+https://github.com/Jondou6/quanticalc@cfdd29ab912418c31a8e1685c3d8eafaf598ff79",
+    "quanticalc @ git+https://github.com/Jondou6/quanticalc@b593a669e5abc8bee2e2fa43099bba8e0fe7ec8d",
     "pymupdf>=1.28.2,<2",
     "numpy>=1.26",
     "opencv-python-headless>=4.9",

@@ -275,6 +275,7 @@ class PunchItemDialog(QDialog):
         lay.addWidget(self.media_list)
         row = QHBoxLayout()
         for label, fn in (("Add Photos…", self.add_photos),
+                          ("Mark Up Photo…", self.mark_up),
                           ("Record Voice Note…", self.record),
                           ("Add Sound File…", self.add_sound),
                           ("Open", self.open_it), ("Remove", self.remove)):
@@ -362,6 +363,35 @@ class PunchItemDialog(QDialog):
                                     "name": os.path.basename(path)})
         self._fill()
         return len(self.new_photos)
+
+    def mark_up(self, data_fn=None):
+        """Draw arrows, circles, boxes and notes on the picked photo. A new
+        photo is replaced by the marked-up one; a photo already in the PDF
+        gets a marked-up copy, so the original stays."""
+        from .photomarkup_ui import PhotoMarkupDialog
+        pick = [x for x in self._picked() if x[0] == "photo"]
+        if not pick:
+            QMessageBox.information(self, "Mark Up Photo",
+                                    "Pick a photo in the strip first.")
+            return None
+        _kind, sha, i = pick[0]
+        data = (fieldpins.get_media(self.doc, sha) if sha else
+                self.new_photos[i]["data"])
+        try:
+            dlg = PhotoMarkupDialog(data, self)
+        except ValueError as e:
+            QMessageBox.warning(self, "Mark Up Photo", str(e))
+            return None
+        out = data_fn(dlg) if data_fn else (
+            dlg.result_bytes() if dlg.exec() == QDialog.Accepted else None)
+        if not out:
+            return None
+        if sha:
+            self.new_photos.append({"data": out, "name": "marked-up.jpg"})
+        else:
+            self.new_photos[i] = {"data": out, "name": "marked-up.jpg"}
+        self._fill()
+        return out
 
     def record(self):
         dlg = VoiceRecorder(self)

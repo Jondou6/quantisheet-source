@@ -143,3 +143,100 @@ def test_board_window_gaps_vs_takeoff_and_dropped_quotes(doc, tmp_path,
     md2.setUrls([QUrl.fromLocalFile(str(tmp_path / "notes.docx"))])
     assert w._dropped(QDropEvent(QPointF(1, 1), Qt.CopyAction, md2,
                                  Qt.LeftButton, Qt.NoModifier)) == []
+
+
+def _use(doc, pkg, bidder=None):
+    """Use Low: (what it says went in, what the estimate then holds, the
+    bidder's total on the board)."""
+    got = LB.use_low(doc, pkg, bidder)
+    tot = {b["name"]: b["total"] for b in LB.board(doc, pkg)["bidders"]}
+    return got["total"], EL.total(EL.priced(doc)), tot[got["bidder"]]
+
+
+@pytest.mark.parametrize("quote, want", [
+    # a total and no lines; a total whose lines match no scope row
+    ({"total": 3000.0, "lines": []}, "3000.00"),
+    ({"total": 3000.0, "lines": [{"desc": "Phase one", "amount": 2900.0}]},
+     "3000.00"),
+    # an excluded row is still plugged on top of the lump sum: + $1,600
+    ({"total": 3000.0, "lines": [], "exclusions": ["Acoustic ceiling"]},
+     "4600.00"),
+    # some rows priced, one line outside the scope: 2,200 + 300 + 1,600
+    ({"lines": [{"desc": "Gypsum board walls", "amount": 2200.0},
+                {"desc": "Mobilization", "amount": 300.0}]}, "4100.00"),
+])
+def test_use_low_carries_everything_the_board_counts(doc, quote, want):
+    """Dec 23: a $9,000 lump sum went into the estimate as our $4,100 of
+    plugs."""
+    pkg = LB.start_board(doc, LB.scope_sheet(doc, "09"))
+    LB.import_quote(doc, pkg, parsed=dict({"bidder": "Delta",
+                                           "exclusions": []}, **quote))
+    assert _use(doc, pkg) == (Decimal(want),) * 3
+    assert _use(doc, pkg) == (Decimal(want),) * 3       # again: no doubles
+    assert bidday.applied_problems(doc) == [] or \
+        {p[2] for p in bidday.applied_problems(doc)} == {"plug"}
+    assert bidday.remove_quote(doc, pkg) and EL.read(doc) == []
+
+
+def _lump_package(doc):
+    """Delta: $3,000 and no lines. Echo: every row priced, $3,500."""
+    pkg = LB.start_board(doc, LB.scope_sheet(doc, "09"))
+    LB.import_quote(doc, pkg, parsed={"bidder": "Delta", "total": 3000.0,
+                                      "lines": [], "exclusions": []})
+    LB.import_quote(doc, pkg, parsed={
+        "bidder": "Echo", "exclusions": [], "lines": [
+            {"desc": "Gypsum board walls", "amount": 2000.0},
+            {"desc": "Acoustic ceiling", "amount": 1500.0}]})
+    return pkg
+
+
+def test_bid_day_compares_a_lump_sum_as_the_board_does(doc, tmp_path):
+    pkg = _lump_package(doc)
+    r = bidday.compare(bidday.load(doc, pkg))
+    by = {b["name"]: b for b in r["bidders"]}
+    assert by["Delta"]["total"] == Decimal("3000.00")
+    assert by["Delta"]["missing"] == [] and by["Delta"]["plugs"] == 0
+    # leveled low, but not "complete": nothing shows what it covers
+    assert r["lowest_leveled"] == "Delta" and not by["Delta"]["complete"]
+    assert r["lowest_complete"] == "Echo"
+    assert bidday.apply_quote(doc, pkg)["bidder"] == "Echo"
+    text = open(bidday.export(r, str(tmp_path / "b.csv")),
+                encoding="utf-8-sig").read()
+    assert "in lump sum" in text and "MISSING" not in text
+    assert "Lump sum (the quote's total)" in text and "3000.00" in text
+
+
+def test_bid_day_page_puts_the_lump_sum_in(doc, monkeypatch):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QApplication
+    from app import settings
+    from app.estimating import ui
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(settings, "_cache", {})
+    monkeypatch.setattr(ui, "_ask", lambda *a, **k: True)
+    pkg = _lump_package(doc)
+    page = ui.BidDayPage(SimpleNamespace(mw=None, doc=doc))
+    page.refresh()
+    t = page.table
+    shown = [[t.item(r, c).text() for c in range(t.columnCount())]
+             for r in range(t.rowCount())]
+    col = [t.horizontalHeaderItem(c).text()
+           for c in range(t.columnCount())].index("Delta")
+    assert [r[col] for r in shown[:2]] == ["in lump sum"] * 2
+    assert "3,000.00" in shown[2][col] and "3,000.00" in shown[-1][col]
+    page.bidder.setCurrentText("Delta")
+    page.use_quote()
+    assert "3,000.00" in page.msg.text() and "PLUG" not in page.msg.text()
+    assert EL.total(EL.priced(doc)) == Decimal("3000.00")
+
+
+def test_error_check_flags_an_estimate_made_before_the_fix(doc):
+    """The old button left the lump sum out and kept its own total."""
+    pkg = _lump_package(doc)
+    bidday.apply_quote(doc, pkg, "Delta")
+    assert bidday.applied_problems(doc) == []
+    sheet = bidday.load(doc, pkg)
+    sheet["applied"]["total"] = "4100.00"
+    bidday.save(doc, sheet)
+    assert [p[2] for p in bidday.applied_problems(doc)] == ["stale"]
