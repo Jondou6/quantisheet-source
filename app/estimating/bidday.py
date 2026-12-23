@@ -9,6 +9,11 @@ amount per item; an item a bidder excluded or left blank gets a plug:
   2. the median of the other bidders' amounts for it, else
   3. nothing - the item stays "unplugged".
 
+A quote that is one total (or whose lines match no item) counts as a lump
+sum: its items are "in lump sum", not plugged, unless it excludes them. It
+is leveled but never "complete", since nothing shows what it covers. Priced
+lines that match no item count in the bidder's total too.
+
 For each bidder: the total as quoted, the plugs added, the leveled total
 (as quoted + plugs) and whether the quote is complete (every item priced
 by the bidder). The sheet names the lowest leveled total and the lowest
@@ -107,6 +112,13 @@ def new_sheet(package, scope, bidders):
                         if b.get("other") else {}),
                      **({"stated_total": str(b["stated_total"])}
                         if b.get("stated_total") not in (None, "") else {}),
+                     # Dec 23: the quote's alternates (a deduct is negative)
+                     **({"alternates": [
+                         {"no": str(a.get("no") or ""),
+                          "desc": str(a.get("desc") or "")[:200],
+                          "amount": str(a.get("amount") or "")}
+                         for a in b["alternates"] if isinstance(a, dict)]}
+                        if b.get("alternates") else {}),
                      **({"file": str(b["file"]),
                          "src": dict(b.get("src") or {}),
                          "ex_src": list(b.get("ex_src") or [])}
@@ -114,9 +126,45 @@ def new_sheet(package, scope, bidders):
                     for b in bidders]}
 
 
-def compare(sheet):
+STATED_ID = "__stated"
+STATED_DESC = "Rest of the quote's stated total (its lines don't add up to it)"
+
+
+def outside_scope(b):
+    """What a bidder prices that is no scope item: (is it a lump sum,
+    [{"id", "desc" ("" for the lump sum), "amount"}])."""
+    other = [{"id": f"__other{i}", "desc": o.get("desc") or "Other work",
+              "amount": a} for i, o in enumerate(b.get("other") or [], 1)
+             if (a := _amount(o.get("amount"), b["name"]))]
+    if b.get("prices"):
+        # Dec 23 (a real quote: lines adding up to 17% of its "Total Bid
+        # Amount"): the stated total is the bid, as leveling has it, so
+        # what the lines don't account for is a line of its own
+        stated = _amount(b.get("stated_total"), b["name"])
+        if stated is not None:
+            read = sum((v for k, x in b["prices"].items()
+                        if k not in b.get("excluded", []) and
+                        (v := _amount(x, b["name"])) is not None),
+                       Decimal("0.00")) + \
+                sum((o["amount"] for o in other), Decimal("0.00"))
+            if stated != read:
+                other.append({"id": STATED_ID, "desc": STATED_DESC,
+                              "amount": stated - read})
+        return False, other
+    lump = _amount(b.get("stated_total"), b["name"]) or \
+        sum((o["amount"] for o in other), Decimal("0.00"))
+    if not lump:
+        return False, []
+    return True, [{"id": "__lump", "desc": "", "amount": lump}]
+
+
+def compare(sheet, median=True):
+    """`median` False (the Leveling Board's way, Dec 23): a gap is plugged
+    only at our own plug, never at the other bidders' median, so the
+    estimate gets what the board shows."""
     scope = sheet.get("scope") or []
     bidders = sheet.get("bidders") or []
+    outside = {b["name"]: outside_scope(b) for b in bidders}
     quoted = {}                              # (bidder, item) -> Decimal
     for b in bidders:
         for s in scope:
@@ -138,11 +186,16 @@ def compare(sheet):
                                     "excluded": False}
                 res[b["name"]]["as_quoted"] += quoted[k]
                 continue
+            if outside[b["name"]][0] and \
+                    s["id"] not in b.get("excluded", []):
+                cells[b["name"]] = {"amount": None, "plug": False,
+                                    "excluded": False, "lump": True}
+                continue
             others = [v for (n, i), v in quoted.items()
                       if i == s["id"] and n != b["name"]]
             plug = mine if mine is not None else (
                 Decimal(str(statistics.median(others))).quantize(
-                    Decimal("0.01")) if others else None)
+                    Decimal("0.01")) if others and median else None)
             r = res[b["name"]]
             r["missing"].append(s["id"])
             if plug is None:
@@ -153,15 +206,18 @@ def compare(sheet):
             cells[b["name"]] = {"amount": plug, "plug": True,
                                 "excluded": s["id"] in b.get("excluded",
                                                              [])}
-        have = {n: c["amount"] for n, c in cells.items() if not c["plug"]}
+        have = {n: c["amount"] for n, c in cells.items()
+                if not c["plug"] and not c.get("lump")}
         rows.append({"id": s["id"], "desc": s["desc"], "unit": s["unit"],
                      "qty": s["qty"], "plug": mine, "cells": cells,
                      "low": min(have, key=have.get) if have else ""})
     out = []
     for b in bidders:
         r = res[b["name"]]
+        r["lump"], r["outside"] = outside[b["name"]]
+        r["as_quoted"] += sum(x["amount"] for x in r["outside"])
         r["total"] = r["as_quoted"] + r["plug_amount"]
-        r["complete"] = not r["missing"]
+        r["complete"] = not r["missing"] and not r["lump"]
         out.append(r)
     leveled = [r for r in out if not r["unplugged"]]
     complete = [r for r in out if r["complete"]]
@@ -171,6 +227,23 @@ def compare(sheet):
             if leveled else "",
             "lowest_complete": min(complete, key=lambda r: r["total"])[
                 "name"] if complete else ""}
+
+
+def outside_rows(result):
+    """[(label, {bidder: amount})] - the lump sums and the other quoted
+    lines, to show under the scope items."""
+    out = []
+    for label, lump, stated in (
+            ("Lump sum (the quote's total)", True, False),
+            ("Other quoted lines (no scope item)", False, False),
+            ("Rest of the quote's stated total", False, True)):
+        by = {b["name"]: sum(x["amount"] for x in b["outside"]
+                             if (x["id"] == STATED_ID) == stated)
+              for b in result["bidders"] if b["lump"] == lump and
+              any((x["id"] == STATED_ID) == stated for x in b["outside"])}
+        if by:
+            out.append((label, by))
+    return out
 
 
 def export_form(sheet, path):
@@ -228,13 +301,18 @@ def export(result, path):
         cells = []
         for n in names:
             c = r["cells"][n]
-            if c["amount"] is None:
+            if c.get("lump"):
+                cells.append("in lump sum")
+            elif c["amount"] is None:
                 cells.append("MISSING")
             else:
                 cells.append(("PLUG " if c["plug"] else "") +
                              f"{_c2(c['amount']):.2f}")
         rows.append([r["id"], r["desc"], r["unit"], r["qty"],
                      "" if r["plug"] is None else f"{_c2(r['plug']):.2f}"] + cells)
+    for label, got in outside_rows(result):
+        rows.append(["", label, "", "", ""] +
+                    [f"{_c2(got[n]):.2f}" if n in got else "" for n in names])
     by = {b["name"]: b for b in result["bidders"]}
     rows.append(["", "As quoted", "", "", ""] +
                 [f"{_c2(by[n]['as_quoted']):.2f}" for n in names])
@@ -252,7 +330,8 @@ def export(result, path):
 # sheet-level records that outlive new_sheet(): the Exclusions table's
 # split / merge choices, and the reason given for using a quote in spite
 # of a qualification warning
-KEEP = ("ex_moves", "award_override")
+# (and Dec 23: the takeoff groups a proposal's award took the place of)
+KEEP = ("ex_moves", "award_override", "replaces")
 
 
 def set_extra(doc, package, key, value):
@@ -410,27 +489,46 @@ def _strip(lines, sheet):
             not ln["source"].startswith(pre)]
 
 
-def apply_quote(doc, package, bidder=None):
+def apply_quote(doc, package, bidder=None, left_out=(), codes=None,
+                median=True):
     """Put a package's quote into the estimate: one added line per scope
     item (subcontract for a sub, material for a supplier), plugs marked
     in the line's note, an item nobody priced in at 0 (Error Check shows
     it). `bidder` None = the lowest complete quote (else the lowest
-    leveled). Re-applying replaces the package's lines. One document
-    change, so one Undo takes it all back."""
+    leveled). A lump sum goes in as one line named for the package, and
+    priced lines that are no scope item as lines of their own.
+    Re-applying replaces the package's lines. One document change, so one
+    Undo takes it all back.
+
+    For a client proposal (levelboard.award_to_proposal): `left_out` item
+    ids are gaps the proposal excludes, so they get no line; `codes`
+    {item id: CSI code, "": the code of the rest} puts the lines under
+    their trade. `median` False: as the Leveling Board, a gap is plugged
+    only at our own plug (see compare)."""
     from .. import estimate_lines as EL
     sheet = load(doc, package)
     if sheet is None:
         raise BidDayError(f"No bid-day package named {package!r}.")
-    result = compare(sheet)
+    result = compare(sheet, median)
     name, how = _pick(result, bidder)
     kind = next((b.get("kind", "sub") for b in sheet["bidders"]
                  if b["name"] == name), "sub")
     new, ids, plugs, missing = [], {}, [], []
-    for row in result["rows"]:
+    amounts, codes = {}, codes or {}
+    mine = next(b for b in result["bidders"] if b["name"] == name)
+    rows = [r for r in result["rows"] if r["id"] not in left_out and
+            not r["cells"][name].get("lump")] + [
+        {"id": x["id"], "desc": x["desc"] or package, "unit": "ls",
+         "qty": "1", "plug": None,
+         "cells": {name: {"amount": x["amount"], "plug": False}}}
+        for x in mine["outside"]]
+    for row in rows:
         cell = row["cells"][name]
         ln = _line_for(row, cell, name, kind, package)
+        ln["code"] = codes.get(row["id"], codes.get("", "")) or ln["code"]
         new.append(ln)
         ids[row["id"]] = ln["id"]
+        amounts[row["id"]] = str(cell["amount"] or "0.00")
         if cell["amount"] is None:
             missing.append(row["id"])
         elif cell["plug"]:
@@ -439,17 +537,18 @@ def apply_quote(doc, package, bidder=None):
     if len(kept) + len(new) > EL.MAX_LINES:
         raise BidDayError(f"An estimate holds at most {EL.MAX_LINES} lines.")
     EL.write(doc, kept + new)
-    total = next(b["total"] for b in result["bidders"] if b["name"] == name)
     sheet["applied"] = {"bidder": name, "how": how, "auto": bidder is None,
                         "line_ids": ids, "plugs": plugs, "missing": missing,
-                        "total": str(total),
-                        "amounts": {i: str(row["cells"][name]["amount"] or
-                                           "0.00")
-                                    for i, row in zip(ids, result["rows"])},
+                        "total": str(mine["total"]),
+                        "amounts": amounts,
+                        **({} if median else {"median": False}),
+                        **({"left_out": sorted(left_out)} if left_out
+                           else {}),
                         "at": datetime.date.today().isoformat()}
     save(doc, sheet)
     return {"bidder": name, "how": how, "line_ids": ids, "plugs": plugs,
-            "missing": missing, "total": total}
+            "missing": missing,
+            "total": sum(map(Decimal, amounts.values()), Decimal("0.00"))}
 
 
 def remove_quote(doc, package):
@@ -463,6 +562,7 @@ def remove_quote(doc, package):
     EL.write(doc, kept)
     sheet.pop("applied", None)
     save(doc, sheet)
+    set_extra(doc, package, "replaces", None)
     return len(lines) - len(kept)
 
 
@@ -479,7 +579,7 @@ def applied_problems(doc):
             continue
         pkg = sheet.get("package", "")
         try:
-            result = compare(sheet)
+            result = compare(sheet, ap.get("median", True))
         except BidDayError as e:
             out.append((pkg, pkg, "stale", f"package {pkg!r}: {e}"))
             continue
@@ -520,6 +620,22 @@ def applied_problems(doc):
     return out
 
 
+def replaced_groups(doc):
+    """{(name, type, unit)} of takeoff groups whose own price the proposal,
+    the exports and the SOV leave out (assemblies.rollup): a sub's award
+    took their place (levelboard.award_to_proposal), as a price or as an
+    exclusion. Only while that award's lines are in the estimate, so taking
+    them out brings our own price back."""
+    sheets = [s for s in _all(doc) if s.get("replaces")]
+    if not sheets:
+        return set()
+    from .. import estimate_lines as EL
+    sources = [ln["source"] for ln in EL.read(doc)]
+    return {tuple(g) for s in sheets
+            if any(x.startswith(_source_prefix(s["package"]))
+                   for x in sources) for g in s["replaces"]}
+
+
 def applied_groups(doc):
     """{(name, type, unit): package} - takeoff groups in the scope of a
     bid-day package whose quote is in the estimate."""
@@ -527,7 +643,10 @@ def applied_groups(doc):
     for sheet in _all(doc):
         if not isinstance(sheet.get("applied"), dict):
             continue
+        gone = sheet["applied"].get("left_out") or []
         for s in sheet.get("scope") or []:
+            if s["id"] in gone:        # excluded from the proposal, unpriced
+                continue
             g = _group_ref(s.get("group"))
             if g:
                 out[(g["name"], g["type"], g["unit"])] = sheet.get(

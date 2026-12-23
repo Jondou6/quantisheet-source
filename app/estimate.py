@@ -315,9 +315,11 @@ def rollup_rows(doc, taken=()):
     panel's total but in none of those (hands-on pass, Nov 10; Jon: include
     them). Same shape as estimate_lines.rollup_rows."""
     from . import csi
+    from .estimating import bidday
     rows, names = [], set(taken)
+    gone = bidday.replaced_groups(doc)       # a sub's award prices these
     for g in lines(doc):
-        if not g["total"]:
+        if not g["total"] or (g["name"], g["type"], g["unit"]) in gone:
             continue
         name = base = g["name"] or "Takeoff line"
         n = 2

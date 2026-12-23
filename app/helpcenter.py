@@ -1251,8 +1251,16 @@ tut("levelboard", "Estimating", "Leveling Board and trade scope sheets", 4,
      "match), red = a gap (excluded or not quoted).",
      "A gap is plugged with your quantity x your unit price. Right-click a "
      "cell to change it or type their price.",
-     "<b>Use Low in Estimate</b> puts the leveled low into the estimate."],
-    ["Scanned quotes and phone photos of quotes are read with OCR "
+     "<b>Use Low in Estimate</b> puts the leveled low into the estimate.",
+     "<b>Generate Client Proposal from Leveled Award</b> does that and opens "
+     "Create Proposal with the gaps listed as exclusions, the quote's "
+     "alternates to tick and the terms found in the PDF. <b>Award "
+     "Options</b> uses another sub, or prices the gaps at your plugs."],
+    ["In Create Proposal, <b>Payment Schedule</b> adds milestones that must "
+     "come to 100% of the contract, and <b>Create Signature Packet</b> puts "
+     "Sign Here boxes on the acceptance. Nothing is sent until you press "
+     "Send for Signature.",
+     "Scanned quotes and phone photos of quotes are read with OCR "
      "- check the numbers it reads.",
      "Bid Leveling and Bid-Day packages still work as before."],
     try_=["Leveling Board"], practice=False)

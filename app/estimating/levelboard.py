@@ -15,10 +15,12 @@ Leveling Board (#5), on the bid-day package (bidday.py) - one place to:
     excluded or not quoted);
   * plug each gap from our own takeoff: the row's quantity x our unit
     price for that item (estimate panel), else the row's typed plug;
-  * put the leveled low number into the estimate (bidday.apply_quote).
+  * put the leveled low number into the estimate (bidday.apply_quote);
+  * turn the award into a client proposal (award_to_proposal, Dec 23).
 """
 import difflib
 import re
+import os
 from decimal import Decimal
 
 from . import bidday
@@ -199,15 +201,20 @@ def board(doc, package):
     # a lump sum - its stated total (or its lines) is the bid, and the
     # scope lines are "in the lump sum", not gaps to plug; one that
     # matches some lines shows the rest as "Other quoted lines"
-    lump, extra = {}, {}
+    # Dec 23: and one whose lines don't add up to its stated total has
+    # the rest as a row of its own, so the board's total is the quote's
+    lump, extra, rest = {}, {}, {}
     for b in sheet["bidders"]:
-        o = sum((bidday._amount(x.get("amount"), b["name"]) or Decimal(0)
-                 for x in b.get("other") or []), Decimal("0.00"))
-        stated = bidday._amount(b.get("stated_total"), b["name"])
-        if not b.get("prices") and (stated or o):
-            lump[b["name"]] = stated or o
-        elif o:
-            extra[b["name"]] = o
+        is_lump, items = bidday.outside_scope(b)
+        if is_lump:
+            lump[b["name"]] = items[0]["amount"]
+            continue
+        o = [x["amount"] for x in items if x["id"] != bidday.STATED_ID]
+        r = [x["amount"] for x in items if x["id"] == bidday.STATED_ID]
+        if o:
+            extra[b["name"]] = sum(o, Decimal("0.00"))
+        if r:
+            rest[b["name"]] = r[0]
     for b in sheet["bidders"]:
         tot[b["name"]] = {"name": b["name"], "quoted": Decimal("0.00"),
                           "plugs": Decimal("0.00"), "gaps": 0, "unclear": 0,
@@ -248,7 +255,9 @@ def board(doc, package):
     for label, rid, by in (("Lump sum (the quote's total; its lines "
                             "didn't match the scope)", "__lump", lump),
                            ("Other quoted lines (not matched to a scope "
-                            "line)", "__other", extra)):
+                            "line)", "__other", extra),
+                           ("Rest of the quote's stated total (its lines "
+                            "don't add up to it)", "__stated", rest)):
         if not by:
             continue
         cells = {}
@@ -271,6 +280,27 @@ def board(doc, package):
     low = min(ok, key=lambda t: t["total"])["name"] if ok else ""
     return {"package": package, "rows": rows, "bidders": bidders,
             "low": low}
+
+
+def _own_name(bidders, name, path):
+    """The bidder name for a quote: `name`, or - when a quote from another
+    file already has it (Dec 23, a real job: one company's lockers and
+    toilet accessories quotes) - "name (file name)", as leveling names
+    them, so the second doesn't take the first one's place. The same file
+    again keeps the name it came in under, and replaces itself."""
+    def key(f):
+        return os.path.normcase(os.path.abspath(str(f))) if f else ""
+    for b in bidders:
+        if path and key(b.get("file")) == key(path):
+            return b["name"]
+    files = {b["name"]: b.get("file") or "" for b in bidders}
+    if name not in files or not path or not files[name]:
+        return name                   # nothing to tell them apart by
+    stem = os.path.splitext(os.path.basename(str(path)))[0] or "quote"
+    alt, n = f"{name} ({stem})", 2
+    while alt in files:
+        alt, n = f"{name} ({stem} {n})", n + 1
+    return alt
 
 
 def import_quote(doc, package, path=None, parsed=None):
@@ -311,11 +341,13 @@ def import_quote(doc, package, path=None, parsed=None):
             if s["id"] not in prices and similar(ex, s["desc"]) >= LOOSE \
                     and s["id"] not in excluded:
                 excluded.append(s["id"])
-    name = p.get("bidder") or "Bidder"
+    name = _own_name(sheet["bidders"], p.get("bidder") or "Bidder",
+                     p.get("path") or "")
     bidders = [b for b in sheet["bidders"] if b["name"] != name]
     stated = p.get("total")
     bidders.append({"name": name, "kind": "sub", "prices": prices,
                     "other": other,
+                    "alternates": list(p.get("alternates") or []),
                     "stated_total": f"{_c2(Decimal(str(stated))):.2f}"
                     if stated is not None else "",
                     "excluded": excluded, "unclear": unclear,
@@ -373,7 +405,9 @@ def set_status(doc, package, bidder, row_id, status, amount=None):
 
 def use_low(doc, package, bidder=None):
     """Our plugs written on the gaps, then the leveled low (or `bidder`)
-    goes into the estimate. Returns bidday.apply_quote's result."""
+    goes into the estimate: its total there is its total on the board, a
+    lump sum and lines that match no scope row included. Returns
+    bidday.apply_quote's result."""
     b = board(doc, package)
     sheet = _sheet(doc, package)
     plugs = {r["id"]: r["plug"] for r in b["rows"] if r["plug"] is not None}
@@ -382,7 +416,202 @@ def use_low(doc, package, bidder=None):
             s["plug"] = f"{_c2(plugs[s['id']]):.2f}"
     bidday.save(doc, bidday.new_sheet(package, sheet["scope"],
                                       sheet["bidders"]))
-    return bidday.apply_quote(doc, package, bidder or b["low"] or None)
+    return bidday.apply_quote(doc, package, bidder or b["low"] or None,
+                              median=False)
+
+
+# ---- the award into a client proposal (Dec 23) ------------------------------------
+
+def awarded(doc, package):
+    """The package's chosen bidder: the one whose quote is in the estimate,
+    else the leveled low ("" when there is neither)."""
+    sheet = _sheet(doc, package)
+    used = (sheet.get("applied") or {}).get("bidder", "")
+    if used in [b["name"] for b in sheet["bidders"]]:
+        return used
+    return board(doc, package)["low"]
+
+
+def _codes(doc, sheet):
+    """{row id: CSI code} from the takeoff group behind each row; a row
+    with none (and the package's lump sum) gets the division, when all the
+    coded rows are of one."""
+    from .. import csi, estimate
+    known = {(g["name"], g.get("type", ""), g.get("unit", "")):
+             csi.parse_code(g.get("code") or "") or ""
+             for g in estimate.lines(doc)}
+    out = {}
+    for s in sheet["scope"]:
+        g = s.get("group") or {}
+        out[s["id"]] = known.get((g.get("name"), g.get("type", ""),
+                                  g.get("unit", "")), "")
+    divs = {c[:2] for c in out.values() if c}
+    whole = f"{divs.pop()} 00 00" if len(divs) == 1 else ""
+    return {k: v or whole for k, v in out.items()}, whole
+
+
+def _linked(doc, names):
+    """Which of these takeoff groups a linked estimate line prices too."""
+    from .. import estimate_lines as EL
+    linked = {(ln.get("link") or {}).get("name") for ln in EL.read(doc)}
+    return [n for n in names if n in linked]
+
+
+def _swap_lines(text, old, new, same):
+    """`text` without the lines an earlier award put in, plus `new` ones
+    not there yet. Returns (text, the lines added)."""
+    keep = [ln for ln in str(text or "").splitlines()
+            if ln.strip() and ln.strip() not in old]
+    added = []
+    for n in new:
+        if not any(same(n, k) for k in keep + added):
+            added.append(n)
+    return "\n".join(keep + added), added
+
+
+def award_to_proposal(doc, package, bidder=None, price_gaps=False,
+                      found=None):
+    """Generate Client Proposal from Leveled Award: the chosen sub's prices
+    into the estimate, and the job's proposal details filled from the board.
+
+    A gap (red cell) is never both priced and excluded: it is left out of
+    the price and listed as an exclusion, or with `price_gaps` it is priced
+    at our plug and not listed (a gap with no plug is still excluded).
+    Exclusions in the sub's own words that touch nothing we took off are
+    listed too; one that touches other takeoff is only reported, since
+    another trade may be pricing it. The sub's name and cost never go in
+    the proposal's wording.
+
+    The award takes the place of our own prices for the board's takeoff
+    groups (bidday.replaced_groups), so no work is in the total twice and
+    an excluded gap isn't in it at all.
+
+    Terms come from the bid documents' text (`found`, else bidterms.find on
+    this PDF), alternates from the quote, unselected until ticked. Doing it
+    again, or for another bidder, replaces what this package put in.
+
+    Returns {"bidder", "total", "exclusions", "terms", "alternates",
+    "notes": [things to check]}; the details are saved with the job."""
+    from .. import bidterms, proposal
+    from . import subgaps
+    sheet = _sheet(doc, package)
+    name = bidder or awarded(doc, package)
+    who = next((b for b in sheet["bidders"] if b["name"] == name), None)
+    if who is None:
+        raise bidday.BidDayError(
+            f"{name!r} isn't a bidder on {package!r}." if name else
+            "There's no leveled low on this board. Pick the sub to use.")
+    b = board(doc, package)
+    scope = [r for r in b["rows"] if not r.get("extra")]
+    notes, gaps, plugged = [], [], []
+    for r in scope:
+        c = r["cells"][name]
+        if c["status"] == RED:
+            (plugged if price_gaps and c["amount"] is not None
+             else gaps).append(r)
+    codes, whole = _codes(doc, sheet)
+    if plugged:                      # as use_low does: our plugs, not the
+        plugs = {r["id"]: r["plug"] for r in plugged}  # others' median
+        for s in sheet["scope"]:
+            if s["id"] in plugs:
+                s["plug"] = f"{_c2(plugs[s['id']]):.2f}"
+        bidday.save(doc, bidday.new_sheet(package, sheet["scope"],
+                                          sheet["bidders"]))
+    got = bidday.apply_quote(doc, package, name,
+                             left_out=[r["id"] for r in gaps],
+                             codes={**codes, "": whole}, median=False)
+    groups = [s["group"] for s in sheet["scope"] if s.get("group")]
+    bidday.set_extra(doc, package, "replaces", [
+        [g["name"], g["type"], g["unit"]] for g in groups])
+
+    data = proposal.read(doc)
+    awards = dict(data.get("awards") or {})
+    was = awards.get(package) or {}
+
+    exact = [r["desc"] for r in gaps]
+    loose = []
+    red = {r["desc"] for r in gaps + plugged}
+    for f in subgaps.gaps(doc, package):
+        if f["bidder"] != name or not f["words"]:
+            continue
+        words = subgaps.plain(f["words"])
+        if f["kind"] == subgaps.NOT_IN_TAKEOFF:
+            if not any(similar(words, d) >= LOOSE for d in red):
+                loose.append(words)
+        elif {i["name"] for i in f["items"]} - red:
+            notes.append(f"{name} excludes {f['about']}, and your takeoff "
+                         f"has it. Check that it is priced or excluded.")
+    text, ex1 = _swap_lines(data.get("exclusions"), was.get("exclusions", []),
+                            exact, lambda x, y: _norm(x) == _norm(y))
+    data["exclusions"], ex2 = _swap_lines(
+        text, [], loose, lambda x, y: similar(x, y) >= MATCH)
+
+    found = bidterms.find(doc) if found is None else found
+    data["terms"], terms = _swap_lines(
+        data.get("terms"), was.get("terms", []),
+        bidterms.proposal_terms(found), lambda x, y: _norm(x) == _norm(y))
+    hold = bidterms.hold_days(found)
+    if hold and hold > proposal._num(data.get("valid_days"), 30):
+        data["valid_days"] = hold
+        notes.append(f"The bid documents hold bids for {hold} days, so the "
+                     "proposal is now valid that long.")
+
+    old = [a for a in data.get("alternates") or []
+           if a.get("package") == package]
+    ticked = {(a["desc"], a["cost"]) for a in old if a.get("on")}
+    trade = csi_trade(whole)
+    alts = []
+    for a in who.get("alternates") or []:
+        if not a.get("amount"):
+            continue
+        desc = " ".join(filter(None, [f"No. {a['no']}:" if a.get("no") else
+                                      "", a.get("desc")]))
+        cost = f"{_c2(Decimal(a['amount'])):.2f}"
+        alts.append({"desc": desc, "cost": cost, "trade": trade,
+                     "package": package, "bidder": name,
+                     "on": (desc, cost) in ticked})
+    data["alternates"] = [a for a in data.get("alternates") or []
+                          if a.get("package") != package] + alts
+
+    awards[package] = {"bidder": name, "exclusions": ex1 + ex2,
+                       "terms": terms}
+    data["awards"] = awards
+    proposal.write(doc, data)
+
+    if plugged:
+        notes.insert(0, "Priced at your plug, not quoted by "
+                     f"{name}: " + ", ".join(r["desc"] for r in plugged) +
+                     ".")
+    if gaps:
+        notes.insert(0, "Left out of the price and listed as exclusions: " +
+                     ", ".join(r["desc"] for r in gaps) + ".")
+    unclear = [r["desc"] for r in scope
+               if r["cells"][name]["status"] == YELLOW and
+               not r["cells"][name].get("lump")]
+    if unclear:
+        notes.append("Priced but marked unclear on the board: " +
+                     ", ".join(unclear) + ".")
+    twice = _linked(doc, [g["name"] for g in groups])
+    if terms:
+        notes.append("Terms were read from this PDF by pattern. Check each "
+                     "against its page.")
+    if twice:
+        notes.insert(0, "CHECK THE PRICE: linked estimate lines also price " +
+                     ", ".join(twice) + ", so the proposal total counts "
+                     "that work as well as this package.")
+    if alts:
+        notes.append(f"{len(alts)} alternate(s) came with the quote. Tick "
+                     "the ones to offer on the Alternates tab.")
+    return {"bidder": name, "total": got["total"],
+            "exclusions": ex1 + ex2, "terms": terms, "alternates": alts,
+            "notes": notes}
+
+
+def csi_trade(code):
+    """The trade name estimate lines with this code are priced under."""
+    from .. import csi
+    t = csi.DIVISIONS.get((code or "")[:2], "")
+    return t[:1].upper() + t[1:] if t else "General"
 
 
 def source_of(doc, package, bidder, row_id=None, exclusion=None):

@@ -1510,6 +1510,15 @@ def _add(doc, page, kind, p, oid):
             rr = fitz.Rect(a.rect)
             extra.append(_measure_label(page, [rr.tl, rr.br],
                                         str(p["label"]), color))
+    elif kind == "add_rect" and p.get("takeoff_area"):
+        # a Takeoff Area (takeoffareas.py): its name in the top-left corner
+        rr = fitz.Rect(a.rect)
+        name = str(p["takeoff_area"])[:60]
+        w = fitz.get_text_length(name, fontname="helv", fontsize=10) + 8
+        tr, kw = _upright(page, fitz.Rect(rr.x0 + 3, rr.y0 + 3,
+                                          rr.x0 + 3 + w, rr.y0 + 17))
+        extra.append(page.add_freetext_annot(
+            tr, name, fontsize=10, text_color=color, border_width=0, **kw))
     hatch = []
     fams = _hatch_families(p)
     if fams and kind in ("add_rect", "add_cloud", "add_ellipse",
@@ -1530,6 +1539,10 @@ def _add(doc, page, kind, p, oid):
     if kind == "add_rect" and p.get("zone") in ZONE_KINDS:
         # an AI Takeoff zone (Nov 1, zones.py): "include" / "exclude"
         doc.xref_set_key(a.xref, "PSZone", fitz.get_pdf_str(p["zone"]))
+    if kind == "add_rect" and p.get("takeoff_area"):
+        # a Takeoff Area (Dec 23, takeoffareas.py): its name
+        doc.xref_set_key(a.xref, "PSArea", fitz.get_pdf_str(
+            str(p["takeoff_area"])[:60]))
     for e in extra:                      # labels share the op's tag, so
         _tag(doc, e, oid)                # deleting one deletes both
         doc.xref_set_key(e.xref, "PSLabel", "true")

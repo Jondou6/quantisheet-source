@@ -7,7 +7,8 @@
 //                    counted; a decision and note per item, kept in the job
 //   Leveling Board   a trade's scope from the takeoff, sub quotes dropped
 //                    or picked onto it, colours, plugs, the leveled low,
-//                    and Gaps vs my takeoff
+//                    and Gaps vs my takeoff; Client Proposal from Award
+//                    (Dec 23) carries the award into Create Proposal
 //   Revisions        a newer set or addendum against this one: each
 //                    changed sheet's quantity and bid price change
 //   Pre-bid          sheets reviewed, markups and clouds accounted for
@@ -225,7 +226,9 @@
     top.innerHTML = "<select class='pkg'></select><button data-a='new'>New From Trade…</button>" +
       "<button data-a='quote'>Add Sub Quote PDF…</button><button data-a='show'>Refresh</button>" +
       "<button data-a='folder' title='A folder with a subfolder per trade: every trade&#39;s quotes leveled, one Excel file per trade'>" +
-      "Whole Bid Folder…</button>";
+      "Whole Bid Folder…</button>" +
+      "<button data-a='award' title='The awarded sub&#39;s prices into the estimate, then Create Proposal with the gaps as exclusions, " +
+      "the quote&#39;s alternates to tick and the terms found in this PDF'>Client Proposal from Award…</button>";
     const sel = top.querySelector(".pkg");
     const fillPkgs = async () => {
       const r = await call("level_packages", {});
@@ -290,6 +293,33 @@
         return r;
       });
     };
+    // Dec 23: Generate Client Proposal from Leveled Award (the desktop's
+    // levelboard.award_to_proposal): pick the sub, then Create Proposal
+    // opens with the details filled in (its Create Signature Packet
+    // downloads the proposal with the Sign Here boxes placed)
+    top.querySelector("[data-a=award]").onclick = () => run(async () => {
+      if (!st.pkg) return say("Make a package first (New From Trade).", true);
+      const r = await call("level_award_info", { package: st.pkg });
+      if (!r.bidders.length) return say("Add a sub's quote to the board first.", true);
+      const btn = "height:32px;padding:0 12px;border:1px solid #0e6a60;border-radius:4px;font:600 13px system-ui,sans-serif;";
+      body.innerHTML = "<p><b>Award " + esc(st.pkg) + " to:</b></p>" + r.bidders.map((b) => "<label style='display:block;margin:6px 0'>" +
+        "<input type='radio' name='aw' value='" + esc(b.name) + "'" + (b.name === (r.awarded || r.low) ? " checked" : "") + "> " +
+        esc(b.name) + " " + money(b.total) + (b.name === r.low ? " (leveled low)" : "") +
+        (b.gaps ? " - " + b.gaps + " gap(s)" : "") + "</label>").join("") +
+        "<label style='display:block;margin:10px 0'><input type='checkbox' class='pg'> Price the gaps at my plugs instead of " +
+        "excluding them</label><p>Gaps are left out of the price and listed as exclusions unless you tick this.</p>" +
+        "<p><button data-a='go' style='" + btn + "background:#0e6a60;color:#fff'>Create the Proposal Details</button></p>";
+      body.querySelector("[data-a=go]").onclick = () => run(async () => {
+        const who = (body.querySelector("input[name=aw]:checked") || {}).value || null;
+        say("Carrying the award into the estimate and the proposal…");
+        const got = await write("level_award", { package: st.pkg, bidder: who, price_gaps: body.querySelector(".pg").checked });
+        say(got.bidder + ": " + money(got.total) + " before your markups." + (got.notes.length ? "\n" + got.notes.join("\n") : ""));
+        if (window.QSCalc) window.QSCalc.openDialog("proposal");
+        return got;
+      });
+      say("");
+      return r;
+    });
     sel.onchange = () => { st.pkg = sel.value; show(); };
     top.querySelector("[data-a=show]").onclick = show;
     top.querySelector("[data-a=quote]").onclick = async () => quotes(await pickFile("quote", true));

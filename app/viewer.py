@@ -7,6 +7,7 @@ the page as displayed, before zoom) and are what tests call directly.
 """
 import base64
 import logging
+import math
 import os
 import time
 import uuid
@@ -97,9 +98,15 @@ TOOLS = {
     "measure_polylength": ("Polylength", "points"),
     "measure_wall": ("Wall Area", "points"),
     "measure_area": ("Area", "points"),
+    # Dec 23: a room or slab by dragging a box, a round area (tank pad,
+    # round slab, planter) from its center - both are ordinary areas
+    "measure_rect": ("Rectangle Area", "rect"),
+    "measure_circle": ("Circle Area", "line"),
     "measure_cutout": ("Cutout", "points"),
     "measure_volume": ("Volume", "points"),
     "measure_angle": ("Angle", "points"),
+    "measure_arc": ("Arc Length", "points"),
+    "measure_rect3": ("Angled Rectangle", "points"),
     "measure_radius": ("Radius", "line"),
     "measure_diameter": ("Diameter", "line"),
     "viewport": ("Viewport", "rect"),
@@ -110,6 +117,8 @@ TOOLS = {
     "trace_length": ("Trace Length", "click"),
     "trace_outline": ("Trace Outline", "points"),
     "count": ("Count", "click"),
+    "count_along": ("Count Along a Run", "points"),
+    "count_grid": ("Count in an Area", "points"),
     # Dec 16 (a buyer's test: the web has Erase, the desktop only Select
     # + Delete): a click takes one markup away, its outline lit first
     "erase": ("Erase", "click"),
@@ -117,6 +126,7 @@ TOOLS = {
     "symbol_sample": ("Box a Sample Symbol", "rect"),
     "missed_example": ("Box a Missed Copy", "rect"),
     "zone_include": ("AI Takeoff Zone: Only Here", "rect"),
+    "takeoff_area": ("Takeoff Area", "rect"),
     "zone_exclude": ("AI Takeoff Zone: Leave Out", "rect"),
     "snapshot": ("Snapshot", "rect"),
     "add_stamp": ("Stamp", "rect"),
@@ -138,7 +148,8 @@ SNAP_TOOLS = {"add_rect", "add_ellipse", "add_cloud", "add_line", "arrow",
               "measure_cutout",
               "measure_volume", "measure_angle", "measure_radius",
               "measure_diameter", "viewport", "callout", "crop",
-              "trace_outline"}
+              "trace_outline", "measure_rect", "measure_circle",
+              "measure_arc", "count_along", "measure_rect3", "count_grid"}
 SNAP_PX = 10                 # snap distance, screen pixels
 
 HINTS = {
@@ -170,9 +181,25 @@ def _qcolor(c, alpha=255):
 def _circle(tool, a, b):
     """Center and radius (screen units) of the radius/diameter preview."""
     d = abs(b - a)
-    if tool == "measure_radius":
+    if tool in ("measure_radius", "measure_circle"):
         return a, d
     return fitz.Point((a.x + b.x) / 2, (a.y + b.y) / 2), d / 2
+
+
+def rect_points(rect):
+    """The four corners of a box (screen points), clockwise."""
+    r = fitz.Rect(rect).normalize()
+    return [r.tl, r.tr, r.br, r.bl]
+
+
+CIRCLE_SIDES = 72      # a circle area as a 72-sided outline: 0.13 % under
+
+
+def circle_points(c, r):
+    """A circle (center, radius in screen units) as an outline of points."""
+    return [fitz.Point(c.x + r * math.cos(2 * math.pi * i / CIRCLE_SIDES),
+                       c.y + r * math.sin(2 * math.pi * i / CIRCLE_SIDES))
+            for i in range(CIRCLE_SIDES)]
 
 
 def takeoff_angle(pts):
@@ -1316,8 +1343,21 @@ class PdfView(QWidget):
         special = {
             "measure_angle": "Click three points: one end, the corner, "
                              "the other end",
+            "measure_arc": "Click one end of the curve, then the other "
+                           "end, then a point on the curve",
+            "measure_rect3": "Click two corners along one side, then a "
+                             "point on the opposite side",
+            "count_grid": "Click around the room or slab; double-click or "
+                          "Enter, then type the spacing (8' x 10')",
+            "count_along": "Click along the run (a fence, a wall, a row "
+                           "of lights); double-click or Enter, then type "
+                           "the spacing",
             "measure_radius": "Drag from the center to the edge",
             "measure_diameter": "Drag across the circle",
+            "measure_rect": "Drag a box over the room or slab; it is "
+                            "measured as an area",
+            "measure_circle": "Drag from the center to the edge of the "
+                              "round area",
             "measure_volume": "Click the outline, double-click to finish, "
                               "then enter the depth",
             "measure_wall": "Click along the wall, double-click to finish, "
@@ -1787,22 +1827,34 @@ class PdfView(QWidget):
             a, b = self._drag
             if kind == "line":
                 p.drawLine(self._q(a), self._q(b))
-                if self.tool in ("measure_radius", "measure_diameter"):
+                if self.tool in ("measure_radius", "measure_diameter",
+                                 "measure_circle"):
                     c, r = _circle(self.tool, a, b)
                     p.drawEllipse(self._q(c), r * self.zoom, r * self.zoom)
                 if self.tool in ("measure_length", "measure_radius",
-                                 "measure_diameter"):
+                                 "measure_diameter", "measure_circle"):
                     self._draw_live_value(p, b, [a, b])
             else:
                 p.drawRect(self._q(fitz.Rect(a, b).normalize()))
+                if self.tool == "measure_rect":
+                    self._draw_live_value(p, b, rect_points(fitz.Rect(a, b)))
         if self._pts:
             pts = self._pts + ([self._mouse] if self._mouse else [])
+            if self.tool == "measure_arc" and len(pts) >= 3:
+                # the curve through the pointer (Arc Length, Dec 23)
+                pts = [fitz.Point(x, y) for x, y in
+                       takeoff.arc_points(pts[0], pts[1], pts[2])]
+            if self.tool == "measure_rect3" and len(pts) >= 3:
+                # the box out to the pointer (Angled Rectangle, Dec 23)
+                pts = [fitz.Point(x, y) for x, y in
+                       takeoff.rect3_points(pts[0], pts[1], pts[2])]
             path = QPainterPath(self._q(pts[0]))
             for q in pts[1:]:
                 path.lineTo(self._q(q))
             if self.tool in ("measure_area", "measure_cutout",
                              "measure_volume", "add_polygon",
-                             "trace_outline") and len(pts) > 2:
+                             "trace_outline", "measure_rect3",
+                             "count_grid") and len(pts) > 2:
                 path.closeSubpath()
                 p.setBrush(QBrush(QColor(0, 120, 215, 40)))
             p.drawPath(path)
@@ -1810,8 +1862,8 @@ class PdfView(QWidget):
             if self.tool in ("measure_polylength", "measure_wall",
                              "measure_area",
                              "measure_cutout", "measure_volume",
-                             "measure_angle", "trace_outline") and \
-                    self._mouse:
+                             "measure_angle", "trace_outline",
+                             "measure_arc", "measure_rect3") and self._mouse:
                 self._draw_live_value(p, self._mouse, pts)
         if self._stroke:
             p.setPen(QPen(_qcolor(self._color("add_ink")), 2))
@@ -1893,8 +1945,12 @@ class PdfView(QWidget):
             text = trace_outline.readout(takeoff.real_pts(ppts, scale),
                                          scale["ppu"], scale["unit"],
                                          takeoff.fmt)
+        elif self.tool == "measure_circle":
+            r = takeoff.path_length(
+                takeoff.real_pts(ppts, scale)) / scale["ppu"]
+            text = f"{_c2(math.pi * r * r):,.2f} sq {scale['unit']}"
         elif self.tool in ("measure_area", "measure_cutout",
-                           "measure_volume"):
+                           "measure_volume", "measure_rect"):
             v = takeoff.polygon_area(
                 takeoff.real_pts(ppts, scale)) / scale["ppu"] ** 2
             text = f"{_c2(v):,.2f} sq {scale['unit']}"
@@ -2046,7 +2102,8 @@ class PdfView(QWidget):
                 return
             else:
                 self._pts.append(pt)
-            if self.tool == "measure_angle" and len(self._pts) >= 3:
+            if self.tool in ("measure_angle", "measure_arc",
+                             "measure_rect3") and len(self._pts) >= 3:
                 self._finish_points()
                 return
         elif kind == "pen":
@@ -4098,6 +4155,8 @@ class PdfView(QWidget):
     # ---- commit: rectangles ---------------------------------------------------------------
     def commit_rect(self, tool, rect):
         """`rect` in screen coordinates."""
+        if tool == "measure_rect":
+            return self._measure_shape("rectangle", rect_points(rect))
         if tool == "add_stamp" and (rect.width < 2 or rect.height < 2):
             # a click places the stamp at its own size (Dec 7)
             c = (fitz.Rect(rect).tl + fitz.Rect(rect).br) / 2
@@ -4156,6 +4215,8 @@ class PdfView(QWidget):
             return self.search_from_example(rect)
         if tool in ("zone_include", "zone_exclude"):
             return self.add_zone(pr, tool[5:])
+        if tool == "takeoff_area":
+            return self.add_takeoff_area(pr)
         if tool == "zoom":
             self.marquee_zoom.emit(rect)
             zoombox.marquee_done(self)      # now the wheel zooms
@@ -4294,14 +4355,29 @@ class PdfView(QWidget):
             return self._measure("length", [pa, pb])
         if tool in ("measure_radius", "measure_diameter"):
             return self._measure_circle(tool, pa, pb)
+        if tool == "measure_circle":
+            return self._measure_shape("circle", circle_points(a, abs(b - a)))
         return 0
+
+    def _measure_shape(self, how, pts):
+        """Rectangle Area and Circle Area (Dec 23): the box or circle
+        (screen points) taken off as an ordinary area measurement, so it
+        prices, totals, exports and edits like one drawn point by point."""
+        if len(pts) < 3 or takeoff.polygon_area(pts) * self.zoom ** 2 < 16:
+            return 0                                  # a click, not a shape
+        self.method_hint = how
+        try:
+            return self._measure("area", [annotate.to_page(self.pg, q)
+                                          for q in pts])
+        finally:
+            self.method_hint = None
 
     # the click-by-click tools whose points Esc finishes (as Enter does)
     # when there are enough of them; too few, and Esc drops them
     ESC_FINISHES = {"measure_polylength": 2, "measure_wall": 2,
                     "add_polyline": 2, "measure_area": 3,
                     "measure_cutout": 3, "measure_volume": 3,
-                    "add_polygon": 3, "trace_outline": 3}
+                    "add_polygon": 3, "trace_outline": 3, "count_grid": 3}
 
     @classmethod
     def esc_finishes(cls, tool, n):
@@ -4311,7 +4387,9 @@ class PdfView(QWidget):
     def commit_points(self, tool, pts):
         need = 3 if tool in ("measure_area", "measure_cutout",
                              "measure_volume", "measure_angle",
-                             "add_polygon", "trace_outline") else 2
+                             "add_polygon", "trace_outline",
+                             "measure_arc", "measure_rect3",
+                             "count_grid") else 2
         if len(pts) < need:
             self.status.emit(f"Need at least {need} points.")
             return 0
@@ -4342,6 +4420,29 @@ class PdfView(QWidget):
             return self._measure("volume", ppts)
         if tool == "measure_angle":
             return self._measure_angle(ppts[:3])
+        if tool == "count_along":
+            return self.count_along(ppts)
+        if tool == "count_grid":
+            return self.count_grid(ppts)
+        if tool == "measure_rect3":
+            # an ordinary area with four corners (Angled Rectangle, Dec 23)
+            box = [fitz.Point(x, y) for x, y in
+                   takeoff.rect3_points(ppts[0], ppts[1], ppts[2])]
+            if takeoff.polygon_area(box) < 1:               # (1 sq pt)
+                self.status.emit("The third click must be off the first "
+                                 "side.")
+                return 0
+            return self._measure("area", box)
+        if tool == "measure_arc":
+            # an ordinary length along the curve: it prices, totals and
+            # takes a wall height like any run
+            arc = [fitz.Point(x, y) for x, y in
+                   takeoff.arc_points(ppts[0], ppts[1], ppts[2])]
+            self.method_hint = "arc"
+            try:
+                return self._measure("length", arc)
+            finally:
+                self.method_hint = None
         return 0
 
     def area_at(self, ppt):
@@ -5312,6 +5413,132 @@ class PdfView(QWidget):
                 "green boxes on this sheet" if kind == "include" else
                 "Zone added - AI Takeoff leaves out what it finds inside "
                 "the red boxes on this sheet")
+        return n
+
+    def count_grid(self, ppts, spacing=None):
+        """Count in an Area (Dec 23): count markers on a grid inside the
+        outline, no more than the spacing apart each way and spaced evenly
+        with half a space at the edges (lights 8' x 10', sprinkler heads,
+        piers, ceiling grid). `spacing` is (across, down) in the scale's
+        unit. Ordinary counts under the count name in use."""
+        sc = self.scale(at=ppts)
+        if not sc or not sc.get("ppu"):
+            self.status.emit("Set the page's scale first.")
+            return 0
+        if spacing is None:
+            text, ok = QInputDialog.getText(
+                self, "Count in an Area",
+                f"Spacing across x down (for example 8' x 10', 10' or "
+                f"1.2 m x 2.4 m) - {self.count_group} at most this far "
+                f"apart:", text=getattr(self, "_last_grid", "8' x 10'"))
+            if not ok:
+                return 0
+            got = takeoff.parse_spacing(text)
+            if not got:
+                self.status.emit("Type a spacing such as 8' x 10' or 10'.")
+                return 0
+            self._last_grid = text.strip()
+
+            def conv(v):
+                try:
+                    return takeoff.convert(v[0], v[1] or sc["unit"],
+                                           sc["unit"])
+                except Exception:                         # noqa: BLE001
+                    return v[0]
+            spacing = (conv(got[0]), conv(got[1]))
+        spots = takeoff.points_in([(q.x, q.y) for q in ppts],
+                                  float(spacing[0]) * sc["ppu"],
+                                  float(spacing[1]) * sc["ppu"])
+        if len(spots) > 2000:
+            self.status.emit("That is more than 2,000 counts - check the "
+                             "spacing.")
+            return 0
+        if not spots:
+            self.status.emit("No spot of the grid fell inside the outline.")
+            return 0
+        n0 = sum(1 for it in annotate.takeoff_items(self.doc)
+                 if it["type"] == "count" and it["page"] == self.page
+                 and it["group"] == self.count_group)
+        marks = [(self.page, "add_count", {
+            "pt": [x, y], "n": n0 + i + 1,
+            "measure": {"type": "count", "value": 1, "unit": "ea",
+                        "group": self.count_group}})
+            for i, (x, y) in enumerate(spots)]
+        n = self.apply_marks(marks)
+        if n:
+            self.status.emit(f"{len(spots)} {self.count_group} in the area")
+        return n
+
+    def count_along(self, ppts, spacing=None):
+        """Count Along a Run (Dec 23): count markers along the run, no
+        more than `spacing` apart and evenly spaced, one at each end (fence
+        posts every 8', joists at 16" o.c., a light every 10'). They are
+        ordinary counts under the count name in use."""
+        sc = self.scale(at=ppts)
+        if not sc or not sc.get("ppu"):
+            self.status.emit("Set the page's scale first.")
+            return 0
+        if spacing is None:
+            text, ok = QInputDialog.getText(
+                self, "Count Along a Run",
+                f"Spacing (for example 8', 16\" or 2.4 m) - "
+                f"{self.count_group} at most this far apart:",
+                text=getattr(self, "_last_spacing", "8'"))
+            if not ok:
+                return 0
+            got = takeoff.parse_length(text)
+            if not got or got[0] <= 0:
+                self.status.emit("Type a spacing such as 8' or 16\".")
+                return 0
+            self._last_spacing = text.strip()
+            try:
+                spacing = takeoff.convert(got[0], got[1] or sc["unit"],
+                                          sc["unit"])
+            except Exception:                             # noqa: BLE001
+                spacing = got[0]
+        spots = takeoff.points_along([(q.x, q.y) for q in ppts],
+                                     float(spacing) * sc["ppu"])
+        if len(spots) > 2000:
+            self.status.emit("That is more than 2,000 counts - check the "
+                             "spacing.")
+            return 0
+        n0 = sum(1 for it in annotate.takeoff_items(self.doc)
+                 if it["type"] == "count" and it["page"] == self.page
+                 and it["group"] == self.count_group)
+        marks = [(self.page, "add_count", {
+            "pt": [x, y], "n": n0 + i + 1,
+            "measure": {"type": "count", "value": 1, "unit": "ea",
+                        "group": self.count_group}})
+            for i, (x, y) in enumerate(spots)]
+        n = self.apply_marks(marks)
+        if n:
+            self.status.emit(f"{len(spots)} {self.count_group} along the "
+                             "run")
+        return n
+
+    def add_takeoff_area(self, rect, name=None):
+        """Draw a named Takeoff Area (Level 2, Building A, Phase 1) on this
+        page: every measurement whose middle is inside it is counted under
+        that name in Quantities by Takeoff Area. Returns 1 when added."""
+        from . import takeoffareas
+        r = fitz.Rect(rect).normalize()
+        if r.width < 4 or r.height < 4:
+            return 0
+        if name is None:
+            known = takeoffareas.names(self.doc)
+            name, ok = QInputDialog.getItem(
+                self, "Takeoff Area", "Name (for example Level 2, Building "
+                "A, Phase 1):", known or ["Area 1"], 0, True)
+            if not ok:
+                return 0
+        name = takeoffareas.clean_name(name)
+        if not name:
+            return 0
+        n = self.apply_marks([takeoffareas.mark(self.page, r, name)])
+        if n:
+            self.status.emit(f"Takeoff Area \"{name}\" added - measurements "
+                             "inside it count under that name in Takeoff > "
+                             "Takeoff Areas > Quantities by Takeoff Area")
         return n
 
     def clear_zones(self):

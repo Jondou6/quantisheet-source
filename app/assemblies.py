@@ -743,8 +743,15 @@ def rollup(doc, page=None, book=False, region=None, as_of=None, refs=None,
         else {}
     job_rates.update(job.get("rates") or {})
     priced_cache = {}
+    # work a sub's award took over (Dec 23), in the whole-job estimate only
+    gone = set()
+    if added and page is None and refs is None:
+        from .estimating import bidday
+        gone = {g[:2] for g in bidday.replaced_groups(doc)}
     for it in measurements(doc):
         if page is not None and it["page"] != page:
+            continue
+        if gone and (it["group"], it["type"]) in gone:
             continue
         if refs is not None and it["ref"] not in refs:
             continue

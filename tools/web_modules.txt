@@ -162,6 +162,7 @@ app.stampkit
 app.structcalc
 app.styles
 app.takeoff
+app.takeoffareas
 app.textio
 app.theme
 app.translate_doc
@@ -325,6 +326,12 @@ quanticalc.engine.datecalc
 quanticalc.engine.dmoney
 quanticalc.engine.haul
 quanticalc.engine.keypad
+quanticalc.engine.ftin
+quanticalc.engine.geocalc
+quanticalc.engine.joblist
+quanticalc.engine.outdoor
+quanticalc.engine.paving
+quanticalc.engine.exterior
 quanticalc.ui
 quanticalc.ui.host
 quanticalc.ui.calculators_ui
@@ -332,6 +339,7 @@ quanticalc.ui.tradecalc_ui
 quanticalc.ui.datecalc_ui
 quanticalc.ui.webqt
 quanticalc.ui.keypad_ui
+quanticalc.ui.geocalc_ui
 quanticalc.ui.webcalc
 app.xfdf
 app.compliance_batch

@@ -93,6 +93,19 @@
       "#qsFieldPick button:hover{background:#f1f3f5}" +
       "#qsFieldView{position:fixed;inset:0;z-index:201000;background:rgba(0,0,0,.9);display:flex;align-items:center;justify-content:center}" +
       "#qsFieldView img{max-width:96vw;max-height:92vh}" +
+      "#qsField .media .ph button.mk{right:auto;left:2px}" +
+      "#qsMarkup{position:fixed;inset:0;z-index:202000;background:#20242a;display:flex;flex-direction:column;font:14px system-ui,-apple-system,'Segoe UI',sans-serif}" +
+      "#qsMarkup .bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top));background:#fff}" +
+      "#qsMarkup .bar button{height:36px;padding:0 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#16181d;font:600 14px system-ui,sans-serif;cursor:pointer}" +
+      "#qsMarkup .bar button.on{background:#16181d;color:#fff;border-color:#16181d}" +
+      "#qsMarkup .bar button.sw{width:32px;height:32px;padding:0;border-radius:999px;border:2px solid #9aa0a6}" +
+      "#qsMarkup .bar button.sw.on{outline:3px solid #1d4ed8;outline-offset:1px}" +
+      "#qsMarkup .bar button.main{background:#b3261e;border-color:#b3261e;color:#fff}" +
+      "#qsMarkup .bar input{height:34px;border:1px solid #d1d5db;border-radius:8px;padding:0 8px;font:15px system-ui,sans-serif;width:150px}" +
+      "#qsMarkup .bar .sp{flex:1}#qsMarkup .stage{flex:1;position:relative;min-height:0}" +
+      "#qsMarkup canvas{position:absolute;touch-action:none;cursor:crosshair}" +
+      "#qsMarkup .hint{color:#dfe3e8;font-size:13px;padding:6px 12px;padding-bottom:max(6px,env(safe-area-inset-bottom))}" +
+      "@media (pointer:coarse){#qsMarkup .bar button{min-height:44px;min-width:44px}#qsMarkup .bar button.sw{width:40px;height:40px;min-width:40px;min-height:40px}}" +
       "@media (max-width:700px){#qsField .box,#qsField .box.wide{width:100vw;max-height:100vh;height:100vh;border-radius:0}" +
       "#qsFieldBanner{top:auto;bottom:96px}#qsField .walk{flex-direction:column}#qsField .walk .list{width:auto;max-height:120px}" +
       "#qsField .walk .cv{flex-direction:column}}" +
@@ -237,6 +250,136 @@
 
   function lockAll(d, on) { d.querySelectorAll("button,input,select,textarea").forEach((b) => { b.disabled = on; }); }
 
+  // ---- Mark Up Photo (Dec 23): arrows, circles, boxes, pen and words drawn
+  // on a photo before it is saved; the marks are burned into a new JPEG.
+  // Marks are kept in photo pixels, so line width follows the photo's size.
+  const MK_TOOLS = [["pen", "Pen"], ["arrow", "Arrow"], ["circle", "Circle"], ["box", "Box"], ["text", "Text"]];
+  const MK_COLORS = [["Red", "#e0201b"], ["Yellow", "#ffd60a"], ["Black", "#111111"], ["White", "#ffffff"]];
+  function mkWidth(w, h) { return Math.max(3, Math.max(w, h) / 160); }
+  function mkPaint(g, w, h, marks) {
+    const lw = mkWidth(w, h);
+    g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = lw;
+    for (const m of marks) {
+      const p = m.pts; if (!p.length) continue;
+      g.strokeStyle = g.fillStyle = m.color;
+      const a = p[0], b = p[p.length - 1];
+      if (m.kind === "pen") {
+        g.beginPath(); g.moveTo(a[0], a[1]);
+        if (p.length === 1) g.lineTo(a[0] + 0.1, a[1]);
+        for (const q of p.slice(1)) g.lineTo(q[0], q[1]);
+        g.stroke();
+      } else if (m.kind === "arrow") {
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+        const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), sz = lw * 5;
+        g.beginPath(); g.moveTo(b[0], b[1]);
+        for (const dd of [2.6, -2.6]) g.lineTo(b[0] - sz * Math.cos(ang + dd / 6), b[1] - sz * Math.sin(ang + dd / 6));
+        g.closePath(); g.fill(); g.stroke();
+      } else if (m.kind === "circle") {
+        g.beginPath();
+        g.ellipse((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.abs(b[0] - a[0]) / 2, Math.abs(b[1] - a[1]) / 2, 0, 0, Math.PI * 2);
+        g.stroke();
+      } else if (m.kind === "box") {
+        g.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+      } else if (m.kind === "text" && m.text) {
+        g.font = "bold " + Math.round(lw * 7) + "px system-ui,-apple-system,'Segoe UI',sans-serif";
+        g.textBaseline = "alphabetic";
+        const light = ["#ffffff", "#ffd60a"].includes(m.color);
+        g.lineWidth = lw / 1.5; g.strokeStyle = light ? "#000" : "#fff";
+        g.strokeText(m.text, a[0], a[1]); g.fillText(m.text, a[0], a[1]);
+        g.lineWidth = lw;
+      }
+    }
+  }
+  function markUp(bytes, done, say) {
+    const img = new Image(), url = blobUrl(bytes, "image/jpeg");
+    img.onerror = () => say("That picture couldn't be read.", true);
+    img.onload = () => {
+      const W = img.naturalWidth, H = img.naturalHeight, marks = [];
+      let tool = "arrow", color = MK_COLORS[0][1], cur = null;
+      const v = document.createElement("div");
+      v.id = "qsMarkup";
+      v.innerHTML = "<div class='bar'>" +
+        MK_TOOLS.map(([k, l]) => "<button type='button' data-t='" + k + "'>" + l + "</button>").join("") +
+        "<input type='text' class='words' placeholder='Words to place' aria-label='Words to place' hidden>" +
+        MK_COLORS.map(([n, c]) => "<button type='button' class='sw' data-c='" + c + "' aria-label='" + n + "' title='" + n + "' style='background:" + c + "'></button>").join("") +
+        "<button type='button' data-a='undo'>Undo</button><span class='sp'></span>" +
+        "<button type='button' data-a='cancel'>Cancel</button><button type='button' class='main' data-a='done'>Done</button></div>" +
+        "<div class='stage'><canvas></canvas></div><div class='hint'>Drag on the photo to draw. Text: type the words, then tap where they go.</div>";
+      document.body.appendChild(v);
+      const q = (x) => v.querySelector(x), cv = q("canvas"), stage = q(".stage"), words = q(".words");
+      let k = 1;
+      const fit = () => {
+        const sw = stage.clientWidth, sh = stage.clientHeight;
+        k = Math.min(sw / W, sh / H);
+        const dpr = window.devicePixelRatio || 1;
+        cv.style.width = Math.round(W * k) + "px"; cv.style.height = Math.round(H * k) + "px";
+        cv.style.left = Math.round((sw - W * k) / 2) + "px"; cv.style.top = Math.round((sh - H * k) / 2) + "px";
+        cv.width = Math.round(W * k * dpr); cv.height = Math.round(H * k * dpr);
+        paint();
+      };
+      const paint = () => {
+        const g = cv.getContext("2d"), s = cv.width / W;
+        g.setTransform(s, 0, 0, s, 0, 0);
+        g.drawImage(img, 0, 0, W, H);
+        mkPaint(g, W, H, cur ? marks.concat([cur]) : marks);
+      };
+      const sync = () => {
+        v.querySelectorAll("[data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === tool));
+        v.querySelectorAll("[data-c]").forEach((b) => b.classList.toggle("on", b.dataset.c === color));
+        words.hidden = tool !== "text";
+        q("[data-a=undo]").disabled = !marks.length;
+      };
+      const at = (e) => {
+        const r = cv.getBoundingClientRect();
+        return [Math.round(Math.min(Math.max((e.clientX - r.left) / k, 0), W) * 10) / 10,
+          Math.round(Math.min(Math.max((e.clientY - r.top) / k, 0), H) * 10) / 10];
+      };
+      v.querySelectorAll("[data-t]").forEach((b) => { b.onclick = () => { tool = b.dataset.t; sync(); if (tool === "text") words.focus(); }; });
+      v.querySelectorAll("[data-c]").forEach((b) => { b.onclick = () => { color = b.dataset.c; sync(); }; });
+      q("[data-a=undo]").onclick = () => { marks.pop(); sync(); paint(); };
+      const shut = () => { window.removeEventListener("resize", fit); v.remove(); URL.revokeObjectURL(url); };
+      q("[data-a=cancel]").onclick = shut;
+      q("[data-a=done]").onclick = () => {
+        if (!marks.length) { shut(); return; }
+        const c = document.createElement("canvas"); c.width = W; c.height = H;
+        const g = c.getContext("2d"); g.drawImage(img, 0, 0); mkPaint(g, W, H, marks);
+        c.toBlob((b) => {
+          if (!b) { say("The marked-up photo couldn't be made.", true); return; }
+          b.arrayBuffer().then((a) => { shut(); done(new Uint8Array(a)); });
+        }, "image/jpeg", 0.88);
+      };
+      cv.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        const p = at(e);
+        if (tool === "text") {
+          const t = words.value.trim();
+          if (!t) { words.focus(); say("Type the words first, then tap the photo.", true); return; }
+          marks.push({ kind: "text", color, pts: [p], text: t }); sync(); paint(); return;
+        }
+        cur = { kind: tool, color, pts: tool === "pen" ? [p] : [p, p] };
+        try { cv.setPointerCapture(e.pointerId); } catch (err) { /* old browser */ }
+        paint();
+      });
+      cv.addEventListener("pointermove", (e) => {
+        if (!cur) return;
+        const p = at(e);
+        if (cur.kind === "pen") cur.pts.push(p); else cur.pts[1] = p;
+        paint();
+      });
+      const up = () => {
+        if (!cur) return;
+        const a = cur.pts[0], b = cur.pts[cur.pts.length - 1];
+        if (cur.kind === "pen" || Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) >= 4) marks.push(cur);
+        cur = null; sync(); paint();
+      };
+      cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+      window.addEventListener("resize", fit);
+      window.QSMarkup = { marks: () => marks.length };
+      sync(); fit();
+    };
+    img.src = url;
+  }
+
   function viewPhoto(src) {
     const v = document.createElement("div");
     v.id = "qsFieldView";
@@ -297,11 +440,18 @@
     const st = { photos: [], voice: [] };
     const draw = () => {
       d.querySelector(".media").innerHTML = st.photos.map((p, i) =>
-        "<div class='ph'><img alt='' src='" + p.url + "' data-i='" + i + "'><button type='button' data-x='" + i + "' aria-label='Remove'>✕</button></div>").join("");
+        "<div class='ph'><img alt='' src='" + p.url + "' data-i='" + i + "'><button type='button' class='mk' data-m='" + i + "' aria-label='Mark Up' title='Mark Up'>✎</button>" +
+        "<button type='button' data-x='" + i + "' aria-label='Remove'>✕</button></div>").join("");
       d.querySelector(".vns").innerHTML = st.voice.map((v, i) =>
         "<div class='vn'><audio controls src='" + v.url + "'></audio><button type='button' data-v='" + i + "'>Remove</button></div>").join("");
       d.querySelectorAll(".media img").forEach((im) => { im.onclick = () => viewPhoto(im.src); });
       d.querySelectorAll(".media button[data-x]").forEach((b) => { b.onclick = () => { st.photos.splice(+b.dataset.x, 1); draw(); }; });
+      d.querySelectorAll(".media button[data-m]").forEach((b) => {
+        b.onclick = () => markUp(st.photos[+b.dataset.m].bytes, (out) => {
+          const ph = st.photos[+b.dataset.m];
+          ph.bytes = out; ph.name = "marked-up.jpg"; ph.url = blobUrl(out, "image/jpeg"); draw(); say("Photo marked up.");
+        }, say);
+      });
       d.querySelectorAll(".vns button[data-v]").forEach((b) => { b.onclick = () => { st.voice.splice(+b.dataset.v, 1); draw(); }; });
     };
     const cam = d.querySelector(".cam"), pick = d.querySelector(".pickph"), snd = d.querySelector(".pickvn");

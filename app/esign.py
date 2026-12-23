@@ -123,6 +123,21 @@ def auto_place(doc, signers=1):
     return marks
 
 
+def acceptance_marks(spots):
+    """Marks for apply_marks(): on each signature line (proposal.make_packet:
+    client first, then contractor) a signature box and, right of it, a date
+    box, for signer 1, 2, ..."""
+    marks = []
+    for signer, s in enumerate(spots):
+        x0, y0, x1, y1 = s["rect"]
+        cut = x0 + (x1 - x0) * 0.68
+        for kind, r in (("signature", (x0, y0, cut - 4, y1)),
+                        ("date", (cut + 4, y0 + 8, x1, y1))):
+            marks.append((s["page"], "add_rect",
+                          field_payload(kind, signer, r)))
+    return marks
+
+
 def file_sha(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:

@@ -78,6 +78,25 @@
     return { marks: out, other };
   }
 
+  // Takeoff Areas drawn on a computer (Dec 23): rectangles with PSArea =
+  // their name (app/takeoffareas.py), shown here and split the totals
+  function deskAreas(PDFLib, doc) {
+    const N = PDFLib.PDFName, out = [];
+    doc.getPages().forEach((page, pi) => {
+      const annots = page.node.lookup(N.of("Annots"));
+      if (!(annots instanceof PDFLib.PDFArray)) return;
+      for (let i = 0; i < annots.size(); i++) {
+        const a = annots.lookup(i);
+        if (!a || !a.lookup) continue;
+        const name = text(a.lookup(N.of("PSArea"))).trim();
+        if (!name) continue;
+        const r = nums(PDFLib, doc, a.lookup(N.of("Rect")));
+        if (r.length === 4 && r.every(isFinite)) out.push({ page: pi, name, pts: [[r[0], r[1]], [r[2], r[3]]], desk: true });
+      }
+    });
+    return out;
+  }
+
   function keyOf(page, type, pts) {
     return page + "|" + type + "|" + pts.map((p) => Math.round(p[0]) + "," + Math.round(p[1])).join(";");
   }
@@ -123,14 +142,15 @@
     if (!T || typeof T.load !== "function" || !window.PDFLib) return null;
     const bytes = await app.pdfDocument.getData();
     let desk = { marks: [], other: 0 };
-    let typical = [];
+    let typical = [], areas = [];
     try {
       const doc = await window.PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
       desk = deskMarks(window.PDFLib, doc);
       typical = pageMults(window.PDFLib, doc);
+      areas = deskAreas(window.PDFLib, doc);
     } catch (e) { console.warn("jobs: the PDF's takeoff couldn't be read", e); }
     const web = await webMarksIn(app);
-    if (!desk.marks.length && !web && !typical.length) {
+    if (!desk.marks.length && !web && !typical.length && !areas.length) {
       if (QSJobs.reading && window.QSWeb && window.QSWeb.tell) window.QSWeb.tell("");
       return { desk: 0, web: 0, other: desk.other };
     }
@@ -147,7 +167,7 @@
     const marks = desk.marks.map((m) => ({ page: m.page, type: m.type, group: m.group, pts: m.pts,
                                            desk: true, deskPts: m.pts.map((p) => [p[0], p[1]]) }));
     for (const m of (web && web.marks) || []) marks.push(m);
-    T.load({ scales, marks, page_mult: typical });
+    T.load({ scales, marks, page_mult: typical, areas: areas.concat((web && web.areas) || []) });
     QSJobs.lastOpen = { desk: desk.marks.length, web: ((web && web.marks) || []).length, other: desk.other };
     return QSJobs.lastOpen;
   }
@@ -252,10 +272,13 @@
     const mine = all.map((m, i) => [m, full[i]]).filter(([m]) => !unchanged(m))
       .map(([m, f]) => (f && f.page === m.page && f.type === m.type ? f
         : { page: m.page, type: m.type, group: m.group || "", pts: m.pts }));
-    const payload = { v: 1, scales: d.scales, marks: mine, from: "QuantiSheet web" };
+    // Takeoff Areas made here (Dec 23; the computer's are in the PDF already)
+    const areasHere = (d && d.areas) || [];
+    const payload = Object.assign({ v: 1, scales: d.scales, marks: mine, from: "QuantiSheet web" },
+                                  areasHere.length ? { areas: areasHere } : {});
     // a locked (encrypted) PDF: the takeoff and removed marks can't be
     // written into it (they'd be lost while the job said "saved")
-    if (doc.isEncrypted && (removed || mine.length || d.scales.length || (T && T.pageMults && Object.keys(T.pageMults()).length))) {
+    if (doc.isEncrypted && (removed || mine.length || d.scales.length || areasHere.length || (T && T.pageMults && Object.keys(T.pageMults()).length))) {
       // ...so they go into an unlocked copy, once the user says yes
       // (QSEdit.unlocked asks); a build without the PDF engine refuses
       if (!open && window.QSEdit && window.QSEdit.unlocked) {
@@ -266,7 +289,7 @@
     }
     writePageMults(PDFLib, doc, T);
     removeEmbedded(PDFLib, doc, EMB);
-    if (mine.length || d.scales.length) {
+    if (mine.length || d.scales.length || areasHere.length) {
       await doc.attach(new TextEncoder().encode(JSON.stringify(payload)), EMB,
                        { mimeType: "application/json", description: "QuantiSheet takeoff made in the web version" });
     }

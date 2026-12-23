@@ -17,6 +17,12 @@ markups, scope, inclusions, exclusions, terms) are saved inside the PDF;
 your company details are saved once in settings and reused on every job,
 and so is Why Us (whyus.py): past projects with photos, customer quotes,
 certifications and awards, drawn before the acceptance.
+
+Dec 23: an optional payment schedule ("milestones": a percent of the
+contract or an amount each, which must add up to the contract), selected
+alternates priced with the job's markups, and make_packet(), which also
+says where the acceptance lines are so esign.py can put Sign Here boxes on
+them.
 """
 import datetime
 import json
@@ -80,6 +86,11 @@ def defaults(doc):
             # Dec 11: the Why Us section (whyus.py) and this job's own
             # lines for it
             "show_whyus": True, "why_us": "",
+            # Dec 23: payment schedule, alternates (see milestone_plan and
+            # alternate_rows) and what each leveled award brought in
+            # (estimating/levelboard.award_to_proposal)
+            "milestones": [], "alternates": [], "awards": {},
+            "client_email": "",
             "terms": DEFAULT_TERMS}
 
 
@@ -233,6 +244,128 @@ def price(doc, data, page=None):
             "extras": total - cost - overhead - profit}
 
 
+def contract_total(priced):
+    """The amount the client is asked to accept: the last total printed
+    under Pricing (after the location adjustment, when there is one)."""
+    loc = priced.get("location") or []
+    return _c2(loc[-1][1] if loc else priced["total"])
+
+
+# ---- payment milestones (Dec 23) -------------------------------------------------
+
+STANDARD_MILESTONES = [
+    {"label": "Deposit", "pct_or_amount": "10%",
+     "trigger": "On signing this proposal"},
+    {"label": "Rough-in", "pct_or_amount": "40%",
+     "trigger": "When rough-in is complete"},
+    {"label": "Substantial Completion", "pct_or_amount": "40%",
+     "trigger": "At substantial completion"},
+    {"label": "Retainage", "pct_or_amount": "10%",
+     "trigger": "At final completion and closeout"},
+]
+
+
+class MilestoneError(ValueError):
+    """The payment schedule doesn't add up to the contract."""
+
+
+def _share(v):
+    """("pct" | "amount", Decimal) of a milestone's "40%" or "$5,000"
+    (a number alone is dollars). ValueError when it can't be read."""
+    from decimal import Decimal, InvalidOperation
+    s = str(v if v is not None else "").replace(",", "").replace("$", "")
+    s = s.strip()
+    pct = s.endswith("%")
+    try:
+        d = Decimal(s.rstrip("% "))
+    except InvalidOperation:
+        raise ValueError(f"can't read {str(v or '')!r} as a percent or an "
+                         "amount") from None
+    if not d.is_finite() or d <= 0 or d > Decimal("1e12"):
+        raise ValueError("must be more than zero")
+    if not pct and d != d.quantize(Decimal("0.01")):
+        raise ValueError("has a fraction of a cent")
+    return ("pct" if pct else "amount"), d
+
+
+def _pct_text(d):
+    return f"{d:f}".rstrip("0").rstrip(".") + "%" if "." in f"{d:f}" \
+        else f"{d:f}%"
+
+
+def milestone_plan(milestones, total):
+    """The payment schedule in dollars, checked against the contract:
+    {"rows": [{label, trigger, share, amount}], "sum", "ok", "message"}.
+    Percents and amounts can be mixed; percents are of the contract. The
+    rows of a schedule that is ok add up to `total` to the cent."""
+    from decimal import Decimal
+    contract = Decimal(str(_c2(total)))
+    rows, problems = [], []
+    for i, m in enumerate(milestones or [], 1):
+        label = str(m.get("label") or "").strip()
+        if not label:
+            problems.append(f"Milestone {i} has no name.")
+        try:
+            kind, d = _share(m.get("pct_or_amount"))
+        except ValueError as e:
+            problems.append(f"{label or f'Milestone {i}'}: {e}.")
+            kind, d = "amount", Decimal(0)
+        exact = contract * d / 100 if kind == "pct" else d
+        rows.append({"label": label, "kind": kind, "value": d,
+                     "trigger": str(m.get("trigger") or "").strip(),
+                     "share": _pct_text(d) if kind == "pct" else "",
+                     "exact": exact, "amount": _c2(exact)})
+    if not rows:
+        return {"rows": [], "sum": 0.0, "ok": True, "message": ""}
+    pct = [r for r in rows if r["kind"] == "pct"]
+    if len(pct) == len(rows):
+        whole = sum(r["value"] for r in rows)
+        adds, said = whole == 100, _pct_text(whole)
+        short = _pct_text(abs(100 - whole)) + \
+            (" short" if whole < 100 else " over")
+        target = "100% of the contract"
+    else:
+        whole = sum(r["exact"] for r in rows)
+        # percents of an odd total are fractions of a cent; amounts aren't
+        adds = abs(whole - contract) < Decimal("0.01") if pct else \
+            whole == contract
+        said = _money(whole)
+        short = _money(abs(contract - whole)) + \
+            (" short" if whole < contract else " over")
+        target = f"the contract total of {_money(contract)}"
+    if not adds:
+        problems.append(f"The milestones add up to {said}, not {target} "
+                        f"({short}).")
+    ok = not problems
+    if ok and pct:             # the rounding, to the cent, on the percents
+        fixed = sum(r["exact"] for r in rows if r["kind"] == "amount")
+        for r, c in zip(pct, _split_cents([r["exact"] for r in pct],
+                                          contract - fixed)):
+            r["amount"] = c / 100
+    return {"rows": rows, "sum": _c2(sum(r["amount"] for r in rows)),
+            "ok": ok, "message": " ".join(problems) if problems else
+            f"Adds up to 100% of the contract ({_money(contract)})."}
+
+
+# ---- alternates (Dec 23) -----------------------------------------------------------
+
+def alternate_price(data, cost, trade="General"):
+    """The client's price for an alternate that costs us `cost`: the same
+    markups as the rest of the bid. A deduct (negative) stays negative."""
+    from . import bidbuild
+    c = _num(cost)
+    p = bidbuild.build([{"trade": trade or "General", "direct": abs(c),
+                         "material": 0.0}], data)["total"]
+    return -p if c < 0 else p
+
+
+def alternate_rows(data):
+    """The selected alternates: [{"desc", "price"}]."""
+    return [{"desc": str(a.get("desc") or "").strip() or "Alternate",
+             "price": alternate_price(data, a.get("cost"), a.get("trade"))}
+            for a in data.get("alternates") or [] if a.get("on")]
+
+
 # ---- qualifications from the takeoff (Nov 2) -------------------------------------
 
 def _names(items, limit=6):
@@ -350,6 +483,11 @@ def _location(doc, parts, total):
 
 def _money(v):
     return f"${_c2(v):,.2f}"                  # half up, as the totals
+
+
+def _signed(v):
+    """An alternate's price: "Add $500.00" or "Deduct $500.00"."""
+    return ("Deduct " if v < 0 else "Add ") + _money(abs(v))
 
 
 def _lines(text):
@@ -590,7 +728,88 @@ def _pricing(w, data, priced):
     w.y += 4
 
 
+def _table_head(w, cols):
+    """Column titles over a rule; cols: [(x or right edge, title, align)]."""
+    w.y += 12
+    for x, title, align in cols:
+        w.text(x, w.y, title, 8, "hebo", NAVY, align=align,
+               right=x if align == "right" else None)
+    w.y += 5
+    w.rule()
+
+
+def _alternates(w, data):
+    rows = alternate_rows(data)
+    if not rows:
+        return
+    head = [(LEFT, "ALTERNATE", "left"), (RIGHT, "ADD / DEDUCT", "right")]
+    w.need(33 + 17 + 21)               # never a heading with no row under it
+    w.heading("Alternates")
+    _table_head(w, head)
+    for r in rows:
+        lines = _wrap(r["desc"], RIGHT - LEFT - 130, 10)
+        h = 13 * len(lines) + 8
+        if w.y + h > BOTTOM:
+            w.new_page()
+            _table_head(w, head)
+        y = w.y + 13
+        w.text(0, y, _signed(r["price"]), 10, align="right", right=RIGHT)
+        for i, part in enumerate(lines):
+            w.text(LEFT, y + 13 * i, part, 10)
+        w.y = y + 13 * (len(lines) - 1) + 6
+        w.rule()
+    w.para("Not included in the total above. Each is added to or deducted "
+           "from it if accepted.", 8.5, color=GREY)
+
+
+def _milestones(w, plan):
+    """The payment schedule: what is due, when, and its share."""
+    if not plan["rows"]:
+        return
+    when_x, share_r = LEFT + 170, RIGHT - 95
+    shares = any(r["share"] for r in plan["rows"])
+    head = [(LEFT, "MILESTONE", "left"), (when_x, "WHEN DUE", "left"),
+            (RIGHT, "AMOUNT", "right")]
+    if shares:
+        head.insert(2, (share_r, "SHARE", "right"))
+    cells = [(_wrap(r["label"], when_x - LEFT - 12, 10, "hebo"),
+              _wrap(r["trigger"], share_r - 45 - when_x, 10), r)
+             for r in plan["rows"]]
+
+    def height(c):
+        return 13 * max(len(c[0]), len(c[1])) + 8
+    # short enough for one page: the table isn't split
+    whole = 33 + 17 + sum(height(c) for c in cells) + 24
+    w.need(whole if whole <= BOTTOM - TOP else 33 + 17 + height(cells[0]))
+    w.heading("Payment Schedule")
+    _table_head(w, head)
+    for i, c in enumerate(cells):
+        label, when, r = c
+        last = i == len(cells) - 1        # the total stays with a row
+        if w.y + height(c) + (24 if last else 0) > BOTTOM:
+            w.new_page()
+            _table_head(w, head)
+        y = w.y + 13
+        for k, part in enumerate(label):
+            w.text(LEFT, y + 13 * k, part, 10, "hebo")
+        for k, part in enumerate(when):
+            w.text(when_x, y + 13 * k, part, 10)
+        if r["share"]:
+            w.text(0, y, r["share"], 10, align="right", right=share_r)
+        w.text(0, y, _money(r["amount"]), 10, align="right", right=RIGHT)
+        w.y += height(c) + 1
+        w.rule()
+    w.y += 16
+    w.text(LEFT, w.y, "Contract total", 10, "hebo")
+    w.text(0, w.y, _money(plan["sum"]), 10, "hebo", align="right",
+           right=RIGHT)
+    w.y += 4
+
+
 def _acceptance(w, data, comp):
+    """Draws the acceptance block. Returns its two signature lines:
+    [{"page", "rect" (above the line, points)}], client then contractor."""
+    spots = []
     w.need(150)                                   # keep it all together
     w.heading("Acceptance")
     w.para("The prices, scope and terms above are accepted. You are "
@@ -602,6 +821,8 @@ def _acceptance(w, data, comp):
             (LEFT + col, comp.get("signer") or comp.get("name") or
              "Contractor", comp.get("title") or "")):
         w.page.draw_line((x0, y), (x0 + col - 30, y), color=INK, width=0.7)
+        spots.append({"page": w.page.number,
+                      "rect": [x0, y - 30, x0 + col - 30, y - 1]})
         w.text(x0, y + 13, who, 10, "hebo")
         yy = y + 13
         if sub:
@@ -609,6 +830,7 @@ def _acceptance(w, data, comp):
             w.text(x0, yy, sub, 8.5, color=GREY)
         w.text(x0, yy + 11, "Signature / Date", 8.5, color=GREY)
     w.y = y + 50
+    return spots
 
 
 COVER_IMAGE_H = 230          # tallest the project image is drawn (points)
@@ -648,9 +870,19 @@ def _job_cover(w, data, doc):
 
 
 def make_pdf(doc, data, comp=None, page=None):
-    """The proposal as a new PDF document."""
+    """The proposal as a new PDF document. MilestoneError when its payment
+    schedule doesn't add up to the contract: that never goes to a client."""
+    return make_packet(doc, data, comp, page)[0]
+
+
+def make_packet(doc, data, comp=None, page=None):
+    """(the proposal PDF, its signature lines) - the lines as _acceptance
+    returns them, for esign.acceptance_marks()."""
     comp = comp if comp is not None else company()
     priced = price(doc, data, page)
+    plan = milestone_plan(data.get("milestones"), contract_total(priced))
+    if not plan["ok"]:
+        raise MilestoneError("Payment schedule: " + plan["message"])
     out = fitz.open()
     w = _Writer(out)
     _header(w, data, comp)
@@ -659,6 +891,8 @@ def make_pdf(doc, data, comp=None, page=None):
         w.heading("Scope of Work")
         w.para(data["scope"])
     _pricing(w, data, priced)
+    _alternates(w, data)
+    _milestones(w, plan)
     if data.get("show_schedule"):
         sch = schedule(doc, data.get("crew_size", 4), page)
         if sch:
@@ -693,7 +927,7 @@ def make_pdf(doc, data, comp=None, page=None):
         whyus.draw(w, data, comp)
     except Exception:                                     # noqa: BLE001
         log.warning("Why Us left off the proposal", exc_info=True)
-    _acceptance(w, data, comp)
+    spots = _acceptance(w, data, comp)
     n = out.page_count
     for i, pg in enumerate(out):
         pg.insert_text((LEFT, PAPER.height - 30),
@@ -706,4 +940,4 @@ def make_pdf(doc, data, comp=None, page=None):
                       "subject": f"Proposal {data.get('number', '')}",
                       "creator": "QuantiSheet"})
     from . import qs_mark                  # Dec 21: QuantiSheet mark
-    return qs_mark.apply(out, lift=22)   # above the page line
+    return qs_mark.apply(out, lift=22), spots     # above the page line
