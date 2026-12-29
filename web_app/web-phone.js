@@ -605,6 +605,16 @@
       src.addEventListener("click", () => closeMore());
       box.appendChild(src);
     }
+    // the Terms of Use, the same page as the website's (Dec 28)
+    if (window.QSWeb && window.QSWeb.termsUrl) {
+      const tm = el("a", "qsMoreTerms", "Terms of Use", "QuantiSheet's Terms of Use");
+      tm.className = "item";
+      tm.href = window.QSWeb.termsUrl;
+      tm.target = "_blank";
+      tm.rel = "noopener";
+      tm.addEventListener("click", () => closeMore());
+      box.appendChild(tm);
+    }
     sheet.appendChild(box);
     document.body.appendChild(sheet);
   }

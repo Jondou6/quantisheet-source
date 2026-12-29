@@ -1286,6 +1286,7 @@
   "Tech Recommendations": "Recomendaciones del técnico",
   "Technician Day": "Jornada del técnico",
   "Templates": "Plantillas",
+  "Terms of Use": "Términos de uso",
   "Terms of Service": "Términos del servicio",
   "Text": "Texto",
   "Text (.txt)": "Texto (.txt)",
@@ -4602,7 +4603,12 @@
   "Labels:": "Etiquetas:",
   "Name and quantity": "Nombre y cantidad",
   "Quantity only": "Solo cantidad",
-  "Name only": "Solo nombre"
+  "Name only": "Solo nombre",
+  "Only": "Solo",
+  "Show All": "Mostrar todo",
+  "Showing only": "Mostrando solo",
+  "Typical: counts": "Típico: cuenta",
+  "typical": "típico"
  },
  "patterns": [
   [

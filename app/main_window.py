@@ -5142,6 +5142,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
 
     def undo(self):
         if self._view and not self._collab_blocked("Undo"):
+            from . import roompreview          # holds no page across it
+            roompreview.drop(self._view)
             name = self._view.history.undo_label()
             self._history_result(self._view.history.undo(self._view.doc))
             self._rfi_sync(record=False)    # an undone RFI leaves the list
@@ -5151,6 +5153,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
 
     def redo(self):
         if self._view and not self._collab_blocked("Redo"):
+            from . import roompreview          # holds no page across it
+            roompreview.drop(self._view)
             name = self._view.history.redo_label()
             self._history_result(self._view.history.redo(self._view.doc))
             self._rfi_sync(record=False)

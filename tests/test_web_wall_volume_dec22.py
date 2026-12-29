@@ -214,7 +214,7 @@ def test_the_desktop_takes_openings():
 
 def test_copy_as_takes_the_wall_height_and_depth():
     js = open(TAKEOFF_JS, encoding="utf-8").read()
-    body = js[js.index("function copyAs()"):js.index("function copyOffset()")]
+    body = js[js.index("function copyAs("):js.index("function copyOffset()")]
     assert body.count("withDims(withScale(") == 2
     off = js[js.index("function copyOffset()"):]
     assert '["h", "d", "r", "o", "ou", "p"]' in off[:2500]

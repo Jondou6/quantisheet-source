@@ -81,7 +81,9 @@ const srv = http.createServer((q, r) => {
   // Dec 18: Calculators opens on the card home; the Concrete card opens it
   await page.waitForSelector('#qsCalc[data-page=home] .home .card', { timeout: 60000 }).catch(() => {});
   const cards = await page.$$eval('#qsCalc .home .card b', (o) => o.map((x) => x.textContent));
-  say(cards.length === 15 && cards[0] === 'Concrete' && cards.includes('Tiles & Flooring') && cards.includes('Unit Converter'),
+  // + Calculator (Dec 19), + 6 cards (Dec 23), + Spacing & Balusters, Lumber & Cut List,
+  // Retaining Walls, Ramps (ADA), Egress (QuantiCalc 0.6, Dec 28)
+  say(cards.length === 27 && cards[0] === 'Calculator' && cards.includes('Ramps (ADA)') && cards.includes('Egress') && cards.includes('Tiles & Flooring') && cards.includes('Unit Converter'),
       'the card home: ' + cards.join(', '));
   await page.fill('#qsCalc .home input.find', 'stucco');
   const found = await page.$$eval('#qsCalc .home .card b', (o) => o.map((x) => x.textContent));
@@ -91,9 +93,33 @@ const srv = http.createServer((q, r) => {
   await page.waitForFunction(() => { const r = document.querySelector('#qsCalc .res'); return r && /cubic yards|didn.t work/.test(r.textContent + document.querySelector('#qsCalc .msg').textContent); },
     null, { timeout: 60000 }).catch(() => {});
   const tabs = await page.$$eval('#qsCalc .head select option', (o) => o.map((x) => x.textContent));
-  say(tabs.length === 24 && tabs.includes('Tiles & Flooring') && tabs.includes('Unit Converter') && tabs.includes('Haul') && tabs.includes('Date and Time Calculators…') && tabs.includes('Electrical') && tabs.includes('Ductwork') && tabs[0] === 'Concrete' && tabs.includes('Brick & Block'), 'every calculator tab: ' + tabs.join(', '));
+  // 36 calculators and the 3 More calculators (Dec 28)
+  say(tabs.length === 39 && tabs.includes('Stairs') && tabs.includes('Retaining Wall') && tabs.includes('Tiles & Flooring') && tabs.includes('Unit Converter') && tabs.includes('Haul') && tabs.includes('Date and Time Calculators…') && tabs.includes('Electrical') && tabs.includes('Ductwork') && tabs[0] === 'Concrete' && tabs.includes('Brick & Block'), 'every calculator tab: ' + tabs.join(', '));
   const res0 = await page.textContent('#qsCalc .res');
-  say(/^5\.19 cubic yards/.test(res0), 'the concrete slab, as on a PC: ' + res0);
+  say(/^5\.19 cubic yards/.test(res0), 'the concrete slab, as on a PC: ' + res0.slice(0, 120));
+  // Dec 28 (QuantiCalc 0.6): the numbered steps and the disclaimer under the answer
+  const steps = await page.$$eval('#qsCalc .res ol li', (o) => o.map((x) => x.textContent));
+  say(steps.length >= 4 && /133\.33 cu ft/.test(steps[0]), "How it's worked out, numbered: " + steps.length + ' steps');
+  await page.waitForFunction(() => /Estimates only/.test((document.querySelector('#qsCalc .disc') || {}).textContent || ''), null, { timeout: 30000 }).catch(() => {});
+  const disc = await page.textContent('#qsCalc .disc');
+  say(/^Estimates only.*use at your own risk\. Disclaimer$/.test(disc.trim()), 'the disclaimer under the answer: ' + disc.slice(0, 60));
+  await page.click('#qsCalc .disc button');
+  const full = await page.$$eval('#qsCalc .ask .terms p', (o) => o.map((x) => x.textContent));
+  say(full.length === 4 && /QUANTISHEET/.test(full[3]), 'its Disclaimer link shows the full wording: ' + full.length + ' paragraphs');
+  await page.click('#qsCalc .ask button');
+  // the Stairs drawing, drawn from the calculator's own SVG (kept to drawing
+  // elements only), then back to Concrete for the checks below
+  await page.selectOption('#qsCalc .head select', String(tabs.indexOf('Stairs')));
+  await page.waitForSelector('#qsCalc .drawing svg', { timeout: 60000 }).catch(() => {});
+  const drawing = await page.evaluate(() => { const d = document.querySelector('#qsCalc .drawing');
+    return d ? [d.hidden, d.querySelectorAll('svg').length, d.querySelectorAll('svg *').length, d.querySelectorAll('script,foreignObject,image,a,use').length,
+      (document.querySelector('#qsCalc .res ol') || {}).childElementCount || 0, Math.round(d.getBoundingClientRect().height)] : null; });
+  say(drawing && !drawing[0] && drawing[1] >= 1 && drawing[2] > 5 && drawing[3] === 0 && drawing[4] > 0 && drawing[5] > 100, 'Stairs shows its drawing and its steps: ' + JSON.stringify(drawing));
+  await page.locator('#qsCalc .drawing').screenshot({ path: WORK + '/calc-stairs-drawing.png' }).catch((e) => console.log('drawing screenshot: ' + String(e).slice(0, 300)));
+  await page.locator('#qsCalc .res ol').screenshot({ path: WORK + '/calc-stairs-steps.png' }).catch(() => {});
+  await page.locator('#qsCalc .disc').screenshot({ path: WORK + '/calc-disclaimer.png' }).catch(() => {});
+  await page.selectOption('#qsCalc .head select', '0');
+  await page.waitForFunction(() => /cubic yards/.test(document.querySelector('#qsCalc .res').textContent) && document.querySelector('#qsCalc .drawing').hidden, null, { timeout: 30000 }).catch(() => {});
   // From takeoff: the 100 sf slab fills the sizes
   const from = page.locator('#qsCalc .rows select').nth(1);
   const opts = await from.locator('option').allTextContents();
@@ -318,6 +344,18 @@ const srv = http.createServer((q, r) => {
   const opened = [];
   for (const v of names) {
     await page.selectOption('#qsEst [data-x=more]', v);
+    // Excel Live Sync (Dec 12) is the Sync window's own (web-sync.js, #qsSync),
+    // not a #qsCalc dialog: it opens on its Excel tab and its Close puts it away
+    if (v === 'xlsync') {
+      await page.waitForSelector('#qsSync .body .card', { timeout: 30000 }).catch(() => {});
+      const sy = await page.evaluate(() => { const q = document.getElementById('qsSync');
+        return q ? [q.querySelector('.hd b').textContent, (q.querySelector('.tabs button.on') || {}).textContent || '',
+                    q.querySelectorAll('.body .card button').length] : null; });
+      await page.click('#qsSync .hd button:text-is("Close")').catch(() => {});
+      const gone = await page.waitForFunction(() => !document.getElementById('qsSync'), null, { timeout: 10000 }).then(() => true).catch(() => false);
+      opened.push([v, sy ? sy[0] : '', sy ? sy[2] + 1 : 0, sy && sy[1] === 'Excel Live Sync' && gone ? '' : 'Sync window: ' + JSON.stringify(sy) + (gone ? '' : ', still open')]);
+      continue;
+    }
     // (All Calculators opens on the cards, Dec 18)
     await page.waitForFunction(() => { const r = document.querySelector('#qsCalc .rows'); const m = document.querySelector('#qsCalc .msg');
       return (r && r.children.length) || document.querySelector('#qsCalc .home .card') || (m && /didn.t work/.test(m.textContent)); }, null, { timeout: 60000 }).catch(() => {});

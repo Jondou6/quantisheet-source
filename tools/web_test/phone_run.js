@@ -243,8 +243,8 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   let sh = await page.evaluate(() => ({ tool: window.QSEdit.tool(), on: document.getElementById('qsPhShapes').classList.contains('on'),
     shapes: [...document.querySelectorAll('#qsOptStrip [data-edit]')].filter((x) => x.offsetParent).map((x) => { const r = x.getBoundingClientRect();
       return { e: x.dataset.edit, on: x.classList.contains('on'), w: r.width, h: r.height }; }) }));
-  say(sh.tool === 'rect' && sh.on && sh.shapes.map((x) => x.e).join(',') === 'rect,ellipse,line,arrow,cloud,callout,note' && sh.shapes[0].on &&
-      sh.shapes.every((x) => x.w >= 44 && x.h >= 44), 'Shapes: rectangle picked, the shapes (box, oval, line, arrow, cloud, callout, note) in the strip ' + JSON.stringify(sh));
+  say(sh.tool === 'rect' && sh.on && sh.shapes.map((x) => x.e).join(',') === 'rect,ellipse,line,arrow,polygon,polyline,cloud,callout,note' && sh.shapes[0].on &&
+      sh.shapes.every((x) => x.w >= 44 && x.h >= 44), 'Shapes: rectangle picked, the shapes (box, oval, line, arrow, polygon, polyline, cloud, callout, note; PR 230) in the strip ' + JSON.stringify(sh));
   await page.tap('#qsOptStrip [data-edit=arrow]');
   await page.waitForTimeout(300);
   say(await page.evaluate(() => window.QSEdit.tool() === 'arrow' && document.querySelector('#qsOptStrip [data-edit=arrow]').classList.contains('on')),
@@ -280,6 +280,11 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
   const ms = await page.evaluate(() => { const a = document.getElementById('qsMoreSource'); const q = a && a.getBoundingClientRect();
     return a && { shown: !!a.offsetParent, h: Math.round(q.height), text: a.textContent, tag: /quantisheet-source\/tree\/v\d/.test(a.href), t: a.target }; });
   say(ms && ms.shown && ms.h >= 44 && ms.text === 'Source code (AGPL-3.0)' && ms.tag && ms.t === '_blank', 'More ends with Source code (AGPL-3.0), linking to this build\'s tag ' + JSON.stringify(ms));
+  // the Terms of Use (Dec 28): the website's page, the same for every version
+  const mterms = await page.evaluate(() => { const a = document.getElementById('qsMoreTerms'); const q = a && a.getBoundingClientRect();
+    return a && { shown: !!a.offsetParent, h: Math.round(q.height), text: a.textContent, href: a.href, t: a.target }; });
+  say(mterms && mterms.shown && mterms.h >= 44 && mterms.text === 'Terms of Use' && mterms.href === 'https://quantisheet.com/terms.html' && mterms.t === '_blank',
+      'More has Terms of Use, linking to quantisheet.com/terms.html ' + JSON.stringify(mterms));
   await page.tap('#qsMore button[title="Zoom in"]');
   await page.waitForTimeout(500);
   const kept = await page.evaluate(() => window.PDFViewerApplication.pdfViewer.currentScale);

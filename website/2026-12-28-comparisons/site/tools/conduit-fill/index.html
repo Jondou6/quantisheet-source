@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conduit Fill Calculator for EMT, PVC &amp; Rigid (NEC Chapter 9)</title>
+<meta name="description" content="Conduit fill worked out for EMT and PVC with THHN wire, using NEC 2023 Chapter 9 Tables 1, 4 and 5. See the examples, then run your own in QuantiSheet.">
+<link rel="canonical" href="https://quantisheet.com/tools/conduit-fill/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="QuantiSheet">
+<meta property="og:title" content="Conduit Fill Calculator for EMT, PVC &amp; Rigid (NEC Chapter 9)">
+<meta property="og:description" content="Conduit fill worked out for EMT and PVC with THHN wire, using NEC 2023 Chapter 9 Tables 1, 4 and 5. See the examples, then run your own in QuantiSheet.">
+<meta property="og:url" content="https://quantisheet.com/tools/conduit-fill/">
+<meta property="og:image" content="https://quantisheet.com/og-preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Conduit Fill Calculator for EMT, PVC &amp; Rigid (NEC Chapter 9)">
+<meta name="twitter:description" content="Conduit fill worked out for EMT and PVC with THHN wire, using NEC 2023 Chapter 9 Tables 1, 4 and 5. See the examples, then run your own in QuantiSheet.">
+<meta name="twitter:image" content="https://quantisheet.com/og-preview.png">
+<meta name="theme-color" content="#fbfbfd">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/site.css?v=20261211m">
+<link rel="stylesheet" href="/tools/tools.css?v=20261222b">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "name": "Conduit Fill Calculator (NEC Chapter 9)",
+      "url": "https://quantisheet.com/tools/conduit-fill/",
+      "description": "Conduit fill worked out for EMT and PVC with THHN wire, using NEC 2023 Chapter 9 Tables 1, 4 and 5. See the examples, then run your own in QuantiSheet.",
+      "publisher": {
+        "@type": "Organization",
+        "name": "Allstate Services LLC",
+        "url": "https://quantisheet.com/"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How many #12 wires fit in 1/2 inch EMT?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "9 #12 THHN wires fit in 1/2 inch EMT at the 40% fill limit."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What is the 40% conduit fill rule?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "NEC Chapter 9 Table 1 limits conduit with three or more wires to 40% of its inside area. One wire may fill 53% and two wires 31%."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it work for PVC and rigid conduit?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. In QuantiSheet, pick EMT, PVC Schedule 40 or rigid (RMC). Each uses its own inside areas from NEC Chapter 9 Table 4."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I measure conduit runs off a PDF plan?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Open the electrical plan in QuantiSheet, set the scale, and trace the runs to get the lengths."
+          }
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "QuantiSheet",
+          "item": "https://quantisheet.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Calculators",
+          "item": "https://quantisheet.com/tools/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "Conduit fill calculator",
+          "item": "https://quantisheet.com/tools/conduit-fill/"
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="bars">
+  <div class="global">
+    <div class="wrap bar">
+      <a class="brand" href="/">QuantiSheet</a>
+      <nav class="global-links" aria-label="Site">
+        <a href="/help/">Help</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/donate.html">Donate</a>
+      </nav>
+    </div>
+  </div>
+  <div class="product">
+    <div class="wrap bar">
+      <a class="product-name" href="/">
+        <img src="/img/mark.png" width="64" height="64" alt="">
+        QuantiSheet
+      </a>
+      <nav class="product-links" aria-label="On this page">
+        <a href="/#pdf">PDF</a>
+        <a href="/#measure">Measure</a>
+        <a href="/#takeoff">Takeoff</a>
+        <a href="/#price">Price</a>
+        <a href="/#videos">Videos</a>
+        <a href="/#support">Support</a>
+      </nav>
+      <a class="cta" href="/#platforms">Get it free</a>
+      <details class="nav-more">
+        <summary>Menu</summary>
+        <div class="nav-panel">
+          <a href="/#pdf">PDF tools</a>
+          <a href="/#measure">Measure</a>
+          <a href="/#takeoff">Takeoff</a>
+          <a href="/#price">Price</a>
+          <a href="/#videos">Videos</a>
+          <a href="/#support">Support</a>
+          <a href="/help/">Help Center</a>
+          <a href="/privacy.html">Privacy</a>
+          <a href="/terms.html">Terms</a>
+          <a href="/donate.html">Donate</a>
+          <a href="mailto:support@quantisheet.com">support@quantisheet.com</a>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<main id="content" class="page">
+  <section class="band calc-hero" id="overview">
+    <div class="wrap">
+      <p class="kicker"><a href="/tools/">Calculators</a> · Worked examples</p>
+      <h1>Conduit Fill Calculator (NEC Chapter 9)</h1>
+      <p class="lede">Pick an example to see the wires that go in and the conduit size and fill that come out. To run your own pull, use the conduit fill calculator in QuantiSheet.</p>
+      <p class="calc-apps">QuantiCalc is the free standalone construction calculator app for Windows, Mac, Linux and Android. Quick sign-up with your email to download. QuantiSheet is the PDF takeoff and estimating app, with the same calculators built in.</p>
+      <div class="calc-actions">
+        <a class="cta big" href="https://quantiops.com/app/?signup#calculators">Download QuantiCalc</a>
+        <a class="cta big alt" href="/#platforms">Get QuantiSheet</a>
+      </div>
+      <div class="examples" role="group" aria-label="Worked examples"><input class="ex-pick ex-pick-1" type="radio" name="example" id="ex-1" checked><input class="ex-pick ex-pick-2" type="radio" name="example" id="ex-2"><input class="ex-pick ex-pick-3" type="radio" name="example" id="ex-3"><input class="ex-pick ex-pick-4" type="radio" name="example" id="ex-4">
+        <div class="ex-tabs"><label for="ex-1">Four #12</label><label for="ex-2">Nine #10</label><label for="ex-3">Feeder in PVC</label><label for="ex-4">Too full</label></div>
+        <div class="ex-panel ex-panel-1"><div class="ex-in"><h2>Example: Four #12</h2><dl><div><dt>Conduit</dt><dd>EMT</dd></div><div><dt>Trade size</dt><dd>Find the smallest that fits</dd></div><div><dt>Wires, THHN</dt><dd>4 × #12 AWG</dd></div></dl></div><div class="ex-out"><p class="big-label">Smallest conduit that fits</p><p class="big">1/2″ EMT</p><p class="verdict">Within the NEC limit</p><dl><div><dt>Trade size</dt><dd>1/2″ EMT</dd></div><div><dt>Fill</dt><dd>17.5%</dd></div><div><dt>NEC limit for 4 wires</dt><dd>40%</dd></div><div><dt>Wire area</dt><dd>0.0532 in²</dd></div><div><dt>Conduit area</dt><dd>0.304 in²</dd></div></dl><p class="calc-note">Areas from NEC 2023 Chapter 9, Tables 4 and 5. For estimating; the engineer of record and the local inspector decide.</p></div></div>
+        <div class="ex-panel ex-panel-2"><div class="ex-in"><h2>Example: Nine #10</h2><dl><div><dt>Conduit</dt><dd>EMT</dd></div><div><dt>Trade size</dt><dd>Find the smallest that fits</dd></div><div><dt>Wires, THHN</dt><dd>9 × #10 AWG</dd></div></dl></div><div class="ex-out"><p class="big-label">Smallest conduit that fits</p><p class="big">3/4″ EMT</p><p class="verdict">Within the NEC limit</p><dl><div><dt>Trade size</dt><dd>3/4″ EMT</dd></div><div><dt>Fill</dt><dd>35.6%</dd></div><div><dt>NEC limit for 9 wires</dt><dd>40%</dd></div><div><dt>Wire area</dt><dd>0.1899 in²</dd></div><div><dt>Conduit area</dt><dd>0.533 in²</dd></div></dl><p class="calc-note">Areas from NEC 2023 Chapter 9, Tables 4 and 5. For estimating; the engineer of record and the local inspector decide.</p></div></div>
+        <div class="ex-panel ex-panel-3"><div class="ex-in"><h2>Example: Feeder in PVC</h2><dl><div><dt>Conduit</dt><dd>PVC Schedule 40</dd></div><div><dt>Trade size</dt><dd>Find the smallest that fits</dd></div><div><dt>Wires, THHN</dt><dd>4 × 3/0 AWG</dd></div><div><dt>Wires, THHN</dt><dd>1 × #6 AWG</dd></div></dl></div><div class="ex-out"><p class="big-label">Smallest conduit that fits</p><p class="big">2″ PVC Schedule 40</p><p class="verdict">Within the NEC limit</p><dl><div><dt>Trade size</dt><dd>2″ PVC Schedule 40</dd></div><div><dt>Fill</dt><dd>34.1%</dd></div><div><dt>NEC limit for 5 wires</dt><dd>40%</dd></div><div><dt>Wire area</dt><dd>1.1223 in²</dd></div><div><dt>Conduit area</dt><dd>3.291 in²</dd></div></dl><p class="calc-note">Areas from NEC 2023 Chapter 9, Tables 4 and 5. For estimating; the engineer of record and the local inspector decide.</p></div></div>
+        <div class="ex-panel ex-panel-4"><div class="ex-in"><h2>Example: Too full</h2><dl><div><dt>Conduit</dt><dd>EMT</dd></div><div><dt>Trade size</dt><dd>1/2″</dd></div><div><dt>Wires, THHN</dt><dd>12 × #12 AWG</dd></div></dl></div><div class="ex-out is-over"><p class="big-label">This conduit is</p><p class="big">52.5% full</p><p class="verdict">Over the NEC limit: go up a size or split the run</p><dl><div><dt>Trade size</dt><dd>1/2″ EMT</dd></div><div><dt>Fill</dt><dd>52.5%</dd></div><div><dt>NEC limit for 12 wires</dt><dd>40%</dd></div><div><dt>Wire area</dt><dd>0.1596 in²</dd></div><div><dt>Conduit area</dt><dd>0.304 in²</dd></div></dl><p class="calc-note">Areas from NEC 2023 Chapter 9, Tables 4 and 5. For estimating; the engineer of record and the local inspector decide.</p></div></div>
+      </div>
+      <p class="calc-note">Worked examples only. Estimates only—not engineering, code-compliance, or construction drawings. Verify every result against local codes, plans, and field conditions before you build, order, or bid. Calculations can be wrong; use at your own risk.</p>
+      <div class="pdf-cta">
+        <p>Size your own conduit runs in QuantiSheet, along with voltage drop and wire size.</p>
+        <p class="cta-note">Just need the calculators? Download the free standalone QuantiCalc app for Windows, Mac, Linux and Android. Quick sign-up with your email to download.</p>
+        <div class="cta-pair">
+          <a class="cta big" href="https://quantiops.com/app/?signup#calculators">Download QuantiCalc</a>
+          <a class="cta big alt" href="/#platforms">Get QuantiSheet</a>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="band band-ash">
+    <div class="wrap prose">
+      <h2>How conduit fill is figured</h2>
+      <p>Add up the cross-section area of every wire from NEC Chapter 9 Table 5, then divide by the conduit's inside area from Table 4. Chapter 9 Table 1 sets the limit: 53% for one wire, 31% for two and 40% for three or more.</p>
+      <p class="formula">Fill % = total wire area ÷ conduit area × 100</p>
+      <h2>Example: nine #10 THHN in EMT</h2>
+      <p>Nine #10 THHN wires take 9 × 0.0211 = 0.1899 in². In 1/2″ EMT that is 62.5% full, over the 40% limit. In 3/4″ EMT it is 35.6%, so <strong>3/4″ EMT</strong> is the smallest that works.</p>
+      <h2>What this does not cover</h2>
+      <p>These examples use THHN / THWN-2 wire areas, which is what most branch circuits and feeders are pulled in. Other insulation types, bare grounds, nipples under 24 inches (60% fill) and derating for more than three current-carrying conductors are separate rules. Count the equipment ground as a wire.</p>
+    </div>
+  </section>
+  <section class="band" id="faq">
+    <div class="wrap">
+      <h2>Questions</h2>
+      <details class="faq">
+        <summary>How many #12 wires fit in 1/2 inch EMT?</summary>
+        <div class="a"><p>9 #12 THHN wires fit in 1/2 inch EMT at the 40% fill limit.</p></div>
+      </details>
+      <details class="faq">
+        <summary>What is the 40% conduit fill rule?</summary>
+        <div class="a"><p>NEC Chapter 9 Table 1 limits conduit with three or more wires to 40% of its inside area. One wire may fill 53% and two wires 31%.</p></div>
+      </details>
+      <details class="faq">
+        <summary>Does it work for PVC and rigid conduit?</summary>
+        <div class="a"><p>Yes. In QuantiSheet, pick EMT, PVC Schedule 40 or rigid (RMC). Each uses its own inside areas from NEC Chapter 9 Table 4.</p></div>
+      </details>
+      <details class="faq">
+        <summary>Can I measure conduit runs off a PDF plan?</summary>
+        <div class="a"><p>Yes. Open the electrical plan in QuantiSheet, set the scale, and trace the runs to get the lengths.</p></div>
+      </details>
+    </div>
+  </section>
+  <section class="band band-ash">
+    <div class="wrap">
+      <h2>More calculator examples</h2>
+      <ul class="tool-list"><li><a href="/tools/concrete-yardage/"><h3>Concrete calculator</h3></a><p>Worked examples for slabs, footings, walls, columns and steps, with waste, the order to the quarter yard, trucks and bags.</p></li><li><a href="/tools/drywall-sheets/"><h3>Drywall calculator</h3></a><p>Worked examples for a room, a whole floor and a two-layer ceiling, with tape, joint compound and screws.</p></li><li><a href="/tools/markup-margin/"><h3>Markup and margin calculator</h3></a><p>The same cost priced by markup and by margin, and the difference between the two.</p></li><li><a href="/tools/pdf-scale-checker/"><h3>PDF scale checker</h3></a><p>How one known dimension shows that a plan sheet is at scale, half size or shrunk to fit.</p></li><li><a href="/tools/feet-inches/"><h3>Feet and inches calculator</h3></a><p>Feet, inches and fractions added, subtracted, multiplied and divided, with square feet and cubic yards.</p></li><li><a href="/tools/stairs/"><h3>Stair calculator</h3></a><p>Risers, treads, total run and stringer length from the floor-to-floor height, checked against IRC and IBC limits.</p></li><li><a href="/tools/fence/"><h3>Fence calculator</h3></a><p>Posts, rails, boards and post-hole concrete for privacy and picket fences, with gates.</p></li><li><a href="/tools/deck/"><h3>Deck calculator</h3></a><p>Joists, deck boards, screws, hangers, beams and footings for attached and freestanding decks.</p></li><li><a href="/tools/retaining-wall/"><h3>Retaining wall calculator</h3></a><p>Block, caps, base, drainage stone and geogrid for block walls, and concrete and rebar for CMU and poured walls.</p></li><li><a href="/tools/ada-ramp/"><h3>ADA ramp calculator</h3></a><p>Ramp runs, landings, length and handrails from the rise, checked against the 2010 ADA Standards and IBC 1012.</p></li></ul>
+      <p><a class="textlink" href="/">Back to the QuantiSheet home page</a></p>
+    </div>
+  </section>
+</main>
+
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="foot-name">QuantiSheet</div>
+    <div>Takeoff, estimating, and PDF editing for Windows, iPhone, iPad, Linux and Android. Mac coming soon. Published by Allstate Services LLC.</div>
+    <nav class="foot-links" aria-label="Footer">
+      <a href="/#platforms">Get it free</a>
+      <a href="/#pdf">PDF tools</a>
+      <a href="/#videos">Videos</a>
+      <a href="https://www.youtube.com/@QuantiSheet">@QuantiSheet</a>
+      <a href="mailto:support@quantisheet.com">support@quantisheet.com</a>
+      <a href="/privacy.html">Privacy</a>
+      <a href="/terms.html">Terms</a>
+      <a href="/donate.html">Donate</a>
+    </nav>
+    <nav class="foot-links" aria-label="Guides">
+      <a href="/free-construction-takeoff-software.html">Free construction takeoff software</a>
+      <a href="/offline-pdf-editor-windows.html">Offline PDF editor for Windows</a>
+      <a href="/bluebeam-alternative.html">Free Bluebeam alternative</a>
+      <a href="/planswift-alternative.html">Free PlanSwift alternative</a>
+      <a href="/vs-contractorcounter.html">QuantiSheet vs ContractorCounter</a>
+      <a href="/fill-pdf-bid-form-from-excel.html">Fill a PDF bid form from Excel</a>
+      <a href="/free-pdf-redaction-and-ocr.html">Free PDF redaction and OCR</a>
+      <a href="/private-offline-takeoff.html">Your plans stay private</a>
+      <a href="/help/">Help Center</a>
+    </nav>
+    <nav class="foot-links" aria-label="Calculators">
+      <a href="/tools/">Calculators</a>
+      <a href="/tools/concrete-yardage/">Concrete calculator</a>
+      <a href="/tools/drywall-sheets/">Drywall calculator</a>
+      <a href="/tools/conduit-fill/">Conduit fill calculator</a>
+      <a href="/tools/markup-margin/">Markup and margin calculator</a>
+      <a href="/tools/pdf-scale-checker/">PDF scale checker</a>
+      <a href="/tools/feet-inches/">Feet and inches calculator</a>
+      <a href="/tools/stairs/">Stair calculator</a>
+      <a href="/tools/fence/">Fence calculator</a>
+      <a href="/tools/deck/">Deck calculator</a>
+      <a href="/tools/retaining-wall/">Retaining wall calculator</a>
+      <a href="/tools/ada-ramp/">ADA ramp calculator</a>
+    </nav>
+    <div class="foot-extra">Part of <a href="https://quantisuite.com/">QuantiSuite</a>: <a href="https://quantisuite.com/#apps">QuantiCalc</a> (construction calculators) · <a href="https://quantiops.com/">QuantiOps (beta)</a> (work orders and dispatch) · <a href="https://morpheusbids.com/">Morpheus</a> (bid management and planroom) · <a href="https://consensusportal.com/">QuantiLink</a> (secure file sharing) · <a href="https://quantisheet.com/quanticlip/">QuantiClip</a> (screen recording and guides). QuantiSheet wins the bid; QuantiOps runs the work orders after it.</div>
+    <div class="foot-extra">Free and open source (AGPL-3.0) · <a href="https://github.com/Jondou6/quantisheet-source">View the code</a></div>
+    <div class="foot-extra">The AI assistant we use: <a href="https://x.ai/bot" rel="noopener">Download Grok Bot</a></div>
+    <p class="foot-meta">© 2026 Allstate Services LLC. The Microsoft Store and App Store copies are free. This site sets no cookies and loads no third-party code until you press play on a video.</p>
+  </div>
+</footer>
+<script src="/js/site.js?v=20261209b"></script>
+<script src="/js/device-cta.js?v=20261209b"></script>
+<script src="/js/all-cta.js?v=20261221b"></script>
+
+</body>
+</html>

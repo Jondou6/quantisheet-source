@@ -2776,8 +2776,15 @@ def room_at(page, scale, pt):
     for poly in existing_areas(page):
         if _inside(pt, poly):
             raise AutoTakeoffError("That spot is already measured.")
-    plan = Plan(page, scale)
-    tags = room_tags(page)
+    if page._memo.get("keep_plan"):
+        # Room Preview (Dec 28): the same sheet asked again and again as
+        # the pointer moves; the sheet's plan is worked out once
+        plan = _memo(page, ("plan", float(scale["ppu"]), scale.get("unit"),
+                            scale.get("ppu_y")), lambda: Plan(page, scale))
+    else:
+        plan = Plan(page, scale)
+    tags = _memo(page, "room_tags", lambda: room_tags(page)) \
+        if page._memo.get("keep_plan") else room_tags(page)
     # rooms tagged by name alone are rooms too: the clicked room may not
     # swallow them, and its own name caps how big it can be (as Auto
     # Takeoff Rooms does)
