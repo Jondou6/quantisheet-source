@@ -577,8 +577,9 @@ class PdfView(QWidget):
 
     def wheelEvent(self, e):
         """Ctrl + wheel zooms at the cursor; plain wheel scrolls (the
-        scroll area does that), except after a marquee zoom, when it zooms
-        too (zoombox.wheel_zooms)."""
+        scroll area does that, Shift or a sideways swipe left and right),
+        except after a marquee zoom, when it zooms too
+        (zoombox.wheel_zooms)."""
         win = self.window()
         if hasattr(win, "_zoom_at") and getattr(win, "_view", None) is self:
             # the window decides (Ctrl held even when the driver leaves it
@@ -590,7 +591,8 @@ class PdfView(QWidget):
                 return
             e.ignore()
             return
-        if e.modifiers() & Qt.ControlModifier or zoombox.wheel_zooms(self):
+        if e.modifiers() & Qt.ControlModifier or \
+                (zoombox.wheel_zooms(self) and not zoombox.sideways(e)):
             dy = e.angleDelta().y()
             if dy:
                 self.zoom_requested.emit(1.15 ** (dy / 120),
@@ -2013,6 +2015,14 @@ class PdfView(QWidget):
 
     def mousePressEvent(self, e):
         _mark_busy()
+        if e.button() == Qt.LeftButton and zoombox.drag_pans(self) and \
+                self.annot_at(self._sp(e.position())) is None and \
+                self._pan_start(e):
+            # after a marquee zoom a drag moves the sheet; a click without
+            # moving ends wheel zooming when the button comes up (Dec 29)
+            self._zoom_drag = e.globalPosition()
+            e.accept()
+            return
         if e.button() != Qt.MiddleButton:
             zoombox.wheel_zoom_off(self)  # a click ends wheel zooming
         if e.button() == Qt.MiddleButton:     # hold the wheel and drag: pan
@@ -2146,6 +2156,14 @@ class PdfView(QWidget):
         if getattr(self, "_mpan", None) is not None:
             self._pan_move(e)
             return
+        if not e.buttons() and self.tool is None and \
+                not getattr(self, "_space", False):
+            # after a marquee zoom: a hand over the page, it drags (Dec 29)
+            hand = zoombox.drag_pans(self) and \
+                self.annot_at(self._sp(e.position())) is None
+            if hand != (self.cursor().shape() == Qt.OpenHandCursor):
+                self.setCursor(Qt.OpenHandCursor if hand else
+                               Qt.ArrowCursor)
         if self._rzoom is not None:
             self._rzoom = (self._rzoom[0], self._sp(e.position()))
             self.update()
@@ -2202,6 +2220,15 @@ class PdfView(QWidget):
         if e.button() in (Qt.MiddleButton, Qt.LeftButton) and \
                 getattr(self, "_mpan", None) is not None:
             self._pan_end()
+            start = getattr(self, "_zoom_drag", None)
+            self._zoom_drag = None
+            if start is not None and e.button() == Qt.LeftButton:
+                d = e.globalPosition() - start
+                if abs(d.x()) + abs(d.y()) < zoombox.DRAG_SLOP:
+                    zoombox.wheel_zoom_off(self)   # just a click
+                else:
+                    self.setCursor(Qt.OpenHandCursor)
+                return
             if getattr(self, "_space", False):
                 self.setCursor(Qt.OpenHandCursor)
             return

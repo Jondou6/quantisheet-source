@@ -1,0 +1,6 @@
+QuantiSheet 1.1.75
+- Fixed: after a box zoom (Marquee Zoom or a right-drag) there was no easy way to move around the sheet. The wheel still zooms; drag the page to move left, right, up or down, and Shift+wheel or a sideways trackpad swipe moves it sideways.
+- New: Print opens a print preview first (File > Print, Ctrl+P or the Print button), so you see each page on its paper before anything goes to the printer. The web, iPhone, iPad and Android versions have their own print preview too, and now print markups and takeoff along with the drawing.
+- Fixed: the Properties panel on the right (with the Select tool) could cut off its values, showing only Color, Fill, Line width and the other labels. Every value now fits the panel's width, going under its label when the panel is narrow, and the panel scrolls only up and down.
+- Fixed: QuantiSheet 1.1.73 for Windows closed before its window opened (fixed in 1.1.74, and in this version too).
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.75 - the full source of this build. Help > About shows the same link.

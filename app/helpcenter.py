@@ -1130,10 +1130,11 @@ MORE_TIPS = {
               "inserted or are deleted.",
               "Replace Pages swaps in a revised sheet; it keeps that "
               "sheet's scale.",
-              "File > Print Preview shows each page on its paper before it "
-              "prints; pick all, this page or a list (1-4, 7), change the "
-              "paper, then Print. While printing, a window shows which "
-              "page is going out, with Cancel."],
+              "Print (Ctrl+P) shows each page on its paper first, as File > "
+              "Print Preview does; pick all, this page or a list (1-4, 7), "
+              "change the paper, then Print. Untick \"Show this preview "
+              "every time I print\" to print straight away. While printing, "
+              "a window shows which page is going out, with Cancel."],
     "sign": ["Verify Signatures (File menu) checks digital signatures on a "
              "PDF you received.",
              "Fill Form From Job fills Project, Owner and Contractor fields "
@@ -1481,7 +1482,8 @@ SHORTCUTS = [
     ("Fit page / width / actual size", "Ctrl+0 / Ctrl+2 / Ctrl+1"),
     ("Previous view", "Alt+Left"), ("Go to page", "Ctrl+G"),
     ("Next / previous page", "PgDn / PgUp"), ("Select tool", "V"),
-    ("Marquee zoom", "Z"), ("Pan", "Hold the wheel button and drag"),
+    ("Marquee zoom", "Z"), ("Pan", "Hold the wheel button (or Space) and drag; "
+                    "after a box zoom, drag the page"),
     ("Select Text tool", "I"),
     ("Copy text from the drawing", "Select Text, drag, Ctrl+C (or "
      "double-click a word)"),

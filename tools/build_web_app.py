@@ -8,8 +8,8 @@ The deploy check (tools/web_test/deploy_check.js) runs on every build
 before the zip is made; a build that fails it is not zipped.
 
 OUT_DIR (default web_app/dist) gets:
-    index.html           the viewer itself, for /app/ (indexed; the
-                         viewer page under pdfjs/web/ is noindex and
+    index.html           the viewer itself, for /app/ (noindex, nofollow,
+                         as the site's header; the viewer page under pdfjs/web/ is noindex and
                          names /app/ as canonical)
     pdfjs/build, web     Mozilla's PDF.js 4.10.38 (Apache-2.0), the same
                          copy the browser add-on carries
@@ -19,6 +19,9 @@ OUT_DIR (default web_app/dist) gets:
                          a made-up floor plan at 1/4" = 1'-0" for Try
                          Sample Floor Plan on the first screen
     web-tone.js          Drawing Color: the drawing in grey or faded grey (Dec 23)
+    web-print.js         Print Preview: each page on its paper, with edits,
+                         markups and takeoff, before it prints; Print opens
+                         it first (Dec 29)
     web-lang.js          the screens in Spanish (Dec 21) and French
                          (Dec 22): the desktop's word lists (lang/es.json
                          and lang/fr.json, from app/data/lang) put over
@@ -148,7 +151,7 @@ EXT = os.path.join(ROOT, "browser_extension")
 OLD_LINES = ('  <script src="../../core.js"></script>\n'
              '  <script src="../../viewer-qs.js"></script>\n'
              '  <script src="../../takeoff.js"></script>\n')
-SCRIPTS = ("web-telemetry.js", "web-lang.js", "web-tone.js", "pdf-lib.min.js", "web-qs.js", "web-brand.js", "takeoff.js", "web-edit.js",
+SCRIPTS = ("web-telemetry.js", "web-lang.js", "web-tone.js", "web-print.js", "pdf-lib.min.js", "web-qs.js", "web-brand.js", "takeoff.js", "web-edit.js",
            "web-redact.js", "web-jobs.js", "web-py.js", "web-estimate.js", "web-bid.js",
            "web-calc.js", "web-pdf.js", "web-bidprep.js", "web-rfipin.js",
            "web-field.js", "web-ifc.js", "web-count.js", "web-site.js", "web-extnames.js", "web-chat.js", "web-sign.js", "web-phone.js", "web-tablet.js",
@@ -258,7 +261,8 @@ NOSCRIPT = ('<noscript><p>QuantiSheet on the web needs JavaScript. '
 # w9l: w9k + Client Proposal from Award on the Leveling Board, the Payment Schedule and Alternates tabs and Create Signature Packet in Create Proposal (PR 253, chief's Feature #5 Phase 1) (Dec 23)
 # w9m: w9l + Leveling Board totals match the quotes: the stated total kept, two quotes from one company, no hidden plugs, "Base Total" a subtotal (Dec 23)
 # w9n: w9m + quanticalc 0.6.4: Stairs to IRC or IBC with landings and a drawing, Ramps (ADA), Egress, Spacing & Balusters, Lumber & Cut List and Retaining Walls cards, "How it's worked out" steps, the disclaimer under every answer and on copied results (Dec 28)
-WEB_STAGE = "w9n"
+# w9o: w9n + Print Preview: Print shows each page on its paper first (pages, paper, portrait or landscape), with edits, markups and takeoff (web-print.js) (Dec 29)
+WEB_STAGE = "w9o"
 SCRIPT_FONT_FILES = ("DancingScript-Regular.ttf", "DancingScript-Bold.ttf",
                      "DancingScript-OFL.txt")
 LANG_CODES = ("es", "fr")      # the screens' word lists (app/data/lang)
@@ -363,7 +367,7 @@ def viewer_page(text):
 
 def index_page(viewer):
     """/app/ itself: the viewer page (viewer_page's result) with a <base>
-    to pdfjs/web/, a real title and description, indexed, and a line for
+    to pdfjs/web/, a real title and description, not indexed, and a line for
     a browser without JavaScript. Mozilla's licence block stays as it is."""
     text = viewer
     meta = '<meta charset="utf-8">'
@@ -374,8 +378,11 @@ def index_page(viewer):
     text = text.replace("<title>QuantiSheet</title>",
                         f"<title>{INDEX_TITLE}</title>\n"
                         f'    <meta name="description" content="{INDEX_DESCRIPTION}">', 1)
+    # Dec 29 (chief): not indexed, matching the X-Robots-Tag: noindex,
+    # nofollow the site sends for /app/; the website's pages are the ones
+    # search engines show
     text = text.replace('<meta name="robots" content="noindex, follow">',
-                        '<meta name="robots" content="index, follow">', 1)
+                        '<meta name="robots" content="noindex, nofollow">', 1)
     start = text.index("<body")
     end = text.index(">", start) + 1
     text = text[:end] + "\n    " + NOSCRIPT + text[end:]
@@ -472,7 +479,7 @@ def build(out):
     with open(viewer, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     shutil.copy2(os.path.join(EXT, "takeoff.js"), out)
-    for name in ("web-telemetry.js", "web-lang.js", "web-tone.js", "web-qs.js", "web-brand.js", "web-edit.js", "web-redact.js", "web-jobs.js",
+    for name in ("web-telemetry.js", "web-lang.js", "web-tone.js", "web-print.js", "web-qs.js", "web-brand.js", "web-edit.js", "web-redact.js", "web-jobs.js",
                  "web-py.js",
                  "web-estimate.js", "web-bid.js", "web-calc.js", "web-pdf.js",
                  "web-bidprep.js", "web-rfipin.js", "web-field.js",

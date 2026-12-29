@@ -1,5 +1,6 @@
 """File > Print Preview (Nov 3): see what will print before it goes to
-the printer - each page as it sits on the paper (size, orientation,
+the printer. Since Dec 29 File > Print (Ctrl+P) opens it first too, unless
+"Show this preview every time I print" is unticked - each page as it sits on the paper (size, orientation,
 margins, with your markups), one page at a time so a big set opens at
 once, then Print.
 
@@ -7,7 +8,7 @@ Pages are drawn the way print_to() prints them: the whole sheet, fitted
 to the paper's printable area, keeping its proportions."""
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
-from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QRadioButton,
                                QSizePolicy, QVBoxLayout, QWidget)
 
@@ -111,6 +112,14 @@ class PrintPreview(QDialog):
         rl.addStretch(1)
         self.note = QLabel("")
         rl.addWidget(self.note)
+        # Dec 29: File > Print shows this first; untick to print straight
+        # away (File > Print Preview still shows it)
+        from . import settings
+        self.always = QCheckBox("Show this preview every time I print")
+        self.always.setChecked(bool(settings.get("print_preview_first", True)))
+        self.always.toggled.connect(
+            lambda on: settings.set("print_preview_first", bool(on)))
+        rl.addWidget(self.always)
         cancel = QPushButton("Close")
         cancel.clicked.connect(self.reject)
         self.print_btn = QPushButton("Print…")
