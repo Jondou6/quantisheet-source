@@ -11,6 +11,9 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QHBoxLayout,
 from . import bidday, levelboard as LB, subgaps
 from ..dmoney import c2 as _c2
 
+# Dec 29: dark text on the light tints, or dark mode's light text
+# can't be read on them
+TINT_INK = QColor(22, 24, 29)
 COLORS = {LB.GREEN: QColor(214, 241, 222), LB.YELLOW: QColor(255, 241, 189),
           LB.RED: QColor(250, 214, 210)}
 FIXED = ["Item", "Qty", "Unit", "Our plug"]
@@ -70,9 +73,9 @@ class LevelBoard(QDialog):
         row.addStretch(1)
         lay.addLayout(row)
         lay.addWidget(QLabel(
-            "<span style='background:#d6f1de'>&nbsp;confirmed&nbsp;</span> "
-            "<span style='background:#fff1bd'>&nbsp;unclear&nbsp;</span> "
-            "<span style='background:#fad6d2'>&nbsp;gap - plugged from "
+            "<span style='background:#d6f1de;color:#16181d'>&nbsp;confirmed&nbsp;</span> "
+            "<span style='background:#fff1bd;color:#16181d'>&nbsp;unclear&nbsp;</span> "
+            "<span style='background:#fad6d2;color:#16181d'>&nbsp;gap - plugged from "
             "our takeoff&nbsp;</span>  Right-click a cell to change it. "
             "Drop sub quote PDFs here to add them."))
         self.table = QTableWidget(0, len(FIXED))
@@ -152,6 +155,7 @@ class LevelBoard(QDialog):
                 it = QTableWidgetItem(t)
                 if cell.get("status") in COLORS:
                     it.setBackground(COLORS[cell["status"]])
+                    it.setForeground(TINT_INK)      # readable in dark mode
                 it.setData(Qt.UserRole, (n, row["id"]))
                 self.table.setItem(r, len(FIXED) + k, it)
         parts = [f"<b>{b['name']}</b>: ${_c2(b['total']):,.2f} "
@@ -187,6 +191,7 @@ class LevelBoard(QDialog):
             it = QListWidgetItem(subgaps.text(f))
             if f["kind"] in tint:
                 it.setBackground(tint[f["kind"]])
+                it.setForeground(TINT_INK)
             it.setData(Qt.UserRole, f)
             if f["words"]:
                 it.setToolTip("Double-click to see it in the quote")

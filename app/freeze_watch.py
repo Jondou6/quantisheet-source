@@ -55,6 +55,11 @@ class FreezeWatch(QObject):
             log.debug("freeze watch not armed", exc_info=True)
 
     def tick(self):
+        try:                              # Dec 29: a fault it lived through
+            from . import crashreport
+            crashreport.note_still_running(self.file)
+        except Exception:                                  # noqa: BLE001
+            pass
         now = time.monotonic()
         gap = now - self.last
         self.last = now

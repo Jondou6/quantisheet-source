@@ -106,10 +106,12 @@ PDF download should open in QuantiSheet).
 Try it before any store: chrome://extensions (or edge://extensions) >
 Developer mode > Load unpacked > this folder.
 
-Not published. Publishing needs Jon's go, a Chrome Web Store developer
-account (one-time fee) and, for Edge, the Microsoft Edge program in
-Partner Center (no fee). The same folder is the package for both.
+Store listings: `docs/BROWSER_ADDON_STORE.md` (both store ids, the
+listing text, and the Edge Add-ons steps and pictures). The same folder is
+the package for both stores; nothing in it is different for Edge.
 
 Trying it in a real browser: `node tools/addon_test/run.js` (see the top
-of that file). The claims in tests/test_browser_extension.py that say
+of that file); with `QS_BROWSER=/usr/bin/microsoft-edge-stable` the same
+checks run in Microsoft Edge (Dec 29: Edge 159 for Linux gave the same
+results as Chromium). The claims in tests/test_browser_extension.py that say
 "tried in a test browser" were made with it.

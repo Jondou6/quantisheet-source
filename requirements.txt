@@ -1,4 +1,4 @@
-quanticalc @ git+https://github.com/Jondou6/quanticalc@1eba4396e7e26856f20a6da125beb5d098e3f16d  # QuantiCalc 0.6.4 with the Dec 28 disclaimer (Stairs to IRC or IBC with landings and a drawing, Ramps (ADA), Egress, Spacing & Balusters, Lumber & Cut List, Retaining Walls, "How it's worked out" steps, the disclaimer under every answer). The shared calculators (QuantiCalc); app/calc*.py re-export it
+quanticalc @ git+https://github.com/Jondou6/quanticalc@3a0a5c3356c25011c0799e3575ff53720532a9f2  # QuantiCalc 0.6.4 with the Dec 28 disclaimer and (Dec 29) each calculator built when first shown, so the Calculators open at once (Stairs to IRC or IBC with landings and a drawing, Ramps (ADA), Egress, Spacing & Balusters, Lumber & Cut List, Retaining Walls, "How it's worked out" steps, the disclaimer under every answer). The shared calculators (QuantiCalc); app/calc*.py re-export it
 pymupdf>=1.28.2,<2  # 2.0 loses takeoff items on save; lift after that is fixed
 numpy>=1.26
 opencv-python-headless>=4.9

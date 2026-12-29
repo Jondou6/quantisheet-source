@@ -335,6 +335,8 @@ QStatusBar QToolButton, QStatusBar QLabel, QStatusBar QLineEdit {{
 #StartSection {{ color: {t['faint']}; font-size: 8.5pt; font-weight: 700;
     padding-left: 2px; }}
 #StartTip {{ color: {t['muted']}; }}
+#StartSuite {{ color: {t['muted']}; font-size: 9.5pt; }}
+#StartSuiteLinks {{ color: {t['muted']}; }}
 #StartHead {{ color: {t['muted']}; font-weight: 600; margin-top: 10px; }}
 #StartCard {{ background: {t['surface']}; border: 1px solid {t['border']};
     border-radius: 12px; padding: 0; }}

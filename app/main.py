@@ -91,6 +91,12 @@ def _setup_logging():
                 _setup_logging.crash_file.flush()
             except Exception:                             # noqa: BLE001
                 pass
+            try:                    # where this run's faults start (Dec 29)
+                from . import crashreport
+                crashreport.session_start[0] = os.fstat(
+                    _setup_logging.crash_file.fileno()).st_size
+            except Exception:                             # noqa: BLE001
+                pass
             faulthandler.enable(_setup_logging.crash_file)   # hard crashes
     except Exception:
         logging.getLogger(__name__).debug("ignored error", exc_info=True)

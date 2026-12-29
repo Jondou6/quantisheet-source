@@ -59,3 +59,17 @@ def test_desktop_print_goes_through_the_preview():
 
 if __name__ == "__main__":
     print(made_up(sys.argv[1] if len(sys.argv) > 1 else "print-made-up.pdf"))
+
+
+def test_web_print_lays_this_browsers_takeoff_over_the_pages():
+    """The takeoff measured in the browser is the job's attachment, not
+    drawn on the pages, so Print Preview and the printed pages lay it over
+    each page as the screen draws it (Dec 29; browser run:
+    tools/web_test/print_takeoff_run.js)."""
+    js = _read("web_app", "web-print.js")
+    assert "takeoffOver(ctx, index, vp1, x, y, w, h)" in js
+    assert "T.pageLayer(index)" in js
+    # a browser that won't print over the drawing still prints the page
+    assert "ctx.getImageData(0, 0, 1, 1)" in js
+    tk = _read("browser_extension", "takeoff.js")
+    assert "pageLayer: (page) =>" in tk

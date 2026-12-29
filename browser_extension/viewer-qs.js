@@ -70,7 +70,7 @@
     link.id = "qsUsual";
     link.href = src;
     link.textContent = "Open it the usual way";
-    link.style.cssText = "color:#9fe3da;font-weight:600";
+    link.style.cssText = "color:#ffb3ad;font-weight:600";
     link.addEventListener("click", (e) => {
       e.preventDefault();
       // tell the add-on to leave this one alone, then go
@@ -99,14 +99,14 @@
     btn.textContent = "Open in QuantiSheet";
     btn.title = "Open this PDF, with the marks made here, in QuantiSheet";
     btn.style.cssText = "margin:0 6px;padding:0 12px;height:28px;" +
-      "border:0;border-radius:4px;background:#0e6a60;color:#fff;" +
+      "border:0;border-radius:4px;background:#bd2322;color:#fff;" +
       "font:600 13px system-ui,sans-serif;cursor:pointer;white-space:nowrap";
     noteEl = document.createElement("div");
     noteEl.id = "qsNote";
     noteEl.hidden = true;
     noteEl.style.cssText = "position:fixed;right:12px;top:40px;z-index:" +
       "100000;max-width:340px;padding:8px 12px;border-radius:6px;" +
-      "background:#1d2b29;color:#fff;font:13px system-ui,sans-serif;" +
+      "background:#2b2b2b;color:#fff;font:13px system-ui,sans-serif;" +
       "box-shadow:0 2px 10px rgba(0,0,0,.35)";
     document.body.appendChild(noteEl);
     btn.addEventListener("click", () => toApp(app, btn));

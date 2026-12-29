@@ -4531,7 +4531,9 @@
   "Showing only": "Affichage de seulement",
   "Typical: counts": "Type : compte",
   "typical": "type",
-  "Angle": "Angle"
+  "Angle": "Angle",
+  "Part of QuantiSuite": "Fait partie de QuantiSuite",
+  "QuantiSuite apps": "Applications QuantiSuite"
  },
  "patterns": [
   [

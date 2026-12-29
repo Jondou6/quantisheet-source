@@ -96,7 +96,7 @@ function watch(tabId) {
         "QuantiSheet", tabId);
     return Promise.resolve();
   }
-  chrome.action.setBadgeBackgroundColor({ color: "#0e6a60" });
+  chrome.action.setBadgeBackgroundColor({ color: "#bd2322" });
   chrome.action.setBadgeText({ text: "...", tabId });
   return chrome.storage.session.set({
     watch: { tabId, until: Date.now() + WATCH_MS }
@@ -379,7 +379,7 @@ function pageButton() {
   const b = document.createElement("button");
   b.textContent = "Open in QuantiSheet";
   b.style.cssText = "font:600 13px 'Segoe UI',Arial,sans-serif;" +
-    "padding:9px 14px;border:0;border-radius:6px;background:#0e6a60;" +
+    "padding:9px 14px;border:0;border-radius:6px;background:#bd2322;" +
     "color:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35);";
   const x = document.createElement("button");
   x.textContent = "\u00d7";

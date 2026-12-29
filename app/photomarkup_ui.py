@@ -206,7 +206,7 @@ class PhotoMarkupDialog(QDialog):
             b.setFixedSize(28, 28)
             b.setStyleSheet(f"QPushButton{{background:{hexc};border:2px solid"
                             f" #888;border-radius:14px}}QPushButton:checked"
-                            f"{{border:3px solid #1a73e8}}")
+                            f"{{border:3px solid #0e6a60}}")
             b.clicked.connect(lambda _c=False, h=hexc: self._pick(h))
             self.color_btns.addButton(b, i)
             bar.addWidget(b)

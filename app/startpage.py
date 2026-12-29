@@ -270,6 +270,10 @@ class MerryLabel(QLabel):
         p.end()
 
 
+# the family of apps QuantiSheet is part of (web_app/web-qs.js SUITE_URL)
+SUITE_URL = "https://quantisuite.com/"
+
+
 class StartPage(QWidget):
     open_path = Signal(str)
 
@@ -304,9 +308,15 @@ class StartPage(QWidget):
                      "in one place.")
         sub.setObjectName("StartSub")
         self.xmas = None
+        # QuantiSheet is one of the QuantiSuite apps (Jon, Dec 29: the
+        # start screen "says nothing about quantisuite"): one quiet line
+        suite = QLabel("Part of QuantiSuite")
+        suite.setObjectName("StartSuite")
+        self.suite = suite
         col.addWidget(title)
         col.addWidget(sub)
-        heads = [title, sub]
+        col.addWidget(suite)
+        heads = [title, sub, suite]
         if christmas():
             merry = MerryLabel("Merry Christmas")
             merry.setObjectName("StartXmasMerry")
@@ -372,6 +382,20 @@ class StartPage(QWidget):
         tip.setObjectName("StartTip")
         tip.setWordWrap(True)          # large text: wrap, never cut
         col.addWidget(tip)
+        # and at the foot, a quiet link to QuantiSuite and its other apps
+        links = QLabel(
+            f'<a href="{SUITE_URL}" style="text-decoration:none">QuantiSuite</a>'
+            f'&nbsp;&nbsp;·&nbsp;&nbsp;'
+            f'<a href="{SUITE_URL}#apps" style="text-decoration:none">'
+            f'QuantiSuite apps</a>')
+        links.setObjectName("StartSuiteLinks")
+        links.setTextFormat(Qt.RichText)
+        links.setOpenExternalLinks(True)
+        links.setToolTip("QuantiSuite, the family of apps QuantiSheet "
+                         "belongs to, opens in your web browser")
+        self.suite_links = links
+        col.addSpacing(4)
+        col.addWidget(links)
         col.addStretch(2)
         w = QWidget()
         w.setLayout(col)
