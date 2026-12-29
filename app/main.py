@@ -474,6 +474,14 @@ def _smoke(app, out_path):
                 "cryptography.hazmat.primitives.asymmetric.ed25519"):
         step("import " + mod, lambda m=mod: bool(__import__(m)))
     from . import betalicense
+
+    def sign_in_module():
+        # 1.1.73 for Windows shipped without app/onboard.py and crashed
+        # before its window opened; this check runs before that import
+        # otherwise would, so it imports it here (Dec 29)
+        m = _onboard()
+        return "present" if m is not None else "not used here"
+    step("sign-in module", sign_in_module)
     step("license required", betalicense.required)
     step("public key present", lambda: len(betalicense.public_key_text()))
     step("license dialog builds",

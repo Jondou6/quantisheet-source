@@ -1,0 +1,4 @@
+QuantiSheet 1.1.74
+- Fixed: QuantiSheet 1.1.73 for Windows, from the Microsoft Store or the setup, closed before its window opened. 1.1.74 opens normally, with everything 1.1.73 brought (Smart Symbol Count, the Scale window, Price With an Assembly, the new calculators and the website's Terms of Use).
+- The web, iPhone, iPad and Android versions, and QuantiSheet for Mac and Linux, were not affected and are unchanged.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.74 - the full source of this build. Help > About shows the same link.

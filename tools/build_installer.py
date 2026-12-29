@@ -303,6 +303,46 @@ def smoke(exe):
     return res
 
 
+ONBOARD = os.path.join(ROOT, "app", "onboard.py")
+
+
+def require_onboard():
+    """app/onboard.py is private (.gitignore) and never in a clone, but a
+    Windows build without it crashes before its window opens (1.1.73,
+    Dec 29). Stop before anything is built: copy it in from the working
+    checkout first."""
+    if not os.path.isfile(ONBOARD):
+        raise RuntimeError(
+            "app/onboard.py is missing. It is private and not in the "
+            "repository; copy it into app/ from the working checkout "
+            "(never commit it), then build again. A build without it "
+            "crashes at launch.")
+
+
+def launch_check(exe):
+    """Start the built program the way a person does (no smoke shortcut,
+    through the sign-in and licence steps) until its main window shows,
+    then quit (QUANTISHEET_TIMING, as tools/time_launch.py)."""
+    out = os.path.join(BUILD, "launch.json")
+    if os.path.exists(out):
+        os.remove(out)
+    env = dict(os.environ, QUANTISHEET_TIMING=out)
+    env.pop("QUANTISHEET_SMOKE", None)
+    sh([exe], timeout=300, env=env, check=False)
+    marks = []
+    if os.path.exists(out):
+        with open(out) as fh:
+            marks = [m[0] for m in json.load(fh)]
+    if "window shown" not in marks:
+        raise RuntimeError(
+            "the built program didn't reach its main window in a normal "
+            f"start (got as far as: {marks[-1] if marks else 'nothing'}). "
+            "See %USERPROFILE%\\.quantisheet\\quantisheet.log; if a "
+            "sign-in or licence window opened, sign in on this PC first.")
+    log("   launch check: the main window opens in a normal start")
+    return marks
+
+
 def claims_version():
     import re as _re
     with open(os.path.join(ROOT, "quantisheet_claims", "__init__.py"),
@@ -444,6 +484,7 @@ def run(skip_program=False, program_only=False):
         from app import __version__
         log("QuantiSheet", __version__, "- building the beta installer")
         version_stamp_matches(__version__)
+        require_onboard()
         os.makedirs(BUILD, exist_ok=True)
         private = [f for f in glob.glob(os.path.join(ROOT, "app", "**", "*"),
                                         recursive=True)
@@ -534,6 +575,7 @@ def run(skip_program=False, program_only=False):
         log("   " + codesign.status())
         codesign.sign([exe], log)
         smoke(exe)
+        launch_check(exe)
         log("4/5 built program starts, opens drawings and finds rooms")
         if program_only:          # a trial build: no setup .exe written
             log(f"trial build done in {(time.time() - t0) / 60:.1f} min")
