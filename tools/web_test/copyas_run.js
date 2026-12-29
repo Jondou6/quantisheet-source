@@ -109,6 +109,28 @@ const srv = http.createServer((q, r) => {
   await btn('#qsCopyOff');
   r = await rows();
   say(r.includes('length Conduit 38.0'), 'a copy 1 ft to the left of a 20 ft run turning left is 18 ft (38 in all): ' + r.join(' | '));
+  // Convert (Dec 23, as the desktop's Convert Selected To): in place of the first
+  await btn('#qsUndo');
+  await page.evaluate(() => window.QSTakeoff.load({
+    scales: [{ page: 0, all: false, ppu: 10, unit: 'ft', name: 'made up' }],
+    marks: [{ page: 0, type: 'area', group: 'Slab', pts: [[100, 500], [300, 500], [300, 700], [100, 700]] }] }));
+  await click(200, 600);
+  say(await page.evaluate(() => document.getElementById('qsConvert').textContent === 'Convert to a Length'), 'the area offers Convert to a Length');
+  await btn('#qsConvert');
+  r = await rows();
+  say(r.join('|') === 'length Slab 80.0', 'converted: the area is now its 80 ft outline, and only that: ' + r.join(' | '));
+  await btn('#qsUndo');
+  r = await rows();
+  say(r.join('|') === 'area Slab 400.0', 'Undo turns it back: ' + r.join(' | '));
+  await page.evaluate(() => window.QSTakeoff.load({
+    scales: [{ page: 0, all: false, ppu: 10, unit: 'ft', name: 'made up' }],
+    marks: [{ page: 0, type: 'area', group: 'Slab', pts: [[100, 500], [300, 500], [300, 700], [100, 700]] },
+            { page: 0, type: 'cutout', group: '', pts: [[150, 550], [200, 550], [200, 600]] }] }));
+  await page.waitForTimeout(600);
+  await click(280, 680);
+  await btn('#qsConvert');
+  r = await rows();
+  say(r.some((x) => /^area Slab/.test(x)) && /cut-outs/.test(await page.textContent('#qsHint')), 'an area with cut-outs stays an area, with the reason: ' + r.join(' | '));
   await click(520, 300);
   say(await page.evaluate(() => document.getElementById('qsCopy').hidden), 'clicking empty paper puts the choices away');
   say(asked.length === 0, 'nothing was asked of any other site: ' + (asked.join(' ') || 'none'));

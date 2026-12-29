@@ -62,6 +62,12 @@ const say = (ok, what) => console.log((ok ? 'ok   ' : 'FAIL ') + what);
              m: m && m.href, mt: m && m.target }; });
   say(src.a === srcWant && src.shown && src.h >= 44 && src.text === 'Source code (AGPL-3.0)',
       'first screen: Source code (AGPL-3.0) links to this build\'s tag ' + JSON.stringify(src));
+  // the Terms of Use in the >> menu (Dec 28), after Source code
+  const tm = await page.evaluate(() => { const a = document.getElementById('qsTermsMenu'); const s = document.getElementById('qsSourceMenu');
+    return a && { href: a.href, t: a.target, text: a.textContent.trim(), after: !!s && s.compareDocumentPosition(a) === Node.DOCUMENT_POSITION_FOLLOWING,
+                  icon: !!a.querySelector('.qsMenuIcon') }; });
+  say(tm && tm.href === 'https://quantisheet.com/terms.html' && tm.t === '_blank' && tm.text === 'Terms of Use' && tm.after && tm.icon,
+      '>> menu: Terms of Use links to quantisheet.com/terms.html ' + JSON.stringify(tm));
   await page.setInputFiles('#fileInput', PLAN);
   await page.waitForFunction(() => window.PDFViewerApplication && window.PDFViewerApplication.pagesCount === 1 &&
     document.querySelector('.page canvas'), null, { timeout: 20000 });

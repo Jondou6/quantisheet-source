@@ -424,11 +424,17 @@ def find(doc, template_bytes, pages=None, threshold=THRESHOLD, any_angle=True,
         return find_symbols(doc, b, threshold=threshold, pages=pages,
                                       turns=False, mirrors=False, cache=cache)
     raw = one(variants[0])                 # renders the pages into `cache`
-    import concurrent.futures as cf
-    import os
-    with cf.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as ex:
-        for got in ex.map(one, variants[1:]):     # OpenCV releases the GIL
-            raw += got
+    import sys
+    if sys.platform == "emscripten":
+        # in the browser (Pyodide) there are no threads: one by one
+        for b in variants[1:]:
+            raw += one(b)
+    else:
+        import concurrent.futures as cf
+        import os
+        with cf.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as ex:
+            for got in ex.map(one, variants[1:]):  # OpenCV releases the GIL
+                raw += got
     raw.sort(key=lambda h: -h["score"])
     kept = []
     for h in raw:                                       # merge across variants

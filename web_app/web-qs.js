@@ -577,6 +577,22 @@
   // (app/legal.py PUBLISHER legal_name; tests/test_legal_nov25.py keeps the
   // two the same).
   const DEVELOPER = "Allstate Services LLC";
+  // The Terms of Use (Dec 28): one text for the website and every version
+  // (app/legal_terms.py is the desktop's copy, from this same page)
+  const TERMS_URL = "https://quantisheet.com/terms.html";
+  function termsLink(id, cls) {
+    const a = document.createElement("a");
+    a.id = id;
+    if (cls) a.className = cls;
+    a.href = TERMS_URL;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.title = "QuantiSheet's Terms of Use, the same for the website and every version";
+    const t = document.createElement("span");
+    t.textContent = "Terms of Use";
+    a.appendChild(t);
+    return a;
+  }
   function buildVersion() {
     const me = document.querySelector("script[src*='web-qs.js']");
     return me ? new URL(me.src, document.baseURI).searchParams.get("v") || "" : "";
@@ -605,6 +621,9 @@
     const a = sourceLink("qsSourceMenu", "toolbarButton labeled");
     a.style.textDecoration = "none";
     menu.appendChild(a);
+    const tm = termsLink("qsTermsMenu", "toolbarButton labeled");
+    tm.style.textDecoration = "none";
+    menu.appendChild(tm);
     menuIcons();
     new MutationObserver(menuIcons).observe(menu, { childList: true, subtree: true });
   }
@@ -627,6 +646,8 @@
     qsPrivacyMenu: "<path d='M8 1.7l5.3 2v4.1c0 3.2-2.2 5.6-5.3 6.5-3.1-.9-5.3-3.3-5.3-6.5V3.7z'/><path d='M5.8 8.1l1.6 1.6 2.9-3.1'/>",
     // </>
     qsSourceMenu: "<path d='M5 4.6L1.7 8 5 11.4M11 4.6L14.3 8 11 11.4M9.2 3L6.8 13'/>",
+    // a page with lines and a seal
+    qsTermsMenu: "<path d='M3.5 1.7h9v12.6h-9z'/><path d='M5.6 4.6h4.8M5.6 6.8h4.8M5.6 9h2.4'/><circle cx='10' cy='11.4' r='1.4'/>",
   };
   function menuIcons() {
     if (!document.getElementById("qsMenuIcons")) {
@@ -721,7 +742,7 @@
                    openGuide: () => openGuide(window.PDFViewerApplication),
                    stopEditing: () => setEditing(window.PDFViewerApplication, false),
                    setName: (n) => { nextName = n; },
-                   sourceUrl: () => sourceUrl(),
+                   sourceUrl: () => sourceUrl(), termsUrl: TERMS_URL,
                    openSample: () => openSample(window.PDFViewerApplication),
                    developer: DEVELOPER };
 

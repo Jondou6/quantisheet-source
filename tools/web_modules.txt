@@ -272,8 +272,12 @@ app.findreplace
 app.scanfix
 app.fontmatch
 app.webapi_count
+app.webapi_assembly
+app.oneclick_assembly
+app.quanticore_link
 app.autocount
 app.uncounted
+app.symbolcount
 app.aerial
 app.aerial_find
 app.sitetakeoff
@@ -332,6 +336,13 @@ quanticalc.engine.joblist
 quanticalc.engine.outdoor
 quanticalc.engine.paving
 quanticalc.engine.exterior
+# QuantiCalc 0.6 (Dec 28): Stairs to IRC or IBC, Ramps, Egress, Spacing,
+# Lumber & Cut List, Retaining Walls, the disclaimer
+quanticalc.engine.access
+quanticalc.engine.disclaimer
+quanticalc.engine.layout
+quanticalc.engine.retaining
+quanticalc.engine.stairs
 quanticalc.ui
 quanticalc.ui.host
 quanticalc.ui.calculators_ui
@@ -341,6 +352,7 @@ quanticalc.ui.webqt
 quanticalc.ui.keypad_ui
 quanticalc.ui.geocalc_ui
 quanticalc.ui.webcalc
+quanticalc.ui.work
 app.xfdf
 app.compliance_batch
 app.webapi_compliance

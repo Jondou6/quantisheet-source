@@ -162,7 +162,7 @@ def test_opens_on_the_cards_and_deep_links_still_go_straight(dlg_cls):
         assert t in titles
     d2 = dlg_cls(None, None, 3)
     assert d2.page == "calc" and d2.tabs.currentIndex() == 3
-    assert d2.tabs.tabText(15) == "Haul" and d2.tabs.count() == 31   # + Calculator (Dec 19), + 4 and 5 more (Dec 23)
+    assert d2.tabs.tabText(15) == "Haul" and d2.tabs.count() == 36   # + Calculator (Dec 19), + 4 and 5 more (Dec 23), + Spacing, Lumber, Ramp, Egress, Retaining Wall (QuantiCalc 0.6, Dec 28)
 
 
 def test_every_existing_calculator_opens_from_a_card(dlg_cls):
@@ -180,7 +180,7 @@ def test_every_existing_calculator_opens_from_a_card(dlg_cls):
             assert d.page == "calc" and d.tabs.currentIndex() == t
             assert d._tab().out.text()               # an answer at once
             reached.add(t)
-    assert reached == set(range(31))                 # all 16 old + 5 new + Calculator (Dec 19) + 4 (Dec 23)
+    assert reached == set(range(36))                 # all 16 old + 5 new + Calculator (Dec 19) + 4 (Dec 23) + 5 (Dec 28)
 
 
 def test_cards_use_line_icons_not_emoji(dlg_cls):
@@ -244,9 +244,12 @@ def test_answer_first_and_big_buttons(dlg_cls):
 
 def test_existing_results_unchanged_in_imperial(dlg_cls):
     d = dlg_cls(None, None, 0)
-    assert d.concrete.out.text() == (
+    # the same answer; since QuantiCalc 0.6 (Dec 28) it is followed by
+    # "How it's worked out", each step with its numbers
+    assert d.concrete.out.text().startswith(
         "<b>5.19 cubic yards (CY)</b> with 5% waste (4.94 CY net, 133.3 cu "
-        "ft)<br>Order: <b>5.25 CY</b> - 1 truck(s) at 10 CY")
+        "ft)<br>Order: <b>5.25 CY</b> - 1 truck(s) at 10 CY"
+        "<br><b>How it's worked out</b><ol")
     assert len(d.concrete.estimate_rows()) == 1      # bags and mix off
 
 
@@ -359,7 +362,7 @@ out["deep"] = [s["page"], s["tab"], s["units"]]
 print(json.dumps(out))
 """, tmp_path)
     ok, page, titles, units = got["home"]
-    assert ok and page == "home" and units == "imperial" and len(titles) == 22   # + Calculator (Dec 19), + 6 cards (Dec 23)
+    assert ok and page == "home" and units == "imperial" and len(titles) == 27   # + Calculator (Dec 19), + 6 cards (Dec 23), + 5 cards (Dec 28)
     assert got["tiles"][0] == "calc" and "216 tiles - 22 boxes" in got["tiles"][1]
     assert got["tiles"][2] and "Tile length (in)" in got["tiles"][3]
     assert got["metric"][0] == "metric" and "m²" in got["metric"][1]

@@ -48,14 +48,21 @@ PAGES = [
             "every sheet.",
             "No printed scale? Choose Calibrate (Set Scale), click both "
             "ends of a known dimension and type its length.",
-            "A detail drawn at another scale gets its own region: "
-            "Viewport (Scale Region).",
+            "Or Takeoff > Scale (Pick, Draw or Read the Sheet): one "
+            "window to pick a standard scale, draw along a known length, "
+            "or read the sheet's scale note. A scale it reads is set only "
+            "when you press Use This Scale.",
+            "A detail drawn at another scale gets its own region: in the "
+            "same window pick its scale and Draw Its Box. What you measure "
+            "inside the box uses it; the sheet's own scale doesn't change.",
         ],
         "web": [
             "Tap Open a PDF (or Try Sample Floor Plan to practise).",
             "Tap Takeoff. When the sheet says its scale, tap Use it.",
             "Otherwise pick it in Set scale..., or tap By two points, "
             "tap both ends of a known dimension and type its length.",
+            "A detail at another scale: Detail at another scale, pick its "
+            "scale, tap two corners around it.",
         ],
         "tips": [
             "Check the scale on a dimension you know before you measure: "
@@ -107,13 +114,24 @@ PAGES = [
         "computer": [
             "Takeoff tab > Count. Name the item (Outlets) and click each "
             "symbol.",
-            "Count Symbol finds every copy of a symbol you box once; "
-            "Count by Label counts tags such as WC or EXIT.",
-            "Check the found symbols before you price them.",
+            "Count Symbol: box one symbol. Every copy is outlined in red, "
+            "turned and mirrored ones too, and a bar floats at the bottom "
+            "of the sheet: slide Exact to Loose, look on This sheet, "
+            "Every sheet, or a box or polygon you draw, click a copy to "
+            "leave it out, then Count.",
+            "Save to Tray keeps the symbol: Takeoff > Symbol Tray counts "
+            "it on the next sheet in one click (right-click for every "
+            "sheet).",
+            "Count by Label counts tags such as WC or EXIT. Check Takeoff "
+            "(Ctrl+Alt+K) looks every count over before you price it.",
         ],
         "web": [
             "Tap Takeoff, type a Name, tap Count and tap each symbol.",
             "Tap Count again (or Done) when you are finished.",
+            "Estimate > More tools > Count Symbol: Box a Symbol, drag "
+            "around one. The same red outlines, Exact to Loose slider, "
+            "This sheet, Every sheet, Box or Polygon, tap a copy to leave "
+            "it out, Save to Tray, then Count.",
         ],
         "tips": [
             "Use a Tool Chest tool (Outlets, Doors, Light Fixtures) to get "
@@ -134,12 +152,20 @@ PAGES = [
             "Estimate tab.",
             "Type a unit cost on each line, or price from a Cost Book or "
             "an assembly.",
+            "One click: right-click a measurement (or an item in the "
+            "Takeoff panel) > Price With an Assembly. A 169 sq ft room "
+            "with Drywall - 1/2\" Board (by Area) shows 6 boards at 10% "
+            "waste, screws, mud, tape and the labor, priced; Apply puts it "
+            "in the estimate in place of the unpriced line.",
             "Markups & Proposal sets overhead, profit and the client.",
         ],
         "web": [
             "Tap Estimate. Every takeoff item is listed with its quantity.",
             "Type each unit cost. Add a line for things not on the plan "
             "(a dumpster, a permit).",
+            "Or tap Assembly... on an unpriced line: pick the assembly, "
+            "set the waste, see its material and labor lines, then Apply "
+            "to the Estimate.",
             "Markups & Proposal... sets overhead and profit. Save Job keeps "
             "the prices with the PDF.",
         ],

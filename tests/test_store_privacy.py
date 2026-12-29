@@ -53,4 +53,6 @@ def test_pages_never_point_at_a_contact_about_does_not_show(monkeypatch):
         monkeypatch.setattr(betalicense, "is_store", lambda s=store: s)
         for page in (legal.terms_html(), legal.privacy_html()):
             assert "shown in Help > About" not in page
-            assert want in page
+        # Dec 28: the Terms are the website's, with its own contact
+        assert want in legal.privacy_html()
+        assert "mailto:support@quantisheet.com" in legal.terms_html()

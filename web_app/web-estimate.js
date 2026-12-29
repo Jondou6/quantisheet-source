@@ -83,7 +83,16 @@
       "#qsEst .set{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 14px;padding:6px 0 10px}" +
       "#qsEst .set label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#4d5f5c}" +
       "#qsEst .set input{width:auto;text-align:left}#qsEst .set textarea{min-height:60px;font:13px system-ui,sans-serif}" +
-      "#qsEst .set .wide{grid-column:1/-1}";
+      "#qsEst .set .wide{grid-column:1/-1}" +
+      // one-click assemblies (Dec 28), QuantiSheet red
+      "#qsEst .asmb{height:22px;padding:0 6px;margin-left:6px;border:1px solid #c8102e;border-radius:4px;background:#fff;" +
+      "color:#c8102e;font:600 12px system-ui,sans-serif;cursor:pointer}" +
+      "#qsEst .asm{border:2px solid #c8102e;border-radius:6px;padding:8px 10px;margin:6px 0 10px}" +
+      "#qsEst .asm .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}" +
+      "#qsEst .asm select{max-width:100%;height:30px;font:13px system-ui,sans-serif}" +
+      "#qsEst .asm .t{color:#c8102e;font-weight:700;margin:6px 0 2px}#qsEst .asm .note{color:#4d5f5c;font-size:12px;white-space:normal}" +
+      "#qsEst .asm button{height:30px;padding:0 12px;border:1px solid #c8102e;border-radius:4px;background:#fff;color:#c8102e;" +
+      "font:600 13px system-ui,sans-serif;cursor:pointer}#qsEst .asm button.go{background:#c8102e;color:#fff}";
     document.head.appendChild(s);
   }
 
@@ -220,7 +229,7 @@
     const rows = est.items.slice();
     for (const g of est.groups || []) {
       const key = [g.name, g.type, g.unit];
-      if (priced.has(JSON.stringify(key))) continue;
+      if (priced.has(JSON.stringify(key)) || g.priced_by) continue;  // an assembly prices it
       rows.push({ kind: "takeoff", group: key, desc: g.name, qty: g.quantity, unit: g.unit,
                   unit_cost: g.unit_cost, total: 0, code: g.code, problem: "" });
     }
@@ -235,6 +244,14 @@
         const b = document.createElement("div");
         b.className = "buy";
         b.textContent = "buy " + buy[gname];
+        desc.appendChild(b);
+      }
+      if (it.kind === "takeoff" && Array.isArray(it.group) && ["area", "length", "count"].includes(it.group[1]) &&
+          !Number(it.unit_cost || 0)) {
+        const b = document.createElement("button");
+        b.className = "asmb"; b.type = "button"; b.textContent = "Assembly…";
+        b.title = "Price " + it.desc + " with an assembly: material and labor lines";
+        b.addEventListener("click", () => assemblyPick(it.group));
         desc.appendChild(b);
       }
       if (it.problem) {
@@ -283,6 +300,119 @@
                 td(money(it.total), "n"));
       tb.appendChild(tr);
     }
+  }
+
+  // One-click assemblies (Dec 28; app/oneclick_assembly.py, the desktop's
+  // Price With an Assembly): pick an assembly for an unpriced takeoff
+  // group, see its material and labor lines priced (waste, rounding,
+  // the job's location factor), Apply. The group's marks go under the
+  // assembly's name (Undo on the page takes it back), so the estimate
+  // shows the priced assembly in place of the $0 takeoff row.
+  async function assemblyPick(group, assembly, waste) {
+    if (!box) await open();
+    const wrap = box.querySelector(".wrap");
+    const [name, mtype] = group;
+    return run(async () => {
+      await window.QSPy.ready(say);
+      say("Pricing " + name + "…");
+      const bytes = await putJob();
+      const r = await window.QSPy.call("assembly_preview", { path: JOB, name, mtype,
+        assembly: assembly || "", waste: waste === undefined ? null : waste }, { [JOB]: bytes });
+      let pane = wrap.querySelector(".asm");
+      if (!pane) { pane = document.createElement("div"); pane.className = "asm"; wrap.prepend(pane); }
+      pane.innerHTML = "";
+      pane.dataset.group = JSON.stringify(group);
+      const head = document.createElement("div");
+      head.className = "row";
+      const b = document.createElement("b");
+      b.textContent = name + " (" + r.measurements + " " + mtype + ")";
+      const sel = document.createElement("select");
+      sel.dataset.a = "pick";
+      for (const n of r.choices) {
+        const o = document.createElement("option");
+        o.value = o.textContent = n;
+        if (n === r.assembly) o.selected = true;
+        sel.appendChild(o);
+      }
+      const w = document.createElement("input");
+      w.type = "number"; w.min = "0"; w.max = "100"; w.step = "0.5"; w.dataset.a = "waste";
+      w.value = r.waste === null || r.waste === undefined ? "" : String(r.waste);
+      w.disabled = !r.has_waste;
+      const wl = document.createElement("label");
+      wl.append("Waste % ", w);
+      head.append(b, sel, wl);
+      pane.appendChild(head);
+      sel.addEventListener("change", () => assemblyPick(group, sel.value));
+      w.addEventListener("change", () => assemblyPick(group, sel.value, w.value));
+      const p = r.preview;
+      if (!p || !p.lines.length) {
+        const n = document.createElement("div");
+        n.className = "note";
+        n.textContent = r.choices.length ? "Nothing to price yet." : "No assembly is measured by " + mtype + ".";
+        pane.appendChild(n);
+        say("");
+        return r;
+      }
+      const t = document.createElement("table");
+      t.innerHTML = "<thead><tr><th>Line</th><th class='n'>Qty</th><th>Unit</th><th class='n'>Material</th>" +
+        "<th class='n'>Labor</th><th class='n'>Total</th></tr></thead>";
+      const tb = document.createElement("tbody");
+      for (const q of p.lines) {
+        const tr = document.createElement("tr");
+        for (const [v, c] of [[q.name, "d"], [qty(q.qty), "n"], [q.unit, ""], [money(q.material), "n"],
+                              [money(q.labor_cost), "n"], [money(q.total), "n"]]) {
+          const td = document.createElement("td");
+          td.textContent = v; if (c) td.className = c;
+          tr.appendChild(td);
+        }
+        tb.appendChild(tr);
+      }
+      t.appendChild(tb);
+      pane.appendChild(t);
+      const tot = document.createElement("div");
+      tot.className = "t";
+      tot.textContent = "Total " + money(p.total) + " (material " + money(p.material) + ", labor " + money(p.labor_cost) + ")";
+      const note = document.createElement("div");
+      note.className = "note";
+      note.textContent = ["Priced from " + p.costbook + ".", p.location ? p.location + "." : "",
+        p.framing || "", p.zero.length ? "No price yet: " + p.zero.join(", ") + "." : "",
+        p.pending ? p.pending + " still in Check Takeoff, priced once accepted." : ""].filter(Boolean).join(" ");
+      const btns = document.createElement("div");
+      btns.className = "row";
+      const go = document.createElement("button");
+      go.className = "go"; go.type = "button"; go.dataset.a = "apply";
+      go.textContent = "Apply to the Estimate";
+      const no = document.createElement("button");
+      no.type = "button"; no.textContent = "Cancel";
+      no.addEventListener("click", () => pane.remove());
+      go.addEventListener("click", () => assemblyApply(group, r.assembly, w.disabled ? null : w.value, r.saved_waste));
+      btns.append(go, no);
+      pane.append(tot, note, btns);
+      pane.scrollIntoView({ block: "nearest" });
+      say("Nothing changes until Apply.");
+      return r;
+    });
+  }
+
+  async function assemblyApply(group, assembly, waste, was) {
+    const T = window.QSTakeoff;
+    if (!T || !T.priceAs) return 0;
+    const n = T.priceAs(group[0], group[1], assembly);
+    if (!n) { say("Nothing to put under " + assembly + "."); return 0; }
+    if (waste !== null && waste !== "" && Number(waste) !== Number(was)) {
+      await run(async () => {
+        const bytes = await putJob();
+        await window.QSPy.call("assembly_keep", { path: JOB, out: NEXT, assembly, waste: Number(waste) }, { [JOB]: bytes });
+        const next = await window.QSPy.readFile(NEXT);
+        if (window.QSEdit && window.QSEdit.reloadBytes) await window.QSEdit.reloadBytes(next);
+        cur = NEXT;
+      });
+    }
+    const pane = box && box.querySelector(".asm");
+    if (pane) pane.remove();
+    await refresh();
+    say(group[0] + " is priced by " + assembly + " now (Undo on the page takes it back).");
+    return n;
   }
 
   // a price typed in a takeoff row (the box's own change, or a call):
@@ -675,7 +805,7 @@
     return out;
   }
 
-  window.QSEstimate = { open, refresh, moreTools, runMore, setPrice, pending: () => pending().length, exportFile, change, settings, addLine, jobcost, findLine };
+  window.QSEstimate = { open, refresh, assemblyPick, assemblyApply, moreTools, runMore, setPrice, pending: () => pending().length, exportFile, change, settings, addLine, jobcost, findLine };
   document.addEventListener("webviewerloaded", () => {
     window.PDFViewerApplication.initializedPromise.then(() => null).then(() => null)
       .then(() => setTimeout(start, 0)).catch((e) => console.error("estimate:", e));

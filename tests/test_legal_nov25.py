@@ -8,13 +8,14 @@ from app import legal, policy                               # noqa: E402
 
 
 def test_terms_version_and_new_sections():
+    """Dec 28: the app shows the website's Terms of Use word for word
+    (app/legal_terms.py, from https://quantisheet.com/terms.html)."""
     t = legal.terms_html()
-    assert legal.TERMS_VERSION == "1.1" and "November 25, 2026" in t
-    for word in ("GNU Affero General Public License", "Auto Scale",
-                 "Cost data", "Generated drawings", "Back Office and "
-                 "ClaimIT", "Services that are not ours", "QuantiLink",
-                 "Microsoft Store", "Error reports and feedback",
-                 "AS IS", "Limitation of liability"):
+    assert legal.TERMS_VERSION == "1.3" and "December 28, 2026" in t
+    assert "https://quantisheet.com/terms.html" in t
+    for word in ("QuantiSheet Terms of Use", "GNU Affero General Public License",
+                 "Microsoft Store", "No warranty", "Limit of liability",
+                 "Governing law", "Contact"):
         assert word in t, word
     # the old wording that fought the open-source license is gone
     assert "sublicense or redistribute" not in t
@@ -67,14 +68,14 @@ def test_third_party_list_has_what_ships():
 def test_publisher_and_contact_are_filled_in():
     """Jon, Dec 9: the developer and publisher is the company, Allstate
     Services LLC - the Terms are with it, it holds the copyright, and Help
-    > About names it. Support is support@quantisheet.com; the governing
-    state stays generic until his attorney decides; the program's own name
-    stays "QuantiSheet"."""
+    > About names it. Support is support@quantisheet.com; the program's own
+    name stays "QuantiSheet". Dec 28: the website's Terms name South
+    Carolina, Horry County."""
     t = legal.terms_html()
     assert 'Allstate Services LLC ("we")' in t
     assert "Dougherty" not in t and "All State" not in t
-    assert "Questions: support@quantisheet.com." in t
-    assert "principal place of business" in t
+    assert "mailto:support@quantisheet.com" in t
+    assert "State of South Carolina" in t and "Horry County" in t
     assert "support@quantisheet.com" in legal.privacy_html()
     a = legal.about_html()
     assert "mailto:support@quantisheet.com" in a
@@ -86,13 +87,33 @@ def test_publisher_and_contact_are_filled_in():
 
 
 def test_liability_cap_has_a_floor():
-    """Jon, Nov 25: keep the 12-month-fees cap, with a US $100 floor so a
-    free copy's cap isn't zero, and no limit where the law forbids one."""
+    """Jon, Nov 25: a cap with a US $100 floor so a free copy's cap isn't
+    zero, and no limit where the law forbids one (Dec 28: the website's
+    words)."""
     t = " ".join(legal.terms_html().split())
-    assert "AMOUNT YOU PAID FOR QUANTISHEET IN THE TWELVE MONTHS" in t
-    assert ("IN NO EVENT SHALL TOTAL LIABILITY EXCEED THE GREATER OF FEES "
-            "PAID IN THE PRIOR TWELVE MONTHS OR US $100") in t
-    assert "LIABILITY THAT CANNOT BE EXCLUDED BY LAW" in t
+    assert ("WILL NOT EXCEED THE GREATER OF THE AMOUNT YOU PAID US FOR "
+            "QUANTISHEET IN THE 12 MONTHS BEFORE THE CLAIM AROSE (EXCLUDING "
+            "OPTIONAL DONATIONS) OR ONE HUNDRED U.S. DOLLARS ($100)") in t
+    assert "Some places do not allow these limits" in t
+
+
+def test_app_terms_are_the_websites_word_for_word():
+    """Dec 28: one set of Terms. The app's copy is the website's article
+    with only its links made full addresses, its headings one level down
+    and the "Back to the home page" link left out (tools/sync_terms.py);
+    nobody edits it by hand."""
+    import hashlib
+    import os
+    import re
+    from app import legal_terms
+    assert hashlib.sha256(legal_terms.HTML.encode()).hexdigest() == legal_terms.SHA256
+    assert legal_terms.UPDATED == "December 28, 2026"
+    assert legal_terms.HTML in legal.terms_html()
+    # no relative links left (they'd point nowhere inside the app)
+    for href in re.findall(r'href="([^"]+)"', legal_terms.HTML):
+        assert href.startswith(("https://", "mailto:")), href
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    assert os.path.exists(os.path.join(root, "tools", "sync_terms.py"))
 
 
 def test_every_version_names_the_same_developer():
@@ -118,3 +139,17 @@ def test_every_version_names_the_same_developer():
     stamp = read("installer", "version_info.txt")
     assert f"StringStruct('CompanyName', '{name}')" in stamp
     assert f"'Copyright (C) 2026 {name}.'" in stamp
+
+
+def test_terms_have_legals_four_added_lines():
+    """Dec 29: Construction Legal's lines for features that still ship
+    (signatures, Back Office and ClaimIT, cost data, QuantiLink), added to
+    the website's Terms and copied here word for word. Still version 1.3:
+    neither copy had shipped yet."""
+    t = " ".join(legal.terms_html().split())
+    for words in ("Built-in signature tools place visual or electronic marks",
+                  "Back Office, invoicing, and ClaimIT features are administrative aids only",
+                  "rough planning averages, not current supplier quotes",
+                  "If you use QuantiLink or sharing features"):
+        assert words in t, words
+    assert legal.TERMS_VERSION == "1.3"

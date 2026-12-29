@@ -115,16 +115,39 @@ def clean(data):
         areas.append({"page": a["page"], "name": name, "pts": pts[:2]})
     if areas:
         out["areas"] = areas
+    # detail regions (Dec 28): a box drawn at another scale -> a viewport
+    regions = []
+    for r in (data.get("regions") or [])[:2000]:
+        if not isinstance(r, dict) or not _is_page(r.get("page")):
+            continue
+        pts = _points(r.get("pts"))
+        sc = r.get("sc") if isinstance(r.get("sc"), dict) else {}
+        ppu = _num(sc.get("ppu"))
+        if pts is None or len(pts) < 2 or ppu is None or \
+                not 1e-4 < ppu < 1e6 or sc.get("unit") not in UNITS:
+            continue
+        regions.append({"page": r["page"], "pts": pts[:2],
+                        "name": _text(r.get("name"), 40).strip() or "Detail",
+                        "ppu": ppu, "unit": sc["unit"],
+                        "label": _text(sc.get("name"), 40)})
+    if regions:
+        out["regions"] = regions
     for m in (data.get("marks") or [])[:MAX_MARKS]:
         if not isinstance(m, dict) or \
-                m.get("type") not in ("length", "area", "count", "cutout"):
+                m.get("type") not in ("length", "area", "count", "cutout",
+                                      "angle", "radius", "diameter"):
             continue
         pts = _points(m.get("pts"))
-        need = {"length": 2, "area": 3, "count": 1, "cutout": 3}[m["type"]]
+        need = {"length": 2, "area": 3, "count": 1, "cutout": 3,
+                "angle": 3, "radius": 2, "diameter": 2}[m["type"]]
         if not _is_page(m.get("page")) or pts is None or len(pts) < need:
             continue
         if m["type"] == "count":
             pts = pts[:1]
+        if m["type"] == "angle":        # Angle (Dec 23): end, corner, end
+            pts = pts[:3]
+        if m["type"] in ("radius", "diameter"):     # one line (Dec 23)
+            pts = pts[:2]
         mark = {"page": m["page"], "type": m["type"],
                 "pts": pts, "group": _text(m.get("group"), 60)}
         own = m.get("sc")               # the scale it was taken at (Dec 16)
@@ -168,6 +191,11 @@ def clean(data):
         # drawing revised" until it is re-measured
         if m.get("revised") is True:
             mark["revised"] = True
+        # a typical count (Dec 23): this measurement stands for N units
+        mv = _num(m.get("mult"))
+        if mv is not None and 0 < mv <= 1e6 and mv != 1 and \
+                m["type"] in ("length", "area", "count"):
+            mark["mult"] = mv
         out["marks"].append(mark)
     return out
 
@@ -230,6 +258,17 @@ def build(doc, data):
         for p in pages:
             scales[p] = {k: s[k] for k in ("ppu", "unit", "ppu_y", "y_axis")
                          if s.get(k)}
+    for r in data.get("regions") or []:
+        if r["page"] >= n_pages:
+            continue
+        mat = doc[r["page"]].transformation_matrix
+        p0, p1 = (fitz.Point(x, y) * mat for x, y in r["pts"])
+        rect = fitz.Rect(p0, p1).normalize()
+        if rect.width >= 2 and rect.height >= 2:
+            marks.append((r["page"], "set_scale", {"viewport": {
+                "name": r["name"], "rect": list(rect), "ppu": r["ppu"],
+                "unit": r["unit"], "label": r["label"] or
+                takeoff.scale_text(r["ppu"], r["unit"])}}))
     counts = {}                         # (page, group) -> how many so far
 
     def flagging(seq):
@@ -265,7 +304,23 @@ def build(doc, data):
                 "pt": [ppts[0].x, ppts[0].y], "n": counts[key],
                 "color": m.get("color") or color_for("count", group),
                 "measure": {"type": "count", "value": 1, "unit": "ea",
-                            "group": group, "method": METHOD}}))
+                            "group": group, "method": METHOD},
+                **({"multiplier": m["mult"]} if m.get("mult") else {})}))
+            continue
+        if m["type"] == "angle":
+            # Angle (Dec 23): as the desktop's Takeoff > Angle, needs no scale
+            deg = takeoff.angle(ppts[:3])
+            if not 0.5 < deg < 179.5:       # three points on one line
+                skipped += 1
+                continue
+            label = f"{deg:.1f}\u00b0"
+            marks.append((pno, "add_polyline", {
+                "pts": [[q.x, q.y] for q in ppts[:3]],
+                "color": m.get("color") or color_for("length", group),
+                "label": f"{group}: {label}" if group else label,
+                "measure": {"type": "angle", "value": round(deg, 3),
+                            "unit": "deg", "group": group,
+                            "method": METHOD}}))
             continue
         # the scale set in the browser for this page, else the one the
         # drawing already carries; none -> not measured (never guessed)
@@ -278,6 +333,30 @@ def build(doc, data):
             skipped += 1
             continue
         mtype, extra = m["type"], {}
+        if mtype in ("radius", "diameter"):
+            # Radius / Diameter (Dec 23): as the desktop's, a circle markup
+            # carrying the one length
+            pa, pb = ppts[0], ppts[1]
+            d = abs(pb - pa)
+            value = takeoff.path_length(
+                takeoff.real_pts([pa, pb], sc)) / sc["ppu"]
+            if not value > 0:
+                skipped += 1
+                continue
+            if mtype == "radius":
+                c, r = pa, d
+                label = "R " + takeoff.fmt(value, sc["unit"])
+            else:
+                c, r = fitz.Point((pa.x + pb.x) / 2, (pa.y + pb.y) / 2), d / 2
+                label = "\u2300 " + takeoff.fmt(value, sc["unit"])
+            marks.append((pno, "add_ellipse", {
+                "rect": [c.x - r, c.y - r, c.x + r, c.y + r],
+                "color": m.get("color") or color_for("length", group),
+                "label": f"{group}: {label}" if group else label,
+                "measure": {"type": mtype, "value": round(value, 4),
+                            "unit": sc["unit"], "group": group,
+                            "method": METHOD}}))
+            continue
         if m["type"] == "length":
             value = takeoff.path_length(
                 takeoff.real_pts(ppts, sc)) / sc["ppu"]
@@ -328,6 +407,8 @@ def build(doc, data):
             payload["roof"] = {"type": "facet", "pitch": f"{m['pitch']:g}"}
         if kind == "add_polygon":
             payload["fill"] = m.get("color") or color_for("area", group)
+        if m.get("mult"):
+            payload["multiplier"] = m["mult"]       # a typical count, Dec 23
         marks.append((pno, kind, payload))
     from . import takeoffareas
     for a in data.get("areas") or []:

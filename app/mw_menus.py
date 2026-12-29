@@ -426,6 +426,11 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
         self._act(t, "Count From a Picture…", None,
                   lambda: self.count_from_picture())
         t.addSeparator()
+        # Dec 28: the three ways to set a scale, and detail regions, in
+        # one window
+        self._act(t, "Scale (Pick, Draw or Read the Sheet)…", None,
+                  lambda: __import__("app.scale_dialog", fromlist=["x"])
+                  .open_dialog(self))
         presets = t.addMenu("Scale Presets")
         for family, items in takeoff.PRESETS.items():
             sub = presets.addMenu(family)
@@ -482,6 +487,10 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                   lambda: _tau.count_several(self))
         self._act(t, "Try the Count Library…", None,
                   self.try_count_library)
+        # Dec 28: saved symbols to count on any sheet (the Count Library)
+        self._act(t, "Symbol Tray", None,
+                  lambda: __import__("app.symbolcount_ui", fromlist=["x"])
+                  .show_tray(self))
         self._act(t, "Item Names Learned…", None, self.item_names_learned,
                   False)
         self._act(t, "Auto Takeoff Rooms on This Sheet…", "Ctrl+Shift+R",
