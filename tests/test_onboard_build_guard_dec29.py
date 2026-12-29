@@ -11,13 +11,24 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import build_installer  # noqa: E402
 
 
-def test_build_stops_without_onboard(tmp_path, monkeypatch):
-    monkeypatch.setattr(build_installer, "ONBOARD",
-                        str(tmp_path / "onboard.py"))
-    with pytest.raises(RuntimeError, match="onboard.py is missing"):
+def test_build_stops_without_the_private_files(tmp_path, monkeypatch):
+    ob, sealed = tmp_path / "onboard.py", tmp_path / "contacts.sealed"
+    monkeypatch.setattr(build_installer, "PRIVATE_REQUIRED",
+                        (str(ob), str(sealed)))
+    monkeypatch.setattr(build_installer, "PRIVATE_OPTIONAL", ())
+    with pytest.raises(RuntimeError,
+                       match="onboard.py, contacts.sealed are missing"):
         build_installer.require_onboard()
-    (tmp_path / "onboard.py").write_text("")
+    ob.write_text("")
+    with pytest.raises(RuntimeError, match="contacts.sealed is missing"):
+        build_installer.require_onboard()
+    sealed.write_text("")
     build_installer.require_onboard()
+
+
+def test_the_team_build_needs_onboard_and_the_contact_list():
+    names = [os.path.basename(f) for f in build_installer.PRIVATE_REQUIRED]
+    assert names == ["onboard.py", "contacts.sealed"]
 
 
 def test_build_runs_the_guard_and_the_launch_check():

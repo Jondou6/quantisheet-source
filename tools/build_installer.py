@@ -304,19 +304,36 @@ def smoke(exe):
 
 
 ONBOARD = os.path.join(ROOT, "app", "onboard.py")
+# private files (.gitignore) that are never in a clone: the build PC's
+# working checkout has them. Without the sign-in module a Windows build
+# crashes at launch (1.1.73, Dec 29); without the sealed contact list
+# the team build isn't a tester build, so it asks for a licence key.
+PRIVATE_REQUIRED = (ONBOARD,
+                    os.path.join(ROOT, "app", "data", "contacts.sealed"))
+PRIVATE_OPTIONAL = (os.path.join(ROOT, "app", "data", "company_sender.json"),
+                    os.path.join(ROOT, "app", "data",
+                                 "company_dropbox.json"))
 
 
 def require_onboard():
-    """app/onboard.py is private (.gitignore) and never in a clone, but a
-    Windows build without it crashes before its window opens (1.1.73,
-    Dec 29). Stop before anything is built: copy it in from the working
-    checkout first."""
-    if not os.path.isfile(ONBOARD):
+    """Stop before anything is built when a private file the team build
+    needs is missing: copy it into this folder from the working checkout
+    (never commit it)."""
+    missing = [os.path.basename(f) for f in PRIVATE_REQUIRED
+               if not os.path.isfile(f)]
+    if missing:
         raise RuntimeError(
-            "app/onboard.py is missing. It is private and not in the "
-            "repository; copy it into app/ from the working checkout "
-            "(never commit it), then build again. A build without it "
-            "crashes at launch.")
+            ", ".join(missing) + (" is" if len(missing) == 1 else " are") +
+            " missing (app/onboard.py, app/data/contacts.sealed). These "
+            "files are private and not in the repository; copy them into "
+            "this folder from the working checkout (never commit them), "
+            "then build again. Without app/onboard.py the program crashes "
+            "at launch; without app/data/contacts.sealed the team build "
+            "asks for a licence key.")
+    for f in PRIVATE_OPTIONAL:
+        if not os.path.isfile(f):
+            log("   note: " + os.path.basename(f) + " is missing (private);"
+                " the team build goes without it")
 
 
 def launch_check(exe):
