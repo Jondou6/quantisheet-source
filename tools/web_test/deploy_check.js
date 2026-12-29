@@ -148,7 +148,7 @@ async function run(label, ctxOpts, touch) {
     canon: (document.querySelector('link[rel=canonical]') || {}).href,
     robots: (document.querySelector('meta[name=robots]') || {}).content,
     base: document.baseURI }));
-  say(head.canon === 'https://quantisheet.com/app/' && head.robots === 'index, follow' &&
+  say(head.canon === 'https://quantisheet.com/app/' && head.robots === 'noindex, nofollow' &&
       head.base === ORIGIN + '/app/pdfjs/web/', label + ': /app/ is the viewer itself ' + JSON.stringify(head));
   // the website's way to the downloads, tapped as a finger taps it (Dec 15:
   // on an iPhone the hidden top toolbar lay over the brand strip and Get

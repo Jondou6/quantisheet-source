@@ -380,16 +380,19 @@ def test_pages_has_extract_for_the_ticked_pages():
 def test_app_is_the_viewer_itself_and_only_it_is_indexed(tmp_path):
     """Dec 11 (chief, live on quantisheet.com/app/ since 4:10 PM ET): /app/
     is the viewer page, not a meta-refresh stub; it has its own title,
-    description and a line for no JavaScript, and is the one indexed
-    page. The viewer under pdfjs/web/ is noindex and names /app/."""
+    description and a line for no JavaScript, and was the one indexed
+    page. The viewer under pdfjs/web/ is noindex and names /app/. Dec 29
+    (chief): /app/ itself is noindex, nofollow, as the site's header says."""
     out = _tool().build(str(tmp_path / "dist"))
     index = _read(out, "index.html")
     viewer = _read(out, "pdfjs", "web", "viewer.html")
     assert "http-equiv=\"refresh\"" not in index
     canon = '<link rel="canonical" href="https://quantisheet.com/app/">'
     assert canon in index and canon in viewer
-    assert '<meta name="robots" content="index, follow">' in index
-    assert "noindex" not in index
+    # Dec 29 (chief): /app/ is not indexed either, matching the site's
+    # X-Robots-Tag for /app/ (noindex, nofollow)
+    assert '<meta name="robots" content="noindex, nofollow">' in index
+    assert "index, follow" not in index.replace("noindex, follow", "")
     assert '<meta name="robots" content="noindex, follow">' in viewer
     # the base comes right after the charset; relative, so the same folder
     # works at /app/, at / and inside the phone and tablet apps

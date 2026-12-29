@@ -469,6 +469,12 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                                      Qt.RightDockWidgetArea)
         self.props_dock = self._dock("Properties", self.properties,
                                      Qt.RightDockWidgetArea)
+        # Dec 29 (Jon via chief): Properties fits its width and scrolls
+        # only up and down, its scroll bar on its right edge; the splitter
+        # can't squeeze it below PROPS_MIN_W (it was cut off to labels only)
+        self.props_dock.widget().setHorizontalScrollBarPolicy(
+            Qt.ScrollBarAlwaysOff)
+        self.props_dock.setMinimumWidth(self.PROPS_MIN_W)
         self.markups_dock = self._dock("Markups List", self.markups,
                                        Qt.BottomDockWidgetArea)
         self.est_dock = self._dock("Estimate", self.estimate,
@@ -542,6 +548,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
         self.autosaver = AutoSaver(self)
         if not os.environ.get("QUANTISHEET_SMOKE"):     # no dialog in checks
             QTimer.singleShot(700, self.recover_unsaved)
+
+    PROPS_MIN_W = 180
 
     @staticmethod
     def _scrollable(widget):
@@ -2857,6 +2865,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                 return True
             if self._tab.strip.continuous():
                 return False         # every page is in the strip: scroll on
+            if zoombox.sideways(ev):
+                return False         # left/right: the scroll area moves it
             bar = self._scroll.verticalScrollBar()
             dy = ev.angleDelta().y()
             if dy < 0 and bar.value() >= bar.maximum() \
@@ -5021,6 +5031,17 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
             log.exception("could not save automatic revision")
 
     def print_doc(self):
+        """File > Print (Ctrl+P). Dec 29: shows File > Print Preview first,
+        on Windows, Mac and Linux alike, unless "Show this preview every
+        time I print" was unticked there; then straight to the printer."""
+        if not self._view:
+            return
+        if settings.get("print_preview_first", True):
+            return self.print_preview()
+        return self.print_direct()
+
+    def print_direct(self):
+        """The printer's own window, no preview (the old File > Print)."""
         if not self._view:
             return
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter

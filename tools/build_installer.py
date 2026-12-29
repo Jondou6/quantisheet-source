@@ -303,6 +303,63 @@ def smoke(exe):
     return res
 
 
+ONBOARD = os.path.join(ROOT, "app", "onboard.py")
+# private files (.gitignore) that are never in a clone: the build PC's
+# working checkout has them. Without the sign-in module a Windows build
+# crashes at launch (1.1.73, Dec 29); without the sealed contact list
+# the team build isn't a tester build, so it asks for a licence key.
+PRIVATE_REQUIRED = (ONBOARD,
+                    os.path.join(ROOT, "app", "data", "contacts.sealed"))
+PRIVATE_OPTIONAL = (os.path.join(ROOT, "app", "data", "company_sender.json"),
+                    os.path.join(ROOT, "app", "data",
+                                 "company_dropbox.json"))
+
+
+def require_onboard():
+    """Stop before anything is built when a private file the team build
+    needs is missing: copy it into this folder from the working checkout
+    (never commit it)."""
+    missing = [os.path.basename(f) for f in PRIVATE_REQUIRED
+               if not os.path.isfile(f)]
+    if missing:
+        raise RuntimeError(
+            ", ".join(missing) + (" is" if len(missing) == 1 else " are") +
+            " missing (app/onboard.py, app/data/contacts.sealed). These "
+            "files are private and not in the repository; copy them into "
+            "this folder from the working checkout (never commit them), "
+            "then build again. Without app/onboard.py the program crashes "
+            "at launch; without app/data/contacts.sealed the team build "
+            "asks for a licence key.")
+    for f in PRIVATE_OPTIONAL:
+        if not os.path.isfile(f):
+            log("   note: " + os.path.basename(f) + " is missing (private);"
+                " the team build goes without it")
+
+
+def launch_check(exe):
+    """Start the built program the way a person does (no smoke shortcut,
+    through the sign-in and licence steps) until its main window shows,
+    then quit (QUANTISHEET_TIMING, as tools/time_launch.py)."""
+    out = os.path.join(BUILD, "launch.json")
+    if os.path.exists(out):
+        os.remove(out)
+    env = dict(os.environ, QUANTISHEET_TIMING=out)
+    env.pop("QUANTISHEET_SMOKE", None)
+    sh([exe], timeout=300, env=env, check=False)
+    marks = []
+    if os.path.exists(out):
+        with open(out) as fh:
+            marks = [m[0] for m in json.load(fh)]
+    if "window shown" not in marks:
+        raise RuntimeError(
+            "the built program didn't reach its main window in a normal "
+            f"start (got as far as: {marks[-1] if marks else 'nothing'}). "
+            "See %USERPROFILE%\\.quantisheet\\quantisheet.log; if a "
+            "sign-in or licence window opened, sign in on this PC first.")
+    log("   launch check: the main window opens in a normal start")
+    return marks
+
+
 def claims_version():
     import re as _re
     with open(os.path.join(ROOT, "quantisheet_claims", "__init__.py"),
@@ -444,6 +501,7 @@ def run(skip_program=False, program_only=False):
         from app import __version__
         log("QuantiSheet", __version__, "- building the beta installer")
         version_stamp_matches(__version__)
+        require_onboard()
         os.makedirs(BUILD, exist_ok=True)
         private = [f for f in glob.glob(os.path.join(ROOT, "app", "**", "*"),
                                         recursive=True)
@@ -534,6 +592,7 @@ def run(skip_program=False, program_only=False):
         log("   " + codesign.status())
         codesign.sign([exe], log)
         smoke(exe)
+        launch_check(exe)
         log("4/5 built program starts, opens drawings and finds rooms")
         if program_only:          # a trial build: no setup .exe written
             log(f"trial build done in {(time.time() - t0) / 60:.1f} min")

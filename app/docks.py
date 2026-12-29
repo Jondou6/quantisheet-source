@@ -479,10 +479,10 @@ class PropertiesPanel(QWidget):
         self.color.changed.connect(lambda c: self._set("color", c))
         self.fill = ColorButton(allow_none=True)
         self.fill.changed.connect(lambda c: self._set("fill", c))
-        self.width = QDoubleSpinBox()
-        self.width.setRange(0.5, 20)
-        self.width.setSingleStep(0.5)
-        self.width.valueChanged.connect(lambda v: self._set("width", v))
+        self.line_width = QDoubleSpinBox()
+        self.line_width.setRange(0.5, 20)
+        self.line_width.setSingleStep(0.5)
+        self.line_width.valueChanged.connect(lambda v: self._set("width", v))
         self.opacity = QSlider(Qt.Horizontal)
         self.opacity.setRange(5, 100)
         self.opacity.sliderReleased.connect(
@@ -510,18 +510,18 @@ class PropertiesPanel(QWidget):
         self.author = QLabel("")
         # Dec 22: the font of a Text Box, Callout or Fill Text - the
         # standard one or the script font QuantiSheet ships (scriptfont.py)
-        self.font = QComboBox()
-        self.font.setToolTip("The font of the words: the standard font, or "
+        self.font_box = QComboBox()
+        self.font_box.setToolTip("The font of the words: the standard font, or "
                              "a handwriting-style script font")
         for label, val in (("Standard", ""), ("Script", "Script"),
                            ("Script Bold", "Script Bold")):
-            self.font.addItem(label, val)
-        self.font.activated.connect(
-            lambda i: self._set("font", self.font.itemData(i) or ""))
+            self.font_box.addItem(label, val)
+        self.font_box.activated.connect(
+            lambda i: self._set("font", self.font_box.itemData(i) or ""))
         form.addRow("Color", self.color)
-        form.addRow("Font", self.font)
+        form.addRow("Font", self.font_box)
         form.addRow("Fill", self.fill)
-        form.addRow("Line width", self.width)
+        form.addRow("Line width", self.line_width)
         form.addRow("Opacity", self.opacity)
         form.addRow("Line style", self.line_style)
         form.addRow("Hatch", self.hatch)
@@ -532,8 +532,50 @@ class PropertiesPanel(QWidget):
         form.addRow("Author", self.author)
         self._selection_only = [self.status, self.comment]
         self._form = form
+        self._fit_narrow()
+        lay.setSizeConstraint(QVBoxLayout.SetNoConstraint)
         lay.addLayout(form)
         lay.addStretch()
+
+    # Dec 29 (Jon via chief, "this was never fixed", "the scroll"): the
+    # panel sits in a scroll area (so a tall panel scrolls), but its
+    # fields had wide minimums, so a narrow panel was cut off on the right
+    # - labels only, no values. Now every field can shrink, and below
+    # WRAP_BELOW pixels each value goes under its label; the panel always
+    # fits its width and only ever scrolls up and down.
+    WRAP_BELOW = 210
+
+    def _fit_narrow(self):
+        from PySide6.QtWidgets import QComboBox, QSizePolicy
+        self._form.setRowWrapPolicy(QFormLayout.DontWrapRows)
+        self._form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        for w in (self.font_box, self.line_style, self.hatch, self.layer,
+                  self.status):
+            w.setSizeAdjustPolicy(
+                QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            w.setMinimumContentsLength(4)
+        for w in (self.line_width, self.opacity, self.subject,
+                  self.comment):
+            w.setMinimumWidth(40)
+            w.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.title.setMinimumWidth(1)
+        self.author.setWordWrap(True)
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        want = (QFormLayout.WrapAllRows
+                if ev.size().width() < self.WRAP_BELOW
+                else QFormLayout.DontWrapRows)
+        if self._form.rowWrapPolicy() != want:
+            self._form.setRowWrapPolicy(want)
+            self.updateGeometry()          # taller or shorter: scroll again
+
+    def minimumSizeHint(self):
+        # never wider than the narrowest wrapped layout: the scroll area
+        # then fits the panel to its width instead of cutting it off
+        h = super().minimumSizeHint()
+        from PySide6.QtCore import QSize
+        return QSize(min(h.width(), 120), h.height())
 
     def set_view(self, view):
         self.view = view
@@ -555,7 +597,7 @@ class PropertiesPanel(QWidget):
                 self.title.setText(f"<b>Selected: {kind}</b>")
                 self.color.set(props["color"])
                 self.fill.set(props["fill"])
-                self.width.setValue(props["width"] if props["width"] > 0 else 1)
+                self.line_width.setValue(props["width"] if props["width"] > 0 else 1)
                 self.opacity.setValue(int(props["opacity"] * 100))
                 self.subject.setText(props["subject"])
                 sts = annotate.statuses()
@@ -579,7 +621,7 @@ class PropertiesPanel(QWidget):
                 st = v.style
                 self.color.set(st.get("color") or v._color(v.tool or ""))
                 self.fill.set(st.get("fill"))
-                self.width.setValue(st.get("width") or 1.5)
+                self.line_width.setValue(st.get("width") or 1.5)
                 self.opacity.setValue(int((st.get("opacity") or 1) * 100))
                 self.subject.setText(st.get("subject") or "")
                 self.line_style.setCurrentText(st.get("line_style") or "Solid")
@@ -647,14 +689,14 @@ class PropertiesPanel(QWidget):
     def _show_font(self, on, name):
         """Font shows for words only; Color is then the words' colour."""
         try:
-            self._form.setRowVisible(self.font, bool(on))
+            self._form.setRowVisible(self.font_box, bool(on))
         except AttributeError:                  # Qt before 6.4
-            self.font.setVisible(bool(on))
+            self.font_box.setVisible(bool(on))
         label = self._form.labelForField(self.color)
         if label is not None:
             label.setText("Text color" if on else "Color")
-        i = self.font.findData(name or "")
-        self.font.setCurrentIndex(max(0, i))
+        i = self.font_box.findData(name or "")
+        self.font_box.setCurrentIndex(max(0, i))
 
     def _show_layer(self, name):
         i = self.layer.findData(name or "")

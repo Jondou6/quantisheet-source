@@ -254,6 +254,9 @@ def home(page):
 
 
 def sitemap(text):
+    # Dec 29 (chief): /app/ is noindex, nofollow, so it's not in the sitemap
+    text = re.sub(r"  <url>\n    <loc>https://quantisheet\.com/app/</loc>\n"
+                  r"(?:    <[^\n]*\n)*?  </url>\n", "", text)
     old = ("  <url>\n    <loc>https://quantisheet.com/planswift-alternative.html</loc>\n"
            "    <lastmod>2026-12-21</lastmod>\n  </url>\n")
     new = old + (f"  <url>\n    <loc>https://quantisheet.com/{NEW}</loc>\n"
