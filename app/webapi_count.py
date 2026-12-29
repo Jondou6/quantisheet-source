@@ -11,6 +11,7 @@ numpy and opencv are loaded by the page first (QSPy.ensure).
 """
 import base64
 
+from .dmoney import c2
 from . import webapi
 
 _last = {"hits": [], "tpl": b"", "page": 0}
@@ -38,12 +39,37 @@ def _thumb(doc, h):
     return base64.b64encode(pix.tobytes("png")).decode("ascii")
 
 
-def count_find(path, page, rect, all_pages=False, threshold=0.8):
-    """Copies of the symbol in `rect` (the PDF's own units, as PDF.js
-    gives them) on `page`, or on every page. Hits are kept for count_add;
-    returns them with a small picture of each, best first."""
+def _to_fitz(doc, pno, area):
+    """A search area from the page (PDF.js units, from the bottom left) in
+    the page's own coordinates, as hits are."""
+    if not area:
+        return None
     import fitz
-    from . import settings
+    tm = doc[pno].transformation_matrix
+    if area.get("poly"):
+        pts = [fitz.Point(float(x), float(y)) * tm for x, y in area["poly"]]
+        if len(pts) < 3:
+            raise ValueError("Tap at least three points around where to "
+                             "look.")
+        return {"page": pno, "poly": [[p.x, p.y] for p in pts]}
+    if area.get("box"):
+        r = (fitz.Rect([float(v) for v in area["box"]]) * tm).normalize()
+        return {"page": pno, "box": list(r)}
+    return None
+
+
+def count_find(path, page, rect=None, all_pages=False, threshold=0.8,
+               area=None, group="", sample=""):
+    """Copies of the symbol in `rect` (the PDF's own units, as PDF.js
+    gives them) on `page`, or on every page; or of a `sample` picture from
+    the tray (base64 PNG). Turned to any angle and mirrored
+    (symbolcount.py, Dec 28). `area` ({"box"} or {"poly"}, PDF.js units on
+    `page`) keeps the search to part of the sheet; copies already counted
+    as `group` are left out. Hits are kept for count_add; returns them
+    best first with a small picture and their box on the page (PDF.js
+    units) for the outlines, and the Exact/Loose scores for the slider."""
+    import fitz
+    from . import settings, symbolcount
     if not settings.get("picture_count", True):
         raise ValueError("Counting by picture is turned off (setting "
                          "'picture_count'). Count by tag or label instead.")
@@ -53,25 +79,39 @@ def count_find(path, page, rect, all_pages=False, threshold=0.8):
         pno = int(page)
         if not 0 <= pno < doc.page_count:
             raise ValueError("That page isn't in this PDF.")
-        r = (fitz.Rect(rect) * doc[pno].transformation_matrix).normalize()
-        if r.width < 3 or r.height < 3:
-            raise ValueError("Drag a box around one whole symbol.")
-        if r.width > 0.5 * doc[pno].rect.width or \
-                r.height > 0.5 * doc[pno].rect.height:
-            raise ValueError("That box is too big for one symbol. Drag a "
-                             "box just around one symbol.")
-        tpl = ac.symbol_template(doc[pno], r)
+        if sample:
+            tpl = base64.b64decode(sample)
+        else:
+            r = (fitz.Rect(rect) * doc[pno].transformation_matrix
+                 ).normalize()
+            if r.width < 3 or r.height < 3:
+                raise ValueError("Drag a box around one whole symbol.")
+            if r.width > 0.5 * doc[pno].rect.width or \
+                    r.height > 0.5 * doc[pno].rect.height:
+                raise ValueError("That box is too big for one symbol. Drag "
+                                 "a box just around one symbol.")
+            tpl = ac.symbol_template(doc[pno], r)
+        where = _to_fitz(doc, pno, area)
         pages = None if all_pages else {pno}
-        hits = ac.find_symbols(doc, tpl, float(threshold), pages)
-        hits.sort(key=lambda h: (-h["score"], h["page"]))
+        hits = symbolcount.search(doc, tpl, pages=pages, area=where,
+                                  group=" ".join(str(group or "").split())
+                                  or None, reach=symbolcount.WEB)
         _last.update(hits=hits, tpl=tpl, page=pno)
         out = []
-        for i, h in enumerate(hits):
-            out.append({"i": i, "page": h["page"], "score": round(
-                float(h["score"]), 3), "band": "high" if h["score"] >= ac.HIGH
-                else "review", "thumb": _thumb(doc, h) if i < 300 else ""})
+        for h in hits:
+            inv = ~doc[h["page"]].transformation_matrix
+            b = (fitz.Rect(h["rect"]) * inv).normalize()
+            out.append({"i": h["i"], "page": h["page"],
+                        "score": h["score"],
+                        "band": "high" if h["score"] >= ac.HIGH
+                        else "review",
+                        "box": [c2(v) for v in b],
+                        "thumb": _thumb(doc, h) if h["i"] < 300 else ""})
         return {"hits": out, "pages": len({h["page"] for h in hits}),
-                "sample": base64.b64encode(tpl).decode("ascii")}
+                "sample": base64.b64encode(tpl).decode("ascii"),
+                "exact": symbolcount.SCORE_EXACT,
+                "loose": symbolcount.SCORE_LOOSE,
+                "tolerance": symbolcount.DEFAULT_TOLERANCE}
     finally:
         doc.close()
 
@@ -93,7 +133,8 @@ def count_add(path, out, group, keep=None):
         raise ValueError("No copies are ticked to count.")
     doc = webapi._raw(path)
     try:
-        marks = autocount.review_marks(pick, group, doc)
+        from . import symbolcount
+        marks = symbolcount.marks(pick, group, doc)
         for p, kind, payload in marks:
             annotate.apply_op(doc, annotate.new_op(kind, p, **payload))
         try:

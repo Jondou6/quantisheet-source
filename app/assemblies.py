@@ -320,10 +320,28 @@ BUILT_IN = [
      ]},
 ]
 
+# one-click assemblies (Dec 28): a measured room's drywall by its area -
+# 169 sq ft at 10% waste is 6 boards, screws, mud, tape and the labor
+BUILT_IN.append(
+    {"name": "Drywall - 1/2\" Board (by Area)", "measure": "area",
+     "trade": "Framing & Drywall", "color": [0.78, 0.06, 0.18],
+     "props": {"Waste": 10, "Sheet": 32},
+     "parts": [
+         _p("Drywall Boards", "ea",
+            "ceil(Area/Sheet*(1+Waste/100))", 14.50, 0.30),
+         _p("Drywall Screws", "lb",
+            "roundup(Drywall_Boards*Sheet/1000*2.5,1)", 6.25),
+         _p("Joint Compound (4.5 gal)", "bucket", "ceil(Area/450)", 18.0),
+         _p("Paper Tape (500 ft)", "roll", "ceil(Area*0.38/500)", 4.50),
+         _p("Hang Board", "sf", "Area", 0.0, 0.012),
+         _p("Tape & Finish (Level 4)", "sf", "Area", 0.0, 0.014),
+     ]})
+
 # MasterFormat section of each built-in assembly
 for _a, _code in zip(BUILT_IN, ("09 21 16", "09 21 16", "04 22 00",
                                 "03 30 00", "09 65 19", "09 51 13",
-                                "09 91 23", "08 11 13", "26 27 26")):
+                                "09 91 23", "08 11 13", "26 27 26",
+                                "09 29 00")):
     _a["csi"] = _code
 
 
@@ -705,8 +723,13 @@ def _filled(v):
         return False
 
 
+def ref_key(page, ref):
+    """A measurement's (page, ref) as one hashable key (for `assign`)."""
+    return (int(page), json.dumps(ref, sort_keys=True, default=str))
+
+
 def rollup(doc, page=None, book=False, region=None, as_of=None, refs=None,
-           added=True):
+           added=True, assign=None):
     """Estimate by assembly. Returns (rows, totals, errors); each row is
     {name, trade, csi, measure, quantity, unit, items, parts:[...],
     material, labor_hours, labor_cost, crew_days, total}.
@@ -755,7 +778,9 @@ def rollup(doc, page=None, book=False, region=None, as_of=None, refs=None,
             continue
         if refs is not None and it["ref"] not in refs:
             continue
-        a = find(doc, it["group"], job, lib)
+        name = (assign or {}).get(ref_key(it["page"], it["ref"])) \
+            if assign else None
+        a = find(doc, name or it["group"], job, lib)
         if not a:
             continue
         if it.get("unit_error"):

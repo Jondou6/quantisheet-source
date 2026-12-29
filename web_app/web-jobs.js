@@ -72,7 +72,10 @@
           other++;
           continue;
         }
-        out.push({ page: pi, type, group, pts, key: keyOf(pi, type, pts) });
+        // a typical count set on a computer (PSMult, Dec 23)
+        const mo = a.lookup(N.of("PSMult")), mv = mo && mo.asNumber ? mo.asNumber() : NaN;
+        const mult = mv > 0 && mv !== 1 && mv <= 1e6 ? mv : 0;
+        out.push(Object.assign({ page: pi, type, group, pts, key: keyOf(pi, type, pts) }, mult ? { mult } : {}));
       }
     });
     return { marks: out, other };
@@ -164,8 +167,10 @@
     for (const [k, sc] of Object.entries(ds)) {
       if (!seen.has(k) && !seen.has("all")) scales.push(Object.assign({ page: Number(k), all: false }, sc));
     }
-    const marks = desk.marks.map((m) => ({ page: m.page, type: m.type, group: m.group, pts: m.pts,
-                                           desk: true, deskPts: m.pts.map((p) => [p[0], p[1]]) }));
+    const marks = desk.marks.map((m) => Object.assign({ page: m.page, type: m.type, group: m.group, pts: m.pts,
+                                                        desk: true, deskPts: m.pts.map((p) => [p[0], p[1]]) },
+                                                      { deskGroup: m.group, deskColor: null },
+                                                      m.mult ? { mult: m.mult, deskMult: m.mult } : {}));
     for (const m of (web && web.marks) || []) marks.push(m);
     T.load({ scales, marks, page_mult: typical, areas: areas.concat((web && web.areas) || []) });
     QSJobs.lastOpen = { desk: desk.marks.length, web: ((web && web.marks) || []).length, other: desk.other };
@@ -200,7 +205,9 @@
 
   // ---- saving a job --------------------------------------------------------
   function unchanged(m) {
-    return m.desk && m.deskPts && m.deskPts.length === m.pts.length &&
+    return m.desk && m.deskPts && m.deskPts.length === m.pts.length && (m.mult || 1) === (m.deskMult || 1) &&
+      (m.deskGroup === undefined || (m.group || "") === (m.deskGroup || "")) &&
+      (m.deskColor === undefined || JSON.stringify(m.color || null) === JSON.stringify(m.deskColor)) &&
       m.pts.every((p, i) => Math.abs(p[0] - m.deskPts[i][0]) < 0.01 && Math.abs(p[1] - m.deskPts[i][1]) < 0.01);
   }
 

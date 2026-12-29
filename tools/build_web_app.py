@@ -257,7 +257,8 @@ NOSCRIPT = ('<noscript><p>QuantiSheet on the web needs JavaScript. '
 # w9k: w9j + quanticalc 0.4.1: Fence & Deck, Pavers & Parking and Siding & Trim cards, recently used first (Dec 23)
 # w9l: w9k + Client Proposal from Award on the Leveling Board, the Payment Schedule and Alternates tabs and Create Signature Packet in Create Proposal (PR 253, chief's Feature #5 Phase 1) (Dec 23)
 # w9m: w9l + Leveling Board totals match the quotes: the stated total kept, two quotes from one company, no hidden plugs, "Base Total" a subtotal (Dec 23)
-WEB_STAGE = "w9m"
+# w9n: w9m + quanticalc 0.6.4: Stairs to IRC or IBC with landings and a drawing, Ramps (ADA), Egress, Spacing & Balusters, Lumber & Cut List and Retaining Walls cards, "How it's worked out" steps, the disclaimer under every answer and on copied results (Dec 28)
+WEB_STAGE = "w9n"
 SCRIPT_FONT_FILES = ("DancingScript-Regular.ttf", "DancingScript-Bold.ttf",
                      "DancingScript-OFL.txt")
 LANG_CODES = ("es", "fr")      # the screens' word lists (app/data/lang)

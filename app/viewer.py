@@ -123,6 +123,9 @@ TOOLS = {
     # + Delete): a click takes one markup away, its outline lit first
     "erase": ("Erase", "click"),
     "symbol": ("Count Symbol", "rect"),
+    # Dec 28: where Count Symbol looks (the review bar's Box / Polygon)
+    "symbol_area_box": ("Symbol Search Area: Box", "rect"),
+    "symbol_area_poly": ("Symbol Search Area: Polygon", "points"),
     "symbol_sample": ("Box a Sample Symbol", "rect"),
     "missed_example": ("Box a Missed Copy", "rect"),
     "zone_include": ("AI Takeoff Zone: Only Here", "rect"),
@@ -334,6 +337,7 @@ class PdfView(QWidget):
         # copies of a count's symbol not counted yet, drawn as orange
         # boxes: {"page", "group", "hits"}; the missed copy being searched
         self.uncounted = None
+        self.symbol_review = None      # Count Symbol's review bar (Dec 28)
         self.missed_group = None
         self.search_hits = []           # screen rects on this page
         self.text_sel = None            # {"page", "idx"}: selected words
@@ -596,6 +600,8 @@ class PdfView(QWidget):
         e.ignore()
 
     def leaveEvent(self, e):
+        if getattr(self, "_room_preview", None) is not None:
+            self._room_preview.clear()
         if self._erase_hover is not None:
             self._erase_hover = None
             self.update()
@@ -1747,6 +1753,10 @@ class PdfView(QWidget):
             p.setPen(QPen(QColor(255, 120, 0), 2))
             p.drawRect(self._q(self.search_current).adjusted(-2, -2, 2, 2))
         # selection
+        if self.symbol_review is not None:
+            self.symbol_review.paint(p)
+        if getattr(self, "_room_preview", None) is not None:
+            self._room_preview.paint(p)
         uc = self.uncounted
         if uc and uc["page"] == self.page and uc["hits"]:
             p.setPen(QPen(QColor(255, 120, 0), 2))
@@ -2016,6 +2026,11 @@ class PdfView(QWidget):
                 return
         pt = self._sp(e.position())
         kind = TOOLS.get(self.tool, ("", "select"))[1]
+        if e.button() == Qt.LeftButton and self.symbol_review is not None \
+                and self.tool not in ("symbol_area_box", "symbol_area_poly") \
+                and self.symbol_review.click(pt):
+            e.accept()                 # a copy clicked off (or back on)
+            return
         if e.button() == Qt.LeftButton and kind in ("rect", "line", "points"):
             pt = self._event_point(e)
         if e.button() == Qt.RightButton:
@@ -2115,6 +2130,9 @@ class PdfView(QWidget):
     def mouseMoveEvent(self, e):
         if e.buttons():
             _mark_busy()
+        if self.tool == "auto_area" and not e.buttons():
+            from . import roompreview        # Room Preview (Dec 28)
+            roompreview.of(self).hover(self._sp(e.position()))
         if self.tool == "erase" and not e.buttons():
             try:
                 a = self.erase_target(self._sp(e.position()))
@@ -2857,6 +2875,11 @@ class PdfView(QWidget):
         if n:
             self.status.emit(f"Changed {n} measurement(s)")
         return n
+
+    def price_selected(self):
+        """One-click assembly for the selected measurement(s) (Dec 28)."""
+        from . import oneclick_assembly_ui
+        return oneclick_assembly_ui.open_for_selection(self)
 
     def reassign_selected(self, group=None):
         """Put every selected measurement under another takeoff item (its
@@ -3628,6 +3651,7 @@ class PdfView(QWidget):
                         lambda: self.reassign_selected())
             m.addAction("Bulk Edit Selected…", lambda: self.bulk_edit_dialog())
             m.addAction("Join Runs Into One", lambda: self._join_runs())
+            m.addAction("Price With an Assembly…", self.price_selected)
             ai = self.ai_open_refs()
             if ai:
                 m.addAction(f"Accept AI Takeoff ({len(ai)})\tA",
@@ -3675,6 +3699,9 @@ class PdfView(QWidget):
         if props and props["takeoff"]:
             m.addAction("Set Typical Count…", self.ask_typical_count)
         self._measure_menu(m)
+        from . import oneclick_assembly_ui as _oca
+        if _oca.is_takeoff(self):
+            m.addAction("Price With an Assembly…", self.price_selected)
         cg = self._selected_count_group()
         if cg:
             m.addAction(f"Add More to {cg}",
@@ -4207,7 +4234,16 @@ class PdfView(QWidget):
                     "field_list", "field_radio", "field_signature"):
             return self._add_field(tool, pr)
         if tool == "symbol":
-            return self.count_symbol(rect, review=True)
+            # Dec 28: the floating review bar (symbolcount_ui.py); the
+            # older review window with the 'symbol_review_window' setting
+            if settings.get("symbol_review_window", False):
+                return self.count_symbol(rect, review=True)
+            from . import symbolcount_ui
+            symbolcount_ui.start_from_rect(self, rect)
+            return 0
+        if tool == "symbol_area_box":
+            from . import symbolcount_ui
+            return symbolcount_ui.area_drawn(self, box=pr)
         if tool == "symbol_sample":            # Count Several Symbols
             cb = getattr(self, "symbol_sample_cb", None)
             return cb(rect) if cb else 0
@@ -4224,6 +4260,13 @@ class PdfView(QWidget):
         if tool == "review_stamp":
             return self.review_stamp(pr)
         if tool == "viewport":
+            # a detail region picked in the Scale window (Dec 28): its
+            # scale and name are already known, so nothing more is asked
+            nxt = getattr(self, "_region_next", None)
+            if nxt:
+                self._region_next = None
+                return self.add_viewport(pr, scale=tuple(nxt["scale"]),
+                                         name=nxt["name"])
             return self.add_viewport(pr)
         if tool == "legend":
             return self.add_legend(pr, ask=True)
@@ -4389,11 +4432,14 @@ class PdfView(QWidget):
                              "measure_volume", "measure_angle",
                              "add_polygon", "trace_outline",
                              "measure_arc", "measure_rect3",
-                             "count_grid") else 2
+                             "count_grid", "symbol_area_poly") else 2
         if len(pts) < need:
             self.status.emit(f"Need at least {need} points.")
             return 0
         ppts = [annotate.to_page(self.pg, q) for q in pts]
+        if tool == "symbol_area_poly":
+            from . import symbolcount_ui
+            return symbolcount_ui.area_drawn(self, poly=ppts)
         if tool == "add_polyline":
             return self._mark("add_polyline", pts=[[q.x, q.y] for q in ppts])
         if tool == "add_polygon":
@@ -5026,7 +5072,11 @@ class PdfView(QWidget):
             return 0
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            room = autotakeoff.room_at(self.pg, sc, pt)
+            # the room Room Preview showed, when the click is inside it;
+            # else found now through the sheet it read once (Dec 28)
+            from . import roompreview
+            room = roompreview.of(self).take(pt) if roompreview.on() \
+                else autotakeoff.room_at(self.pg, sc, pt)
         except autotakeoff.AutoTakeoffError as e:
             QApplication.restoreOverrideCursor()
             self.status.emit(str(e))

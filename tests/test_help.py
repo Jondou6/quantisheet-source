@@ -63,7 +63,5 @@ def test_about_terms(qapp, win, tmp_path):
     assert "AGPL" in dlg.browsers["Third-Party Licenses"].toPlainText()
     assert "QuantiSheet" in dlg.copy_info()
     p = dlg.save_pdf(str(tmp_path / "terms.pdf"))
-    assert "Limitation of liability" in fitz.open(p)[0].get_text() or \
-        "Limitation of liability" in "".join(pg.get_text()
-                                             for pg in fitz.open(p))
+    assert "Limit of liability" in "".join(pg.get_text() for pg in fitz.open(p))
     dlg.close()

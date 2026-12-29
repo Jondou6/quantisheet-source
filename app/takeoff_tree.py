@@ -547,6 +547,11 @@ class TakeoffTree(QWidget):
         self._apply(takeoff_items.remove(self.doc, name, mtype))
         return 1
 
+    def price_item(self, name, mtype):
+        """One-click assembly for the whole item (Dec 28)."""
+        from . import oneclick_assembly_ui
+        return oneclick_assembly_ui.open_for_item(self, name, mtype)
+
     def _item_menu(self, pos):
         row = self.items.itemAt(pos)
         k = self._row_key(row)
@@ -563,6 +568,9 @@ class TakeoffTree(QWidget):
             m.addAction("Go to", lambda: self._item_open(row))
         m.addSeparator()
         m.addAction("Rename…", lambda: self.rename_item(name, mtype))
+        if it and it["refs"] and mtype in ("area", "length", "count"):
+            m.addAction("Price With an Assembly…",
+                        lambda: self.price_item(name, mtype))
         m.addAction("Change Color…", lambda: self.recolor_item(name, mtype))
         m.addAction("Duplicate", lambda: self.duplicate_item(name, mtype))
         m.addAction("Delete", lambda: self.delete_item(name, mtype))

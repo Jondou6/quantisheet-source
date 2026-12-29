@@ -173,6 +173,21 @@ def estimate(path):
                    "quantity": g.get("adjusted", g.get("quantity", 0)),
                    "unit_cost": g.get("unit_cost") or 0,
                    "code": g.get("code", "")} for g in E.lines(doc)]
+        # a group an assembly prices is marked priced_by: the page shows
+        # that assembly's row, not a second, $0 takeoff row too (one-click
+        # assemblies, Dec 28)
+        try:
+            from . import estimate_export
+            asm = {str(it.get("desc") or "") for it in est["items"]
+                   if it.get("kind") == "assembly" and
+                   float(it.get("total") or 0)}
+            via = estimate_export.priced_by_assembly(
+                doc, [g["name"] for g in groups], asm)
+            for g in groups:
+                if g["name"] in via and not g["unit_cost"]:
+                    g["priced_by"] = via[g["name"]]
+        except Exception:                                 # noqa: BLE001
+            log.debug("assembly-priced groups kept", exc_info=True)
         # Buy Quantities (Dec 22): what to order beside each item
         from . import buyqty
         buy = {}
@@ -1244,6 +1259,17 @@ def calc_ftin_set(expr):
     return _calc().ftin_set(expr)
 
 
+# Dec 28: the calculators' disclaimer (quanticalc 0.6, engine/disclaimer.py):
+# the short one under every answer and on copied results, the full one
+# behind its Disclaimer link, as on the desktop
+
+def calc_disclaimer():
+    from quanticalc.engine import disclaimer
+    return {"short": disclaimer.SHORT, "title": disclaimer.TITLE,
+            "full": list(disclaimer.full("QuantiSheet")),
+            "stamp": disclaimer.STAMP, "version": disclaimer.VERSION}
+
+
 def calc_add(path, out):
     """The tab's quantities onto the job's estimate as lines (the
     desktop's Add to Estimate), written into the job."""
@@ -1274,7 +1300,8 @@ CALLS.update({"calc_open": calc_open, "calc_tab": calc_tab,
               "calc_keypad_set": calc_keypad_set,
               "calc_ftin_open": calc_ftin_open,
               "calc_ftin_press": calc_ftin_press,
-              "calc_ftin_set": calc_ftin_set})
+              "calc_ftin_set": calc_ftin_set,
+              "calc_disclaimer": calc_disclaimer})
 
 
 # ---- the desktop's other form dialogs, headless (web stage W5) -------------
@@ -1931,6 +1958,18 @@ def _count_call(name):
 
 
 CALLS.update({n: _count_call(n) for n in ("count_find", "count_add")})
+
+
+# One-click assemblies (web-assembly.js; app/webapi_assembly.py, Dec 28)
+def _assembly_call(name):
+    def run(**kw):
+        from . import webapi_assembly
+        return webapi_assembly.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _assembly_call(n) for n in ("assembly_preview",
+                                              "assembly_keep")})
 
 
 # Aerial Site Takeoff (web-site.js; app/webapi_site.py), loaded the first

@@ -23,6 +23,13 @@ hidden += collect_submodules("ezdxf")      # DXF import/export
 hidden += collect_submodules("pptx")       # PowerPoint export
 hidden += collect_submodules("modulor")    # Generate Set drawing kernel
 hidden += collect_submodules("shapely")    # envelope / site takeoff geometry
+# the shared calculators (quanticalc, pip-installed; Dec 28: 0.6 loads its
+# Stairs, Ramps, Egress and Retaining Walls code and drawings only when a
+# tab is built, and QuantiCalc's own packages once left the package out).
+# Not its AI connection (connect, mcp_server): QuantiSheet doesn't run it.
+hidden += collect_submodules(
+    "quanticalc", filter=lambda n: n.split(".")[-1] not in ("connect", "mcp_server"))
+hidden += ["PySide6.QtSvgWidgets"]       # the Stairs, Ramp and Retaining Wall drawings
 # the Cloud AI package is imported by name (app/ai/cloud.py), so PyInstaller
 # can't see it: its name comes from app/extnames.py
 sys.path.insert(0, ROOT)

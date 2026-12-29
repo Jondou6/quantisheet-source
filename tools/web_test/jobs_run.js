@@ -35,7 +35,8 @@ async function deskJob() {
                      Vertices: [72, 700, 252, 700], Subj: S('Takeoff:length:10.0:ft:Walls'), C: [1, 0, 0] });
   const a2 = annot({ Type: 'Annot', Subtype: 'Polygon', Rect: [72, 400, 252, 580],
                      Vertices: [72, 400, 252, 400, 252, 580, 72, 580], Subj: S('Takeoff:area:100.0:sq ft:Slab'), C: [0, 0, 1] });
-  const a3 = annot({ Type: 'Annot', Subtype: 'Circle', Rect: [294, 294, 306, 306], Subj: S('Takeoff:count:1:ea:Doors') });
+  // a typical count set on a computer (Set Typical Count: this door stands for 3)
+  const a3 = annot({ Type: 'Annot', Subtype: 'Circle', Rect: [294, 294, 306, 306], Subj: S('Takeoff:count:1:ea:Doors'), PSMult: 3 });
   const a4 = annot({ Type: 'Annot', Subtype: 'Circle', Rect: [394, 294, 406, 306], Subj: S('Takeoff:count:1:ea:Doors') });
   const a5 = annot({ Type: 'Annot', Subtype: 'Text', Rect: [500, 700, 520, 720], Contents: S('a note, not takeoff') });
   page.node.set(N.of('Annots'), ctx.obj([a1, a2, a3, a4, a5]));
@@ -75,6 +76,8 @@ const srv = http.createServer((q, r) => {
       "the desktop's takeoff shows when the job opens: " + JSON.stringify(got.open));
   say(/Walls/.test(tot) && /10(\.0+)?\b/.test(tot) && /Slab/.test(tot) && /100/.test(tot) && /Doors/.test(tot),
       'with its scale: ' + tot.slice(0, 300));
+  { const doors = got.totals.find((t) => t.group === 'Doors');
+    say(doors && doors.n === 4, "a desktop typical count (x 3) counts here too: " + (doors ? doors.n : 0) + ' doors'); }
   // right-click inside the desktop's slab: Cut-out is offered and turns on
   await page.evaluate(() => { document.getElementById('viewerContainer').scrollTop = 250; });
   await page.waitForTimeout(400);

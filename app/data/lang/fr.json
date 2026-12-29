@@ -1238,6 +1238,7 @@
   "Tech Recommendations": "Recommandations du technicien",
   "Technician Day": "Journée du technicien",
   "Templates": "Modèles",
+  "Terms of Use": "Conditions d'utilisation",
   "Terms of Service": "Conditions d'utilisation",
   "Text": "Texte",
   "Text (.txt)": "Texte (.txt)",
@@ -4524,7 +4525,13 @@
   "Labels:": "Étiquettes :",
   "Name and quantity": "Nom et quantité",
   "Quantity only": "Quantité seulement",
-  "Name only": "Nom seulement"
+  "Name only": "Nom seulement",
+  "Only": "Seulement",
+  "Show All": "Tout afficher",
+  "Showing only": "Affichage de seulement",
+  "Typical: counts": "Type : compte",
+  "typical": "type",
+  "Angle": "Angle"
  },
  "patterns": [
   [

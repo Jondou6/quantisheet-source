@@ -1254,7 +1254,15 @@ def _apply_op(doc, op, fresh=False):
             if done and oid:
                 _remember_content_op(doc, page, oid)
             return done
-        return _add(doc, page, kind, p, oid)
+        done = _add(doc, page, kind, p, oid)
+        # a measurement that comes in as a typical count (x 4; from the
+        # web build, Dec 23) gets its multiplier as Set Typical Count does
+        m = p.get("multiplier")
+        if done and oid and kind in ("add_polyline", "add_polygon",
+                                     "add_count", "add_line") and \
+                isinstance(m, (int, float)) and m > 0 and m != 1:
+            _set_annot(page, {"target": oid, "multiplier": float(m)})
+        return done
     except Exception:
         log.exception("failed to apply op %s (%s)", oid, kind)
         return False

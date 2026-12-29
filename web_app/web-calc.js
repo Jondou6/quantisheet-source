@@ -155,6 +155,23 @@
       "#qsCalc[data-page=calc] .home{display:none}" +
       "#qsCalc:not([data-dialog]) .res{background:var(--q-card);color:var(--q-ink);border:1px solid var(--q-line);border-left:3px solid var(--q-acct);border-radius:12px;padding:12px 14px}" +
       "#qsCalc .res table{border-collapse:collapse;margin-top:4px}#qsCalc .res td{padding:2px 8px 2px 0;vertical-align:top}" +
+      // Dec 28 (QuantiCalc 0.6): "How it's worked out" steps, a calculator's
+      // drawing (Stairs) and the disclaimer under every answer
+      "#qsCalc .res ol{margin:2px 0 0;padding-left:22px}#qsCalc .res li{margin:1px 0}" +
+      "#qsCalc .drawing{flex:none;margin:0 14px 8px;color:var(--q-ink,#1d2b29)}#qsCalc .drawing svg{display:block;max-width:100%;max-height:340px;height:auto;margin:0 auto}" +
+      "#qsCalc .disc{margin:0 14px 8px;font-size:12px;line-height:1.45;color:var(--q-sub,#4d5f5c)}" +
+      "#qsCalc .disc button{border:0;background:none;padding:0;font:inherit;color:var(--q-acct,#0e6a60);text-decoration:underline;cursor:pointer}" +
+      "#qsCalc .ask .q .terms p{margin:0 0 8px;white-space:normal}" +
+      "#qsCalc[data-page=home] .drawing,#qsCalc[data-page=home] .disc{display:none}" +
+      // a long answer (Stairs' code check, the steps) and a drawing no longer
+      // squeeze the inputs off a phone: the whole calculator scrolls, with
+      // the top line and the buttons kept in place (Dec 28)
+      "#qsCalc[data-page=calc]:not([data-dialog]) .box{overflow-y:auto;-webkit-overflow-scrolling:touch}" +
+      "#qsCalc[data-page=calc]:not([data-dialog]) .box>*{flex:none}" +
+      "#qsCalc[data-page=calc]:not([data-dialog]) .rows{overflow:visible}" +
+      "#qsCalc[data-page=calc]:not([data-dialog]) .head{position:sticky;top:0;z-index:3}" +
+      "#qsCalc[data-page=calc]:not([data-dialog]) .bar{position:sticky;bottom:0;z-index:3;margin-top:auto}" +
+      "#qsCalc[data-page=calc]:not([data-dialog]) .ask{position:fixed;z-index:4}" +
       "#qsCalc .bar [data-x=copy],#qsCalc .bar [data-x=add]{min-height:44px;padding:0 20px;font-size:15px;font-weight:600;border-radius:10px}" +
       "#qsCalc .bar [data-x=copy]{background:var(--q-card);color:var(--q-ink);border:1px solid var(--q-line2)}" +
       "#qsCalc .bar [data-x=copy]:hover{border-color:var(--q-acct)}" +
@@ -235,6 +252,87 @@
     const doc = new DOMParser().parseFromString("<body>" + text, "text/html");
     copyNode(doc.body, out);
     return out.innerHTML;
+  }
+
+  // Dec 28: a calculator's own drawing (Stairs, quanticalc 0.6 state "svg").
+  // It is parsed as an image (DOMParser runs nothing) and only drawing
+  // elements and their geometry and paint attributes are kept: no scripts,
+  // links, images, styles, event handlers or url() references.
+  const SVG_OK = new Set(["svg", "g", "path", "line", "rect", "polyline", "polygon", "circle", "ellipse", "text", "tspan", "title"]);
+  const SVG_ATTR = /^(viewBox|width|height|x|y|x1|y1|x2|y2|cx|cy|r|rx|ry|d|dx|dy|points|fill|fill-opacity|stroke|stroke-width|stroke-dasharray|stroke-linecap|stroke-linejoin|opacity|font-size|font-family|font-weight|text-anchor|dominant-baseline|transform|role|aria-label|xmlns)$/;
+  function safeSvg(svg) {
+    const out = [];
+    for (const part of String(svg || "").split("</svg>").filter((p) => p.trim())) {
+      const doc = new DOMParser().parseFromString(part + "</svg>", "image/svg+xml");
+      const root = doc.documentElement;
+      if (!root || root.nodeName !== "svg") continue;
+      const clean = (n) => {
+        for (const a of Array.from(n.attributes)) {
+          if (!SVG_ATTR.test(a.name) || /url|javascript|data:|expression/i.test(a.value)) n.removeAttribute(a.name);
+        }
+        for (const c of Array.from(n.children)) {
+          if (!SVG_OK.has(c.nodeName)) { c.remove(); continue; }
+          clean(c);
+        }
+      };
+      clean(root);
+      out.push(document.importNode(root, true));
+    }
+    return out;
+  }
+  function drawSvg(svg) {
+    const d = box && box.querySelector(".drawing");
+    if (!d) return;
+    d.textContent = "";
+    const parts = safeSvg(svg);
+    parts.forEach((el) => d.appendChild(el));
+    d.hidden = !parts.length;
+  }
+
+  // Dec 28: the disclaimer (quanticalc engine/disclaimer.py, via
+  // app/webapi.py calc_disclaimer): one wording with the desktop
+  let terms = null;
+  function loadTerms() {
+    if (!terms) terms = window.QSPy.call("calc_disclaimer", {}).catch(() => null);
+    return terms;
+  }
+  async function drawDisc() {
+    const t = await loadTerms();
+    const p = box && box.querySelector(".disc");
+    if (!p || !t) return;
+    p.textContent = t.short + " ";
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = "Disclaimer";
+    b.addEventListener("click", showTerms);
+    p.appendChild(b);
+  }
+  async function showTerms() {
+    const t = await loadTerms();
+    if (!t || !box) return;
+    const panel = document.createElement("div");
+    panel.className = "ask";
+    const wrap = document.createElement("div");
+    wrap.className = "q";
+    const h = document.createElement("b");
+    h.textContent = t.title;
+    const body = document.createElement("div");
+    body.className = "terms";
+    t.full.forEach((para, i) => {
+      const el = document.createElement("p");
+      if (i === t.full.length - 1) { const s = document.createElement("strong"); s.textContent = para; el.appendChild(s); }
+      else el.textContent = para;
+      body.appendChild(el);
+    });
+    const bar = document.createElement("div");
+    bar.className = "b";
+    const ok = document.createElement("button");
+    ok.type = "button"; ok.textContent = "OK";
+    ok.addEventListener("click", () => panel.remove());
+    bar.appendChild(ok);
+    wrap.append(h, body, bar);
+    panel.appendChild(wrap);
+    box.querySelector(".box").appendChild(panel);
+    ok.focus();
   }
 
   function say(t, note) {
@@ -325,6 +423,7 @@
     box.querySelectorAll(".head .units button").forEach((b) => b.classList.toggle("on", b.dataset.u === st.units));
     if (st.page === "home") { drawHome(st); return; }
     box.querySelector(".res").innerHTML = safeHtml(st.result);
+    drawSvg(st.svg);
     box.dataset.text = st.text || "";
     const add = box.querySelector("[data-x=add]");
     add.disabled = !st.can_add || !hasJob;
@@ -356,6 +455,7 @@
     rowsBox.classList.add("pad");
     const res = box.querySelector(".res");
     res.innerHTML = ""; res.style.display = "none";
+    drawSvg("");
     box.querySelector(".bar .why").textContent = "";
     padOpen(rowsBox);
   }
@@ -755,7 +855,10 @@
   }
 
   async function copy() {
-    const t = box.dataset.text || (box.querySelector(".res") || {}).textContent || "";
+    let t = box.dataset.text || (box.querySelector(".res") || {}).textContent || "";
+    // copied results end with the short disclaimer, as on the desktop (Dec 28)
+    const d = await loadTerms();
+    if (t.trim() && d && d.short && !box.dataset.dialog) t = t.replace(/\s+$/, "") + "\n\n" + d.short;
     try { await navigator.clipboard.writeText(t); say("Copied."); }
     catch (e) { say(t); }
   }
@@ -777,7 +880,7 @@
       "<div class='home'><div class='hello'>Choose one. The answer appears as you type - no PDF needed.</div>" +
       "<input class='find' type='search' placeholder='Search  -  tile, stucco, rebar, convert' aria-label='Search calculators'>" +
       "<div class='grid'></div></div>" +
-      "<div class='chips'></div><div class='res'>Loading…</div><div class='msg'></div><div class='rows'></div><div class='bar'>" +
+      "<div class='chips'></div><div class='res'>Loading…</div><div class='drawing' hidden></div><p class='disc'></p><div class='msg'></div><div class='rows'></div><div class='bar'>" +
       "<button data-x='copy'>Copy Results</button><button data-x='add'>Add to Estimate</button>" +
       "<span style='flex:1'></span><button data-x='close' class='go'>Close</button><span class='why'></span></div></div>";
     document.body.appendChild(box);
@@ -809,6 +912,7 @@
       if (bytes) { args.path = JOB; files[JOB] = bytes; }
       const st = await window.QSPy.call("calc_open", args, files);
       draw(st);
+      drawDisc();
       say(bytes ? "From takeoff fills the sizes from this job's takeoff." : "");
       return st;
     });

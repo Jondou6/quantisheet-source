@@ -43,8 +43,8 @@ def source_line():
     return (f"<p>Source code (GNU AGPL): <a href='{url}'>{url}</a></p>")
 
 
-TERMS_VERSION = "1.1"
-TERMS_DATE = "November 25, 2026"
+TERMS_VERSION = "1.3"           # 1.3: the website's Terms of Use, word for word (Dec 28)
+TERMS_DATE = "December 28, 2026"
 
 
 def _pub():
@@ -75,136 +75,17 @@ def _no_contact():
 
 
 def terms_html():
-    p = _pub()
-    who = p.get("legal_name") or p["name"]
-    law = (f"the laws of the State of {p['state']}" if p["state"] else
-           "the laws of the state where the publisher has its principal "
-           "place of business")
-    contact = p["contact"] or _no_contact()
-    return f"""
-<h2>Terms of Service</h2>
-<p style='color:#888'>Version {TERMS_VERSION} · effective {TERMS_DATE}</p>
-<p>These terms are an agreement between you (and the company you use
-QuantiSheet for) and {who} ("we"). By installing or using QuantiSheet you accept
-them. If you don't accept them, don't use the program.</p>
-
-<h3>1. Your license</h3>
-<p>You may install and use QuantiSheet for your own business, on the
-number of computers your license allows. QuantiSheet's source code is
-published under the GNU Affero General Public License, version 3 (Help
-&gt; About shows where). You may use, copy, change and share that source
-code as that license allows, and nothing in these terms takes those
-rights away. Other parts of QuantiSheet are open-source software under
-their own licenses (Help &gt; Third-Party Licenses), and those licenses
-apply to them.</p>
-<p>What the open-source licenses do not give you: you may not sell, rent
-or share a license key; you may not use the QuantiSheet name or logo for
-a product of your own, or in a way that suggests we stand behind it; and
-you may not remove the notices in the program.</p>
-
-<h3>2. Your files and data</h3>
-<p>Your drawings, documents, takeoff, estimates and project records belong
-to you. QuantiSheet keeps them on your computer, in your files, and on any
-server or service you choose to send them to (for example your office's
-QuantiLink or relay server, Dropbox or the signature service). We do not receive them.
-See Privacy for exactly what leaves your computer and when.</p>
-
-<h3>3. Quantities, estimates and automatic tools</h3>
-<p>QuantiSheet measures, counts, calculates and suggests - including with
-automatic and AI-assisted tools (Auto Scale, auto takeoff, trade takeoff,
-symbol counts, AI Takeoff, AI review, schedules built from the plans).
-<b>Results can be wrong.</b> Drawings may be inaccurate, out of scale or
-incomplete, and automatic tools can miss or misread items, including a
-sheet's scale. You are responsible for checking every quantity, scale,
-price, schedule, code check and document before you rely on it, bid it,
-sign it or send it. QuantiSheet is a tool for qualified professionals and
-does not replace their judgment, a licensed design professional, or the
-contract documents.</p>
-<p><b>Cost data.</b> Price lists, cost books, labor rates and price
-indexes that come with QuantiSheet or that it downloads are reference
-figures only. They may be out of date or wrong for your area. The prices
-in your bid are yours to set and check.</p>
-<p><b>Code and accessibility checks.</b> Checks against building,
-energy or accessibility rules are aids for finding things to look at.
-They are not a ruling that a design or a building complies, and they are
-not legal advice.</p>
-<p><b>Generated drawings.</b> Drawings QuantiSheet makes for you (for
-example Generate Set) are drafts for planning and pricing. They are not
-construction documents and are not prepared or sealed by a licensed
-design professional.</p>
-
-<h3>4. Signatures, records and compliance</h3>
-<p>Electronic signatures, certificates, pay applications, lien waivers,
-compliance checks and other records you create are your responsibility to
-use correctly under the laws and contracts that apply to you. Email you
-send from QuantiSheet goes out through your own email account.</p>
-
-<h3>5. Back Office and ClaimIT</h3>
-<p>The optional Back Office program (job cost, billing, payroll,
-certified payroll, accounting exports and related records) and the
-optional ClaimIT program (insurance claim estimates) are tools for keeping
-and preparing your own records. They do not give accounting, tax, payroll,
-legal or insurance advice, and their figures can be wrong. You are
-responsible for your filings, your pay, your books and your claims, and
-for protecting the employee and financial information you enter. Have a
-qualified professional check them.</p>
-
-<h3>6. Services that are not ours</h3>
-<p>Some features use services run by others, only when you use them:
-Dropbox, the signature service, GC Portal, Model Cloud, Chat A, Chat B and
-Chat C (Team Chat), parcel carriers, weather and government data
-services, a signature timestamp server if you set one, and the servers
-your own office runs (QuantiLink, the collaboration relay, an AI server).
-Those services have their own terms and privacy rules, can change or
-stop, and are not under our control. We are not responsible for them.</p>
-
-<h3>7. Acceptable use</h3>
-<p>Don't use QuantiSheet to break the law, infringe anyone's rights, or
-access documents you aren't allowed to.</p>
-
-<h3>8. Test copies, license keys, updates and support</h3>
-<p>A test (beta) copy is given to you to try and may have more errors than
-a finished release; keep your own backups. A license key may have an end
-date. When it ends, QuantiSheet opens your files but stops saving until
-you enter a new key. A copy from the Microsoft Store is also covered by
-the Microsoft Store's terms, and the Store updates it.</p>
-<p>We may provide updates and support, but we don't promise to unless we
-have agreed that with you in writing. We may change these terms for
-future versions; the version in Help shows which terms apply to the copy
-you have.</p>
-
-<h3>9. Error reports and feedback</h3>
-<p>If you send us an issue report, an error report or a suggestion, we
-may use it to fix and improve QuantiSheet without owing you anything.
-Privacy says what a report contains. Automatic error reports are off
-unless you turn them on.</p>
-
-<h3>10. No warranty</h3>
-<p>QUANTISHEET IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTIES OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE, ACCURACY AND NON-INFRINGEMENT, TO THE FULLEST EXTENT
-THE LAW ALLOWS.</p>
-
-<h3>11. Limitation of liability</h3>
-<p>TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR INDIRECT,
-INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, OR FOR LOST
-PROFITS, LOST BIDS, LOST DATA OR BUSINESS INTERRUPTION, ARISING FROM YOUR
-USE OF QUANTISHEET. OUR TOTAL LIABILITY IS LIMITED TO THE AMOUNT YOU PAID
-FOR QUANTISHEET IN THE TWELVE MONTHS BEFORE THE CLAIM. IN NO EVENT SHALL
-TOTAL LIABILITY EXCEED THE GREATER OF FEES PAID IN THE PRIOR TWELVE MONTHS
-OR US $100, AND NOTHING IN THESE TERMS LIMITS LIABILITY THAT CANNOT BE
-EXCLUDED BY LAW.</p>
-
-<h3>12. Ending this agreement</h3>
-<p>You may stop using QuantiSheet at any time. Your license under these
-terms ends if you break them; then uninstall the program. Your files
-remain yours, and your rights under the open-source licenses continue as
-those licenses say.</p>
-
-<h3>13. General</h3>
-<p>These terms are governed by {law}. If part of them can't be enforced,
-the rest still applies. Questions: {contact}.</p>
-"""
+    """The Terms of Use: one text for quantisheet.com and every version of
+    QuantiSheet (Dec 28, 2026, Construction Legal through chief), word for
+    word as https://quantisheet.com/terms.html shows them. The text is
+    app/legal_terms.py, written from the website by tools/sync_terms.py;
+    its section 5 is the calculators' disclaimer, the same words as
+    QuantiCalc's (quanticalc engine/disclaimer.py; a test keeps them
+    together)."""
+    from . import legal_terms
+    return (f"<p style='color:#888'>Version {TERMS_VERSION} · the same "
+            f"terms as <a href='{legal_terms.URL}'>{legal_terms.URL}</a></p>\n"
+            + legal_terms.HTML)
 
 
 def license_rows():

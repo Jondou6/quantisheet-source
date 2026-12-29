@@ -329,6 +329,43 @@ tut("missedcounts", "Takeoff", "Find missed counts and reuse your symbols",
      "counts automatically."],
     try_=["Count Symbol"])
 
+tut("smarttakeoff", "Takeoff", "Smarter counting, scales and assemblies",
+    6, "Count a symbol across the set, measure details at their own "
+    "scale, and price a room in one click.",
+    ["<b>Count Symbol</b>: box one symbol. Every copy, turned or mirrored, "
+     "is outlined in red and a bar floats at the bottom of the sheet - no "
+     "window opens. Slide <b>Exact</b> to <b>Loose</b>, pick where to look "
+     "(This sheet, Every sheet, A box I draw, A polygon I draw), click a "
+     "copy to leave it out, then <b>Count</b>. One Undo takes it back.",
+     "<b>Save to Tray</b> keeps the symbol. Takeoff > <b>Symbol Tray</b>: "
+     "click a symbol to count it on this sheet, right-click for every "
+     "sheet.",
+     "<b>Auto Area</b> (Shift+R): hover inside a room and it tints red "
+     "with its area before you click.",
+     "Takeoff > <b>Scale (Pick, Draw or Read the Sheet)</b>: pick a "
+     "standard scale, draw along a known length, or Read This Sheet - "
+     "nothing is set until you press Use This Scale.",
+     "A detail at another scale: in the same window pick its scale and "
+     "<b>Draw Its Box</b>. Measurements inside it use that scale; the "
+     "sheet's scale stays as it is.",
+     "Right-click a measurement (or an item in the Takeoff panel) > "
+     "<b>Price With an Assembly</b>. Pick the assembly and its waste, see "
+     "the priced material and labor lines, then <b>Apply to the "
+     "Estimate</b>. The raw line is replaced, so there is no $0 row."],
+    ["Counts found by the computer go through Check Takeoff (Ctrl+Alt+K) "
+     "like any count.",
+     "Prices come from the job's cost book or the assembly's built-in US "
+     "prices; set the job's ZIP for its location factor.",
+     "On Windows, framing assemblies show QuantiCore's cut list when "
+     "QuantiCore is installed (set QUANTICORE_DLL or the quanticore_dll "
+     "setting); otherwise, and on Mac, Linux and the web, the assembly's "
+     "own formulas price it.",
+     "On the web: Count Symbol and the Symbol Tray are under Estimate > "
+     "More tools, detail regions under Takeoff > Detail at another scale, "
+     "and Assembly... sits on each unpriced Estimate line. The room hover "
+     "tint is on the computer only."],
+    try_=["Count Symbol"])
+
 tut("countlabel", "Takeoff", "Count by Label: tags and tag families", 3,
     "Count tags such as P-1, WH-2 or EF-1 - and see every hit before "
     "anything is counted.",

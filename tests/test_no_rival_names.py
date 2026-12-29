@@ -23,6 +23,9 @@ What may still carry a real name, and why:
   folder names;
 * the install scripts that download the local AI runtime, and the one
   developer tool that reports on the coding assistant installed on Jon's PC;
+* app/legal_terms.py, the Terms of Use word for word as quantisheet.com
+  shows them (Dec 28, one set of Terms; a legal text names the services
+  whose own terms apply), and tools/sync_terms.py, which writes it;
 * third-party code kept as it came (vendor/, the PDF.js and pdf-lib
   builds) and county names in the climate-zone data.
 """
@@ -62,7 +65,8 @@ def test_no_program_named_in_any_text():
                            recursive=True):
             rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
             if "/tests/" in rel or "host_tests" in rel or \
-                    rel.endswith("/extnames.py") or rel == "app/extnames.py":
+                    rel.endswith("/extnames.py") or rel == "app/extnames.py" or \
+                    rel == "app/legal_terms.py":
                 continue
             bad += [f"{rel}:{ln}: {t[:80]!r}" for ln, t in _texts(p)
                     if PATTERN.search(KEEP_LINE.sub("", t))]
@@ -74,6 +78,8 @@ SKIP_FILES = (
     "tests/rival_names.py", "tests/test_no_rival_names.py",
     "app/extnames.py", "web_app/web-extnames.js",
     "quantisheet_backoffice/extnames.py",
+    # the Terms of Use, word for word as the website shows them (Dec 28)
+    "app/legal_terms.py",
     # the Cloud AI package's own name, which pip needs
     "requirements.txt",
     # licensed / private material never ships; Jon's price folders
@@ -88,7 +94,10 @@ SKIP_FILES = (
     "web_app/pdf-lib.min.js", "web_app/fonts/fontkit.umd.min.js",
     # checks that the web page itself names no AI program
     "tests/test_field_ai_dec22.py")
-SKIP_DIRS = ("vendor/", "browser_extension/pdfjs/")
+# quantisheet.com comparison pages, which name the other programs on
+# purpose, as the live pages do (PR 282, Dec 28)
+SKIP_DIRS = ("vendor/", "browser_extension/pdfjs/",
+             "website/2026-12-28-comparisons/")
 # where a host name may carry a name (it is the address to allow)
 HOST_FILES = ("installer/policy/en-US/QuantiSheet.adml",
               "docs/IT_DEPLOYMENT.md", "cloudflare/site/app-csp.txt")

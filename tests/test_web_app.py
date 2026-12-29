@@ -73,6 +73,10 @@ def test_the_web_page_sends_nothing_anywhere():
     src = 'const SOURCE_URL = "https://github.com/Jondou6/quantisheet-source";'
     assert js.count(src) == 1
     js = js.replace(src, "")
+    # and the Terms of Use (Dec 28), also a link the person taps
+    terms = 'const TERMS_URL = "https://quantisheet.com/terms.html";'
+    assert js.count(terms) == 1
+    js = js.replace(terms, "")
     for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket",
                  "chrome.runtime", "http://", "https://"):
         assert word not in js, word
