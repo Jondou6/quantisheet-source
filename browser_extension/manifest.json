@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Open in QuantiSheet",
   "short_name": "QuantiSheet",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "description": "Open a web PDF in QuantiSheet, make a web page a PDF, or view, mark up and measure a PDF in the browser.",
   "minimum_chrome_version": "110",
   "icons": {

@@ -37,7 +37,7 @@
   function css() {
     const s = document.createElement("style");
     s.textContent =
-      "#qsFieldBanner{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:199000;background:#1d4ed8;color:#fff;" +
+      "#qsFieldBanner{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:199000;background:#0b5a51;color:#fff;" +
       "border-radius:999px;padding:8px 8px 8px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);" +
       "font:600 14px system-ui,-apple-system,'Segoe UI',sans-serif;max-width:94vw}" +
       "#qsFieldBanner.punch{background:#b3261e}" +
@@ -56,7 +56,7 @@
       "#qsField .ft{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px 16px;border-top:1px solid #eef0f2;align-items:center;flex-wrap:wrap}" +
       "#qsField .msg{margin-right:auto;color:#5f6470;font-size:13px}#qsField .msg.warn{color:#b3261e;font-weight:600}" +
       "#qsField button{height:36px;padding:0 14px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#16181d;font:600 14px system-ui,sans-serif;cursor:pointer}" +
-      "#qsField button.main{background:#b3261e;border-color:#b3261e;color:#fff}#qsField button.blue{background:#1d4ed8;border-color:#1d4ed8;color:#fff}" +
+      "#qsField button.main{background:#b3261e;border-color:#b3261e;color:#fff}#qsField button.blue{background:#0b5a51;border-color:#0b5a51;color:#fff}" +
       "#qsField button:disabled{opacity:.45}#qsField button.rec{background:#b3261e;color:#fff;border-color:#b3261e}" +
       "#qsField .media{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}" +
       "#qsField .media .ph{position:relative;width:84px;height:84px;border-radius:8px;overflow:hidden;background:#eef0f2}" +
@@ -99,7 +99,7 @@
       "#qsMarkup .bar button{height:36px;padding:0 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#16181d;font:600 14px system-ui,sans-serif;cursor:pointer}" +
       "#qsMarkup .bar button.on{background:#16181d;color:#fff;border-color:#16181d}" +
       "#qsMarkup .bar button.sw{width:32px;height:32px;padding:0;border-radius:999px;border:2px solid #9aa0a6}" +
-      "#qsMarkup .bar button.sw.on{outline:3px solid #1d4ed8;outline-offset:1px}" +
+      "#qsMarkup .bar button.sw.on{outline:3px solid #0b5a51;outline-offset:1px}" +
       "#qsMarkup .bar button.main{background:#b3261e;border-color:#b3261e;color:#fff}" +
       "#qsMarkup .bar input{height:34px;border:1px solid #d1d5db;border-radius:8px;padding:0 8px;font:15px system-ui,sans-serif;width:150px}" +
       "#qsMarkup .bar .sp{flex:1}#qsMarkup .stage{flex:1;position:relative;min-height:0}" +

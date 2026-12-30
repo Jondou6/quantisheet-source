@@ -170,14 +170,14 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     await page.waitForTimeout(400);
     r = await room();
     say(!r.optsOn && near(r.v[1], r.tb), name + ': Text put down: the strip goes, the page back under the top row');
-    // Shapes: the shapes (box, oval, line, arrow, cloud, callout, note) in the strip
+    // Shapes: the shapes (box, oval, line, arrow, polygon, polyline, cloud, callout, note; PR 230) in the strip
     await page.tap('#qsTabShapes');
     await page.waitForTimeout(300);
     let sh = await page.evaluate(() => ({ tool: window.QSEdit && window.QSEdit.tool(), on: document.getElementById('qsTabShapes').classList.contains('on'),
       shapes: [...document.querySelectorAll('#qsTabOpts [data-edit]')].filter((x) => x.offsetParent).map((x) => { const q = x.getBoundingClientRect();
         return { e: x.dataset.edit, on: x.classList.contains('on'), w: q.width, h: q.height }; }) }));
-    say(sh.tool === 'rect' && sh.on && sh.shapes.map((x) => x.e).join(',') === 'rect,ellipse,line,arrow,cloud,callout,note' && sh.shapes[0].on &&
-        sh.shapes.every((x) => x.w >= 44 && x.h >= 44), name + ': Shapes: rectangle picked, the shapes (box, oval, line, arrow, cloud, callout, note) in the strip ' + JSON.stringify(sh));
+    say(sh.tool === 'rect' && sh.on && sh.shapes.map((x) => x.e).join(',') === 'rect,ellipse,line,arrow,polygon,polyline,cloud,callout,note' && sh.shapes[0].on &&
+        sh.shapes.every((x) => x.w >= 44 && x.h >= 44), name + ': Shapes: rectangle picked, the shapes (box, oval, line, arrow, polygon, polyline, cloud, callout, note; PR 230) in the strip ' + JSON.stringify(sh));
     await page.tap('#qsTabOpts [data-edit=ellipse]');
     await page.waitForTimeout(300);
     sh = await page.evaluate(() => ({ tool: window.QSEdit.tool(), on: document.querySelector('#qsTabOpts [data-edit=ellipse]').classList.contains('on'),
@@ -240,7 +240,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
       const q = x.getBoundingClientRect(); const sp = x.querySelector('span'); const t = sp ? sp.getBoundingClientRect() : q;
       return { id: x.id, w: Math.round(q.width), h: Math.round(q.height), cut: t.right > q.right + 0.5 || t.height > 30, r: Math.round(q.right) }; }));
     // the job tools' order among themselves follows which script loads first; check the set, Print and PDF Tools first, Team Chat last
-    const MENU_IDS = 'secondaryPrint,qsPdfMenu,qsMarkupsMenu,qsBidPrepMenu,qsAskMenu,qsBidBoardMenu,qsSyncMenu,qsHomeMenu,qsRfiMenuBtn,qsRfiListBtn,qsPunchMenuBtn,qsPunchListBtn,qsWalkMenuBtn,qsCountMenuBtn,qs3DMenuBtn,qsClashMenuBtn,qsSiteMenu,qsChatMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,qsOcrMenu,documentProperties,qsPrivacyMenu'.split(',');
+    const MENU_IDS = 'secondaryPrint,qsPdfMenu,qsMarkupsMenu,qsBidPrepMenu,qsAskMenu,qsBidBoardMenu,qsSyncMenu,qsHomeMenu,qsRfiMenuBtn,qsRfiListBtn,qsPunchMenuBtn,qsPunchListBtn,qsDailyMenuBtn,qsInspMenuBtn,qsWalkMenuBtn,qsCountMenuBtn,qs3DMenuBtn,qsClashMenuBtn,qsPrintPreviewMenu,qsSiteMenu,qsChatMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,qsOcrMenu,documentProperties,qsOfflineMenuBtn,qsAIMenuBtn,qsPrivacyMenu'.split(',');
     const got = menu.map((x) => x.id);
     say(got.slice(0, 2).join(',') === 'secondaryPrint,qsPdfMenu' && got.slice(-7).join(',') === MENU_IDS.slice(-7).join(',') && got.slice().sort().join(',') === MENU_IDS.slice().sort().join(','),
         name + ': >> is a short menu, Print first, then PDF Tools: ' + menu.map((x) => x.id).join(', '));

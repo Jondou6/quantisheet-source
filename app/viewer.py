@@ -577,8 +577,9 @@ class PdfView(QWidget):
 
     def wheelEvent(self, e):
         """Ctrl + wheel zooms at the cursor; plain wheel scrolls (the
-        scroll area does that), except after a marquee zoom, when it zooms
-        too (zoombox.wheel_zooms)."""
+        scroll area does that, Shift or a sideways swipe left and right),
+        except after a marquee zoom, when it zooms too
+        (zoombox.wheel_zooms)."""
         win = self.window()
         if hasattr(win, "_zoom_at") and getattr(win, "_view", None) is self:
             # the window decides (Ctrl held even when the driver leaves it
@@ -590,7 +591,8 @@ class PdfView(QWidget):
                 return
             e.ignore()
             return
-        if e.modifiers() & Qt.ControlModifier or zoombox.wheel_zooms(self):
+        if e.modifiers() & Qt.ControlModifier or \
+                (zoombox.wheel_zooms(self) and not zoombox.sideways(e)):
             dy = e.angleDelta().y()
             if dy:
                 self.zoom_requested.emit(1.15 ** (dy / 120),
@@ -1737,7 +1739,7 @@ class PdfView(QWidget):
             p.setBrush(Qt.NoBrush)
         for r in self.text_rects():
             p.fillRect(self._q(r).adjusted(-1, -1, 1, 1),
-                       QColor(0, 120, 215, 80))
+                       QColor(14, 106, 96, 80))
         if self.show_unpriced:
             p.setPen(QPen(QColor(220, 0, 0), 2.5))
             p.setBrush(Qt.NoBrush)
@@ -1746,8 +1748,8 @@ class PdfView(QWidget):
                 p.drawRect(self._q(q).adjusted(-4, -4, 4, 4))
         flash = getattr(self, "_snap_flash", None)
         if flash is not None:                  # a snapshot was just taken
-            p.setPen(QPen(QColor(0, 120, 215), 3))
-            p.setBrush(QColor(0, 120, 215, 60))
+            p.setPen(QPen(QColor(14, 106, 96), 3))
+            p.setBrush(QColor(14, 106, 96, 60))
             p.drawRect(self._q(flash))
         if self.search_current is not None:
             p.setPen(QPen(QColor(255, 120, 0), 2))
@@ -1772,7 +1774,7 @@ class PdfView(QWidget):
         if pm != 1:                           # a typical sheet: say so
             badge = f"  Typical sheet x{pm:g}  "
             p.setPen(QPen(QColor(255, 255, 255)))
-            p.setBrush(QColor(0, 120, 215, 220))
+            p.setBrush(QColor(14, 106, 96, 220))
             fm = p.fontMetrics()
             br = QRect(8, 8, fm.horizontalAdvance(badge) + 4, fm.height() + 6)
             p.drawRoundedRect(br, 4, 4)
@@ -1789,7 +1791,7 @@ class PdfView(QWidget):
                 veil.addRect(QRectF(q.adjusted(-4, -4, 4, 4)))
             veil.setFillRule(Qt.OddEvenFill)
             p.fillPath(veil, QColor(255, 255, 255, 190))
-            p.setPen(QPen(QColor(0, 120, 215), 2))
+            p.setPen(QPen(QColor(14, 106, 96), 2))
             p.setBrush(Qt.NoBrush)
             for r in keep:
                 q = self._q(annotate.from_page(self.pg, fitz.Rect(r)))
@@ -1802,7 +1804,7 @@ class PdfView(QWidget):
             p.setBrush(Qt.NoBrush)
         self._paint_side_lengths(p)
         if self.multi:
-            p.setPen(QPen(QColor(0, 120, 215), 1, Qt.DashLine))
+            p.setPen(QPen(QColor(14, 106, 96), 1, Qt.DashLine))
             p.setBrush(Qt.NoBrush)
             for ref in self.multi:
                 for a in annotate.find_annots(self.pg, ref)[:1]:
@@ -1813,17 +1815,17 @@ class PdfView(QWidget):
             if self._move and self._mouse:
                 d = self._mouse - self._move[2]
                 r = r + (d.x, d.y, d.x, d.y)
-            p.setPen(QPen(QColor(0, 120, 215), 1, Qt.DashLine))
+            p.setPen(QPen(QColor(14, 106, 96), 1, Qt.DashLine))
             p.setBrush(Qt.NoBrush)
             p.drawRect(self._q(r).adjusted(-3, -3, 3, 3))
             self._paint_handles(p)
         if self._band is not None:
-            p.setPen(QPen(QColor(0, 120, 215), 1, Qt.DashLine))
-            p.setBrush(QBrush(QColor(0, 120, 215, 25)))
+            p.setPen(QPen(QColor(14, 106, 96), 1, Qt.DashLine))
+            p.setBrush(QBrush(QColor(14, 106, 96, 25)))
             p.drawRect(self._q(fitz.Rect(*self._band).normalize()))
             p.setBrush(Qt.NoBrush)
         # previews
-        pen = QPen(QColor(0, 120, 215), 1.5, Qt.DashLine)
+        pen = QPen(QColor(14, 106, 96), 1.5, Qt.DashLine)
         p.setPen(pen)
         kind = TOOLS.get(self.tool, ("", "select"))[1]
         self._paint_viewports(p)
@@ -1866,7 +1868,7 @@ class PdfView(QWidget):
                              "trace_outline", "measure_rect3",
                              "count_grid") and len(pts) > 2:
                 path.closeSubpath()
-                p.setBrush(QBrush(QColor(0, 120, 215, 40)))
+                p.setBrush(QBrush(QColor(14, 106, 96, 40)))
             p.drawPath(path)
             p.setBrush(Qt.NoBrush)
             if self.tool in ("measure_polylength", "measure_wall",
@@ -2013,6 +2015,14 @@ class PdfView(QWidget):
 
     def mousePressEvent(self, e):
         _mark_busy()
+        if e.button() == Qt.LeftButton and zoombox.drag_pans(self) and \
+                self.annot_at(self._sp(e.position())) is None and \
+                self._pan_start(e):
+            # after a marquee zoom a drag moves the sheet; a click without
+            # moving ends wheel zooming when the button comes up (Dec 29)
+            self._zoom_drag = e.globalPosition()
+            e.accept()
+            return
         if e.button() != Qt.MiddleButton:
             zoombox.wheel_zoom_off(self)  # a click ends wheel zooming
         if e.button() == Qt.MiddleButton:     # hold the wheel and drag: pan
@@ -2146,6 +2156,14 @@ class PdfView(QWidget):
         if getattr(self, "_mpan", None) is not None:
             self._pan_move(e)
             return
+        if not e.buttons() and self.tool is None and \
+                not getattr(self, "_space", False):
+            # after a marquee zoom: a hand over the page, it drags (Dec 29)
+            hand = zoombox.drag_pans(self) and \
+                self.annot_at(self._sp(e.position())) is None
+            if hand != (self.cursor().shape() == Qt.OpenHandCursor):
+                self.setCursor(Qt.OpenHandCursor if hand else
+                               Qt.ArrowCursor)
         if self._rzoom is not None:
             self._rzoom = (self._rzoom[0], self._sp(e.position()))
             self.update()
@@ -2202,6 +2220,15 @@ class PdfView(QWidget):
         if e.button() in (Qt.MiddleButton, Qt.LeftButton) and \
                 getattr(self, "_mpan", None) is not None:
             self._pan_end()
+            start = getattr(self, "_zoom_drag", None)
+            self._zoom_drag = None
+            if start is not None and e.button() == Qt.LeftButton:
+                d = e.globalPosition() - start
+                if abs(d.x()) + abs(d.y()) < zoombox.DRAG_SLOP:
+                    zoombox.wheel_zoom_off(self)   # just a click
+                else:
+                    self.setCursor(Qt.OpenHandCursor)
+                return
             if getattr(self, "_space", False):
                 self.setCursor(Qt.OpenHandCursor)
             return
@@ -2981,17 +3008,17 @@ class PdfView(QWidget):
                 path.lineTo(self._q(q))
             if self._shape_closed():
                 path.closeSubpath()
-            p.setPen(QPen(QColor(0, 120, 215), 1.5, Qt.DashLine))
+            p.setPen(QPen(QColor(14, 106, 96), 1.5, Qt.DashLine))
             p.drawPath(path)
         k = self.HANDLE_PX / 2
-        p.setPen(QPen(QColor(0, 120, 215), 1))
+        p.setPen(QPen(QColor(14, 106, 96), 1))
         for q, _i, mid in hs:
             c = self._q(q)
             if mid:
                 p.setBrush(QBrush(QColor(255, 255, 255)))
                 p.drawEllipse(c, k * 0.7, k * 0.7)
             else:
-                p.setBrush(QBrush(QColor(0, 120, 215)))
+                p.setBrush(QBrush(QColor(14, 106, 96)))
                 p.drawRect(QRectF(c.x() - k, c.y() - k, 2 * k, 2 * k))
         p.setBrush(Qt.NoBrush)
 

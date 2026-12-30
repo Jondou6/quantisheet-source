@@ -151,10 +151,10 @@ def test_properties_font_for_text_tools_and_selection(win):
     p = win.properties
     win.set_tool("add_ellipse")
     p.refresh()
-    assert not p.font.isVisibleTo(p)
+    assert not p.font_box.isVisibleTo(p)
     win.set_tool("add_textbox")
     p.refresh()
-    assert p.font.isVisibleTo(p)
+    assert p.font_box.isVisibleTo(p)
     assert p._form.labelForField(p.color).text() == "Text color"
     p._set("font", "Script")
     p._set("color", [0.6, 0, 0.6])
@@ -165,7 +165,7 @@ def test_properties_font_for_text_tools_and_selection(win):
     win.set_tool(None)
     v.select(v.annot_at(fitz.Point(400, 640)))
     p.refresh()
-    assert p.font.isVisibleTo(p) and p.font.currentData() == "Script"
+    assert p.font_box.isVisibleTo(p) and p.font_box.currentData() == "Script"
     p._set("font", "Script Bold")
     a = [a for a in v.pg.annots() if a.type[1] == "FreeText"][-1]
     assert annotate.text_font_of(v.doc, a) == "Script Bold"

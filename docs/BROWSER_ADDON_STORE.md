@@ -28,6 +28,62 @@ QuantiSheet 1.1.51):
 Test before submitting, with the published id or the plain zip:
 QuantiSheet 1.1.40 or newer (setup copy) on the same computer.
 
+## Microsoft Edge Add-ons, step by step (checked Dec 29, 2026)
+
+The same `-store.zip` goes to Edge; nothing in the add-on is different
+for Edge. Tried in Microsoft Edge 159 (for Linux) on Dec 29 with
+`QS_BROWSER=/usr/bin/microsoft-edge-stable node tools/addon_test/run.js`
+(and with `NOHOST=1` for the download route): every check gave the same
+result as in Chromium. Edge for Windows was not tried.
+
+**Update the add-on that is already there; don't make a new one.** It was
+submitted on Nov 29 as Store ID 0RDCKCN5KT39, extension id
+`ojeikgeeliloopbjgphnnoaflgchakno`, and that id is the one QuantiSheet's
+direct line lets in (`installer/browser-host.json`). A new product gets a
+new id, and the published add-on would then only work through downloads
+until a QuantiSheet with the new id ships. The version in the zip must be
+higher than the one Edge has. (Dec 29: Edge has 1.9.1 live, so 1.9.2 is the next upload.)
+
+**Colours:** the add-on and its pictures use QuantiSheet red, the logo's
+(`#bd2322`, lighter `#e34139`), with no teal or blue (Jon's branding rule).
+The takeoff colours in the viewer are the program's own item colours and
+stay as they are.
+
+In Partner Center (partner.microsoft.com/dashboard/microsoftedge), open
+Open in QuantiSheet, then:
+
+1. **Packages:** upload `open-in-quantisheet-<version>-store.zip`.
+2. **Availability:** Public, all markets.
+3. **Properties:** Category *Productivity*. Website
+   `https://quantisheet.com`. Support contact: the support page or email
+   QuantiSheet already uses. Mature content: no.
+4. **Privacy:** Single purpose, permission reasons, remote code *No*, and
+   data use *none collected*: copy them from the sections below. Privacy
+   policy URL `https://quantisheet.com/privacy`.
+5. **Store listings (English):** Description from "Listing text" below
+   (Edge wants 250 to 10,000 characters; it is about 900). The name and
+   the short description come from the manifest. Pictures, all in
+   `release/browser/edge-listing/` (made by
+   `node tools/addon_test/store_shots.js release/browser/edge-listing`,
+   from the add-on itself and a made-up plan):
+
+   | Field | File | Edge's size |
+   | --- | --- | --- |
+   | Extension logo (required) | `logo-300.png` | 1:1, 300 x 300 suggested, 128 x 128 at least |
+   | Screenshots (up to 6) | `screenshot-1-takeoff.png`, `screenshot-2-markup.png`, `screenshot-3-popup.png` | 1280 x 800 or 640 x 480 |
+   | Small promotional tile | `promo-small-440x280.png` | 440 x 280 |
+   | Large promotional tile | `promo-large-1400x560.png` | 1400 x 560, PNG |
+
+   Search terms (at most 7, each 30 characters or fewer): `takeoff`,
+   `construction`, `plan PDF`, `estimating`, `measure PDF`, `blueprint`,
+   `PDF markup`.
+6. **Submit**, with "For the reviewer" below in *Notes for certification*.
+   Edge says certification can take up to seven business days.
+
+The third screenshot is put together: a browser can't photograph its own
+toolbar window, so the add-on's real window is drawn over a made-up bid
+page where the toolbar would show it.
+
 ## Listing text
 
 **Name:** Open in QuantiSheet
@@ -55,9 +111,9 @@ Requires QuantiSheet for Windows. The PDF goes to QuantiSheet on your own
 computer and nowhere else. The add-on collects nothing and sends nothing
 to anyone.
 
-**Category:** Productivity (Chrome: Workflow and Planning).
+**Category:** Productivity (Chrome: Workflow and Planning; Edge: Productivity).
 
-**Single purpose (Chrome asks for one sentence):**
+**Single purpose (both stores ask for one sentence):**
 Get the PDF or web page the user is looking at into the QuantiSheet
 program on the same computer, with a viewer to look at and mark the PDF
 first.

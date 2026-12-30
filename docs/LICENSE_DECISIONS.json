@@ -23,6 +23,13 @@
    "recorded": "2026-12-11",
    "decision": "Yes, on the same terms as PyMuPDF - Jon, Dec 11 2026 (decision card in the Read Aloud thread: \"Allow the free GPL-licensed speech part that Lily needs in tester builds?\").",
    "widened": "Microsoft Store builds too - Jon, Dec 11 2026, 8:12 PM ET (\"Keep her voice\", answering whether to keep Lily in the Microsoft Store build of 1.1.65). The duty is unchanged: the Store build's exact source is published with it."
+  },
+  "quanticalc": {
+   "flag": "AGPL",
+   "for": "every QuantiSheet distribution: Windows (in-house, public setups and the Microsoft Store), Mac App Store, Linux and the web build",
+   "note": "QuantiCalc (Jondou6/quanticalc) is QuantiSheet's own calculator code, moved out of QuantiSheet 1.1.70 into Jon's own package. It has been AGPL-3.0-or-later since 0.1.0, the same license QuantiSheet ships under, so it adds no obligation beyond the one already taken on for PyMuPDF: offer each build's exact source (quantisheet-source tags).",
+   "recorded": "2026-12-29",
+   "decision": "Jon's own package, under the same AGPL as QuantiSheet. Recorded at chief's request for the 1.1.73 Windows build (Dec 29 2026). Jon approved releasing 1.1.73 with QuantiCalc 0.6.4 the same day."
   }
  }
 }

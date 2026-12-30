@@ -92,6 +92,12 @@ def _setup_logging():
                 _setup_logging.crash_file.flush()
             except Exception:                             # noqa: BLE001
                 pass
+            try:                    # where this run's faults start (Dec 29)
+                from . import crashreport
+                crashreport.session_start[0] = os.fstat(
+                    _setup_logging.crash_file.fileno()).st_size
+            except Exception:                             # noqa: BLE001
+                pass
             faulthandler.enable(_setup_logging.crash_file)   # hard crashes
     except Exception:
         logging.getLogger(__name__).debug("ignored error", exc_info=True)
@@ -521,6 +527,14 @@ def _smoke(app, out_path):
                 "cryptography.hazmat.primitives.asymmetric.ed25519"):
         step("import " + mod, lambda m=mod: bool(__import__(m)))
     from . import betalicense
+
+    def sign_in_module():
+        # 1.1.73 for Windows shipped without app/onboard.py and crashed
+        # before its window opened; this check runs before that import
+        # otherwise would, so it imports it here (Dec 29)
+        m = _onboard()
+        return "present" if m is not None else "not used here"
+    step("sign-in module", sign_in_module)
     step("license required", betalicense.required)
     step("public key present", lambda: len(betalicense.public_key_text()))
     step("license dialog builds",

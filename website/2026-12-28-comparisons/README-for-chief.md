@@ -1,5 +1,7 @@
 # quantisheet.com: ContractorCounter comparison and a license question (Dec 28, 2026)
 
+**Dec 29: already live, and the live site has moved on since (the Terms page, and /app/ out of the sitemap). Don't upload this folder or the zip again.** `site/sitemap.xml` here has /app/ removed, and `build.py` drops /app/ from any sitemap it writes; the zip still has the Dec 28 sitemap with /app/ in it.
+
 Upload everything in `site/` (or the zip) to the root of quantisheet.com, keeping the folders. Leave `_worker.js`, `/app/`, `/help/` and everything else alone. No new CSS, images or scripts: the new page reuses css/site.css, css/compare.css and img/ files already on the site, and has no inline scripts or styles.
 
 New page (1):

@@ -866,6 +866,31 @@ def test_print_preview_pages_and_paper(win, tmp_path):
     assert win.command("Print Preview") is not None
 
 
+def test_print_shows_the_preview_first(win, monkeypatch):
+    """Dec 29 (Jon: "program needs to support print preview"): File > Print
+    (Ctrl+P, the Print button) opens Print Preview first on Windows, Mac and
+    Linux; unticking "Show this preview every time I print" there prints
+    straight away, and it is remembered."""
+    from app import settings
+    from app.print_preview import PrintPreview
+    went = []
+    monkeypatch.setattr(win, "print_preview", lambda dialog=None: went.append("preview"))
+    monkeypatch.setattr(win, "print_direct", lambda: went.append("printer"))
+    win.print_doc()
+    assert went == ["preview"]                     # the preview first
+    from PySide6.QtPrintSupport import QPrinter
+    dlg = PrintPreview(win._view.doc, QPrinter(QPrinter.HighResolution), 0, win)
+    assert dlg.always.isChecked()
+    dlg.always.setChecked(False)                   # untick: print straight away
+    assert settings.get("print_preview_first") is False
+    win.print_doc()
+    assert went == ["preview", "printer"]
+    assert not PrintPreview(win._view.doc, QPrinter(), 0, win).always.isChecked()
+    dlg.always.setChecked(True)
+    win.print_doc()
+    assert went[-1] == "preview"
+
+
 def test_hold_the_wheel_and_drag_to_pan(win, qapp):
     """Nov 3 (Jon): pan with the mouse's scroll-wheel button."""
     from PySide6.QtCore import QEvent, QPointF, Qt

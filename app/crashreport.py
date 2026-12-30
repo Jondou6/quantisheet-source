@@ -89,6 +89,84 @@ def mark_closing(file):
         pass
 
 
+# Dec 29 (chief, the office backup PC): "closed unexpectedly last time"
+# after a session that never crashed. On Windows the fault handler also
+# writes "Windows fatal exception: access violation" for an access
+# violation that Windows or another program (antivirus checking a new
+# process) catches and handles - five were written while 1.1.65 started
+# its drawing processes, and it kept running. While QuantiSheet runs it
+# now looks at crash.log every second; a fault it is still alive
+# CARRY_ON seconds after gets a "carried on" line, and a fault followed by
+# one isn't a crash. A real crash ends the program, which then can't
+# write that line, so real crashes are still reported.
+_CARRIED = re.compile(r"^--- carried on after the fault above\b.*$", re.M)
+CARRY_ON = 10                   # seconds alive after a fault
+session_start = [None]          # this run's first byte in crash.log
+_watch = {"seen": None, "fault_at": None}
+
+
+def note_still_running(file, now=None):
+    """Called every second while QuantiSheet runs (freeze_watch). If
+    crash.log has a fault from this run and QuantiSheet is still running
+    CARRY_ON seconds later, say so in crash.log. Never raises; returns
+    True when it wrote the line."""
+    try:
+        if file is None:
+            return False
+        now = time.monotonic() if now is None else now
+        size = os.fstat(file.fileno()).st_size
+        seen = _watch["seen"]
+        if seen is None:
+            seen = session_start[0] if session_start[0] is not None \
+                else size
+        if _watch["fault_at"] is None and size > seen:
+            with open(file.name, "rb") as f:
+                f.seek(seen)
+                new = f.read(size - seen).decode("utf-8", "replace")
+            if _fatal(new) and not _CARRIED.search(new):
+                _watch["fault_at"] = now
+            seen = size
+        _watch["seen"] = seen
+        at = _watch["fault_at"]
+        if at is not None and now - at >= CARRY_ON:
+            file.write(f"--- carried on after the fault above pid "
+                       f"{os.getpid()} "
+                       f"{datetime.datetime.now().isoformat(timespec='seconds')}"
+                       f" ---\n")
+            file.flush()
+            _watch["fault_at"] = None
+            _watch["seen"] = os.fstat(file.fileno()).st_size
+            log.info("crash.log: a fault was recorded but QuantiSheet "
+                     "carried on - not a crash")
+            return True
+    except Exception:                                     # noqa: BLE001
+        pass
+    return False
+
+
+def _without_survived(text):
+    """`text` without the faults that a "carried on" line follows (in the
+    same run): the program was still running after them."""
+    out, pos = [], 0
+    for m in _CARRIED.finditer(text):
+        start = pos
+        for s in _STARTED.finditer(text, pos, m.start()):
+            start = s.end()             # keep the run's own start line
+        out.append(text[pos:start])
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def _session_of(text, pos):
+    """The "--- <time> QuantiSheet <version> pid N ---" line of the run
+    that wrote text[pos] ("" if crash.log doesn't say)."""
+    line = ""
+    for m in _STARTED.finditer(text, 0, pos):
+        line = m.group(0)
+    return line.strip("- ").strip()
+
+
 def _without_shutdown(text):
     """`text` without what was written after a normal close (up to the
     next start): faults and timeouts while quitting aren't crashes the
@@ -241,7 +319,7 @@ def check_previous_run(crash_log):
     with open(crash_log, "rb") as f:
         f.seek(start)
         new = f.read(2_000_000).decode("utf-8", "replace")
-    new = _without_shutdown(new)
+    new = _without_survived(_without_shutdown(new))
     m = _fatal(new)
     kind = "crash"
     if not m:
@@ -277,11 +355,22 @@ def check_previous_run(crash_log):
                     "at every start")
         return None
     last_kind[0] = kind
+    # Dec 29: the report's Version is the run that writes it; say which
+    # run the crash or freeze happened in (often an older version)
+    run = _session_of(new, m.start())
+    if not run and start:
+        try:
+            with open(crash_log, "rb") as f:
+                run = _session_of(f.read(start).decode(
+                    "utf-8", "replace")[-200_000:], 10 ** 9)
+        except OSError:
+            run = ""
+    where = f"It happened in: {run}\n\n" if run else ""
     if kind == "freeze":
         return write("the window froze in the previous session",
-                     new[max(0, m.start() - 2000):][:60_000])
+                     where + new[max(0, m.start() - 2000):][:60_000])
     return write("hard crash in the previous session",
-                 new[max(0, m.start() - 2000):][:60_000])
+                 where + new[max(0, m.start() - 2000):][:60_000])
 
 
 def reports(newest=10):

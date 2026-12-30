@@ -346,6 +346,7 @@ from .savesafe import saved_file_ok, reopen_saved  # noqa: E402,F401
 
 # the window's methods, by part (Nov 25)
 from .mw_menus import MenusMixin            # noqa: E402
+from .one_dialog import OneDialogMixin
 from .mw_ai import AiCommandsMixin          # noqa: E402
 from .mw_exchange import ExchangeMixin      # noqa: E402
 from .mw_field import FieldToolsMixin       # noqa: E402
@@ -353,7 +354,7 @@ from .mw_proposal import ProposalMixin      # noqa: E402
 from .mw_sync import SyncMixin              # noqa: E402
 
 
-class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
+class MainWindow(OneDialogMixin, MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                  SyncMixin, ProposalMixin,
                  QMainWindow):
     def setWindowTitle(self, title):
@@ -469,6 +470,12 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                                      Qt.RightDockWidgetArea)
         self.props_dock = self._dock("Properties", self.properties,
                                      Qt.RightDockWidgetArea)
+        # Dec 29 (Jon via chief): Properties fits its width and scrolls
+        # only up and down, its scroll bar on its right edge; the splitter
+        # can't squeeze it below PROPS_MIN_W (it was cut off to labels only)
+        self.props_dock.widget().setHorizontalScrollBarPolicy(
+            Qt.ScrollBarAlwaysOff)
+        self.props_dock.setMinimumWidth(self.PROPS_MIN_W)
         self.markups_dock = self._dock("Markups List", self.markups,
                                        Qt.BottomDockWidgetArea)
         self.est_dock = self._dock("Estimate", self.estimate,
@@ -542,6 +549,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
         self.autosaver = AutoSaver(self)
         if not os.environ.get("QUANTISHEET_SMOKE"):     # no dialog in checks
             QTimer.singleShot(700, self.recover_unsaved)
+
+    PROPS_MIN_W = 180
 
     @staticmethod
     def _scrollable(widget):
@@ -2857,6 +2866,8 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                 return True
             if self._tab.strip.continuous():
                 return False         # every page is in the strip: scroll on
+            if zoombox.sideways(ev):
+                return False         # left/right: the scroll area moves it
             bar = self._scroll.verticalScrollBar()
             dy = ev.angleDelta().y()
             if dy < 0 and bar.value() >= bar.maximum() \
@@ -5021,6 +5032,17 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
             log.exception("could not save automatic revision")
 
     def print_doc(self):
+        """File > Print (Ctrl+P). Dec 29: shows File > Print Preview first,
+        on Windows, Mac and Linux alike, unless "Show this preview every
+        time I print" was unticked there; then straight to the printer."""
+        if not self._view:
+            return
+        if settings.get("print_preview_first", True):
+            return self.print_preview()
+        return self.print_direct()
+
+    def print_direct(self):
+        """The printer's own window, no preview (the old File > Print)."""
         if not self._view:
             return
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
@@ -5958,12 +5980,18 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
         """The Calculators: the card home, or a tab by number (Concrete 0 ...
         Haul 15, Tiles 16, Plaster 17, Framing 18, Unit Converter 19, Steel
         & Rebar Weight 20 - calculators_ui.CalculatorDialog); no PDF needed."""
-        from .calculators_ui import CalculatorDialog
-        doc = self._view.doc if self._view is not None else None
-        dlg = CalculatorDialog(self, doc, tab)
-        if show:
-            dlg.exec()
-        return dlg
+        def build():
+            from .calculators_ui import CalculatorDialog
+            doc = self._view.doc if self._view is not None else None
+            return CalculatorDialog(self, doc, tab)
+
+        def retab(dlg):
+            if tab == "home" or tab is None:
+                dlg.show_home()
+            else:
+                dlg.tabs.setCurrentIndex(int(tab))
+                dlg.show_calc()
+        return self._one_dialog("_calc_dlg", build, retab, show)
 
     def date_calculators(self, tab=0, show=True):
         """Date and Time Calculators (Jon, Oct 21): days between dates,
@@ -5982,10 +6010,9 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                         break
         except Exception:                            # noqa: BLE001
             hol = ()
-        dlg = DateCalcDialog(self, hol, tab)
-        if show:
-            dlg.exec()
-        return dlg
+        return self._one_dialog(
+            "_datecalc_dlg", lambda: DateCalcDialog(self, hol, tab),
+            lambda dlg: dlg.tabs.setCurrentIndex(tab), show)
 
     def _show_roof_tools(self, on):
         settings.set("roof_takeoff", bool(on))

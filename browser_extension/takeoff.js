@@ -1504,7 +1504,7 @@
         state.at.page === page) {
       const [x, y] = toScreen(page, state.at.pt);
       svg.appendChild(el("rect", { x: x - 4, y: y - 4, width: 8, height: 8,
-                                   fill: "none", stroke: "#0e6a60",
+                                   fill: "none", stroke: "#bd2322",
                                    "stroke-width": 1.5 }));
     }
     if (state.now && state.now.type !== "tarea" && state.now.type !== "region" && state.now.page === page && state.now.pts.length) {
@@ -2518,7 +2518,7 @@
                 "Shift+L length, Shift+A area, Shift+C count.");
     if (!panel) return;
     for (const b of panel.querySelectorAll("button[data-tool]")) {
-      b.style.background = b.dataset.tool === t ? "#0e6a60" : "";
+      b.style.background = b.dataset.tool === t ? "#bd2322" : "";
       b.style.color = b.dataset.tool === t ? "#fff" : "";
     }
   }
@@ -3177,7 +3177,7 @@
     if (!kind && !removing) b.disabled = true, b.style.opacity = 0.45;
     const on = chest.apply && chest.apply.name === t.name &&
       chest.apply.tool === t.tool && state.tool === "apply";
-    if (on) { b.style.background = "#0e6a60"; b.style.color = "#fff"; }
+    if (on) { b.style.background = "#bd2322"; b.style.color = "#fff"; }
     b.addEventListener("click", () => {
       if (removing && where === "set") {
         chest.sets[chest.set].splice(i, 1);
@@ -3323,7 +3323,7 @@
     b.textContent = "Takeoff";
     b.title = "Set a scale and measure lengths, areas and counts";
     b.style.cssText = "margin:0 2px;padding:0 10px;height:28px;border:1px " +
-      "solid #0e6a60;border-radius:4px;background:#fff;color:#0e6a60;" +
+      "solid #bd2322;border-radius:4px;background:#fff;color:#bd2322;" +
       "font:600 13px system-ui,sans-serif;cursor:pointer;white-space:nowrap";
     b.addEventListener("click", () => {
       dock(panel.hidden);
@@ -3360,7 +3360,7 @@
     b.id = "qsAreaCutout";
     b.textContent = "Cut-out (deduct from this area)";
     b.style.cssText = "display:block;border:0;background:none;padding:7px 10px;" +
-      "font:600 13px system-ui,sans-serif;color:#0e6a60;cursor:pointer;white-space:nowrap";
+      "font:600 13px system-ui,sans-serif;color:#bd2322;cursor:pointer;white-space:nowrap";
     b.addEventListener("click", () => {
       closeAreaMenu();
       if (panel && panel.hidden) { dock(true); showPanel(); }
@@ -3537,6 +3537,17 @@
                        undo: () => undo(),
                        setScaleAsk: (page, sc, every, how) => setScale(page, scaleCopy(sc), !!every, how),
                        remapPages,
+                       // one page's takeoff as drawn on screen (Print Preview
+                       // lays it over the page: web-print.js), with the size
+                       // and turn of the view it was drawn for
+                       pageLayer: (page) => {
+                         const pv = view(page);
+                         if (!pv || !pv.div || !pv.viewport) return null;
+                         draw(page);
+                         const svg = pv.div.querySelector("svg.qsTakeoff");
+                         return svg ? { svg, width: pv.viewport.width, height: pv.viewport.height,
+                                        rotation: pv.viewport.rotation || 0 } : null;
+                       },
                        // the whole takeoff as text, and put back from it
                        // (the web version's Undo of a page change)
                        snapshot: () => JSON.stringify({ scales: state.scales, everyPage: state.everyPage,

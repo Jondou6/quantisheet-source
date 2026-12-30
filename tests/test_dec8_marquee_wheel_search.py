@@ -1,6 +1,10 @@
-"""Dec 8 (Roger, reading a spec book): after a marquee zoom the plain mouse
-wheel zooms in and out at the pointer, until a click, Esc, another tool or
-another sheet; and the right-click menu has Search This PDF."""
+"""Marquee Zoom and the wheel, and Search This PDF on the right-click menu.
+
+Dec 8 (Roger): after a marquee zoom the plain wheel zooms in and out at the
+pointer, until a click, Esc, another tool or another sheet. Dec 29 (Jon):
+that left no way to move around the zoomed-in sheet. The wheel keeps
+zooming; a drag on the page moves it left, right, up or down, and Shift +
+wheel or a sideways swipe moves it left and right."""
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -30,6 +34,19 @@ def _marquee(win):
     QApplication.processEvents()
 
 
+def _hwheel(dx, mods=Qt.NoModifier):
+    return QWheelEvent(QPointF(100, 100), QPointF(100, 100), QPoint(0, 0),
+                       QPoint(dx, 0), Qt.NoButton, mods, Qt.NoScrollPhase,
+                       False)
+
+
+def _send_to_viewport(win, ev):
+    """A wheel notch as the window gets it: over the scroll area's page."""
+    vp = win._tab.viewport()
+    if not win.eventFilter(vp, ev):
+        win._tab.wheelEvent(ev)
+
+
 def test_wheel_zooms_after_a_marquee_zoom(win):
     v = win._view
     _marquee(win)
@@ -44,12 +61,36 @@ def test_wheel_zooms_after_a_marquee_zoom(win):
     assert v.page == 0                     # never a page turn
 
 
+@pytest.mark.parametrize("how", ["shift", "tilt"])
+def test_after_a_marquee_zoom_the_sheet_moves_sideways(win, how,
+                                                      monkeypatch):
+    from app import pagestrip
+    monkeypatch.setattr(pagestrip, "smooth_on", lambda: False)  # no glide
+    v = win._view
+    _marquee(win)
+    QApplication.processEvents()
+    h = win._tab.horizontalScrollBar()
+    assert h.maximum() > 0                 # wider than the window
+    h.setValue(h.maximum() // 2)
+    start, z = h.value(), v.zoom
+    win._wheel_zoom_t = 0.0
+    ev = _wheel(-120, Qt.ShiftModifier) if how == "shift" else _hwheel(-120)
+    _send_to_viewport(win, ev)
+    assert h.value() > start and v.zoom == z
+    ev = _wheel(120, Qt.ShiftModifier) if how == "shift" else _hwheel(120)
+    _send_to_viewport(win, ev)
+    assert h.value() == pytest.approx(start, abs=2)
+
+
 def test_wheel_zooms_while_marquee_zoom_is_the_tool(win):
     v = win._view
     win.set_tool("zoom")
     z = v.zoom
     QApplication.sendEvent(v, _wheel(120))
     assert v.zoom == pytest.approx(z * 1.15)
+    ev = _wheel(120, Qt.ShiftModifier)     # Shift still scrolls sideways
+    v.wheelEvent(ev)
+    assert not ev.isAccepted() and v.zoom == pytest.approx(z * 1.15)
 
 
 def test_right_drag_marquee_also_lets_the_wheel_zoom(win):
@@ -62,10 +103,82 @@ def test_right_drag_marquee_also_lets_the_wheel_zoom(win):
             Qt.RightButton
         QApplication.sendEvent(v, QMouseEvent(t, pt, pt, btn, btns,
                                               Qt.NoModifier))
-    assert zoombox.wheel_zooms(v)
+    assert zoombox.wheel_zooms(v) and zoombox.drag_pans(v)
     z = v.zoom
     QApplication.sendEvent(v, _wheel(120))
     assert v.zoom == pytest.approx(z * 1.15)
+
+
+def _drag(v, p0, p1, button=Qt.LeftButton):
+    # screen points fixed up front, as a real mouse's are (the sheet moves
+    # under it while dragging)
+    g0, g1 = QPointF(v.mapToGlobal(p0)), QPointF(v.mapToGlobal(p1))
+    QApplication.sendEvent(v, QMouseEvent(
+        QEvent.MouseButtonPress, p0, g0, button, button, Qt.NoModifier))
+    QApplication.sendEvent(v, QMouseEvent(
+        QEvent.MouseMove, p1, g1, Qt.NoButton, button, Qt.NoModifier))
+    QApplication.sendEvent(v, QMouseEvent(
+        QEvent.MouseButtonRelease, p1, g1, button, Qt.NoButton,
+        Qt.NoModifier))
+
+
+def _middle_of_scroll(win):
+    QApplication.processEvents()
+    h, b = win._tab.horizontalScrollBar(), win._tab.verticalScrollBar()
+    h.setValue(h.maximum() // 2)
+    b.setValue(b.value() + 200)
+    return h, b
+
+
+@pytest.mark.parametrize("dx,dy", [(-60, 0), (60, 0), (0, -60), (0, 60),
+                                   (-40, -50)])
+def test_drag_moves_the_sheet_after_a_marquee_zoom(win, dx, dy):
+    """Dec 29 (Jon): zoomed in with the box, drag the page to move left,
+    right, up or down; the wheel keeps zooming."""
+    v = win._view
+    _marquee(win)
+    h, b = _middle_of_scroll(win)
+    h0, b0, z = h.value(), b.value(), v.zoom
+    p0 = QPointF(400, 400)
+    _drag(v, p0, p0 + QPointF(dx, dy))
+    assert h.value() == pytest.approx(h0 - dx, abs=1)
+    assert b.value() == pytest.approx(b0 - dy, abs=1)
+    assert v.zoom == z and v.page == 0
+    assert zoombox.wheel_zooms(v)          # still zooming after a drag
+    win._wheel_zoom_t = 0.0
+    QApplication.sendEvent(v, _wheel(120))
+    assert v.zoom == pytest.approx(z * 1.15)
+
+
+def test_a_click_without_dragging_ends_wheel_zooming(win):
+    v = win._view
+    _marquee(win)
+    _drag(v, QPointF(400, 400), QPointF(401, 401))
+    assert not zoombox.wheel_zooms(v) and not zoombox.drag_pans(v)
+
+
+def test_no_drag_pan_while_marquee_zoom_is_the_tool(win):
+    v = win._view
+    win.set_tool("zoom")
+    assert zoombox.wheel_zooms(v) and not zoombox.drag_pans(v)
+
+
+def test_marquee_zoom_says_how_to_move_around(win, monkeypatch):
+    said = []
+    monkeypatch.setattr(win, "_flash", lambda t, *a, **k: said.append(t))
+    win._marquee_tip_shown = False
+    _marquee(win)
+    assert said and "Shift" in said[-1] and "drag" in said[-1]
+
+
+def test_middle_drag_pans_after_a_marquee_zoom(win):
+    v = win._view
+    _marquee(win)
+    h, b = _middle_of_scroll(win)
+    h0, b0 = h.value(), b.value()
+    _drag(v, QPointF(200, 200), QPointF(150, 160), Qt.MiddleButton)
+    assert h.value() > h0 and b.value() > b0
+    assert zoombox.wheel_zooms(v)
 
 
 @pytest.mark.parametrize("how", ["click", "esc", "tool", "sheet"])
@@ -74,13 +187,7 @@ def test_the_wheel_scrolls_again_after(win, how):
     _marquee(win)
     assert zoombox.wheel_zooms(v)
     if how == "click":
-        pt = QPointF(50, 50)
-        QApplication.sendEvent(v, QMouseEvent(
-            QEvent.MouseButtonPress, pt, pt, Qt.LeftButton, Qt.LeftButton,
-            Qt.NoModifier))
-        QApplication.sendEvent(v, QMouseEvent(
-            QEvent.MouseButtonRelease, pt, pt, Qt.LeftButton, Qt.NoButton,
-            Qt.NoModifier))
+        _drag(v, QPointF(50, 50), QPointF(50, 50))
     elif how == "esc":
         QApplication.sendEvent(v, QKeyEvent(QEvent.KeyPress, Qt.Key_Escape,
                                             Qt.NoModifier))
