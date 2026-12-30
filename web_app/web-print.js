@@ -21,7 +21,9 @@
 // The pages are drawn from the job as Save Job writes it (QSJobs.jobBytes:
 // edits written in, this browser's takeoff inside), so what prints is what
 // the preview shows, and both match the desktop's print. If the job can't
-// be made, the open PDF with its form entries and markups is used.
+// be made, the open PDF with its form entries and markups is used. The
+// takeoff measured in this browser travels beside the pages (the job's
+// attachment), so it is laid over each page as the screen draws it.
 (function () {
   "use strict";
   const KEY = "qsPrintPreview";      // "off": Print prints straight away
@@ -113,7 +115,28 @@
   }
 
   // one page drawn on its paper into `canvas`, `pxPerIn` pixels an inch
-  async function drawOnPaper(src, index, paperIn, pxPerIn, canvas, frame) {
+  async function takeoffOver(ctx, index, vp1, x, y, w, h) {
+    const T = window.QSTakeoff;
+    if (!T || !T.pageLayer) return false;
+    let L = null;
+    try { L = T.pageLayer(index); } catch (e) { return false; }
+    if (!L || !L.svg.childNodes.length || !L.width || !L.height) return false;
+    // drawn for the page turned as it is on paper
+    if ((((L.rotation - (vp1.rotation || 0)) % 360) + 360) % 360) return false;
+    const svg = L.svg.cloneNode(true);
+    svg.removeAttribute("style");
+    svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    svg.setAttribute("width", String(L.width));
+    svg.setAttribute("height", String(L.height));
+    svg.setAttribute("viewBox", "0 0 " + L.width + " " + L.height);
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    try { await img.decode(); } catch (e) { return false; }
+    ctx.drawImage(img, x, y, w, h);
+    return true;
+  }
+
+  async function drawOnPaper(src, index, paperIn, pxPerIn, canvas, frame, takeoff) {
     const page = await src.doc.getPage(index + 1);
     const vp1 = page.getViewport({ scale: 1 });
     const W = Math.round(paperIn[0] * pxPerIn), H = Math.round(paperIn[1] * pxPerIn);
@@ -128,6 +151,16 @@
     if (window.pdfjsLib.AnnotationMode) opts.annotationMode = window.pdfjsLib.AnnotationMode.ENABLE_STORAGE;
     if (src.storage) opts.printAnnotationStorage = src.storage;
     await page.render(opts).promise;
+    // the takeoff measured in this browser is kept beside the pages (the
+    // job's attachment), not drawn on them: lay it over the page as the
+    // screen shows it (Dec 29)
+    if (takeoff !== false && await takeoffOver(ctx, index, vp1, x, y, w, h)) {
+      try { ctx.getImageData(0, 0, 1, 1); } catch (e) {
+        // a browser that won't let a page print over a drawing: the page
+        // without it, rather than nothing
+        return drawOnPaper(src, index, paperIn, pxPerIn, canvas, frame, false);
+      }
+    }
     if (frame) {     // the edge the printer keeps clear, as on the desktop
       ctx.strokeStyle = "#c8c8c8";
       ctx.lineWidth = Math.max(1, pxPerIn / 96);

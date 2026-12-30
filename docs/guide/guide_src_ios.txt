@@ -26,6 +26,7 @@ QuantiSheet in a web browser (at quantisheet.com/app on a PC, Mac or Chromebook)
 [android] 1. To update, download the newer version from the same page and install it over the one you have. Your recent jobs and your signature are kept.
 1. The first screen shows your build under the name.
 {{store<w7t|**Next update:** }}From December 1 to January 6 the first screen says "Merry Christmas" in green, with a Santa hat worn by the "M" of "Merry", and "Jesus is the Reason For The Season" under it, as on quantisheet.com. It goes away by itself on January 7 and comes back on December 1.
+QuantiSheet is part of QuantiSuite: the first screen says **Part of QuantiSuite** under the version, and the **QuantiSuite** and **QuantiSuite apps** links near the bottom open quantisuite.com and its other apps in your browser.
 [ios] QuantiSheet is open source under the GNU AGPL-3.0 license. **Source code (AGPL-3.0)** on the first screen, and at the bottom of **More** on an iPhone, links to the source code of your build.
 [android] QuantiSheet is open source under the GNU AGPL-3.0 license. **Source code (AGPL-3.0)** on the first screen, and at the bottom of **More** on a phone, opens the About box. It shows the app's version and build, and links to the source code of your build.
 QuantiSheet's **Terms of Use** are the same on the website and in every version: **Terms of Use** in the **>>** menu, and at the bottom of **More** on a phone, opens quantisheet.com/terms.html.

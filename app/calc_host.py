@@ -19,6 +19,12 @@ class QuantiSheetHost(_host.Host):
         from . import theme
         return theme.tokens()
 
+    def widgets_added(self, root):
+        # a calculator built after its window showed (Dec 29): name its
+        # controls for screen readers, as a11y does when a window shows
+        from . import a11y
+        a11y.name_widgets(root)
+
     def on_theme_changed(self, fn):
         from . import theme
         theme.hub.changed.connect(fn)

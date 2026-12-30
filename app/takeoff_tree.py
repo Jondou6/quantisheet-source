@@ -174,7 +174,10 @@ class TakeoffTree(QWidget):
         self.expand_btn.clicked.connect(self._toggle_expand)
         top.addWidget(self.expand_btn)
         self.clean_btn = QToolButton()
-        self.clean_btn.setText("🎨")
+        # Dec 29: the app's own palette icon, not the emoji (its blue
+        # paint broke the red branding rule)
+        from . import icons
+        self.clean_btn.setIcon(icons.icon("palette"))
         self.clean_btn.setToolTip("Clean display: one color per item, "
                                   "areas see-through")
         self.clean_btn.clicked.connect(lambda: self.clean_display())

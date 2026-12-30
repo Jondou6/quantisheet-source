@@ -487,6 +487,13 @@
     h.appendChild(ver);
     const v = buildVersion();
     if (v) ver.textContent = "Version " + v;
+    // QuantiSheet is one of the QuantiSuite apps: one quiet line under
+    // the version
+    const suite = document.createElement("span");
+    suite.id = "qsWelcomeSuite";
+    suite.textContent = "Part of QuantiSuite";
+    suite.style.cssText = "display:block;margin-top:2px;font:500 13px system-ui,sans-serif;color:#4d5f5c";
+    h.appendChild(suite);
     const xmas = christmasLines();
     const p = document.createElement("div");
     p.textContent = "Open a plan, set its scale and measure lengths, " +
@@ -551,17 +558,73 @@
     dev.id = "qsWelcomeDeveloper";
     dev.textContent = "\u00a9 2026 " + DEVELOPER;
     dev.style.cssText = "color:#4d5f5c;font-size:12px";
+    // and at the foot, beside it, a quiet link to QuantiSuite and its
+    // other apps (in the same row, so the first screen is no taller)
+    const foot = document.createElement("div");
+    foot.id = "qsWelcomeFoot";
+    foot.style.cssText = "display:flex;flex-wrap:wrap;justify-content:center;align-items:center;" +
+      "column-gap:4px;color:#4d5f5c;font-size:12px";
+    // the two links stay together on one line; on a phone they go
+    // under the copyright line instead of wrapping apart
+    const lead = document.createElement("span");
+    lead.className = "qsFootDot";
+    lead.textContent = "\u00b7";
+    lead.setAttribute("aria-hidden", "true");
+    const links = document.createElement("span");
+    links.id = "qsWelcomeSuiteLinks";
+    links.style.cssText = "display:inline-flex;align-items:center;white-space:nowrap";
+    [["qsWelcomeSuiteLink", "QuantiSuite", SUITE_URL, "QuantiSuite, the family of apps QuantiSheet belongs to"],
+     ["qsWelcomeSuiteApps", "QuantiSuite apps", SUITE_URL + "#apps", "The other QuantiSuite apps: QuantiCalc, QuantiOps, Morpheus, QuantiLink and more"]]
+      .forEach(([id, text, href, title], i) => {
+        if (i) {
+          const dot = document.createElement("span");
+          dot.textContent = "\u00b7";
+          dot.setAttribute("aria-hidden", "true");
+          links.appendChild(dot);
+        }
+        const a = document.createElement("a");
+        a.id = id;
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.title = title;
+        a.textContent = text;
+        a.style.cssText = "display:inline-flex;align-items:center;padding:4px 6px;" +
+          "color:#0e6a60;text-decoration:none";
+        links.appendChild(a);
+      });
+    foot.append(dev, lead, links);
     box.append(h);
     if (xmas) box.append(xmas);
-    box.append(p, b, sample, sampleNote, tools, guide, note, src, dev);
+    box.append(p, b, sample, sampleNote, tools, guide, note, src, foot);
     // nothing on it is squeezed when it has to scroll: it scrolls instead
     if (!document.getElementById("qsWelcomeNoShrink")) {
       const st = document.createElement("style");
       st.id = "qsWelcomeNoShrink";
-      st.textContent = "#qsWelcome>*{flex-shrink:0}";
+      // a finger's size for the QuantiSuite links on a touch screen only,
+      // so the first screen is no taller on a computer
+      st.textContent = "#qsWelcome>*{flex-shrink:0}" +
+        "@media (pointer:coarse){#qsWelcomeFoot a{min-height:44px;padding:0 8px}}" +
+        "@media (max-width:699px){#qsWelcomeFoot{flex-direction:column}#qsWelcomeFoot .qsFootDot{display:none}}";
       document.head.appendChild(st);
     }
     document.body.appendChild(box);
+    // the first screen starts under the edit tools when they show (a
+    // computer starts with Edit on), so its top - the brand strip on the
+    // website - is never hidden behind them
+    const fitTop = () => {
+      if (!box.isConnected) { window.removeEventListener("resize", fitTop); return; }
+      const bar = document.getElementById("qsEditBar");
+      const cs = bar && getComputedStyle(bar);
+      const r = cs && cs.display !== "none" && cs.position === "fixed" ? bar.getBoundingClientRect() : null;
+      box.style.top = Math.max(32, r && r.height ? Math.round(r.bottom) : 32) + "px";
+    };
+    fitTop();
+    window.addEventListener("resize", fitTop);
+    if (typeof MutationObserver !== "undefined") {
+      const mo = new MutationObserver(() => box.isConnected ? fitTop() : mo.disconnect());
+      mo.observe(document.body, { attributes: true, attributeFilter: ["class"], childList: true });
+    }
     // this browser's recent jobs (web-jobs.js), when there are any
     if (window.QSJobs && window.QSJobs.fillRecent) window.QSJobs.fillRecent();
   }
@@ -577,6 +640,8 @@
   // (app/legal.py PUBLISHER legal_name; tests/test_legal_nov25.py keeps the
   // two the same).
   const DEVELOPER = "Allstate Services LLC";
+  // the family of apps QuantiSheet is part of (the start screen's links)
+  const SUITE_URL = "https://quantisuite.com/";
   // The Terms of Use (Dec 28): one text for the website and every version
   // (app/legal_terms.py is the desktop's copy, from this same page)
   const TERMS_URL = "https://quantisheet.com/terms.html";

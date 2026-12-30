@@ -36,3 +36,11 @@ def test_no_blue_left_in_the_theme():
     for old in ("#4c8dff", "#77a8ff", "#2563eb", "#1d4ed8", "#25344f",
                 "#e8efff"):
         assert old not in src
+
+
+def test_no_windows_blue_on_the_drawing():
+    """Dec 29: selection outlines and the text highlight are the tile
+    green, not Windows blue."""
+    import inspect
+    from app import viewer
+    assert "QColor(0, 120, 215" not in inspect.getsource(viewer)

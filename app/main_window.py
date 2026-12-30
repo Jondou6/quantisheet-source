@@ -346,6 +346,7 @@ from .savesafe import saved_file_ok, reopen_saved  # noqa: E402,F401
 
 # the window's methods, by part (Nov 25)
 from .mw_menus import MenusMixin            # noqa: E402
+from .one_dialog import OneDialogMixin
 from .mw_ai import AiCommandsMixin          # noqa: E402
 from .mw_exchange import ExchangeMixin      # noqa: E402
 from .mw_field import FieldToolsMixin       # noqa: E402
@@ -353,7 +354,7 @@ from .mw_proposal import ProposalMixin      # noqa: E402
 from .mw_sync import SyncMixin              # noqa: E402
 
 
-class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
+class MainWindow(OneDialogMixin, MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                  SyncMixin, ProposalMixin,
                  QMainWindow):
     def setWindowTitle(self, title):
@@ -5979,12 +5980,18 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
         """The Calculators: the card home, or a tab by number (Concrete 0 ...
         Haul 15, Tiles 16, Plaster 17, Framing 18, Unit Converter 19, Steel
         & Rebar Weight 20 - calculators_ui.CalculatorDialog); no PDF needed."""
-        from .calculators_ui import CalculatorDialog
-        doc = self._view.doc if self._view is not None else None
-        dlg = CalculatorDialog(self, doc, tab)
-        if show:
-            dlg.exec()
-        return dlg
+        def build():
+            from .calculators_ui import CalculatorDialog
+            doc = self._view.doc if self._view is not None else None
+            return CalculatorDialog(self, doc, tab)
+
+        def retab(dlg):
+            if tab == "home" or tab is None:
+                dlg.show_home()
+            else:
+                dlg.tabs.setCurrentIndex(int(tab))
+                dlg.show_calc()
+        return self._one_dialog("_calc_dlg", build, retab, show)
 
     def date_calculators(self, tab=0, show=True):
         """Date and Time Calculators (Jon, Oct 21): days between dates,
@@ -6003,10 +6010,9 @@ class MainWindow(MenusMixin, AiCommandsMixin, ExchangeMixin, FieldToolsMixin,
                         break
         except Exception:                            # noqa: BLE001
             hol = ()
-        dlg = DateCalcDialog(self, hol, tab)
-        if show:
-            dlg.exec()
-        return dlg
+        return self._one_dialog(
+            "_datecalc_dlg", lambda: DateCalcDialog(self, hol, tab),
+            lambda dlg: dlg.tabs.setCurrentIndex(tab), show)
 
     def _show_roof_tools(self, on):
         settings.set("roof_takeoff", bool(on))

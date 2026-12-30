@@ -1739,7 +1739,7 @@ class PdfView(QWidget):
             p.setBrush(Qt.NoBrush)
         for r in self.text_rects():
             p.fillRect(self._q(r).adjusted(-1, -1, 1, 1),
-                       QColor(0, 120, 215, 80))
+                       QColor(14, 106, 96, 80))
         if self.show_unpriced:
             p.setPen(QPen(QColor(220, 0, 0), 2.5))
             p.setBrush(Qt.NoBrush)
@@ -1748,8 +1748,8 @@ class PdfView(QWidget):
                 p.drawRect(self._q(q).adjusted(-4, -4, 4, 4))
         flash = getattr(self, "_snap_flash", None)
         if flash is not None:                  # a snapshot was just taken
-            p.setPen(QPen(QColor(0, 120, 215), 3))
-            p.setBrush(QColor(0, 120, 215, 60))
+            p.setPen(QPen(QColor(14, 106, 96), 3))
+            p.setBrush(QColor(14, 106, 96, 60))
             p.drawRect(self._q(flash))
         if self.search_current is not None:
             p.setPen(QPen(QColor(255, 120, 0), 2))
@@ -1774,7 +1774,7 @@ class PdfView(QWidget):
         if pm != 1:                           # a typical sheet: say so
             badge = f"  Typical sheet x{pm:g}  "
             p.setPen(QPen(QColor(255, 255, 255)))
-            p.setBrush(QColor(0, 120, 215, 220))
+            p.setBrush(QColor(14, 106, 96, 220))
             fm = p.fontMetrics()
             br = QRect(8, 8, fm.horizontalAdvance(badge) + 4, fm.height() + 6)
             p.drawRoundedRect(br, 4, 4)
@@ -1791,7 +1791,7 @@ class PdfView(QWidget):
                 veil.addRect(QRectF(q.adjusted(-4, -4, 4, 4)))
             veil.setFillRule(Qt.OddEvenFill)
             p.fillPath(veil, QColor(255, 255, 255, 190))
-            p.setPen(QPen(QColor(0, 120, 215), 2))
+            p.setPen(QPen(QColor(14, 106, 96), 2))
             p.setBrush(Qt.NoBrush)
             for r in keep:
                 q = self._q(annotate.from_page(self.pg, fitz.Rect(r)))
@@ -1804,7 +1804,7 @@ class PdfView(QWidget):
             p.setBrush(Qt.NoBrush)
         self._paint_side_lengths(p)
         if self.multi:
-            p.setPen(QPen(QColor(0, 120, 215), 1, Qt.DashLine))
+            p.setPen(QPen(QColor(14, 106, 96), 1, Qt.DashLine))
             p.setBrush(Qt.NoBrush)
             for ref in self.multi:
                 for a in annotate.find_annots(self.pg, ref)[:1]:
@@ -1815,17 +1815,17 @@ class PdfView(QWidget):
             if self._move and self._mouse:
                 d = self._mouse - self._move[2]
                 r = r + (d.x, d.y, d.x, d.y)
-            p.setPen(QPen(QColor(0, 120, 215), 1, Qt.DashLine))
+            p.setPen(QPen(QColor(14, 106, 96), 1, Qt.DashLine))
             p.setBrush(Qt.NoBrush)
             p.drawRect(self._q(r).adjusted(-3, -3, 3, 3))
             self._paint_handles(p)
         if self._band is not None:
-            p.setPen(QPen(QColor(0, 120, 215), 1, Qt.DashLine))
-            p.setBrush(QBrush(QColor(0, 120, 215, 25)))
+            p.setPen(QPen(QColor(14, 106, 96), 1, Qt.DashLine))
+            p.setBrush(QBrush(QColor(14, 106, 96, 25)))
             p.drawRect(self._q(fitz.Rect(*self._band).normalize()))
             p.setBrush(Qt.NoBrush)
         # previews
-        pen = QPen(QColor(0, 120, 215), 1.5, Qt.DashLine)
+        pen = QPen(QColor(14, 106, 96), 1.5, Qt.DashLine)
         p.setPen(pen)
         kind = TOOLS.get(self.tool, ("", "select"))[1]
         self._paint_viewports(p)
@@ -1868,7 +1868,7 @@ class PdfView(QWidget):
                              "trace_outline", "measure_rect3",
                              "count_grid") and len(pts) > 2:
                 path.closeSubpath()
-                p.setBrush(QBrush(QColor(0, 120, 215, 40)))
+                p.setBrush(QBrush(QColor(14, 106, 96, 40)))
             p.drawPath(path)
             p.setBrush(Qt.NoBrush)
             if self.tool in ("measure_polylength", "measure_wall",
@@ -3008,17 +3008,17 @@ class PdfView(QWidget):
                 path.lineTo(self._q(q))
             if self._shape_closed():
                 path.closeSubpath()
-            p.setPen(QPen(QColor(0, 120, 215), 1.5, Qt.DashLine))
+            p.setPen(QPen(QColor(14, 106, 96), 1.5, Qt.DashLine))
             p.drawPath(path)
         k = self.HANDLE_PX / 2
-        p.setPen(QPen(QColor(0, 120, 215), 1))
+        p.setPen(QPen(QColor(14, 106, 96), 1))
         for q, _i, mid in hs:
             c = self._q(q)
             if mid:
                 p.setBrush(QBrush(QColor(255, 255, 255)))
                 p.drawEllipse(c, k * 0.7, k * 0.7)
             else:
-                p.setBrush(QBrush(QColor(0, 120, 215)))
+                p.setBrush(QBrush(QColor(14, 106, 96)))
                 p.drawRect(QRectF(c.x() - k, c.y() - k, 2 * k, 2 * k))
         p.setBrush(Qt.NoBrush)
 

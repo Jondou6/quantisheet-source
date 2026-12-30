@@ -5,35 +5,35 @@
 <title>Open in QuantiSheet</title>
 <style>
   body { font: 13px/1.4 "Segoe UI", Arial, sans-serif; margin: 0;
-         width: 300px; color: #1d2424; background: #fff; }
+         width: 300px; color: #1f1f1f; background: #fff; }
   .wrap { padding: 14px 16px 16px; }
   h1 { font-size: 14px; margin: 0 0 6px; }
-  p { margin: 0 0 10px; color: #4a5757; }
-  #name { font-weight: 600; color: #1d2424; word-break: break-word; }
+  p { margin: 0 0 10px; color: #555; }
+  #name { font-weight: 600; color: #1f1f1f; word-break: break-word; }
   button { width: 100%; padding: 9px 12px; border: 0; border-radius: 6px;
-           background: #0e6a60; color: #fff; font: inherit; font-weight: 600;
+           background: #bd2322; color: #fff; font: inherit; font-weight: 600;
            cursor: pointer; }
-  button:hover { background: #0b5a51; }
-  button:disabled { background: #b9c4c2; cursor: default; }
-  button.second { margin-top: 8px; background: transparent; color: #0e6a60;
-                  border: 1px solid #0e6a60; font-weight: 500; }
-  button.second:hover { background: #e2f1ee; }
-  #opts { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #d9e0df; }
+  button:hover { background: #9e1b1a; }
+  button:disabled { background: #c4c4c4; cursor: default; }
+  button.second { margin-top: 8px; background: transparent; color: #bd2322;
+                  border: 1px solid #bd2322; font-weight: 500; }
+  button.second:hover { background: #fbe9e8; }
+  #opts { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #ddd; }
   #opts label { display: block; margin: 4px 0; font-size: 12px; }
   #note { margin: 10px 0 0; font-size: 12px; }
   @media (prefers-color-scheme: dark) {
-    body { background: #1b2221; color: #e7eeec; }
-    p { color: #a9b8b5; } #name { color: #e7eeec; }
-    button { background: #1f746b; } button:hover { background: #26867b; }
-    button.second { color: #3dbba9; border-color: #3dbba9;
+    body { background: #202020; color: #eee; }
+    p { color: #b5b5b5; } #name { color: #eee; }
+    button { background: #c62a28; } button:hover { background: #d8382f; }
+    button.second { color: #ff8a80; border-color: #ff8a80;
                     background: transparent; }
-    button.second:hover { background: #173430; }
+    button.second:hover { background: #3a2020; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>Open in QuantiSheet <span id="ver" style="font-weight:400;color:#8a9694;font-size:11px"></span></h1>
+  <h1>Open in QuantiSheet <span id="ver" style="font-weight:400;color:#8a8a8a;font-size:11px"></span></h1>
   <p id="name">&nbsp;</p>
   <button id="go">Open in QuantiSheet</button>
   <button id="view" class="second">View here</button>

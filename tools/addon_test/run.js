@@ -2,6 +2,7 @@
 //
 //     node tools/addon_test/run.js [name ...]
 //     NOHOST=1 node tools/addon_test/run.js store direct viewer
+//     QS_BROWSER=/usr/bin/microsoft-edge-stable node tools/addon_test/run.js
 //
 // Needs Node.js with Playwright and its Chromium, and Python 3. It loads a
 // temporary copy of browser_extension/ (given site access up front, since
@@ -52,7 +53,10 @@ const srv = http.createServer((q, r) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qsx-'));
   if (!process.env.NOHOST) { fs.mkdirSync(dir + '/NativeMessagingHosts', {recursive:true}); fs.writeFileSync(dir + '/NativeMessagingHosts/com.quantisheet.open.json', JSON.stringify({name:'com.quantisheet.open', description:'t', path: WORK + '/run.sh', type:'stdio', allowed_origins:['chrome-extension://klfflmcmedeghfecpbdmfajjhdbhigap/']})); }
   for (const f of fs.readdirSync(GOT)) fs.unlinkSync(GOT + '/' + f);
-  const ctx = await chromium.launchPersistentContext(dir, { channel: 'chromium', headless: true, viewport: { width: 1280, height: 800 }, acceptDownloads: true,
+  // QS_BROWSER=/path/to/msedge (or microsoft-edge-stable): the same checks in
+  // that browser instead of Playwright's Chromium (Edge, Dec 29)
+  const browser = process.env.QS_BROWSER ? { executablePath: process.env.QS_BROWSER } : { channel: 'chromium' };
+  const ctx = await chromium.launchPersistentContext(dir, { ...browser, headless: true, viewport: { width: 1280, height: 800 }, acceptDownloads: true,
     args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
   let [sw] = ctx.serviceWorkers(); if (!sw) sw = await ctx.waitForEvent('serviceworker', {timeout: 15000});
   const id = sw.url().split('/')[2]; console.log('extension loaded', id);

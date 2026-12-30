@@ -240,7 +240,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
       const q = x.getBoundingClientRect(); const sp = x.querySelector('span'); const t = sp ? sp.getBoundingClientRect() : q;
       return { id: x.id, w: Math.round(q.width), h: Math.round(q.height), cut: t.right > q.right + 0.5 || t.height > 30, r: Math.round(q.right) }; }));
     // the job tools' order among themselves follows which script loads first; check the set, Print and PDF Tools first, Team Chat last
-    const MENU_IDS = 'secondaryPrint,qsPdfMenu,qsMarkupsMenu,qsBidPrepMenu,qsAskMenu,qsBidBoardMenu,qsSyncMenu,qsHomeMenu,qsRfiMenuBtn,qsRfiListBtn,qsPunchMenuBtn,qsPunchListBtn,qsDailyMenuBtn,qsInspMenuBtn,qsWalkMenuBtn,qsCountMenuBtn,qs3DMenuBtn,qsClashMenuBtn,qsSiteMenu,qsChatMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,qsOcrMenu,documentProperties,qsOfflineMenuBtn,qsAIMenuBtn,qsPrivacyMenu'.split(',');
+    const MENU_IDS = 'secondaryPrint,qsPdfMenu,qsMarkupsMenu,qsBidPrepMenu,qsAskMenu,qsBidBoardMenu,qsSyncMenu,qsHomeMenu,qsRfiMenuBtn,qsRfiListBtn,qsPunchMenuBtn,qsPunchListBtn,qsDailyMenuBtn,qsInspMenuBtn,qsWalkMenuBtn,qsCountMenuBtn,qs3DMenuBtn,qsClashMenuBtn,qsPrintPreviewMenu,qsSiteMenu,qsChatMenu,firstPage,lastPage,pageRotateCw,pageRotateCcw,qsOcrMenu,documentProperties,qsOfflineMenuBtn,qsAIMenuBtn,qsPrivacyMenu'.split(',');
     const got = menu.map((x) => x.id);
     say(got.slice(0, 2).join(',') === 'secondaryPrint,qsPdfMenu' && got.slice(-7).join(',') === MENU_IDS.slice(-7).join(',') && got.slice().sort().join(',') === MENU_IDS.slice().sort().join(','),
         name + ': >> is a short menu, Print first, then PDF Tools: ' + menu.map((x) => x.id).join(', '));
