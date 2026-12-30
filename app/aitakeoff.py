@@ -1973,7 +1973,8 @@ def _finishes(kept, res, rows_by_page, paint_h=None, act_grid=None):
             f"{t.get('sheet') or 'finish schedule'}: {t.get('title')} - "
             f"{why} - finish codes not taken from it")
     out = rf.room_finishes(rooms, finish_schedule=fs or None,
-                           doors=ds or None, open_height=paint_h)
+                           doors=ds or None, open_height=paint_h,
+                           default_height=wall_options()["height"])
     res["finishes"] = out
     sched_page = next((r.get("_page") for r in fs
                        if r.get("_page") is not None), None)
@@ -2308,53 +2309,120 @@ def _walls_sheet(doc, row, legend, leg_pages, res, rows_by_page,
     _label, ppu, unit = row["scale"]
     sc = {"ppu": ppu, "unit": unit}
     k = _FT_PER.get(unit, 1.0)
+    from . import wall_extras as wx
+    opts = wall_options()
+
+    def review(nm, qty, u, why, csi="09 21 16"):
+        res["review"].append({"sheet": name, "page": pno, "name": nm,
+                              "qty": qty, "unit": u, "why": why,
+                              "engine": "walls", "csi": csi})
     winfo = {}
     ws = autowalls.walls(page, ppu, unit, info=winfo)
-    types = autowalls.wall_types(page, ppu, unit, ws=ws,
-                                 legend=legend or None,
-                                 not_codes=_opening_keys(res))
-    leg = types.get("legend") or {}
     text = page.get_text()
     for p in leg_pages:
         try:
             text += "\n" + doc[p].get_text()
         except Exception:                                # noqa: BLE001
             pass
+    uno = wx.uno_type(text + "\n" + (res.get("_notes_text") or ""),
+                      legend) if opts["uno"] else None
+    types = autowalls.wall_types(page, ppu, unit, ws=ws,
+                                 legend=legend or None,
+                                 not_codes=_opening_keys(res), uno=uno)
+    leg = types.get("legend") or {}
     hts = wall_heights(leg, text)
+    if opts["height"] and not hts["all"]:
+        hts["default"] = opts["height"]
+    if winfo.get("existing_note"):
+        review("Existing walls", None, "ft", winfo["existing_note"])
     cmu = {c for c, d in leg.items() if _CMU.search(d or "")}
 
     def csi_of(code):
         return "04 22 00" if code in cmu else "09 21 16"
 
-    def review(nm, qty, u, why, csi="09 21 16"):
-        res["review"].append({"sheet": name, "page": pno, "name": nm,
-                              "qty": qty, "unit": u, "why": why,
-                              "engine": "walls", "csi": csi})
     sheet = res["sheets"].setdefault(pno, {})
     tot = {}
     # partitions by type: marks for the typed walls only (untagged walls
     # are for review, not the takeoff)
-    typed = [w for w in types["walls"] if w.get("type")]
-    for m in autowalls.type_marks(pno, typed, sc):
+    mode = wx.existing_mode()
+    typed = [w for w in types["walls"] if w.get("type") and
+             not (w.get("existing") and mode != "include")]
+    old = [w for w in types["walls"] if w.get("existing")] \
+        if mode == "separate" else []
+    # doors and windows in the walls: openings for the net wall area;
+    # windows with no tag are counted when no window schedule was read
+    runs, wins = [], []
+    try:
+        ds = autowalls.doors(page, ppu, unit)
+        new_ws = [w for w in ws if not (w.get("existing") and
+                                        mode != "include")]
+        if opts["windows"] or opts["net"]:
+            wins = wx.windows(page, ppu, unit, ws=new_ws, ds=ds)
+        runs = wx.wall_runs(new_ws, ppu, unit, ds=ds, wins=wins,
+                            height_ft=None)
+    except Exception:                                    # noqa: BLE001
+        log.info("wall openings on page %d", pno, exc_info=True)
+        new_ws, ds = ws, []
+    if opts["windows"] and wins:
+        _untagged_windows(res, pno, name, wins)
+    for m in autowalls.type_marks(pno, typed + old, sc):
         meas = m[2]["measure"]
-        code = re.sub(r"^Wall Type ", "", meas["group"])
-        meas["method"] = "AI takeoff: walls"
+        code = re.sub(r"^(?:Existing |Demolished )?(?:Wall Type )?", "",
+                      meas["group"])
+        if not meas.get("method", "").startswith("existing"):
+            meas["method"] = "AI takeoff: walls"
         meas["csi"] = csi_of(code)
         res["marks"].append(m)
+    for lab, lf in sorted((types.get("existing") or {}).items()):
+        if mode == "exclude":
+            res["existing"].append({"sheet": name, "page": pno, "name": lab,
+                                    "length": round(lf * k, 1), "unit": "ft",
+                                    "source": "walls drawn as existing "
+                                              "(left out of the takeoff)"})
+    # openings per wall type, for the net wall area
+    run_open = {}
+    for q in runs:
+        tps = {new_ws[i].get("type") for i in q["walls"]}
+        if len(tps) == 1 and q["openings"]:
+            code = tps.pop()
+            if code:
+                o = run_open.setdefault(code, [0.0, 0, 0, 0.0])
+                o[0] += sum(x["sf"] for x in q["openings"])
+                o[1] += sum(1 for x in q["openings"] if x["kind"] == "door")
+                o[2] += sum(1 for x in q["openings"]
+                            if x["kind"] == "window")
+                # openings in a gap between wall pieces: their width is
+                # wall area above and below them, not in the LF
+                o[3] += q["gross_lf"] - q["lf"]
     for code, b in sorted(types["by_type"].items()):
         lf = (b["lf"] + b["lf_inferred"]) * k
         g = f"Wall Type {code}"
         tot[g] = lf
-        h = hts["types"].get(code) or hts["all"]
+        h = hts["types"].get(code) or hts["all"] or hts.get("default")
         if h:
+            src = "" if code in hts["types"] else \
+                " (wall height note)" if hts["all"] else \
+                " (the default wall height typed in AI Takeoff)"
+            qty = lf * h
+            basis = f"{lf:,.1f} LF x {h:g} ft high{src}"
+            o = run_open.get(code)
+            if opts["net"] and o and o[0] > 0:
+                gross = (lf + o[3]) * h
+                qty = max(0.0, gross - o[0])
+                parts = [f"{o[1]} door{'s' if o[1] != 1 else ''}"] \
+                    if o[1] else []
+                if o[2]:
+                    parts.append(f"{o[2]} window{'s' if o[2] != 1 else ''}")
+                basis = (f"{lf:,.1f} LF to the door jambs + {o[3]:,.1f} LF "
+                         f"across openings, x {h:g} ft high{src} = "
+                         f"{gross:,.0f} SF gross, less {' and '.join(parts)}"
+                         f" ({o[0]:,.0f} SF): net")
             res["quantities"].append({
                 "engine": "walls", "name": f"{g} wall area",
-                "qty": round(lf * h, 1), "unit": "SF",
+                "qty": round(qty, 1), "unit": "SF",
                 "status": "taken off", "page": pno, "sheet": name,
                 "csi": csi_of(code),
-                "basis": f"{lf:,.1f} LF x {h:g} ft high" + (
-                    "" if code in hts["types"] else
-                    " (wall height note)") + (
+                "basis": basis + (
                     f"; {b['description'][:60]}" if b.get("description")
                     else "")})
         else:
@@ -2407,7 +2475,7 @@ def _walls_sheet(doc, row, legend, leg_pages, res, rows_by_page,
                 res["quantities"].append(gq)
             cmu_h = [hts["types"][c] for c in cmu if c in hts["types"]]
             h = hts["exterior"] or (cmu_h[0] if len(set(cmu_h)) == 1
-                                    else None)
+                                    else None) or hts.get("default")
             if h:
                 res["quantities"].append({
                     "engine": "walls", "name": "Exterior Walls wall area",
@@ -2440,7 +2508,264 @@ def _walls_sheet(doc, row, legend, leg_pages, res, rows_by_page,
                            ((roles or {}).get("summary") or {}).items()}
     res["walls"][pno] = {"types": types["by_type"], "legend": leg,
                          "heights": hts, "classes": classes,
-                         "exterior": (roles or {}).get("exterior")}
+                         "exterior": (roles or {}).get("exterior"),
+                         "uno": list(uno) if uno else None,
+                         "runs": _runs_out(runs, new_ws, hts),
+                         "windows": len(wins)}
+    sheet["wall_runs"] = len(runs)
+    if opts["paint_faces"]:
+        _paint_faces(res, pno, name, page, new_ws, ds, wins, sc, hts,
+                     (roles or {}).get("exterior"))
+
+
+_NOTES_T = re.compile(r"\b(?:GENERAL|PARTITION|ARCHITECTURAL|SHEET)?\s*"
+                      r"NOTES\b", re.I)
+
+
+def _notes_text(doc, rows, max_pages=6):
+    """The text of the set's general-notes sheets (where "all partitions
+    are type F2 unless noted otherwise" is written)."""
+    out = []
+    for r in rows:
+        if len(out) >= max_pages:
+            break
+        if _NOTES_T.search(r.get("title") or "") or \
+                str(r.get("number") or "").upper().startswith("G"):
+            try:
+                out.append(doc[r["page"]].get_text())
+            except Exception:                            # noqa: BLE001
+                pass
+    return "\n".join(out)
+
+
+def _ceilings(doc, rows, res, room_kept, rows_by_page):
+    """Each RCP's ceilings (rcp.ceilings) from the floor plan of its level:
+    outlines by type as marks (for review when the finish schedule already
+    gives the ceilings, so they are not counted twice), and each room's
+    height written on the RCP put on the room for the finishes."""
+    from . import annotate, rcp
+    rcps = [r for r in rows if rcp.is_rcp(r.get("title")) and
+            r.get("scale") and r.get("kind") not in ("superseded", "detail")
+            and not r.get("raster")]
+    if not rcps:
+        return
+    sched_ceil = any(_get_ceil(row) for row in
+                     finish_rows((res.get("schedules") or {}).get("tables")
+                                 or [])[0])
+    res["ceilings"] = {}
+    used = set()
+    for r in rcps:
+        pno = r["page"]
+        nm = _sheet_name(rows_by_page, pno)
+        lvl = _level_key(r.get("title"))
+        plans = [p for p in sorted(room_kept)
+                 if _level_key((rows_by_page.get(p) or {}).get("title"))
+                 == lvl] or (sorted(room_kept) if len(room_kept) == 1
+                             else [])
+        _l, ppu, unit = r["scale"]
+        sc = {"ppu": ppu, "unit": unit}
+        got = None
+        for p in plans:
+            prow = rows_by_page.get(p) or {}
+            psc = {"ppu": prow["scale"][1], "unit": prow["scale"][2]} \
+                if prow.get("scale") else None
+            got = rcp.ceilings(doc[pno], sc, room_kept[p], doc[p], psc)
+            if got["shift"] is not None:
+                break
+        if got is None:
+            res["problems"].append(f"ceilings: {nm} - no floor plan of its "
+                                   "level with rooms taken off")
+            continue
+        for f in got["flags"]:
+            res["problems"].append(f"ceilings: {nm} - {f}")
+        if got["shift"] is None:
+            continue
+        suffix = annotate.REVIEW_SUFFIX
+        for c in got["rooms"]:
+            if sched_ceil:
+                c["review"] = True
+            room = c["room"]
+            if c.get("height_ft") and id(room) not in used:
+                room["rcp_height"] = c["height_ft"]
+                used.add(id(room))
+            if c["flags"]:
+                res["review"].append({
+                    "sheet": nm, "page": pno,
+                    "name": f"{c['name'] or c['number'] or 'Room'} ceiling",
+                    "qty": round(c["sf"] or 0, 1), "unit": "sq ft",
+                    "engine": "ceilings", "csi": "09 51 00",
+                    "why": "; ".join(c["flags"])})
+        res["marks"] += rcp.marks(pno, doc[pno], got, sc, suffix)
+        kinds = {}
+        for c in got["rooms"]:
+            kinds[c["kind"]] = kinds.get(c["kind"], 0.0) + (c["sf"] or 0)
+        res["ceilings"][pno] = {
+            "sheet": nm, "kinds": {k: _c2(v) for k, v in kinds.items()},
+            "heights": sum(1 for c in got["rooms"] if c.get("height_ft")),
+            "rooms": len(got["rooms"]), "review_only": sched_ceil}
+        res["sheets"].setdefault(pno, {})["ceilings"] = \
+            res["ceilings"][pno]["kinds"]
+    if sched_ceil and res["ceilings"]:
+        res["problems"].append(
+            "ceilings: the finish schedule already gives the ceilings - the "
+            "outlines off the reflected ceiling plan are left for review "
+            "(not in the totals) to check the types against it")
+
+
+def _get_ceil(row):
+    from . import room_finishes as rf
+    try:
+        return rf._get(row, rf._CEIL_KEYS)
+    except Exception:                                    # noqa: BLE001
+        return None
+
+
+def _wall_extra_lines(res):
+    """Summary lines for the wall and ceiling extras: the unless-noted
+    type used, wall runs with their net areas, windows with no tag,
+    ceilings off the reflected ceiling plan."""
+    out = []
+    for pno, w in sorted((res.get("walls") or {}).items()):
+        if w.get("uno"):
+            out.append(f"   Untagged walls typed {w['uno'][0]} from the "
+                       f"note \"{w['uno'][1]}\"")
+        runs = w.get("runs") or []
+        if runs:
+            nets = [q["net_sf"] for q in runs if q.get("net_sf") is not None]
+            ops = sum(len(q["openings"]) for q in runs)
+            out.append(f"   {len(runs)} wall runs numbered W1-W{len(runs)} "
+                       f"with {ops} door/window opening(s) matched" + (
+                           f"; {sum(nets):,.0f} SF net of openings"
+                           if nets else ""))
+    if out:
+        out.insert(0, "Wall details:")
+    ceil = res.get("ceilings") or {}
+    if ceil:
+        out.append("Ceilings (reflected ceiling plan" + (
+            ", for review - the finish schedule gives the ceilings)"
+            if any(c.get("review_only") for c in ceil.values()) else ")")
+            + ":")
+        tot = {}
+        nh = 0
+        for c in ceil.values():
+            nh += c.get("heights") or 0
+            for k, v in (c.get("kinds") or {}).items():
+                tot[k] = tot.get(k, 0.0) + v
+        out += [f"   {k}: {v:,.0f} SF" for k, v in sorted(tot.items())]
+        if nh:
+            out.append(f"   {nh} room height(s) read off the plan and used "
+                       "for the wall finishes")
+    return out
+
+
+def wall_options():
+    """The AI Takeoff wall choices (settings, set in the AI Takeoff
+    window): "height" (the default wall height typed, ft, or None),
+    "existing" (wall_extras.existing_mode), "paint_faces" (painting as a
+    line on each face), "windows" (count windows with no tag), "net"
+    (wall area net of the doors and windows), "uno" (read the "unless
+    noted otherwise" wall type), "rcp" (ceilings and heights off the
+    reflected ceiling plan), "symbols" (symbols with no legend, gap 40)."""
+    from . import settings, wall_extras
+    try:
+        h = float(settings.get("ai_wall_height", 0) or 0)
+    except (TypeError, ValueError):
+        h = 0.0
+    def flag(key, default):
+        v = settings.get(key)
+        return default if v is None else bool(v)
+    return {"height": h if 3 <= h <= 40 else None,
+            "existing": wall_extras.existing_mode(),
+            "paint_faces": flag("ai_paint_faces", False),
+            "windows": flag("ai_untagged_windows", True),
+            "net": flag("ai_wall_net", True),
+            "uno": flag("ai_wall_uno", True),
+            "rcp": flag("ai_rcp_ceilings", True),
+            "symbols": flag("ai_symbols_no_legend", True)}
+
+
+def _runs_out(runs, ws, hts):
+    """Each wall run numbered, with its openings and areas (the wall
+    type's height), for the summary and the export."""
+    out = []
+    for q in runs:
+        tps = {ws[i].get("type") for i in q["walls"]}
+        code = tps.pop() if len(tps) == 1 else None
+        h = (hts["types"].get(code) if code else None) or hts["all"] or \
+            hts.get("default")
+        gross = q["gross_lf"] * h if h else None
+        net = max(0.0, gross - sum(o["sf"] for o in q["openings"])) \
+            if h else None
+        out.append({"no": q["no"], "type": code, "lf": _c2(q["lf"]),
+                    "gross_lf": _c2(q["gross_lf"]), "height": h,
+                    "gross_sf": None if gross is None else _c2(gross),
+                    "net_sf": None if net is None else _c2(net),
+                    "openings": q["openings"]})
+    return out
+
+
+def _untagged_windows(res, pno, name, wins):
+    """Windows found in the walls: counted (by width) when the set has no
+    window schedule; with one, listed to check against its count."""
+    from . import wall_extras as wx
+    sched = any(t.get("kind") == "window" for t in
+                (res.get("schedules") or {}).get("tables") or [])
+    if sched:
+        res["review"].append({
+            "sheet": name, "page": pno, "name": "Windows in the walls",
+            "qty": len(wins), "unit": "ea", "engine": "walls", "csi": "",
+            "why": f"{len(wins)} window(s) drawn in the walls - check "
+                   "against the window schedule's count"})
+        return
+    for m in wx.window_marks(pno, wins):
+        m[2]["measure"]["method"] = "AI takeoff: windows (no tag)"
+        m[2]["measure"]["csi"] = "08 50 00"
+        res["marks"].append(m)
+    res["problems"].append(
+        f"{name}: {len(wins)} window(s) found in the walls with no window "
+        "schedule - counted by width; check them")
+
+
+def _paint_faces(res, pno, name, page, ws, ds, wins, sc, hts, ext):
+    """Painting as a line on each face of every wall, valued at the wall
+    height (the type's, the note's or the default typed)."""
+    from . import autotakeoff_review as ar, wall_extras as wx
+    per_ft = wx.per_foot(sc["ppu"], sc["unit"])
+    outline = None
+    loops = [lp for lp in ((ext or {}).get("pts") or [])
+             if isinstance(lp, list) and len(lp) >= 3]
+    if loops:
+        def box(lp):
+            xs, ys = [p[0] for p in lp], [p[1] for p in lp]
+            return (max(xs) - min(xs)) * (max(ys) - min(ys))
+        outline = [tuple(p[:2]) for p in max(loops, key=box)]
+    fs = wx.faces(ws, per_ft, openings=ar._openings_on(ws, ds, wins, per_ft),
+                  outline=outline)
+    by_h = {}
+    for f in fs:
+        w = ws[f["wall"]]
+        code = w.get("type")
+        h = (hts["types"].get(code) if code else None) or hts["all"] or \
+            hts.get("default")
+        if not h:
+            continue
+        by_h.setdefault(h, []).append(f)
+    if not by_h:
+        res["review"].append({
+            "sheet": name, "page": pno, "name": "Painting (wall faces)",
+            "qty": None, "unit": "SF", "engine": "walls", "csi": "09 91 23",
+            "why": "no wall height - type a default wall height to "
+                   "paint the wall faces"})
+        return
+
+    def nm(w):
+        return "Paint - " + (f"Wall Type {w['type']}" if w.get("type")
+                             else "untagged walls")
+    for h, group in by_h.items():
+        for m in wx.face_marks(pno, ws, group, sc, h, name_of=nm):
+            m[2]["measure"]["method"] = "AI takeoff: painting (wall faces)"
+            m[2]["measure"]["csi"] = "09 91 23"
+            res["marks"].append(m)
 
 
 def _gross_area_line(ext, k, pno, name, unit):
@@ -2853,6 +3178,19 @@ def _stage3(doc, rows, res):
         notes = _page_text(doc, arch)
         if h:
             op = _openings(res)
+            left_in = ""
+            try:            # the job's measurement standard (gap 31)
+                from . import measure_standards as _ms
+                std = _ms.get(doc)
+                small = [o for o in op or ()
+                         if _ms.opening_kept(std, "", o[0], o[1])]
+                if small:
+                    op = [o for o in op if o not in small]
+                    left_in = (f"; {len(small)} opening"
+                               f"{'s' if len(small) > 1 else ''} under "
+                               f"1.00 m2 left in ({_ms.name(std)})")
+            except Exception:                            # noqa: BLE001
+                pass
             ev = envelope.wall_envelope(ext_lf, h, op or [], notes,
                                         "Exterior wall")
             cf = ev["confidence"] if op is not None else 0.5
@@ -2865,6 +3203,7 @@ def _stage3(doc, rows, res):
                          f"{ev['openings_sf']:,.0f} SF of openings"
                          + ("" if op is not None else
                             " (openings unknown - none deducted)")
+                         + left_in
                          + (f"; higher wall marks also shown "
                             f"({', '.join(f'{_c2(x):.2f}' for x in hs[1:])} ft) "
                             "- dormer / parapet walls not added"
@@ -3809,6 +4148,7 @@ def run(doc, rows, progress=None, engines=None, sheet_time_limit=None,
                         "why": f"legend line not counted: {why}"})
             for pg in device_pages:
                 done.add((pg, "devices"))
+            _symbols_no_legend(doc, device_pages, rows_by_page, res)
         except Exception as e:
             log.exception("AI takeoff devices")
             res["problems"].append(f"Device counts failed ({e})")
@@ -3844,6 +4184,7 @@ def run(doc, rows, progress=None, engines=None, sheet_time_limit=None,
                 f"floor as {_sheet_name(rows_by_page, kp)} - walls taken "
                 f"from {_sheet_name(rows_by_page, kp)} only")
         legend, leg_pages = wall_legend(doc, rows)
+        res["_notes_text"] = _notes_text(doc, rows)
         no_ext = no_exterior_pages(wall_pages, rows_by_page)
         for p in wall_pages:
             nm = _sheet_name(rows_by_page, p)
@@ -3861,6 +4202,16 @@ def run(doc, rows, progress=None, engines=None, sheet_time_limit=None,
                                           "why": f"failed ({e})"})
             res["timing"][f"{nm} walls"] = _c2(_time.perf_counter() - t1)
         res["timing"]["walls"] = _c2(_time.time() - t0)
+    res.pop("_notes_text", None)
+    # ceilings and their heights off the reflected ceiling plan(s): the
+    # rooms kept, moved onto the RCP by their room numbers
+    if room_kept and wall_options()["rcp"]:
+        try:
+            _ceilings(doc, rows, res, room_kept, rows_by_page)
+        except Exception as e:                           # noqa: BLE001
+            log.exception("AI takeoff ceilings")
+            res["problems"].append(f"Ceilings off the reflected ceiling "
+                                   f"plan failed ({e})")
     # finishes: floor / base / ceiling / wall paint from the rooms kept
     # (each room once) and the finish schedule
     if room_kept:
@@ -3926,11 +4277,96 @@ def run(doc, rows, progress=None, engines=None, sheet_time_limit=None,
     except Exception:                                    # noqa: BLE001
         log.info("cross-check", exc_info=True)
     try:
+        area_schedule_check(doc, rows, res)
+    except Exception:                                    # noqa: BLE001
+        log.info("area schedule check", exc_info=True)
+    try:
         scale_review(rows, res)
     except Exception:                                    # noqa: BLE001
         log.info("scale review", exc_info=True)
     mark_sources(rows, res)
     return res
+
+
+def symbols_on():
+    return wall_options()["symbols"]
+
+
+def _symbols_no_legend(doc, pages, rows_by_page, res):
+    """Gap 40: on the trade plans where no legend symbol was counted, the
+    symbols drawn the same way again and again (symbolfind.py), named
+    from their shape where they are common ones - every count in review
+    until a person accepts it."""
+    if not symbols_on():
+        return
+    from . import symbolfind
+    counted = {p for p, sh in res["sheets"].items() if sh.get("devices")}
+    for pg in pages:
+        if pg in counted:
+            continue
+        row = rows_by_page.get(pg) or {}
+        if row.get("kind", "plan") != "plan" or row.get("raster"):
+            continue
+        per_ft = None
+        if row.get("scale"):
+            _l, ppu, unit = row["scale"]
+            per_ft = ppu / _FT_PER.get(unit, 1.0)
+        try:
+            groups = symbolfind.find(doc[pg], per_ft)
+        except Exception:                                # noqa: BLE001
+            log.info("symbols with no legend", exc_info=True)
+            continue
+        if not groups:
+            continue
+        res["marks"] += symbolfind.review_marks(pg, groups, doc)
+        name = _sheet_name(rows_by_page, pg)
+        for g in groups:
+            res["review"].append({
+                "sheet": name, "page": pg,
+                "name": g["name"] + symbolfind.REVIEW_TAG, "qty": None,
+                "unit": "ea", "engine": "devices", "csi": "",
+                "confidence": g["conf"], "why": g["why"]})
+        res["problems"].append(
+            f"{name}: no legend symbol counted - {len(groups)} symbol(s) "
+            "drawn again and again found with no legend or sample, in "
+            "review: " + ", ".join(f"{g['name']} x{g['n']}"
+                                   for g in groups[:6]))
+
+
+def area_schedule_check(doc, rows, res):
+    """The takeoff's gross floor areas (and rooms) against the
+    architect's area schedule (gap 38, areasched.py): res["area_schedule"]
+    = {"schedules", "checks"}; a check that is off goes to review and the
+    problems list."""
+    from . import areasched
+    scheds = areasched.find(doc)
+    if not scheds:
+        return None
+    num = {r["page"]: r.get("number") for r in rows}
+    for sc in scheds:
+        sc["sheet"] = num.get(sc["page"]) or ""
+    title = {r["page"]: r.get("title") or "" for r in rows}
+    gross = {}
+    for q in res.get("quantities") or ():
+        if q.get("name") != "Gross floor area" or not q.get("qty"):
+            continue
+        lv = _level_key(title.get(q.get("page"), ""))[0]
+        was = gross.get(lv)
+        sheet = q.get("sheet") or ""
+        gross[lv] = ((was[0] if was else 0.0) + q["qty"],
+                     (was[1] + ", " + sheet) if was else sheet)
+    net = totals(res)["rooms_sf"] or None
+    checks = areasched.compare(scheds, gross, net)
+    res["area_schedule"] = {"schedules": scheds, "checks": checks}
+    for c in checks:
+        if c["ok"]:
+            continue
+        res.setdefault("review", []).append({
+            "sheet": "set", "page": None,
+            "name": f"Area schedule check: {c['name']}", "qty": None,
+            "unit": "SF", "engine": "check", "why": c["why"]})
+        res.setdefault("problems", []).append(c["why"])
+    return checks
 
 
 WORKNOTE_SOURCE = "work notes"
@@ -4244,6 +4680,26 @@ def _grade_scales(doc, rows, res):
             continue
         name = r.get("number") or f"page {r['page'] + 1}"
         out[name] = {k: g[k] for k in ("grade", "ratio", "n", "why")}
+        # and against its doors: a swing's radius is the leaf's width
+        # (chief's second pass, item 7 - the 3'-0" door check)
+        d = None
+        if "walls" in r.get("engines") or "rooms" in r.get("engines") or \
+                (r.get("discipline") or "") == "architectural":
+            try:
+                from . import door_scale
+                d = door_scale.check(doc[r["page"]], tt._per_ft(ppu, unit))
+                out[name]["doors"] = d
+            except Exception:                            # noqa: BLE001
+                log.info("door scale check on page %s", r["page"],
+                         exc_info=True)
+        if d and d["verdict"] == "off" and g["grade"] != "F":
+            if d.get("far") and g["grade"] is None:
+                g = dict(g, grade="F", why=f"no dimensions to check, and "
+                                           f"{d['why']}")
+                out[name]["grade"] = "F"
+            else:
+                res["problems"].append(f"{name}: scale check against "
+                                       f"doors: {d['why']}")
         if g["grade"] == "F":
             res["unfinished"].append({
                 "sheet": name, "page": r["page"],
@@ -4518,6 +4974,11 @@ def summary_text(rows, res, unit="ft"):
         lines += [f"   {n}: {v:,.0f} {u}" for (n, u), v in
                   sorted(t["walls"].items(), key=lambda kv: (
                       kv[0][1] != "LF", kv[0][0]))]
+    lines += _wall_extra_lines(res)
+    if res.get("area_schedule"):
+        from . import areasched
+        lines += areasched.lines(res["area_schedule"]["checks"],
+                                 res["area_schedule"]["schedules"])
     if t["pipe"]:
         lines.append("Pipe:")
         lines += [f"   {n}: {v:,.0f} {unit}" for n, v in
@@ -4840,3 +5301,30 @@ def _fmt_sec(sec):
     s = re.sub(r"\D", "", sec.split(".")[0])
     out = f"{s[:2]} {s[2:4]} {s[4:6]}" if len(s) >= 6 else sec
     return out + (("." + sec.split(".")[1]) if "." in sec else "")
+
+
+PENCIL = [6, 4]          # dash pattern of an AI proposal not yet checked
+
+
+def pencil(marks):
+    """AI measurements drawn as pencil proposals: lines and outlines
+    dashed, count dots with a dashed ring, and a small "AI" badge, until a
+    person accepts them (Check Takeoff / the review queue makes an accepted
+    one solid and takes the badge off). Setting 'ai_pencil' turns the
+    dashes off, 'ai_badge' the badge."""
+    from . import settings
+    dashed = settings.get("ai_pencil", True)
+    badge = settings.get("ai_badge", True)
+    if not dashed and not badge:
+        return list(marks)
+    out = []
+    for p, kind, pl in marks:
+        if kind in ("add_line", "add_polyline", "add_polygon",
+                    "add_count") and isinstance(pl, dict):
+            if dashed and "dashes" not in pl:
+                pl = dict(pl, dashes=list(PENCIL))
+            if badge and "badge" not in pl and isinstance(
+                    pl.get("measure"), dict):
+                pl = dict(pl, badge=True)
+        out.append((p, kind, pl))
+    return out

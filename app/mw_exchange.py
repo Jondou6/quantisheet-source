@@ -289,6 +289,65 @@ class ExchangeMixin:
         self._flash(msg)
         return path, removed
 
+    def export_review_copy(self, path=None, drawings=None, ask=True):
+        """File > Export > Review Copy (no unit prices), Dec 29 (gap 32):
+        the drawings with the takeoff markups and a quantity list, for a GC,
+        an owner or a sub to check. Every unit price is taken out of the
+        file, and the saved copy is searched for them (reviewcopy.py)."""
+        from . import reviewcopy, safeio
+        if not self._view:
+            return None
+        if drawings is None:
+            b = QMessageBox.question(
+                self, "Review Copy (no unit prices)",
+                "Include the drawings with the takeoff markups?\n\n"
+                "Yes: the drawings, then the quantity list.\n"
+                "No: the quantity list alone.\n\n"
+                "Unit prices, line totals and every other cost are left "
+                "out either way, and the saved copy is checked for them.",
+                QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
+                QMessageBox.Yes)
+            if b == QMessageBox.Cancel:
+                return None
+            drawings = b == QMessageBox.Yes
+        if path is None:
+            base = os.path.splitext(self._path or getattr(
+                self._tab, "suggest", "") or "document.pdf")[0]
+            path, _ = QFileDialog.getSaveFileName(
+                self, "Review Copy (no unit prices)",
+                base + reviewcopy.SUFFIX, "PDF (*.pdf)")
+            if not path:
+                return None
+        if self._path and os.path.abspath(path) == \
+                os.path.abspath(self._path):
+            QMessageBox.warning(self, "Review Copy",
+                                "Pick a new file name; this copy must not "
+                                "replace your working file.")
+            return None
+        prot = getattr(self._view, "protection", None)
+        try:
+            try:
+                r = reviewcopy.make(self._view.doc, path,
+                                    prot.open_pw if prot else None,
+                                    drawings=drawings)
+            except safeio.UnprotectedCopyError as e:
+                if not confirm_unprotected_copy(self, "Review Copy", str(e)):
+                    return None
+                r = reviewcopy.make(self._view.doc, path,
+                                    allow_unprotected=True,
+                                    drawings=drawings)
+        except Exception as ex:                           # noqa: BLE001
+            log.warning("review copy", exc_info=True)
+            QMessageBox.warning(self, "Review Copy",
+                                f"Could not save:\n{ex}")
+            return None
+        msg = reviewcopy.message(r, os.path.basename(path))
+        if ask:
+            (QMessageBox.warning if r["bad"] else QMessageBox.information)(
+                self, "Review Copy (no unit prices)", msg)
+        self._flash(msg[:160])
+        return r
+
     def export_pdfa(self, path=None):
         from .accessibility_ui import export_pdfa
         from . import jobdata

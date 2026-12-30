@@ -118,6 +118,56 @@ def create(store, book, customer, site, choices, member=None,
     return q["id"]
 
 
+def create_from_lines(store, customer, site, choices, title="", notes="",
+                      when=None):
+    """An open quote whose choices are ready-priced lines, not price book
+    tasks (Dec 29: a job-walk memo, estimating/jobwalk.py). `choices` is
+    {"Good": [{"name", "price", ...}], ...}."""
+    customer = files.txt(customer)
+    site = files.txt(site, 300)
+    if not customer:
+        raise QuoteRecordError("Name the customer.")
+    if not site:
+        raise QuoteRecordError("Name the site.")
+    try:
+        made = files.iso_date(when or dt.date.today(), "Quote date",
+                              blank_ok=False)
+    except files.FileError as e:
+        raise QuoteRecordError(str(e)) from e
+    out = []
+    for name in CHOICES:
+        rows = []
+        for x in (choices or {}).get(name) or []:
+            rows.append({"task_id": str(x.get("task_id") or ""),
+                         "code": files.txt(x.get("code") or "", 40),
+                         "name": files.txt(x.get("name") or "", 300),
+                         "price": dmoney.text(dmoney.cents(
+                             dmoney.D(x.get("price") or 0))),
+                         "cost": dmoney.text(dmoney.cents(
+                             dmoney.D(x.get("cost") or 0))),
+                         "hours": str(x.get("hours") or "0.00"),
+                         "labor_cost": str(x.get("labor_cost") or "0.00"),
+                         "parts": []})
+        if rows:
+            out.append({"name": name, "lines": rows, "total": _total(rows),
+                        "cost": _total(rows, "cost")})
+    if not out:
+        raise QuoteRecordError("Put at least one priced line in Good, "
+                               "Better or Best.")
+    n = int(store.get("next") or 1)
+    store["next"] = n + 1
+    q = {"id": files.new_id(), "number": f"Q-{n:04d}", "date": made,
+         "status": "open", "customer": customer, "site": site,
+         "property_id": "", "equipment_id": "",
+         "title": files.txt(title, 200) or "Your options",
+         "notes": files.txt(notes, 2000), "member": False,
+         "agreement": "", "choices": out, "chosen": "", "signed_by": "",
+         "signed_on": "", "work_order_id": "", "work_order": "",
+         "declined_on": "", "decline_reason": ""}
+    store["quotes"].append(q)
+    return q["id"]
+
+
 def choice(q, name):
     for c in q["choices"]:
         if c["name"] == name:

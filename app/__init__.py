@@ -1,4 +1,4 @@
-__version__ = "1.1.76"
+__version__ = "1.1.77"
 try:
     from .build_id import BUILD as __build__
 except Exception:                         # noqa: BLE001 - read as a plain

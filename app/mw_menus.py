@@ -28,6 +28,18 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
             a.setChecked(True)
         self._redraw_all_views()
 
+    def find_similar(self):
+        """Takeoff > Find Similar: rooms or walls like the selected one,
+        offered under the same item for review (similar_ui)."""
+        from . import similar_ui
+        return similar_ui.run(self)
+
+    def find_symbols_no_legend(self):
+        """Takeoff > Find Symbols With No Legend: symbols drawn again and
+        again on the sheet, with no legend or sample (symbolfind_ui)."""
+        from . import symbolfind_ui
+        return symbolfind_ui.run(self)
+
     def _redraw_all_views(self):
         from .pagestrip import DocTab
         for i in range(self.tabs.count()):
@@ -86,6 +98,10 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
         a.setStatusTip("Share the Bid Board, cost edits and jobs between "
                        "your PCs, phones and tablets through a folder you "
                        "already sync")
+        # Dec 29 (gap 35): plans emailed in, taken off here, checked, sent
+        # back (emailin.py)
+        from . import emailin_ui
+        emailin_ui.add_menu(self, f)
         f.addSeparator()
         new = f.addMenu("Create")
         self._act(new, "New From Form Library…", "Ctrl+Shift+N",
@@ -126,6 +142,10 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
         self._act(exp, "PDF/A (archival)…", None, lambda: self.export_pdfa())
         self._act(exp, "External Issue (strip pricing)…", None,
                   lambda: self.export_external())
+        # Dec 29 (gap 32): quantities for a GC or owner to check, every
+        # unit price taken out of the file (reviewcopy.py)
+        self._act(exp, "Review Copy (no unit prices)…", None,
+                  lambda: self.export_review_copy())
         self._act(exp, "Images (PNG)…", None, lambda: self.export_as("png"))
         self._act(exp, "Images (JPEG)…", None, lambda: self.export_as("jpg"))
         exp.addSeparator()
@@ -412,6 +432,8 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
         self._act(mk, "Hatch Patterns…", None, self.hatch_patterns, False)
         self._act(mk, "Layers…", None, self.layers)
         self._pdftools_markup_menu(mk)         # My Stamps (Dec 7)
+        from . import drawtools_ui             # Dec 29 (gap 22)
+        drawtools_ui.add_menu(self, menus["Edit"], mk)
 
         fsm = menus["Fill & Sign"]
         fsm.addSeparator()
@@ -444,6 +466,10 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                   lambda: self._boost("autoscale"))
         self._act(t, "Auto Takeoff (Review)…", "Ctrl+Alt+R",
                   lambda: self._boost("autotakeoff_review"))
+        self._act(t, "Find Similar (From Selected Room or Wall)…", None,
+                  self.find_similar)
+        self._act(t, "Find Symbols With No Legend…", None,
+                  self.find_symbols_no_legend)
         self._act(t, "Show Scale", None, self.show_scale)
         sl = t.addMenu("Show Side Lengths")
         self._side_group = QActionGroup(self)
@@ -500,6 +526,10 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
         a.setCheckable(True)
         a.setChecked(bool(settings.get("rooms_use_tag_area", True)))
         self.room_tag_act = a
+        # Dec 29 (gap 15): the rules AI Takeoff measures by
+        self._act(t, "Measuring Rules…", None,
+                  lambda: __import__("app.takeoff_ask_ui", fromlist=["x"])
+                  .open_rules(self), False)
         self._act(t, "Auto Takeoff Walls && Doors on This Sheet…",
                   "Ctrl+Shift+W", self.auto_walls)
         self._act(t, "Walls by Role…", None,
@@ -514,6 +544,9 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
         self.trace_follow_act = a
         self._act(t, "Trade Takeoff (Pipe, Duct, Devices, Roof, Rebar, "
                   "Earthwork)…", "Ctrl+Alt+T", self.trade_takeoff)
+        from . import barbending_ui, symbol_mods_ui   # Dec 29 (gaps 29, 30)
+        barbending_ui.add_menu(self, t)
+        symbol_mods_ui.add_menu(self, t)
         self._act(t, "Count Fittings on Drawn Runs…", None,
                   lambda: __import__("app.runfittings_ui", fromlist=["x"])
                   .open_dialog(self))
@@ -622,6 +655,8 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                   lambda: self.prebid_checklist())
         self._act(t, "Leveling Board…", None, lambda: self.leveling_board())
         self._act(t, "Bid Form Autopilot…", None, lambda: self.bid_form_autopilot())
+        from . import bidlines_ui
+        bidlines_ui.add_menu(self, t)
         self._act(t, "Bid Form Workbook…", None, lambda: self.bid_form_workbook())
         self._act(t, "Fill Bid Form from Excel…", None,
                   lambda: self.fill_bid_form_from_excel(), False)
@@ -644,6 +679,49 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                   lambda: self.escalation())
         self._act(t, "Bid Gate Settings…", None, lambda: self.bid_gate_settings(),
                   False)
+        # Dec 29 (gaps 11, 12, 17, 19, 20, 21): where every number came
+        # from, what's missing, who supplies it, the range, the bill
+        from .estimating import sources_ui
+        a = self._act(t, "Line Sources && Assumptions…", None,
+                      lambda: sources_ui.show(self, "sources"))
+        a.setStatusTip("Each line's source (measured, from notes, quote, "
+                       "allowance, typed) and status (confirmed, assumed, "
+                       "open), the assumptions list and the share of the "
+                       "bid that is allowances")
+        self._act(t, "Low / Expected / High…", None,
+                  lambda: sources_ui.show(self, "ranges"))
+        a = self._act(t, "Scope Sweep…", None,
+                      lambda: sources_ui.show(self, "sweep"))
+        a.setStatusTip("Work on the drawings with no estimate line, and "
+                       "estimate lines no sheet mentions")
+        self._act(t, "Who Supplies It? (Procurement Questions)…", None,
+                  lambda: sources_ui.show(self, "supply"))
+        # Dec 29 (gap 33): another product on a priced line, no remeasure
+        from .estimating import swap_ui
+        a = self._act(t, "Swap a Product (Value Engineering)…", None,
+                      lambda: swap_ui.show(self))
+        a.setStatusTip("Put another product on a priced line - the "
+                       "quantity stays as measured - and see the change to "
+                       "the bid first; every swap can be undone")
+        # Dec 29 (gap 27): materials by supplier package, quote requests
+        # made as files for you to send (nothing is sent from here)
+        from .estimating import rfq_ui
+        a = self._act(t, "Supplier Quote Requests…", None,
+                      lambda: rfq_ui.show(self))
+        a.setStatusTip("The materials grouped by what each supplier sells, "
+                       "at least three suppliers per package, and a PDF, "
+                       "price sheet and email draft for each - you send "
+                       "them")
+        self._act(t, "Bill Review (Measuring Aids, Short Names)…", None,
+                  lambda: sources_ui.show(self, "billreview"))
+        self._act(t, "Job Walk Memo to Good / Better / Best…", None,
+                  lambda: sources_ui.show(self, "jobwalk"), False)
+        # Dec 30 (video notes): labor hours that open their place on the
+        # sheet
+        a = self._act(t, "Labor Hours (Show on Sheet)…", None,
+                      lambda: sources_ui.show(self, "labor"))
+        a.setStatusTip("Every labor line with how its hours were worked "
+                       "out; Show on Sheet goes to the markups")
         from . import coverage_ui
         self._act(t, "Carry Takeoff Forward to a Revised Set…", None,
                   lambda: self.carry_forward())
@@ -662,6 +740,8 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                   lambda: takeoffareas_ui.show(self))
         self._act(ta, "Clear Takeoff Areas on This Page", None,
                   lambda: takeoffareas_ui.clear_page(self))
+        from . import bidparts_ui                # Dec 29 (gap 28)
+        bidparts_ui.add_menu(self, t)
         self._act(t, "Wood Sheathing Helper…", None,
                   lambda: self.sheathing_helper())
         self._act(t, "Buy Quantities (Sheets, Boxes, Rolls)…", None,
@@ -861,8 +941,11 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
                   lambda: self.ai_make_changes())
         self._act(r, "AI Changes (See and Undo)…", None,
                   lambda: self.ai_changes())
-        from . import aichange_ui
+        from . import ai_live, aichange_ui
         aichange_ui.install(self)
+        # Dec 29 (gap 7): AI apps in one click; the live link to open PDFs
+        self._act(r, "Connect AI Apps…", None, lambda: self.ai_apps(), False)
+        ai_live.install(self)
         self._act(r, "Local AI Models…", None, lambda: self.ai_models(),
                   False)
         self._act(r, "AI Connection (Local, Cloud AI or Another AI)…", None,
@@ -1010,6 +1093,8 @@ class MenusMixin(PdfToolsMixin, OfficePdfMixin):
         aerial_ui.add_menu(self, cv)
         from . import sitetakeoff_ui
         sitetakeoff_ui.add_menu(self, cv)
+        from . import crossings_ui            # Dec 29 (gap 16)
+        crossings_ui.add_menu(self, cv)
         from . import production_ui
         production_ui.add_menu(self, cv)
         cv.addSeparator()

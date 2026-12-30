@@ -151,6 +151,18 @@ class ProposalDialog(QDialog):
         self.notes.setToolTip("\n".join(found) if found else
                               "Nothing to add for this takeoff yet.")
         f.addRow(self.notes)
+        # Dec 29 (gap 11): the assumptions list goes out with the price
+        self.assume = QCheckBox("Add the estimate's assumptions list "
+                                "(Estimate > Line Sources && Assumptions)")
+        self.assume.setChecked(bool(data.get("show_assumptions", True)))
+        try:
+            from .estimating import linesource
+            got = linesource.assumptions(self.doc)
+        except Exception:                                 # noqa: BLE001
+            got = []
+        self.assume.setToolTip("\n".join(got) if got else
+                               "No assumptions in this estimate yet.")
+        f.addRow(self.assume)
         self.sched = QCheckBox("Show a rough schedule from the estimate's "
                                "labor hours, crew of")
         self.sched.setChecked(bool(data.get("show_schedule")))
@@ -208,6 +220,7 @@ class ProposalDialog(QDialog):
         for k, w in self.t.items():
             data[k] = w.toPlainText()
         data["takeoff_notes"] = self.notes.isChecked()
+        data["show_assumptions"] = self.assume.isChecked()
         data["show_schedule"] = self.sched.isChecked()
         data["crew_size"] = self.crew.value()
         data["show_whyus"] = self.why_on.isChecked()

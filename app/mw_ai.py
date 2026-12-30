@@ -116,6 +116,13 @@ class AiCommandsMixin:
         from . import aichange_ui
         return aichange_ui.open_changes(self, show=show)
 
+    def ai_apps(self, show=True, tester=None):
+        """Review > Connect AI Apps: the Cloud AI or Preset B desktop app
+        connected to QuantiSheet in one click, with Test Connection and
+        the live link to the PDFs open here (ai_connect_ui.py)."""
+        from . import ai_connect_ui
+        return ai_connect_ui.open_dialog(self, show=show, tester=tester)
+
     def ai_models(self, show=True, fetch=None):
         """Review > Local AI Models: what the local AI has installed and
         the model size that fits this PC. Never downloads."""

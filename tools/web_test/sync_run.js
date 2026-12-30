@@ -1,4 +1,4 @@
-// Sync and Excel on QuantiSheet on the web (Dec 12, the STACK gaps work),
+// Sync and Excel on QuantiSheet on the web (Dec 12, the Dec 12 comparison gaps work),
 // tried in a real (headless) browser with the real Python engine:
 //
 //     python3 tools/build_web_app.py DIR

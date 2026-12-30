@@ -17,6 +17,12 @@ from .dmoney import c2 as _c2
 THUMB_W = 120
 
 
+def _std_short(doc):
+    from . import measure_standards as ms
+    st = ms.get(doc)
+    return next((x["short"] for x in ms.STANDARDS if x["id"] == st), st)
+
+
 def page_pixmap(page, width):
     zoom = width / max(1, page.rect.width)
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
@@ -524,6 +530,10 @@ class QuantitiesPanel(QWidget):
                 n = it["cutouts"]
                 name += (f"  ({_c2(it['gross']):,.2f} gross, less {n} "
                          f"cutout{'s' if n > 1 else ''})")
+            if it.get("voids_kept"):          # gap 31: the job's standard
+                k = it["voids_kept"]
+                name += (f"  ({k} small void{'s' if k > 1 else ''} left "
+                         f"in by {_std_short(self.doc)})")
             if it.get("segments", 0) > 1:     # a run with bends
                 name += (f"  ({it['segments']} segments, "
                          f"{it['corners']} corners)")

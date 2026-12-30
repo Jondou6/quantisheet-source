@@ -132,6 +132,10 @@ TOOLS = {
     "takeoff_area": ("Takeoff Area", "rect"),
     "zone_exclude": ("AI Takeoff Zone: Leave Out", "rect"),
     "snapshot": ("Snapshot", "rect"),
+    # Dec 29 (gap 22): vector snippets at true scale, door symbols
+    "snippet_copy": ("Copy Snippet", "rect"),
+    "paste_snippet": ("Paste Snippet", "click"),
+    "door": ("Door Symbol", "line"),
     "add_stamp": ("Stamp", "rect"),
     "crop": ("Crop Pages", "rect"),
     "callout": ("Callout", "line"),
@@ -4299,6 +4303,9 @@ class PdfView(QWidget):
             return self.add_legend(pr, ask=True)
         if tool == "snapshot":
             return self.snapshot(rect)
+        if tool == "snippet_copy":
+            from . import drawtools_ui
+            return drawtools_ui.copy_area(self, rect)
         if tool == "add_stamp":
             # the stamp picker (stampkit_ui.py): the standard stamps and
             # your own - pictures, word stamps that fill in the date and
@@ -4407,6 +4414,9 @@ class PdfView(QWidget):
         if tool in ("add_line", "arrow"):
             return self._mark("add_line", pts=[[pa.x, pa.y], [pb.x, pb.y]],
                               arrow=tool == "arrow")
+        if tool == "door":
+            from . import drawtools_ui
+            return drawtools_ui.place_door(self, pa, pb)
         if tool == "callout":
             text, ok = QInputDialog.getMultiLineText(self, "Callout",
                 TEXT_PROMPT)
@@ -5199,6 +5209,9 @@ class PdfView(QWidget):
         if tool == "erase":
             return self.erase_at(pt)
         pp = annotate.to_page(self.pg, pt)
+        if tool == "paste_snippet":
+            from . import drawtools_ui
+            return drawtools_ui.paste_at(self, pp)
         if tool == "add_note":
             text, ok = QInputDialog.getMultiLineText(self, "Sticky Note",
                                                      "Note:")

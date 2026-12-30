@@ -20,9 +20,17 @@ from . import annotate
 from .dmoney import c2 as _c2
 
 TYPES = {"rooms": "Rooms (floor area)", "walls": "Walls (LF by type)",
-         "doors": "Doors (count by width)", "paint": "Wall paint (SF)"}
+         "doors": "Doors (count by width)",
+         "windows": "Windows with no tag (count by width)",
+         "paint": "Wall paint (SF, a line on each face)"}
 COLORS = {"rooms": (0.1, 0.45, 0.85), "walls": (0.85, 0.1, 0.1),
-          "doors": (0.9, 0.5, 0.0), "paint": (0.55, 0.2, 0.75)}
+          "doors": (0.9, 0.5, 0.0), "paint": (0.55, 0.2, 0.75),
+          "windows": (0.1, 0.55, 0.75)}
+
+
+EXISTING_CHOICES = (("separate", "Keep them as their own item"),
+                    ("exclude", "Leave them out"),
+                    ("include", "Take them off with the new walls"))
 
 
 class NeedScale(RuntimeError):
@@ -95,10 +103,10 @@ def collect(doc, pno, scale, types=("rooms", "walls", "doors"),
             rect = [pt[0] - 10, pt[1] - 10, pt[0] + 10, pt[1] + 10] if pt else None
             add("rooms", f"{t.get('name') or 'Room'} (NOT FOUND - draw it)", 0.0,
                 f"sq {unit}", 0.0, None, None, rect, missing=True)
-    if types & {"walls", "doors", "paint"}:
-        from . import autowalls
+    if types & {"walls", "doors", "paint", "windows"}:
+        from . import autowalls, wall_extras
         ws, ds = [], []
-        if types & {"walls", "paint"}:
+        if types & {"walls", "paint", "windows"}:
             try:
                 ws = autowalls.walls(page, scale["ppu"], unit)
             except Exception:
@@ -106,22 +114,59 @@ def collect(doc, pno, scale, types=("rooms", "walls", "doors"),
             if len(ws) < 2 and len(autowalls.segments(page)) < 200:
                 segs = autowalls.raster_segments(page, scale["ppu"], unit)
                 ws = autowalls.walls(page, scale["ppu"], unit, segs=segs)
-        if "doors" in types:
+        if types & {"doors", "paint", "windows"}:
             ds = autowalls.doors(page, scale["ppu"], unit,
                                  include_narrow=True)
+        per_ft = wall_extras.per_foot(scale["ppu"], unit)
+        k_ft = 1.0 / wall_extras._PER.get(unit, 1.0)     # unit -> ft
         for w in ws:
-            t = autowalls.wall_type(w["thickness"])
+            t = wall_extras.group_for(w, autowalls.wall_type(w["thickness"]))
+            if not t:
+                continue                    # existing walls left out
             pts = [list(w["p0"]), list(w["p1"])]
             rect = list(fitz.Rect(fitz.Point(*w["p0"]), fitz.Point(*w["p1"])).normalize()
                         + (-6, -6, 6, 6))
             if "walls" in types:
                 add("walls", t, w["length"], unit, _wall_conf(w), "add_line",
                     {"pts": pts, "width": 3, "opacity": 0.6}, rect)
-            if "paint" in types and wall_height:
-                add("paint", f"Paint {t} ({paint_sides} side, {wall_height:g} ft)",
-                    w["length"] * float(wall_height) * int(paint_sides),
+            if "paint" in types and wall_height and int(paint_sides) == 1:
+                add("paint", f"Paint {t} (1 side, {wall_height:g} ft)",
+                    w["length"] * float(wall_height),
                     f"sq {unit}", _wall_conf(w), "add_line",
                     {"pts": pts, "width": 2, "opacity": 0.4}, rect)
+        wins = []
+        if types & {"windows", "paint"} and ws:
+            try:
+                wins = wall_extras.windows(page, scale["ppu"], unit, ws=ws,
+                                           ds=ds)
+            except Exception:                            # noqa: BLE001
+                logging.getLogger(__name__).info("windows", exc_info=True)
+        if "paint" in types and wall_height and int(paint_sides) == 2:
+            # a line on each face of the wall: corners and openings right
+            fs = wall_extras.faces(ws, per_ft,
+                                   openings=_openings_on(ws, ds, wins,
+                                                         per_ft))
+            for f in fs:
+                w = ws[f["wall"]]
+                t = wall_extras.group_for(
+                    w, autowalls.wall_type(w["thickness"]))
+                if not t:
+                    continue
+                g = f"Paint {t} ({wall_height:g} ft)" + (
+                    " exterior face" if f["exterior"] else "")
+                L = f["length"] / scale["ppu"]          # in `unit`
+                r = fitz.Rect(fitz.Point(*f["p0"]),
+                              fitz.Point(*f["p1"])).normalize()
+                add("paint", g, L * k_ft * float(wall_height), "sq ft",
+                    _wall_conf(w), "add_line",
+                    {"pts": [list(f["p0"]), list(f["p1"])], "width": 2,
+                     "opacity": 0.45}, list(r + (-6, -6, 6, 6)))
+        if "windows" in types:
+            for w in wins:
+                x, y = w["pt"]
+                add("windows", wall_extras.window_type(w["width"]), 1, "ea",
+                    0.7, "add_count", {"pt": [x, y]},
+                    [x - 12, y - 12, x + 12, y + 12])
         for d in ds:
             h = d["hinge"]
             name = autowalls.door_type(d["width"])
@@ -130,6 +175,40 @@ def collect(doc, pno, scale, types=("rooms", "walls", "doors"),
             add("doors", name, 1, "ea", 0.4 if d.get("narrow") else 0.85,
                 "add_count",
                 {"pt": list(h)}, [h[0] - 12, h[1] - 12, h[0] + 12, h[1] + 12])
+    return out
+
+
+def _openings_on(ws, ds, wins, per_ft):
+    """{wall index: [(t0, t1)]} door and window openings along each wall
+    (points from its p0) - the paint faces stop at them."""
+    import math
+    out = {}
+    spans = []
+    for d in ds or ():
+        h = d["hinge"]
+        spans.append((h, d["width"] * per_ft, None))
+    for w in wins or ():
+        spans.append((w["pt"], w["width"] * per_ft, "mid"))
+    for i, w in enumerate(ws):
+        (x0, y0), (x1, y1) = w["p0"], w["p1"]
+        L = math.hypot(x1 - x0, y1 - y0)
+        if L <= 0:
+            continue
+        ux, uy = (x1 - x0) / L, (y1 - y0) / L
+        half = w["thickness"] / 24 * per_ft
+        for (px, py), width, at in spans:
+            t = (px - x0) * ux + (py - y0) * uy
+            d = abs(-(px - x0) * uy + (py - y0) * ux)
+            if d > half + 0.25 * per_ft or t < -width or t > L + width:
+                continue
+            if at == "mid":
+                a, b = t - width / 2, t + width / 2
+            elif t <= L / 2:
+                a, b = t, t + width       # hinge at this end: opening in
+            else:
+                a, b = t - width, t
+            if b > 0 and a < L:
+                out.setdefault(i, []).append((a, b))
     return out
 
 
@@ -149,7 +228,8 @@ def marks(cands):
             n[c["group"]] = n.get(c["group"], 0) + 1
             p["n"] = n[c["group"]]
         mtype = {"rooms": "area", "walls": "length", "paint": "area",
-                 "doors": "count"}[c["type"]]
+                 "doors": "count", "windows": "count",
+                 "similar": c.get("mtype", "length")}[c["type"]]
         p["measure"] = {"type": mtype, "value": round(float(c["value"]), 4),
                         "unit": c["unit"], "group": c["group"],
                         "method": f"auto takeoff (reviewed): {c['type']}",
@@ -257,12 +337,25 @@ if QDialog is not None:
             self.sides.setValue(2)
             lay.addRow("Wall height", self.height)
             lay.addRow("Paint sides", self.sides)
+            from . import wall_extras
+            self.existing = QComboBox()
+            for key, text in EXISTING_CHOICES:
+                self.existing.addItem(text, key)
+            self.existing.setCurrentIndex(
+                [k for k, _t in EXISTING_CHOICES].index(
+                    wall_extras.existing_mode()))
+            self.existing.setToolTip(
+                "Walls drawn grey or screened, or on an EXIST / DEMO "
+                "layer, are existing walls.")
+            lay.addRow("Existing walls", self.existing)
             bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
             bb.accepted.connect(self.accept)
             bb.rejected.connect(self.reject)
             lay.addRow(bb)
 
         def choice(self):
+            from . import settings
+            settings.set("existing_walls", self.existing.currentData())
             return ({k for k, b in self.boxes.items() if b.isChecked()},
                     self.height.value(), self.sides.value())
 

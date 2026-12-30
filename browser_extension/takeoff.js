@@ -237,6 +237,7 @@
     marks: [],           // { page, type, pts: [[x, y]...], group } PDF coords
     pageMult: {},        // page (from 0) -> how many times it counts (a typical floor)
     areas: [],           // Takeoff Areas (Dec 23): { page, name, pts: [[x, y], [x, y]] }
+    standard: "none",    // the job's measurement standard (gap 31): nrm2 / cesmm / pomi
     tool: null,          // "length" | "area" | "count" | "calibrate" | null
     now: null            // the measurement being clicked out
   };
@@ -246,6 +247,48 @@
   // it opens (useKey), since its page address is the same for all of them
   let KEY = "qs-takeoff:" +
     (typeof location !== "undefined" ? location.search : "");
+
+  // ---- measurement standards (gap 31, app/measure_standards.py) --------
+  // A cut-out the job's standard leaves in isn't taken off its area: NRM2
+  // masonry 0.50 m2 or less, finishes 1.00 m2 or less, formwork 5.00 m2
+  // or less; POMI less than 1.00 m2 for any area, but an edge void always
+  // comes off; CESMM has no area rule here. [limit m2, strict "less than"]
+  const STD_VOIDS = {
+    nrm2: { masonry: [0.50, false], finishes: [1.00, false], formwork: [5.00, false] },
+    pomi: { "": [1.00, true] },
+    cesmm: {}
+  };
+  const STD_SECTIONS = [
+    ["paint", /paint|decorat|stain|coating|primer/i],
+    ["formwork", /formwork|shutter|\bforms?\b/i],
+    ["masonry", /brick|block|\bcmu\b|masonry|stone|veneer|walling/i],
+    ["finishes", /plaster|drywall|gypsum|\bgwb\b|board|tile|carpet|floor|ceiling|finish|vinyl|\blvt\b|vct|screed|render|wall ?cover|terrazzo|epoxy|resilient|acoustic|act\b/i]
+  ];
+  const TO_M2 = { "m2": 1, "sq m": 1, "sf": 10.7639, "sq ft": 10.7639, "ft2": 10.7639,
+                  "sy": 1.19599, "sq yd": 1.19599, "yd2": 1.19599, "sq in": 1550.0031, "in2": 1550.0031, "cm2": 10000 };
+  function stdKeeps(std, group, unit, value, atEdge) {
+    const t = STD_VOIDS[std];
+    if (!t) return false;
+    const sec = (STD_SECTIONS.find(([, rx]) => rx.test(group || "")) || [""])[0];
+    const rule = (sec && t[sec]) || t[""];
+    if (!rule || (atEdge && std === "pomi")) return false;
+    const f = TO_M2[String(unit || "").trim().toLowerCase()];
+    if (!f) return false;
+    const m2 = value / f;
+    return rule[1] ? m2 < rule[0] - 1e-9 : m2 <= rule[0] + 1e-9;
+  }
+  function cutAtEdge(cut, area) {
+    const a = area.pts, n = a.length;
+    const inside = (x, y) => {
+      let c = false;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        if ((a[i][1] > y) !== (a[j][1] > y) &&
+            x < (a[j][0] - a[i][0]) * (y - a[i][1]) / ((a[j][1] - a[i][1]) || 1e-12) + a[i][0]) c = !c;
+      }
+      return c;
+    };
+    return cut.pts.some((p) => !inside(p[0], p[1]));
+  }
 
   // ---- the arithmetic (also used by the tests) --------------------------
   function pathLength(pts) {
@@ -953,6 +996,11 @@
       // a typical sheet (Typical Sheet, Dec 22) counts its takeoff N times,
       // and a typical count (Dec 23) this one measurement N times
       const k = multOf(m.page) * markMult(m);
+      // the job's standard leaves a small void in (gap 31)
+      if (of && state.standard !== "none" && stdKeeps(state.standard, group, unit, size, cutAtEdge(m, of))) {
+        rows.set(key, row);
+        continue;
+      }
       row.value += (of ? -size : size) * k;
       if (!of) row.n += type === "count" ? k : 1;
       rows.set(key, row);
@@ -994,6 +1042,7 @@
     return {
       v: 1, scales,
       ...(pm.length ? { page_mult: pm } : {}),
+      ...(state.standard !== "none" ? { standard: state.standard } : {}),
       ...(areas.length ? { areas } : {}),
       ...(regions.length ? { regions } : {}),
       marks: state.marks.map((m) => Object.assign({
@@ -3442,6 +3491,11 @@
     state.everyPage = null;
     state.marks = [];
     state.pageMult = {};
+    state.standard = "none";
+    try {
+      const std = shelf().getItem(KEY + "|std");
+      if (std && std in STD_VOIDS) state.standard = std;
+    } catch (e) { /* private window */ }
     state.now = null;
     state.hover = null;
     state.tool = null;
@@ -3502,6 +3556,7 @@
       if (pm && Number.isInteger(pm.page)) state.pageMult[pm.page] = pm.n;
     }
     state.pageMult = cleanMult(state.pageMult);
+    if (d && typeof d.standard === "string" && d.standard in STD_VOIDS) state.standard = d.standard;
     for (const sc of (d && d.scales) || []) {
       const v = { ppu: sc.ppu, unit: sc.unit, name: sc.name || "" };
       if (sc.ppu_y > 0 && sc.ppu_y !== sc.ppu) { v.ppu_y = sc.ppu_y; v.y_axis = sc.y_axis === "x" ? "x" : "y"; }
@@ -3526,6 +3581,15 @@
   }
 
   window.QSTakeoff = { data, totals, useKey,
+                       // the job's measurement standard (gap 31)
+                       standard: () => state.standard,
+                       setStandard: (std) => {
+                         if (!(std in STD_VOIDS) && std !== "none") return false;
+                         state.standard = std;
+                         try { shelf().setItem(KEY + "|std", std); } catch (e) { /* this page only */ }
+                         changed();
+                         return true;
+                       },
                        load, clearRevised, revised: () => state.marks.filter((m) => m.rv).length,
                        marksFull: () => state.marks.map((m) => Object.assign({}, m,
                          { pts: m.pts.map((p) => [p[0], p[1]]) })),
@@ -3536,6 +3600,22 @@
                        escape: () => escape(),
                        undo: () => undo(),
                        setScaleAsk: (page, sc, every, how) => setScale(page, scaleCopy(sc), !!every, how),
+                       // scales found for several pages at once (the web
+                       // version's Auto Scale): [{page, ppu, unit, name}]
+                       setScales: (list) => {
+                         let n = 0;
+                         for (const sc of list || []) {
+                           if (!sc || !(sc.ppu > 0) || !UNITS.includes(sc.unit) ||
+                               !Number.isInteger(sc.page) || sc.page < 0) continue;
+                           state.scales[sc.page] = { ppu: sc.ppu, unit: sc.unit,
+                                                     name: String(sc.name || "") };
+                           n++;
+                         }
+                         if (n) changed();
+                         if (panel) { showPanel(); hint(); }
+                         return n;
+                       },
+                       scaleOf: (page) => scaleFor(page),
                        remapPages,
                        // one page's takeoff as drawn on screen (Print Preview
                        // lays it over the page: web-print.js), with the size

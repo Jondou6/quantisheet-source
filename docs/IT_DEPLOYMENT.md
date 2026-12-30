@@ -166,7 +166,7 @@ Users can't change these inside the program. `LicenseKey`, `AcceptAgreement` and
 | `GoogleDriveClientId` | text | The Client ID of the company's Google desktop app (see below). |
 | `QuantiLinkURL` | text | The office's QuantiLink server, e.g. `https://files.example.com` (https required). |
 | `QuantiLinkKey` | text | The office's shared QuantiLink access key (`qlt_...`). With `QuantiLinkURL` set too, users can't change the connection. Left out of support bundles. |
-| `DisableAI` | on/off | Local AI features off, and the MCP server for AI assistants (`QuantiSheet.exe mcp`, docs/MCP_SERVER.md) won't start. That also turns off Review > Ask AI to Make Changes and an assistant's `--allow-changes`. |
+| `DisableAI` | on/off | Local AI features off, and the MCP server for AI assistants (`QuantiSheet.exe mcp`, docs/MCP_SERVER.md) won't start. That also turns off Review > Ask AI to Make Changes, an assistant's `--allow-changes`, and Review > Connect AI Apps with its live link to open PDFs (a per-user local pipe, never a network port; Dec 29). |
 | `DisableCloudAI` | on/off | Users can't turn on Cloud AI or another online AI service with their own key (Review > AI Connection; off until a user turns it on), so the AI features stay on the local model and no document text goes to `api.anthropic.com` or any other AI service. An AI program on the PC itself (localhost, such as LM Studio) stays allowed; `DisableAI` turns that off too. |
 | `DisableUpdateCheck` | on/off | No daily update check: the team copy's check for a newer version, and the Microsoft Store copy's reminder when the Store has an update waiting (the Store does the install). |
 | `DisablePackageStatus` | on/off | No live package status (Package Tracker > Check Status). |

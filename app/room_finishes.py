@@ -208,10 +208,14 @@ def _add(tot, code, qty):
 
 
 def room_finishes(rooms, finish_schedule=None, doors=None,
-                  open_height=None):
+                  open_height=None, default_height=None):
     """Floor SF and ceiling SF per code, base LF (perimeter less door
     openings) per code and wall-paint SF (perimeter x height) per code,
-    room by room and in total. See the module notes for the inputs."""
+    room by room and in total. See the module notes for the inputs.
+    A room's "rcp_height" (the height written in it on the reflected
+    ceiling plan) is used when the schedule gives none;
+    `default_height` (ft, typed in AI Takeoff) for rooms with no height
+    anywhere, before the schedule's most common one is assumed."""
     sched = list(finish_schedule or [])
     flags = []
     numbers = [_room_no(r) for r in rooms]
@@ -283,6 +287,10 @@ def room_finishes(rooms, finish_schedule=None, doors=None,
         ch = parse_feet(room.get("ceiling_height"))
         if ch is None and row:
             ch = parse_feet(_get(row, _CEIL_HT_KEYS))
+        if ch is None and room.get("rcp_height"):
+            ch = float(room["rcp_height"])
+            rf.append(f"ceiling height {ch:g} ft from the reflected ceiling "
+                      "plan")
         wh = parse_feet(room.get("wall_height"))
         if wh is None and row:
             wh = parse_feet(_get(row, _WALL_HT_KEYS))
@@ -296,6 +304,10 @@ def room_finishes(rooms, finish_schedule=None, doors=None,
             rf.append(f"wall height {_c2(wh):.2f} ft to the structure (this "
                       f"room's reads '{_get(row, _CEIL_HT_KEYS) or 'blank'}'"
                       f") - {open_height[1]}")
+        if wh is None and row is not None and default_height:
+            wh = float(default_height)
+            rf.append(f"wall height {wh:g} ft - the default height typed "
+                      "in AI Takeoff (no height for this room)")
         if wh is None and row is not None and usual:
             wh, assumed = usual, True
             rf.append(f"wall height ASSUMED {usual:g} ft (the finish "

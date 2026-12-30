@@ -7,10 +7,70 @@ until you add it to an assistant, it runs only while the assistant is
 open, and it never changes a file unless you switch changes on (see
 "Let the assistant make changes" below; December 10, 2026).
 
+## Connect an AI app in one click (December 29, 2026)
+
+Review > **Connect AI Apps** (also on the AI tab) does the setup below
+for you. Gap 7 of the December AI takeoff videos: other takeoff programs
+connect an AI app with a button, and let it work on the drawing that is
+open.
+
+- **Connect** beside the Cloud AI desktop app or the Preset B desktop
+  app adds QuantiSheet to that app's own settings file and keeps
+  everything else in it (a copy of the file as it was is kept beside it
+  as `<file>.before-quantisheet`). Restart the app to load it.
+  - Cloud AI desktop app: `mcpServers.quantisheet` in its JSON settings
+    file, in its folder of `%APPDATA%` (Windows; also inside its
+    Microsoft Store package's `LocalCache\Roaming` when that is
+    installed), `~/Library/Application Support` (Mac) or `~/.config`
+    (Linux). It also installs local servers from a bundle file; the JSON
+    file is used here because it can point at the installed QuantiSheet.
+  - Preset B desktop app: an `[mcp_servers.quantisheet]` table (command,
+    args, `startup_timeout_sec = 60`, `tool_timeout_sec = 300`) in the
+    TOML settings file it shares with its coding agent, in the home
+    folder (or the folder its home environment variable names). Its own
+    Settings > MCP servers screen shows the same entry. Its web version
+    can't start a program on the PC, so this is the desktop app only.
+- **Test Connection** starts QuantiSheet's server exactly as the app
+  will, asks it for its tools and asks it what is open in QuantiSheet,
+  and says what it found (Connect runs it too). It catches a wrong path,
+  a folder that isn't there, or an IT policy before the person restarts
+  the app.
+- **Disconnect** takes the entry back out. **Copy the Setup** copies the
+  name, command and arguments, and both layouts, for any other app.
+- The command written is this QuantiSheet: the .exe; the AppImage file
+  itself (not the folder it mounts at each start); the snap's command;
+  for the Microsoft Store copy, Windows' app alias for it.
+- Where QuantiSheet may not write another app's files (the Mac App
+  Store and snap copies keep to their own files), Connect says so and
+  Copy the Setup is the way.
+
+## Work on the PDFs open in QuantiSheet (the live link)
+
+With **Let AI apps work on the PDFs open here** ticked (Connect AI Apps),
+the running QuantiSheet listens on a local pipe (a named pipe on Windows,
+a socket file on Mac and Linux) that only the same user account can open,
+and every request must carry a random ticket the window writes into the
+per-user folder (`.quantisheet/ai_live`, readable by that user only). It
+is not a network port. The new `open_pdfs` tool lists what is open, and
+any tool called for an open PDF, or with no path at all (the PDF the
+person is looking at), runs in the window:
+
+- reads see the document as it is on screen, unsaved markups included;
+- changes are made in the window the way Ask AI to Make Changes makes
+  them: on screen at once, one step in Edit > Undo, logged in AI Changes
+  with Undo This Change, measurements dashed and out of every total until
+  accepted. They are saved to the file when the person saves;
+- a PDF the person has open is allowed even outside the `--folder`
+  folders: they chose to open it.
+
+The status bar says when an AI app changed the open PDF. Untick the box
+and the pipe closes.
+
 ## What the assistant can ask for
 
 | Tool | What it returns |
 |---|---|
+| `open_pdfs` | The PDFs open in QuantiSheet now: path, pages, the page shown, which one the user is looking at, unsaved changes (with the live link on) |
 | `pdf_info` | Pages, sheet sizes, title, how many markups and takeoff measurements |
 | `search_text` | Every hit of a word or phrase, with the page and a snippet |
 | `page_text` | The text of one page (cut at 20,000 characters) |
@@ -56,10 +116,12 @@ What keeps you in charge:
   dashed with the AI badge and is in no total, estimate or export until
   you accept it (Takeoff > Check Takeoff), the same rule AI Takeoff
   follows. The assistant cannot accept its own measurements.
-- **Not while the PDF is open.** A PDF that is open in QuantiSheet is not
-  changed by the assistant (the open window's next save would write over
-  it). Close it, or type the request in QuantiSheet itself: Review >
-  **Ask AI to Make Changes**.
+- **On the open PDF, in the window.** With the live link on (above) a
+  change to a PDF that is open in QuantiSheet is made in the open
+  window. Without it, that PDF is not changed by the assistant (the open
+  window's next save would write over it): tick the box, close the PDF,
+  or type the request in QuantiSheet itself: Review > **Ask AI to Make
+  Changes**.
 - The change is added to the end of the PDF when the file allows it, so
   earlier digital signatures are not rewritten (a signed PDF will still
   show it was changed after signing, as it would for any markup).
@@ -110,9 +172,9 @@ Not on the web, iPhone, iPad or Android version: those have no AI, and
 no AI that sends pages to an online service will be added to them
 (decided December 10, 2026).
 
-## Add it to a desktop AI assistant
+## Add it to a desktop AI assistant by hand
 
-Most desktop AI assistants that speak MCP keep their servers in a JSON
+Review > Connect AI Apps does this for two apps (above). Most desktop AI assistants that speak MCP keep their servers in a JSON
 config file (look under their Settings for MCP or Developer). Add
 QuantiSheet (change the folder to where your jobs are):
 

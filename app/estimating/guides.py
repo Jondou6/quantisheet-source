@@ -17,8 +17,16 @@ Finds the mistakes that cost money before the bid goes out.
    fixture, equipment and finish schedules (advisory, with a confidence -
    nothing is changed) and flags unrealistic crew output: rates far from
    the library, long crew days, tiny or huge crew-days, odd $/unit.
-8. Rules... switches any check off (or back on) and explains each one.
-9. Run it again until only the warnings you accept are left; Export...
+8. It also asks about the pricing mistakes that wipe out a bid's profit:
+   a price per hundred (C) or per thousand (M) typed as each, wire priced
+   at the run length instead of run x conductors, a bid-day quote on
+   another quantity than the takeoff, sales tax counted twice or charged
+   on labor and fee, labor burden added on burdened rates, a cost book
+   from another region than the job, an assembly that counts bar laps
+   twice, and concrete with no edge form. Tax and burden rules differ by
+   state and contract, so these are questions to check, not sure errors.
+9. Rules... switches any check off (or back on) and explains each one.
+10. Run it again until only the warnings you accept are left; Export...
    keeps a record with the bid."""),
     "templates": ("Estimate Templates", """\
 Reusable sets of items whose quantities come from your takeoff.

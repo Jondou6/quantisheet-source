@@ -14,6 +14,14 @@ real drawings, no real prices, no real names.
 07 Level subcontractor bids by trade
 08 Project Center for RFIs, punch list and schedule
 
+    python tools/store_shots_8.py OUT_DIR --pdf-editing
+
+makes the two PDF-editing pictures that lead the set (Dec 30, chief:
+PDF editing always leads), the new 01 and 02:
+
+01 Edit the text in any PDF, in its own font
+02 Mark up, comment and sign any PDF
+
 Each picture is checked for blue: the run reports how much is left
 (teal-green, the program's own colour, doesn't count).
 """
@@ -46,6 +54,11 @@ settings.set("author", "Sam Rivera")      # a made-up estimator
 WARM = [[0.85, 0.1, 0.1], [0.1, 0.6, 0.3], [0.9, 0.5, 0.0],
         [0.55, 0.25, 0.75], [0.8, 0.2, 0.55], [0.45, 0.35, 0.15],
         [0.6, 0.55, 0.1], [0.7, 0.3, 0.2]]
+
+EDIT_SHOTS = [
+    "01 Edit the text in any PDF, in its own font",
+    "02 Mark up, comment and sign any PDF",
+]
 
 SHOTS = [
     "01 Measure area, length and count with totals by group",
@@ -113,6 +126,8 @@ def blue_share(img):
 
 
 def main(argv):
+    editing = "--pdf-editing" in argv
+    argv = [a for a in argv if a != "--pdf-editing"]
     out = argv[0] if argv else os.path.join(ROOT, ".run", "store-shots-8")
     os.makedirs(out, exist_ok=True)
     from app import practice, webmarks
@@ -190,14 +205,30 @@ def main(argv):
         return QPoint((SIZE[0] - dlg.width()) // 2 + dx,
                       (SIZE[1] - dlg.height()) // 2 + dy)
 
-    win.open_path(pdf)
-    pump(10)
-    v = win._view
     ribbon = win.ribbon
 
     def tab(name):
         if name in getattr(ribbon, "pages", {}):
             ribbon.show_page(name)
+
+    if editing:
+        def save_as(img, name):
+            p = os.path.join(out, name + ".png")
+            img.save(p)
+            made.append(p)
+            print(f"{name}: blue {blue_share(img):.4%}")
+        for step in (edit_01, edit_02):
+            step(win, app, save_as, window_with, pump, tab, TMP)
+        for i in range(win.tabs.count()):
+            vv = getattr(win.tabs.widget(i), "view", None)
+            if vv is not None:
+                vv.dirty = False
+        print("\n".join(made))
+        return 0
+
+    win.open_path(pdf)
+    pump(10)
+    v = win._view
 
     for dock in (getattr(win, "takeoff_dock", None),
                  getattr(win, "qty_dock", None)):
@@ -461,6 +492,192 @@ def shot_08(win, app, pdf, save, window_with, centred, pump, tab, tmp):
     pump(20)
     save(window_with(base=w), 7)
     w.close()
+
+
+PROPOSAL = [  # a made-up subcontractor proposal, one page
+    ("NORTHSIDE INTERIORS", 20, True),
+    ("Drywall, Acoustical Ceilings & Flooring", 11, False),
+    ("", 8, False),
+    ("PROPOSAL  P-1047", 15, True),
+    ("Project: Practice Clinic, 60' x 40' single-storey medical office",
+     10.5, False),
+    ("To: Practice General Contractors          Date: December 30, 2026",
+     10.5, False),
+    ("", 6, False),
+    ("SCOPE OF WORK", 12, True),
+    ("Furnish and install 5/8\" Type X gypsum board on metal studs at all "
+     "interior partitions shown on A-101, taped and finished to Level 4 in "
+     "the lobby and Level 4 elsewhere. Includes acoustical ceiling tile in "
+     "the exam rooms and office, carpet tile in the lobby, and sealed "
+     "concrete in the storage room.", 10.5, False),
+    ("", 6, False),
+    ("EXCLUSIONS", 12, True),
+    ("Painting, fire-stopping, after-hours work, bonds and permits.",
+     10.5, False),
+    ("", 6, False),
+    ("PRICE", 12, True),
+    ("Lump sum for the scope above: $48,600.00. Valid for 30 days.",
+     10.5, False),
+    ("", 70, False),
+    ("Accepted by: ________________________    Date: ______________",
+     10.5, False),
+]
+
+
+def make_proposal(path):
+    d = fitz.open()
+    pg = d.new_page(width=612, height=792)
+    y = 70
+    for text, size, bold in PROPOSAL:
+        if not text:
+            y += size
+            continue
+        r = fitz.Rect(72, y, 540, 760)
+        font = "hebo" if bold else "helv"
+        h = pg.insert_textbox(r, text, fontsize=size, fontname=font,
+                              lineheight=1.35)
+        used = (r.height - h) if h >= 0 else size * 1.35
+        y += used + 4
+    sub = pg.search_for("Drywall, Acoustical")[0]
+    pg.draw_line((72, sub.y1 + 6), (540, sub.y1 + 6),
+                 color=(0.75, 0.75, 0.75), width=0.8)
+    d.save(path)
+    d.close()
+    return path
+
+
+def _find(pg, words):
+    hit = pg.search_for(words)
+    return hit[0] if hit else None
+
+
+def edit_01(win, app, save_as, window_with, pump, tab, tmp):
+    """The PDF's own words edited in place: the price paragraph open in
+    the Edit Text box, in its own font, with the new price typed."""
+    from PySide6.QtGui import QTextCursor
+    pdf = make_proposal(os.path.join(tmp, "Northside Interiors - "
+                                          "Proposal P-1047.pdf"))
+    win.open_path(pdf)
+    pump(10)
+    v = win._view
+    for d in (getattr(win, "takeoff_dock", None),
+              getattr(win, "qty_dock", None),
+              getattr(win, "est_dock", None)):
+        if d is not None:
+            d.hide()
+    tab("PDF Management")
+    win.fit_page() if hasattr(win, "fit_page") else None
+    v.set_zoom(1.25)
+    pump(6)
+    r = _find(v.pg, "Furnish and install")
+    from app import annotate
+    pt = annotate.from_page(v.pg, fitz.Point(r.x0 + 4, r.y0 + 4)) \
+        if hasattr(annotate, "from_page") else fitz.Point(r.x0, r.y0)
+    v.set_tool("edit_text")
+    win.set_tool("edit_text", ask=False) if hasattr(win, "set_tool") \
+        else None
+    pump(4)
+    v.edit_text_here(fitz.Point(r.x0 + 4, r.y0 + 4))
+    pump(6)
+    ctl = v.editctl
+    ed = ctl.editor
+    text = ed.toPlainText().replace("Level 4 in the lobby",
+                                    "Level 5 in the lobby")
+    ed.setPlainText(text)
+    cur = ed.textCursor()
+    cur.setPosition(text.index("Level 5") + len("Level 5"))
+    ed.setTextCursor(cur)
+    pump(6)
+    win.statusBar().showMessage(
+        "Edit Text: click any words in the PDF and type. The paragraph "
+        "rewraps in its own font.")
+    save_as(window_with(), EDIT_SHOTS[0])
+    try:
+        ctl.cancel() if hasattr(ctl, "cancel") else ed.hide()
+    except Exception:
+        pass
+
+
+def _signature_strokes():
+    """A made-up signature, "Sam Rivera" in the app's own script font
+    (Dancing Script) traced as pen strokes."""
+    from PySide6.QtGui import QFont, QFontDatabase, QPainterPath
+    from app import scriptfont
+    fid = QFontDatabase.addApplicationFont(scriptfont.path(False))
+    fam = QFontDatabase.applicationFontFamilies(fid)[0]
+    f = QFont(fam)
+    f.setPixelSize(60)
+    path = QPainterPath()
+    path.addText(0, 60, f, "Sam Rivera")
+    strokes = [[[p.x(), p.y()] for p in poly]
+               for poly in path.toSubpathPolygons()]
+    xs = [p[0] for st in strokes for p in st]
+    ys = [p[1] for st in strokes for p in st]
+    x0, y0 = min(xs), min(ys)
+    strokes = [[[px - x0, py - y0] for px, py in st] for st in strokes]
+    return {"w": max(xs) - x0, "h": max(ys) - y0, "strokes": strokes}
+
+
+def edit_02(win, app, save_as, window_with, pump, tab, tmp):
+    """Markups and a signature on the proposal: highlight, cloud, a
+    callout and a text note, the Approved stamp and a drawn signature."""
+    pdf = make_proposal(os.path.join(tmp, "Northside Interiors - "
+                                          "Proposal P-1047 (reviewed).pdf"))
+    win.open_path(pdf)
+    pump(10)
+    v = win._view
+    for d in (getattr(win, "takeoff_dock", None),
+              getattr(win, "qty_dock", None),
+              getattr(win, "est_dock", None)):
+        if d is not None:
+            d.hide()
+    tab("Markup")
+    pg = v.pg
+    price = _find(pg, "$48,600.00")
+    excl = _find(pg, "Painting, fire-stopping")
+    level = _find(pg, "Level 4 elsewhere")
+    acc = _find(pg, "Accepted by:")
+    red, green, dark = [0.85, 0.1, 0.1], [0.1, 0.55, 0.3], [0.1, 0.1, 0.1]
+    ops = [
+        (0, "add_highlight", {"rect": list(price + (-1, -1, 1, 1)),
+                              "color": [1, 0.85, 0.1]}),
+        (0, "add_cloud", {"rect": list(fitz.Rect(excl.x0 - 6, excl.y0 - 6,
+                                                 excl.x1 + 175, excl.y1 + 6)),
+                          "color": red}),
+        (0, "add_callout", {"rect": [300, price.y1 + 16, 540,
+                                     price.y1 + 46],
+                            "tip": [excl.x1 + 150, excl.y1 + 6],
+                            "text": "Fire-stopping is in our scope - "
+                                    "confirm with Practice GC.",
+                            "color": red}),
+        (0, "add_underline", {"rect": list(level), "color": green}),
+        (0, "add_note", {"pt": [546, level.y0 - 4],
+                         "text": "OK - Level 4 matches spec 09 29 00"}),
+        (0, "add_stamp", {"rect": [400, 70, 540, 112], "stamp": 0}),
+    ]
+    v.apply_marks(ops)
+    v.style["color"] = dark
+    sig = fitz.Rect(acc.x1 + 6, acc.y0 - 26, acc.x1 + 150, acc.y1 + 2)
+    v.place_signature("signature", sig, data=_signature_strokes())
+    date = _find(pg, "Date: ______________")
+    if date:
+        v.apply_marks([(0, "add_textbox", {
+            "rect": [date.x0 + 36, date.y0 - 5, date.x0 + 140, date.y0 + 11],
+            "text": "12/30/2026", "color": dark, "size": 11})])
+    pump(6)
+    win.fit_page() if hasattr(win, "fit_page") else None
+    v.set_zoom(1.25)
+    pump(6)
+    if hasattr(win, "markups_dock"):
+        win.markups_dock.hide()
+    v.set_zoom(1.4)
+    pump(6)
+    sa = v._scroller() if hasattr(v, "_scroller") else None
+    if sa is not None:
+        sa.verticalScrollBar().setValue(int(60 * 1.4))
+    pump(4)
+    win.statusBar().clearMessage()
+    save_as(window_with(), EDIT_SHOTS[1])
 
 
 if __name__ == "__main__":

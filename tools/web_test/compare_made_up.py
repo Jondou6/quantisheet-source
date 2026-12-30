@@ -52,6 +52,12 @@ def make(work):
     sheet(b, "A-103")
     pb = os.path.join(work, "Made-up Set - Issue 2.pdf")
     b.save(pb)
+    # the addendum's change list names A-101 only: A-103 (a new sheet) is
+    # missing from it (Dec 29, Changes List)
+    c = fitz.open()
+    c.new_page().insert_text((72, 72), "ADDENDUM 2 - Revised sheets: A-101",
+                             fontsize=11)
+    c.save(os.path.join(work, "Addendum 2 - change list.pdf"))
     return pa, pb
 
 

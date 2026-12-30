@@ -10,6 +10,7 @@ app.pdfcore
 app.pdfcore2
 app.ai_quantities
 app.annotate
+app.measure_standards
 app.stitch
 app.askproject
 app.assemblies
@@ -38,6 +39,7 @@ app.cite
 app.billing_ui
 app.bls_core
 app.bookmark_tools
+app.buylength
 app.buyqty
 app.buyqty_ui
 app.calc_host
@@ -136,6 +138,7 @@ app.quick_sf
 app.qs_mark
 app.reportname
 app.revisions
+app.revitems
 app.revisions_ui
 app.revqty
 app.roof
@@ -163,6 +166,9 @@ app.structcalc
 app.styles
 app.takeoff
 app.takeoffareas
+# the base bid's totals leave an add alternate's work out (annotate.totals_items;
+# Dec 29, gap 28) - the same totals as the computer and the apps
+app.bidparts
 app.textio
 app.theme
 app.translate_doc
@@ -174,6 +180,7 @@ app.webapi
 app.webapi_field
 app.webapi_ocr
 app.webapi_pdf
+app.reviewcopy
 app.webapi_protect
 app.webapi_ifc
 app.ifcmodel
@@ -192,6 +199,10 @@ app.tmpl_import
 app.estimating.materials
 app.estimating.quote_pdf
 app.estimating.quotes
+app.estimating.rfq
+app.estimating.rfq_ui
+app.estimating.swap
+app.estimating.swap_ui
 app.estimating.service
 app.estimating.supplier_prices
 app.formlib
@@ -272,6 +283,8 @@ app.findreplace
 app.scanfix
 app.fontmatch
 app.webapi_count
+app.webapi_civil
+app.crossings
 app.webapi_assembly
 app.oneclick_assembly
 app.quanticore_link
@@ -359,3 +372,10 @@ app.webapi_compliance
 app.pii_detect
 app.versions
 app.booklet
+app.webapi_draw
+app.snippet
+app.doorsym
+# Use With an AI App (Dec 29, gap 7): the AI change engine on the web
+app.history
+app.aichange
+app.ai_package

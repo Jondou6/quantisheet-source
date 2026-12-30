@@ -276,6 +276,21 @@ def run(doc, form_path, out_path, alternates=(), unit_prices=(),
         check.append((True, "Unit prices from the estimate: " + "; ".join(
             f"{k} = {_money(p)} ({item})" for k, (p, item) in
             list(used.items())[:8]) + " - check them."))
+    # Dec 30 (gap 37): the form's lines nobody said the source of
+    try:
+        from . import bidlines
+        lines = bidlines.read_lines(form)
+        if lines:
+            open_ = [r for r in bidlines.rows(doc, lines)
+                     if not r["confirmed"]]
+            check.append((not open_, (
+                f"{len(open_)} of {len(lines)} bid form line(s) not tagged "
+                f"with where they come from (Bid Tools > Bid Form Lines: "
+                f"Where Each Comes From)") if open_ else
+                f"All {len(lines)} bid form lines say where they come "
+                f"from."))
+    except Exception:                                     # noqa: BLE001
+        pass
     form.save(out_path, garbage=3, deflate=True)
     return {"filled": filled, "check": check, "values": vals,
             "auto_units": used}

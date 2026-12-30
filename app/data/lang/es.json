@@ -1494,7 +1494,24 @@
   "Vertical scale...": "Escala vertical...",
   "Same as across": "Igual que la horizontal",
   "Vertical by two points": "Vertical por dos puntos",
-  "Rise/drop:": "Subida/bajada:"
+  "Rise/drop:": "Subida/bajada:",
+  "Measuring Rules": "Reglas de medición",
+  "Double-Check (Second Pass)": "Doble comprobación (segunda pasada)",
+  "Save Disagreements": "Guardar diferencias",
+  "Undo This Run": "Deshacer esta pasada",
+  "Draw the Ticked Items": "Dibujar lo marcado",
+  "Draw Nothing": "No dibujar nada",
+  "Use This Name": "Usar este nombre",
+  "Keep, I'll Fix the Outline": "Conservar, corregiré el contorno",
+  "Add All the Rest": "Agregar todo lo demás",
+  "Skip All the Rest": "Omitir todo lo demás",
+  "AI Takeoff - What It Found": "Medición con IA - lo que encontró",
+  "Measurement standard for this job": "Norma de medición de este trabajo",
+  "Ask About Unsure Spaces": "Preguntar por espacios dudosos",
+  "Rehearsal (Draw Nothing)": "Ensayo (no dibujar nada)",
+  "Run as a Queue…": "Ejecutar en cola…",
+  "Run AI Takeoff as a Queue": "Ejecutar la medición IA en cola",
+  "Run the Queue": "Ejecutar la cola"
  },
  "phrases": {
   "Whole Bid Folder…": "Carpeta de licitación completa…",
@@ -4610,7 +4627,9 @@
   "Typical: counts": "Típico: cuenta",
   "typical": "típico",
   "Part of QuantiSuite": "Parte de QuantiSuite",
-  "QuantiSuite apps": "Apps de QuantiSuite"
+  "QuantiSuite apps": "Apps de QuantiSuite",
+  "Ask me about rooms with no name and rooms it isn't sure of while it draws": "Preguntarme por los cuartos sin nombre y los que no son seguros mientras dibuja",
+  "Name it (e.g. STORAGE 104)": "Póngale nombre (p. ej. BODEGA 104)"
  },
  "patterns": [
   [

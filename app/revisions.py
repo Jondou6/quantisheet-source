@@ -141,6 +141,58 @@ def record(doc, label, sheets=(), flagged=None, before=None, note=""):
     return entry
 
 
+# ---- the baseline: the bid as the proposal went out (Dec 29, gap 18) --------
+# Create Proposal pins the bid as it was sent; later revisions, re-measures
+# and price changes are measured against it ("estimate drift"), and the
+# Revision Log's Since Proposal shows only the lines that moved.
+
+def pin_baseline(doc, label, snap=None):
+    """Keep the bid as it stands as the baseline (Create Proposal does this
+    each time a proposal is made; Pin Baseline Now by hand). Returns it."""
+    data = read(doc)
+    base = {"label": str(label)[:80], "date": _now(), "author": _author(),
+            "snap": snap or snapshot(doc)}
+    data["baseline"] = base
+    write(doc, data)
+    return base
+
+
+def pin_proposal(doc, data):
+    """Create Proposal (on a PC and on the web): the bid as this proposal
+    went out becomes the baseline. Never stops the proposal."""
+    try:
+        return pin_baseline(doc, "Proposal " + (
+            str((data or {}).get("number") or "").strip() or "sent"))
+    except Exception:                                     # noqa: BLE001
+        log.warning("could not pin the proposal baseline", exc_info=True)
+        return None
+
+
+def baseline(doc):
+    b = read(doc).get("baseline")
+    return b if isinstance(b, dict) and isinstance(b.get("snap"), dict) \
+        else None
+
+
+def drift(doc, now=None):
+    """What moved since the baseline: {"label", "date", "before" (bid then),
+    "after" (bid now), "change", "items": the estimate lines that moved
+    (changes()), "quantities": the takeoff quantities that moved}, or None
+    with no baseline yet."""
+    b = baseline(doc)
+    if b is None:
+        return None
+    now = now or snapshot(doc)
+    ch = changes(b["snap"], now)
+    # a cent moved between lines by the rounding is no drift
+    ch["items"] = [r for r in ch["items"] if abs(r["change"]) >= 0.02 or
+                   abs(r["qty_after"] - r["qty_before"]) > 1e-6]
+    before, after = b["snap"].get("total", 0.0), now.get("total", 0.0)
+    return {"label": b["label"], "date": b["date"], "before": before,
+            "after": after, "change": _c2(after - before),
+            "items": ch["items"], "quantities": ch["quantities"]}
+
+
 def _author():
     try:
         from . import settings

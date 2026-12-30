@@ -1,4 +1,4 @@
-"""Excel Live Sync (Dec 12, Jon: close STACK's "STACK for Excel" gap): a
+"""Excel Live Sync (Dec 12, Jon: close the live Excel link gap): a
 job's estimate and the estimator's own bid workbook kept in step, both
 ways, while either one changes.
 

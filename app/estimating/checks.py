@@ -44,6 +44,13 @@ Rules (RULES has the plain words shown to the user):
   crew_hours_day    a crew day over HOURS_DAY_MAX hours
   crew_days         under half a crew-day, or more than a year of them
   unit_cost_far     a $/unit far off the job's other lines in that unit
+  price_unit, wire_runs, supplier_qty, tax_twice, tax_on_labor,
+  burden_twice, costbook_region, asm_laps, asm_edge_form
+                    (Dec 29, pricechecks.py) per-hundred / per-thousand
+                    prices, wire at run length, quotes on another
+                    quantity, tax and burden twice or on labor, a cost
+                    book from another region, laps twice, no edge form -
+                    questions to check (they carry "question": True)
 
 Schedule findings are advisory and carry a confidence. Every rule can
 be switched off on its own (set_rule_on, kept in the settings file);
@@ -96,6 +103,11 @@ SEVERITY = {"zero_qty": "warning", "no_cost": "error",
 from . import bidgate as _bidgate                       # noqa: E402
 RULES.update(_bidgate.RULES)
 SEVERITY.update(_bidgate.SEVERITY)
+# Dec 29 (gaps 23, 24, 25, 34): price units, wire runs, quote quantities,
+# tax and burden, cost book region and assembly setup (pricechecks.py)
+from . import pricechecks as _pricechecks              # noqa: E402
+RULES.update(_pricechecks.RULES)
+SEVERITY.update(_pricechecks.SEVERITY)
 OUTLIER_PCT = 50
 SCHED_RULES = ("sched_missing", "sched_count", "sched_extra")
 CREW_RULES = ("crew_rate", "crew_hours_day", "crew_days", "unit_cost_far")
@@ -166,6 +178,7 @@ HOW_TO = {
 
 
 HOW_TO.update(_bidgate.HOW_TO)
+HOW_TO.update(_pricechecks.HOW_TO)
 
 
 def rules_off():
@@ -476,6 +489,7 @@ def _run(doc, job, lib, history, outlier_pct, off=()):
         out += _pending_checks(doc)
         if not set(SCHED_RULES) <= set(off):
             out += _schedule_checks(doc)
+        out += _pricechecks.run(doc, off)
     if doc is not None or job is not None:
         out += _bidgate.run(doc, job)
     if job is not None:

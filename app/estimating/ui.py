@@ -199,7 +199,11 @@ class CheckPage(Page):
                                   "price, unit mismatches, duplicates, civil "
                                   "activities without a crew, takeoff nobody "
                                   "priced and unit costs far from your own "
-                                  "history file."))
+                                  "history file - and asks about prices "
+                                  "per hundred or thousand, wire at run "
+                                  "length, tax or burden counted twice, "
+                                  "the cost book's region, bar laps and "
+                                  "edge forms."))
         self.history = ""
         self.found = []
         self.buttons(("Run Check", self.run),
@@ -253,6 +257,32 @@ def off_note():
     return (f" - {len(off)} rule(s) switched off (Rules…): " +
             ", ".join(checks.RULES[r] for r in off))
 
+
+
+class _Host:
+    """What a page reads from its window, for a page shown on its own."""
+
+    def __init__(self, doc):
+        self.mw, self.doc = None, doc
+
+
+class ErrorCheckDialog(QDialog):
+    """Estimate Error Check on its own (Dec 29): the web build's window
+    (iPhone, iPad, Android and the website), the same page as Estimating
+    Tools > Estimate Error Check on Windows, Mac and Linux."""
+
+    def __init__(self, doc=None, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Estimate Error Check")
+        self.resize(900, 600)
+        lay = QVBoxLayout(self)
+        self.page = CheckPage(_Host(doc))
+        lay.addWidget(self.page)
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        if doc is not None:
+            self.page._safe(self.page.run)
 
 class RulesDialog(QDialog):
     """Estimate Error Check rules: a box per rule (untick to switch it

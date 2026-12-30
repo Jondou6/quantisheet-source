@@ -33,7 +33,14 @@ def test_walls_doors_and_paint_from_height():
     walls = sum(x["value"] for x in c if x["type"] == "walls")
     paint = sum(x["value"] for x in c if x["type"] == "paint")
     assert walls == pytest.approx(61.33 + 11.33, abs=1.0)
-    assert paint == pytest.approx(walls * 9 * 2, rel=0.01)
+    # a line on each face (Dec 29): the outside faces run round the
+    # corners (2 x (20 + 12)), the inside ones stop at them (2 x (18'-8"
+    # + 10'-8")) and where the 5" partition meets them, the partition's
+    # two faces run between the walls (2 x 10'-8") and the 3' door cuts
+    # both faces of its wall
+    faces = 64 + 2 * (18.667 + 10.667) - 2 * 4.875 / 12 + 2 * 10.667 - 6
+    assert paint == pytest.approx(faces * 9, rel=0.005)
+    assert len([x for x in c if x["type"] == "paint"]) == 14
     assert any(x["type"] == "doors" for x in c)
     assert all(x["unit"] == "sq ft" for x in c if x["type"] == "paint")
 

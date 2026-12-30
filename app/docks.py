@@ -1601,6 +1601,17 @@ class EstimatePanel(QWidget):
         self.total.setText(self.total.text() +
                            f"<br><small>{rounding.SHORT}</small>")
         self.total.setToolTip(rounding.POLICY)
+        try:              # Dec 30: what the total leaves out, beside it
+            from .estimating import linesource
+            miss = linesource.not_included_text(
+                linesource.not_included(self.doc))
+        except Exception:                                 # noqa: BLE001
+            log.warning("not-included list left off", exc_info=True)
+            miss = ""
+        if miss:
+            self.total.setText(self.total.text() + f"<br><small>{miss} "
+                               "Estimate &gt; Line Sources &amp; Assumptions "
+                               "says why.</small>")
 
     # ---- editing -----------------------------------------------------------
     def _edited(self, item):

@@ -1,6 +1,7 @@
 """The desktop's estimating, for QuantiSheet on the web (web stage W3,
 Dec 1, Jon: the web version matches the desktop feature for feature,
-except AI, and its numbers match exactly).
+except the AI connections, and its numbers match exactly; the automatic
+takeoff engines, which ask no AI service, are in app/webapi_auto.py).
 
 The web page runs this module in the browser with Pyodide (Python built
 for WebAssembly) and PyMuPDF's WebAssembly build: the same estimate,
@@ -197,9 +198,19 @@ def estimate(path):
             buy = {k: f"{n:,} {u}" for k, (n, u) in got.items()}
         except Exception:                                 # noqa: BLE001
             log.debug("buy quantities left out", exc_info=True)
+        # Dec 30: what the total leaves out, and why (Line Sources)
+        notinc = []
+        try:
+            from .estimating import linesource
+            notinc = [{"item": x["item"], "why": x["why"], "kind": x["kind"],
+                       "amount": float(x["amount"]) if x["amount"] else None}
+                      for x in linesource.not_included(doc)]
+        except Exception:                                 # noqa: BLE001
+            log.debug("not-included list left out", exc_info=True)
         return {"items": [{k: it.get(k) for k in keep} for it in est["items"]],
                 "groups": groups, "buy": buy,
-                "total": est["total"], "by_kind": est.get("by_kind") or {}}
+                "total": est["total"], "by_kind": est.get("by_kind") or {},
+                "not_included": notinc}
     finally:
         doc.close()
 
@@ -1084,6 +1095,58 @@ def ask_ai_finish(path, question, text, name=""):
     return {"answer": got.get("answer") or "", "error": got.get("error") or ""}
 
 
+# ---- Use With an AI App (Dec 29, gap 7): app/ai_package.py ----------------
+# A phone or tablet can't start a program for an AI app, so the person
+# copies the request and the page to their AI app and pastes its answer
+# back; QuantiSheet checks each change and makes the ticked ones.
+
+def _ai_by(name):
+    from . import aichange
+    return aichange.by_line(name or "AI app")
+
+
+def aiapp_package(path, request, page=None):
+    from . import ai_package
+    doc = _raw(path)
+    try:
+        p = None if page is None else int(page)
+        return {"text": ai_package.package(doc, request, p)}
+    finally:
+        doc.close()
+
+
+def aiapp_check(path, text, name=""):
+    from . import ai_package
+    doc = _raw(path)
+    try:
+        return ai_package.check(doc, text, _ai_by(name))
+    finally:
+        doc.close()
+
+
+def aiapp_apply(path, out, text, picks=None, request="", name=""):
+    from . import ai_package
+    doc = _raw(path)
+    try:
+        step = ai_package.apply(doc, text, picks, request, _ai_by(name))
+        saved = _save(doc, out)
+    finally:
+        doc.close()
+    return {"step": step, "did": step["changes"],
+            "failed": step.get("failed", []), **saved}
+
+
+def aiapp_undo(path, out, step):
+    from . import ai_package
+    doc = _raw(path)
+    try:
+        res = ai_package.undo(doc, step)
+        saved = _save(doc, out) if (res["undone"] or res["partly"]) else {}
+    finally:
+        doc.close()
+    return {**res, **saved}
+
+
 # ---- Project Analysis on the web: the AI summary and Send to Bid Board ----
 # (Dec 22) The window is the desktop's own (DIALOGS "projanalysis"); these
 # two are the page's buttons beside it: the summary goes through the
@@ -1168,6 +1231,8 @@ CALLS = {"estimate": estimate, "groups": groups, "proposal": proposal,
          "pa_ai_prompt": pa_ai_prompt, "pa_ai_finish": pa_ai_finish,
          "pa_board": pa_board,
          "ai_punch_prompt": ai_punch_prompt, "ai_punch_check": ai_punch_check,
+         "aiapp_package": aiapp_package, "aiapp_check": aiapp_check,
+         "aiapp_apply": aiapp_apply, "aiapp_undo": aiapp_undo,
          "set_price": set_price,
          "proposal_get": proposal_get, "proposal_set": proposal_set,
          "line_add": line_add, "line_delete": line_delete,
@@ -1373,6 +1438,8 @@ def _proposal_done(dlg, doc):
         base = name[:-4] if name.lower().endswith(".pdf") else name
         name = base + " - for signature.pdf"
     proposal.write(doc, data)
+    from . import revisions          # the bid as it went out (Dec 29)
+    revisions.pin_proposal(doc, data)
     path = os.path.join(os.path.dirname(os.path.abspath(_DLG["path"])),
                         "out-proposal-dialog.pdf")
     out.save(path)
@@ -1399,6 +1466,30 @@ DIALOGS = {
                      lambda doc: ((doc,), None)),
     "escalation": ("app.estimating.bidgate_ui", "EscalationDialog", True,
                    lambda doc: ((doc,), None)),
+    # Dec 29 (gaps 11, 12, 17, 19, 20, 21): line sources and the
+    # assumptions list, low / expected / high, the scope sweep, who
+    # supplies it, bill review and the job-walk memo (no job needed)
+    "linesources": ("app.estimating.sources_ui", "LineSourcesDialog", True,
+                    lambda doc: ((doc,), None)),
+    # Dec 30: labor hours (Show on Sheet goes to the page's markups)
+    "laborhours": ("app.estimating.sources_ui", "LaborHoursDialog", True,
+                   lambda doc: ((doc, None, _show_on_sheet), None)),
+    "ranges": ("app.estimating.sources_ui", "RangesDialog", True,
+               lambda doc: ((doc,), None)),
+    "scopesweep": ("app.estimating.sources_ui", "ScopeSweepDialog", True,
+                   lambda doc: ((doc,), None)),
+    "supplyby": ("app.estimating.sources_ui", "SupplyByDialog", True,
+                 lambda doc: ((doc,), None)),
+    "billreview": ("app.estimating.sources_ui", "BillReviewDialog", True,
+                   lambda doc: ((doc,), None)),
+    "jobwalk": ("app.estimating.sources_ui", "JobWalkDialog", False,
+                lambda doc: ((doc,), None)),
+    # Dec 29 (gap 33): swap a product on a priced line (value engineering)
+    "swap": ("app.estimating.swap_ui", "SwapDialog", True,
+             lambda doc: ((doc,), None)),
+    # Dec 29 (gap 27): supplier quote packages, files only (nothing sent)
+    "rfq": ("app.estimating.rfq_ui", "SupplierQuotesDialog", True,
+            lambda doc: ((doc,), None)),
     "model": ("app.estimate_ui", "ModelEstimateDialog", True,
               lambda doc: ((doc,), None)),
     "quicksf": ("app.estimate_ui", "QuickSFDialog", True,
@@ -1449,6 +1540,10 @@ DIALOGS = {
     # Dec 22: Takeoff > Buy Quantities - sheets, boxes, rolls to order
     "buyqty": ("app.buyqty_ui", "BuyQuantitiesDialog", True,
                lambda doc: ((doc,), None)),
+    # Dec 29 (gaps 23, 24, 25, 34): Estimate Error Check, with the price
+    # unit, wire, quote quantity, tax, burden, region and assembly checks
+    "errorcheck": ("app.estimating.ui", "ErrorCheckDialog", True,
+                   lambda doc: ((doc,), None)),
     "assemblies": ("app.assemblies_webui", "AssembliesWindow", True,
                    lambda doc: ((doc, _take_off), None)),
 }
@@ -1564,6 +1659,28 @@ def svc_invoice_emailed(id):  # noqa: A002
     return {"emailed": inv["office_emailed"]["at"]}
 
 
+def _show_on_sheet(tgt):
+    """Labor Hours' Show on Sheet: the page goes to the markups (as the
+    Job Cost link's Find does)."""
+    import fitz
+    from . import annotate
+    from . import estlink as SE
+    doc = _DLG["doc"]
+    pages = sorted({p for p, _r in tgt["refs"] if isinstance(p, int)})
+    if doc is None or not pages:
+        return
+    page, rects = pages[0], []
+    pg = doc[page]
+    for p, r in tgt["refs"]:
+        if p != page:
+            continue
+        for a in annotate.find_annots(pg, r):
+            rr = fitz.Rect(a.rect)
+            rects.append([_c2(rr.x0), _c2(rr.y0), _c2(rr.x1), _c2(rr.y1)])
+    _DLG["show"] = {"group": tgt["group"], "page": page, "pages": pages,
+                    "rects": rects, "label": SE.sheet_label(doc, page)}
+
+
 def _take_off(a):
     """The panel's Take Off: the page starts measuring with this name."""
     _DLG["take_off"] = {"name": a.get("name", ""),
@@ -1622,10 +1739,12 @@ def _dlg_state():
     links = list(webqt.LINKS)
     webqt.LINKS.clear()
     take, _DLG["take_off"] = _DLG.get("take_off"), None
+    show, _DLG["show"] = _DLG.get("show"), None
     return {"name": _DLG["name"], "title": dlg.windowTitle(), "rows": rows,
             "closed": done, "changed": changed, "text": text,
             "downloads": downloads, "notes": notes, "links": links,
-            "depth": len(_DLG.get("stack") or []), "take_off": take}
+            "depth": len(_DLG.get("stack") or []), "take_off": take,
+            "show": show}
 
 
 def dlg_open(name, path=None, tab=None):
@@ -1647,7 +1766,7 @@ def dlg_open(name, path=None, tab=None):
     if needs_job and doc is None:
         raise ValueError("Open a PDF first.")
     _DLG.update(path=path, downloads=[], stack=[], pending=None,
-                take_off=None)
+                take_off=None, show=None)
     args, after = make(doc)
     klass = getattr(importlib.import_module(mod), cls)
     dlg = klass(*args)
@@ -1986,6 +2105,27 @@ CALLS.update({n: _site_call(n) for n in (
     "site_add", "site_export")})
 
 
+# Automatic takeoff (web-auto.js; app/webapi_auto.py): Auto Scale, Count
+# Symbol, rooms / walls / doors, Trade Takeoff and AI Takeoff - loaded the
+# first time one is used
+def _auto_call(name):
+    def run(**kw):
+        from . import webapi_auto
+        return webapi_auto.CALLS[name](**kw)
+    return run
+
+
+CALLS.update({n: _auto_call(n) for n in (
+    "auto_info", "auto_scale", "auto_count_begin", "auto_count_page",
+    "auto_count_label", "auto_count_add", "auto_rooms", "auto_rooms_add",
+    "auto_room_at", "auto_trade", "auto_trade_add", "auto_ai_read",
+    "auto_ai_run", "auto_ai_queue", "auto_ai_decide", "auto_ai_plan",
+    "auto_ai_draw", "auto_ai_undo_step", "auto_ai_second", "auto_ai_rules",
+    "auto_ai_rule_set", "auto_ai_jobs", "auto_wall_options",
+    "auto_similar_items", "auto_similar", "auto_similar_add",
+    "auto_symbols", "auto_symbols_add")})
+
+
 # ---- Redaction that keeps the page as text (webredact.py, Dec 8) ----------
 
 def redact_find(path, kind="Words or phrases", text="", whole_word=False,
@@ -2093,3 +2233,47 @@ def call(name, args_json="{}"):
 # PDF Tools on the web (links, stamps, bookmarks, pages, tags): registers
 # its calls into CALLS (app/webapi_pdf.py)
 from . import webapi_pdf  # noqa: E402,F401
+
+
+# Check Pipe Crossings (web-site.js; app/webapi_civil.py, Dec 29), loaded
+# the first time it is used
+def _civil_call(name):
+    def run(*a, **kw):
+        from . import webapi_civil
+        return webapi_civil.CALLS[name](*a, **kw)
+    return run
+
+
+CALLS.update({n: _civil_call(n) for n in ("pipe_crossings",
+                                           "pipe_crossings_mark")})
+
+
+# Copy Snippet, Paste Snippet at True Scale and Door Symbol (web-pdf.js;
+# app/webapi_draw.py, Dec 29), loaded the first time one is used
+def _draw_call(name):
+    def run(*a, **kw):
+        from . import webapi_draw
+        return webapi_draw.CALLS[name](*a, **kw)
+    return run
+
+
+CALLS.update({n: _draw_call(n) for n in ("snippet_copy", "snippet_paste",
+                                          "door_place")})
+
+
+# Base Bid & Alternates, Symbol Letters and the Bar Bending Schedule
+# (web-parts.js, Auto Takeoff's last tabs; app/webapi_parts.py, Dec 29,
+# gaps 28 to 30): in the iPhone, iPad and Android apps only, loaded the
+# first time one is used
+def _parts_call(name):
+    def run(*a, **kw):
+        from . import webapi_parts
+        return webapi_parts.CALLS[name](*a, **kw)
+    return run
+
+
+CALLS.update({n: _parts_call(n) for n in (
+    "parts_read", "parts_read_alternates", "parts_save", "parts_find",
+    "parts_apply", "parts_send", "parts_export", "letters_plan",
+    "letters_apply", "bbs_read", "bbs_from_drawings", "bbs_from_takeoff",
+    "bbs_run", "lines_read", "lines_save")})

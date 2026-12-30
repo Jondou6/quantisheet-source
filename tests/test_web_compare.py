@@ -28,13 +28,14 @@ def test_overlay_of_two_issues(tmp_path):
     assert r["changed"] == 2 and r["pages"] == 3 and not r["left_out"]
     doc = fitz.open(out)
     assert doc.page_count == 3
-    clouds = [a for a in doc[0].annots() or []]
+    clouds = [a for a in doc[0].annots() or []
+              if a.type[1] == "Square"]     # Dec 29: + numbers and summary
     assert len(clouds) == rows["A-101"]["changes"]
     # the plot moved 9 points between issues: lined up, so the clouds are
     # on the added room and the removed door, not the whole sheet
     assert rows["A-101"]["pct"] < 25
     assert not list(doc[1].annots() or [])
-    assert [t[1].split(" - ")[0] for t in doc.get_toc()] == \
+    assert [t[1].split(" - ")[0] for t in doc.get_toc() if t[0] == 1] == \
         ["A-101", "A-102", "A-103"]
     # the two issues themselves were only read
     assert fitz.open(old).page_count == 2 and fitz.open(new).page_count == 3

@@ -42,7 +42,7 @@ fs.writeFileSync(PLAN, plan());
 const srv = http.createServer((q, r) => {
   let u = decodeURIComponent(q.url.split('?')[0]);
   if (u.endsWith('/')) u += 'index.html';
-  if (u.endsWith('/version.json')) { r.writeHead(200, { 'content-type': 'application/json' }); r.end('{"version":"test","estimate":true}'); return; }
+  if (u.endsWith('/version.json')) { r.writeHead(200, { 'content-type': 'application/json' }); r.end('{"version":"test","estimate":true,"later":["opencv-python"]}'); return; }
   const f = path.join(DIR, u);
   if (!f.startsWith(DIR) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
   r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });

@@ -226,6 +226,7 @@ def walls(page, ppu, unit="ft", min_t=MIN_T_IN, max_t=None,
     min_seg = MIN_SEG_FT if min_seg_ft is None else min_seg_ft
     if resolution_in is None:            # before segs is filtered below
         resolution_in = getattr(segs, "px_in", None)
+    from_page = segs is None and page is not None
     if segs is None:
         segs = segments(page, min_seg * per_ft)
     else:
@@ -397,6 +398,8 @@ def walls(page, ppu, unit="ft", min_t=MIN_T_IN, max_t=None,
         resolution_in = getattr(segs, "px_in", None)
     _cluster(out, resolution_in)
     out.sort(key=lambda w: -w["length"])
+    if from_page:
+        _existing(page, out, ppu, unit, info)
     if info is not None:
         info["dropped"] = [{"p0": _point(w["a"], w["off"], w["t0"]),
                             "p1": _point(w["a"], w["off"], w["t1"]),
@@ -452,10 +455,25 @@ def walls_by_pen(page, ppu, unit="ft", info=None, **kw):
         return walls(page, ppu, unit, info=info, by_pen=False, **kw)
     _cluster(out, kw.get("resolution_in"))
     out.sort(key=lambda w: -w["length"])
+    _existing(page, out, ppu, unit, info)
     if info is not None:
         info["dropped"] = dropped
         info["classes"] = thickness_classes(out)
     return out
+
+
+def _existing(page, ws, ppu, unit, info):
+    """Mark the existing walls (wall_extras.mark_existing); a note for
+    the person goes in info["existing_note"]."""
+    from . import wall_extras
+    try:
+        note = wall_extras.mark_existing(
+            page, ws, wall_extras.per_foot(ppu, unit),
+            wall_extras.existing_color())
+    except Exception:                                    # noqa: BLE001
+        note = ""
+    if info is not None and note:
+        info["existing_note"] = note
 
 
 # ------------------------------------------------------------- thickness
@@ -989,13 +1007,17 @@ WALL_COLORS = [(0.85, 0.2, 0.2), (0.15, 0.45, 0.85), (0.1, 0.6, 0.3),
 
 def marks(page_no, ws, ds, scale):
     """Viewer marks [(page, kind, payload)] for walls and doors."""
+    from . import wall_extras
     unit = scale.get("unit", "ft")
-    types = sorted({wall_type(w["thickness"]) for w in ws})
+    ws = [w for w in ws
+          if wall_extras.group_for(w, wall_type(w["thickness"]))]
+    types = sorted({wall_extras.group_for(w, wall_type(w["thickness"]))
+                    for w in ws})
     color = {t: WALL_COLORS[i % len(WALL_COLORS)]
              for i, t in enumerate(types)}
     out = []
     for w in ws:
-        t = wall_type(w["thickness"])
+        t = wall_extras.group_for(w, wall_type(w["thickness"]))
         out.append((page_no, "add_line", {
             "pts": [list(w["p0"]), list(w["p1"])],
             "color": list(color[t]), "width": 3, "opacity": 0.55,
@@ -1012,9 +1034,12 @@ def marks(page_no, ws, ds, scale):
 
 def summary(ws, ds):
     """{"walls": {type: length}, "doors": {type: count}}"""
+    from . import wall_extras
     wt, dt = {}, {}
     for w in ws:
-        t = wall_type(w["thickness"])
+        t = wall_extras.group_for(w, wall_type(w["thickness"]))
+        if not t:
+            continue
         wt[t] = wt.get(t, 0) + w["length"]
     for d in ds:
         t = door_type(d["width"])
@@ -1432,7 +1457,8 @@ def drop_opening_tags(tags, not_codes, legend):
     return kept, gone
 
 
-def wall_types(page, ppu, unit="ft", ws=None, legend=None, not_codes=None):
+def wall_types(page, ppu, unit="ft", ws=None, legend=None, not_codes=None,
+               uno=None):
     """LF per wall type from the wall-type tags on a plan.
 
     ws: walls() output (read from the page when None). legend: {code:
@@ -1451,6 +1477,11 @@ def wall_types(page, ppu, unit="ft", ws=None, legend=None, not_codes=None):
     "wall"}], "legend": {code: description}, "flags": [text]}. Lengths
     are in `unit`, like walls(). not_codes: keys of the set's door and
     window schedules - their tags are never wall types (drop_opening_tags).
+    uno: (code, note, interior_only) from wall_extras.uno_type - walls
+    still untagged take that type ("type_source": "note"), flagged.
+    Existing walls (wall_extras.mark_existing) are left out of the types
+    unless the user takes them off with the new ones: "existing" gets
+    {label: lf} for them.
     """
     per_ft = ppu * {"ft": 1.0, "in": 12.0, "m": 0.3048,
                     "yd": 1 / 3.0}.get(unit, 1.0)
@@ -1594,8 +1625,32 @@ def wall_types(page, ppu, unit="ft", ws=None, legend=None, not_codes=None):
     if inferred:
         flags.append(f"{inferred:,.1f} {unit} of untagged wall given a type "
                      "inferred from its thickness - check")
-    by_type, untagged = {}, {}
+    from . import wall_extras
+    mode = wall_extras.existing_mode()
+    if uno:
+        code, note, interior = uno[0], uno[1], uno[2]
+        by_note = 0.0
+        for w in ws:
+            if w["type"] or (w.get("existing") and mode != "include"):
+                continue
+            if interior and w.get("measured", w["thickness"]) > \
+                    wall_extras.UNO_MAX_IN:
+                continue
+            w["type"], w["type_source"] = code, "note"
+            by_note += w["length"]
+        if by_note:
+            flags.append(f"{by_note:,.1f} {unit} of untagged wall typed "
+                         f"{code} from the note \"{note}\" - check"
+                         + ("" if code in leg else
+                            f" (type {code} isn't in the wall-type legend)"))
+    by_type, untagged, existing = {}, {}, {}
     for w in ws:
+        if w.get("existing") and mode != "include":
+            base = f"Wall Type {w['type']}" if w.get("type") else \
+                (w.get("class_label") or wall_type(w["thickness"]))
+            lab = wall_extras.existing_label(w, base)
+            existing[lab] = existing.get(lab, 0.0) + w["length"]
+            continue
         if not w["type"]:
             lab = w.get("class_label") or wall_type(w["thickness"])
             untagged[lab] = untagged.get(lab, 0.0) + w["length"]
@@ -1603,7 +1658,7 @@ def wall_types(page, ppu, unit="ft", ws=None, legend=None, not_codes=None):
         b = by_type.setdefault(w["type"], {
             "lf": 0.0, "lf_inferred": 0.0, "walls": 0, "tags": 0,
             "description": leg.get(w["type"], ""), "_t": []})
-        if w["type_source"] == "thickness":
+        if w["type_source"] in ("thickness", "note"):
             b["lf_inferred"] += w["length"]
         else:
             b["lf"] += w["length"]
@@ -1626,30 +1681,43 @@ def wall_types(page, ppu, unit="ft", ws=None, legend=None, not_codes=None):
         flags.append("walls with no type: " + ", ".join(
             f"{k} {v:,.1f} {unit}" for k, v in sorted(untagged.items())))
     return {"by_type": by_type, "untagged": untagged, "walls": ws,
-            "tags": plan_tags, "legend": leg, "flags": flags}
+            "tags": plan_tags, "legend": leg, "flags": flags,
+            "existing": existing}
 
 
 def type_marks(page_no, ws, scale):
     """Viewer marks [(page, "add_line", payload)] for wall_types() output
     walls: grouped "Wall Type <code>" (untagged walls "<class label> -
     untagged", for review), so each type gets its own LF total."""
+    from . import wall_extras
     unit = scale.get("unit", "ft")
-    groups = []
-    for w in ws:
+
+    def group(w):
         g = f"Wall Type {w['type']}" if w.get("type") else \
             f"{w.get('class_label') or wall_type(w['thickness'])} - untagged"
-        if g not in groups:
+        return wall_extras.group_for(w, g)
+    groups = []
+    for w in ws:
+        g = group(w)
+        if g and g not in groups:
             groups.append(g)
     color = {g: WALL_COLORS[i % len(WALL_COLORS)]
              for i, g in enumerate(groups)}
     out = []
     for w in ws:
-        g = f"Wall Type {w['type']}" if w.get("type") else \
-            f"{w.get('class_label') or wall_type(w['thickness'])} - untagged"
+        g = group(w)
+        if not g:
+            continue                       # existing, left out
         m = {"type": "length", "value": round(w["length"], 4), "unit": unit,
              "group": g, "method": "wall types"}
         if w.get("type_source") == "thickness":
             m["method"] = "wall types (inferred from thickness)"
+        elif w.get("type_source") == "note":
+            m["method"] = "wall types (the unless-noted-otherwise note)"
+        if w.get("existing"):
+            m["method"] = "existing wall (" + w["existing"] + ")"
+        if w.get("run_no"):
+            m["wall_no"] = w["run_no"]
         out.append((page_no, "add_line", {
             "pts": [list(w["p0"]), list(w["p1"])],
             "color": list(color[g]), "width": 3, "opacity": 0.55,

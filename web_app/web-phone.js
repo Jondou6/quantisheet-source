@@ -31,7 +31,7 @@
   // the website's toolbar order: the first five on the bottom row, the
   // rest in More tools
   const VIEW = ["qsWebOpen", "qsWebEdit", "qsWebSavePdf", "qsWebSign", "qsTakeoffBtn",
-                "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebBidPrep", "qsWebRfi", "qsWebField", "qsWebCount", "qsWeb3D", "qsWebSite", "qsWebChat", "qsWebBidBoard", "qsWebHome", "qsWebSync", "qsWebAsk", "qsWebPdf", "qsWebMarkups", "qsWebTranslate", "qsWebCalc"];
+                "qsWebAuto", "qsWebEstimate", "qsWebService", "qsWebBid", "qsWebBidPrep", "qsWebRfi", "qsWebField", "qsWebCount", "qsWeb3D", "qsWebSite", "qsWebChat", "qsWebBidBoard", "qsWebHome", "qsWebSync", "qsWebAsk", "qsWebAiApp", "qsWebPdf", "qsWebMarkups", "qsWebTranslate", "qsWebCalc"];
   const MAIN = 5;
   const SHAPES = ["rect", "ellipse", "line", "arrow", "polygon", "polyline", "cloud", "callout", "note"];
   // the icons, shared with the iPad's layout (web-tablet.js)
@@ -60,6 +60,7 @@
     qsWebSavePdf: SVG("<path d='M6 3h9l4 4v14H6z'/><path d='M12 10v7M9 14l3 3 3-3'/>"),
     qsWebSign: SVG("<path d='M3 18c3-6 5-9 6-9 2 0-2 8 0 8s3-4 5-4 1 3 3 3 2-1 4-1'/><path d='M3 21h18'/>"),
     qsTakeoffBtn: SVG("<path d='M3 16L16 3l5 5L8 21z'/><path d='M7 12l2 2M10 9l2 2M13 6l2 2'/>"),
+    qsWebAuto: SVG("<path d='M3 16L14 5l5 5L8 21z'/><path d='M7 12l2 2M10 9l2 2'/><path d='M18 2l.9 2.1L21 5l-2.1.9L18 8l-.9-2.1L15 5l2.1-.9z'/>"),
     qsMoreTools: SVG("<circle cx='6' cy='12' r='1.6' fill='currentColor'/><circle cx='12' cy='12' r='1.6' fill='currentColor'/>" +
                      "<circle cx='18' cy='12' r='1.6' fill='currentColor'/>"),
     qsWebEstimate: SVG("<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v4'/>"),
@@ -82,6 +83,7 @@
     qsWebMarkups: SVG("<path d='M5 4h14v16H5z'/><path d='M8 8h2M12 8h4M8 12h2M12 12h4M8 16h2M12 16h4'/>"),
     qsWebPdf: SVG("<path d='M7 3h7l4 4v14H7z'/><path d='M14 3v4h4M10 12h5M10 16h5'/>"),
     // a speech bubble with a question mark
+    qsWebAiApp: SVG("<rect x='4' y='6' width='16' height='12' rx='3'/><path d='M9 11h0M15 11h0M9.5 14.5h5M12 3v3'/>"),
     qsWebAsk: SVG("<path d='M4 5h16v11H10l-4 3.5V16H4z'/><path d='M10 9.2a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.4M12 14.2h0'/>"),
     qsWebTranslate: SVG("<path d='M3 18l4-11 4 11M4.5 14h5'/><path d='M13 12h5m-2-2l2 2-2 2'/><path d='M15 5h6M18 5c0 3-1.5 5-3 6M16.5 8c.8 1.5 2 2.5 4 3'/>"),
     qsWebCalc: SVG("<rect x='5' y='3' width='14' height='18' rx='2'/><path d='M8 6h8v4H8zM8 14h1M12 14h1M16 14h0M8 18h1M12 18h1'/>")

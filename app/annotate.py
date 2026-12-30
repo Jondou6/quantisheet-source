@@ -36,7 +36,8 @@ RECT_KINDS = {"add_highlight", "add_underline", "add_strike", "add_rect",
               "add_ellipse", "add_cloud", "add_stamp", "add_redact",
               "replace_span", "replace_block", "add_textbox", "add_image",
               "add_field",
-              "add_callout", "move_image", "delete_image", "replace_image"}
+              "add_callout", "move_image", "delete_image", "replace_image",
+              "add_snippet"}
 POINT_KINDS = {"add_count", "add_text", "add_note"}
 POINTS_KINDS = {"add_line", "add_polyline", "add_polygon"}
 OTHER_KINDS = {"add_ink", "delete_annot", "set_annot", "set_vertices",
@@ -46,7 +47,7 @@ OTHER_KINDS = {"add_ink", "delete_annot", "set_annot", "set_vertices",
 KINDS = RECT_KINDS | POINT_KINDS | POINTS_KINDS | OTHER_KINDS
 # ops that change the page itself rather than adding an annotation
 CONTENT_KINDS = {"add_redact", "replace_span", "replace_block", "add_image",
-                 "move_image", "delete_image", "replace_image"}
+                 "move_image", "delete_image", "replace_image", "add_snippet"}
 # ops that undo must snapshot the whole document for
 FULL_UNDO_KINDS = CONTENT_KINDS | {"add_field", "set_field_calc", "set_scale",
                                    "set_jobdata"}
@@ -1140,6 +1141,9 @@ def _write_audit(a, p, m):
            "method": m.get("method") or "manual"}
     if m.get("confidence") is not None:
         rec["conf"] = round(float(m["confidence"]), 3)
+    if m.get("rule"):
+        # the measuring rule it was taken off by (measure_rules.py)
+        rec["rule"] = str(m["rule"])[:240]
     if sc:
         rec["scale"] = sc.get("name") or f"{sc['ppu']:g} pt/{sc['unit']}"
         rec["ppu"] = sc["ppu"]
@@ -1391,6 +1395,9 @@ def _add(doc, page, kind, p, oid):
         data = base64.b64decode(p.get("data", ""))
         page.insert_image(r, stream=data, keep_proportion=True)
         return True
+    if kind == "add_snippet":                 # a vector snippet (Dec 29)
+        from . import snippet
+        return snippet.draw(page, r, p)
     if kind == "add_field":
         return _add_field(doc, page, r, p, oid)
     if kind == "add_legend":
@@ -2811,13 +2818,34 @@ def takeoff_items(doc, include_cutouts=False):
                    lambda: _takeoff_items(doc, include_cutouts))
 
 
-def totals_items(doc, include_cutouts=False):
+def totals_items(doc, include_cutouts=False, all_parts=False):
     """takeoff_items() less the AI measurements flagged for review and not
     accepted yet: what quantities, estimates, exports and links total.
     (Jon, Oct 31: an item in review is not in any total until a person
-    accepts it; the Takeoff panel shows it as a pending subtotal.)"""
-    return [it for it in takeoff_items(doc, include_cutouts)
-            if not it.get("pending")]
+    accepts it; the Takeoff panel shows it as a pending subtotal.)
+    An add alternate's work is left out too (Dec 29, gap 28: the base bid,
+    app/bidparts.py) unless `all_parts`."""
+    items = [it for it in takeoff_items(doc, include_cutouts)
+             if not it.get("pending")]
+    # Dec 29 (gap 20): groups a person left out as measuring aids (a
+    # perimeter drawn only to check) - the markups stay on the sheet
+    try:
+        if "quantisheet_measuring_aids.json" in doc.embfile_names():
+            from .estimating import billreview
+            left = set(billreview.aids(doc))
+            if left:
+                items = [it for it in items
+                         if not billreview.is_aid(it, left)]
+    except Exception:                                     # noqa: BLE001
+        log.warning("measuring aids not read", exc_info=True)
+    if not all_parts:
+        try:
+            if "quantisheet_bidparts.json" in doc.embfile_names():
+                from . import bidparts
+                items = bidparts.base_only(doc, items)
+        except Exception:                                 # noqa: BLE001
+            log.warning("base bid and alternates not read", exc_info=True)
+    return items
 
 
 def pages_of(doc):
@@ -2894,6 +2922,11 @@ def _takeoff_memo(doc):
         sc = repr(sorted(_all_scales(doc).items()))
     except Exception:                                     # noqa: BLE001
         sc = None
+    try:                    # the job's measurement standard (gap 31)
+        from . import measure_standards
+        sc = (sc, measure_standards.get(doc))
+    except Exception:                                     # noqa: BLE001
+        pass
     memo = getattr(doc, "_qs_takeoff_memo", None)
     if memo is None or getattr(doc, "_qs_takeoff_scales", None) != sc:
         memo = {}
@@ -3021,7 +3054,22 @@ def _takeoff_page(doc, pno, page, include_cutouts, ctx):
         parent["cutouts"] += 1
         parent["hole_perimeter"] += c["perimeter"]
         kids.setdefault(id(parent), (parent, []))[1].append(c)
+    if kids and "std" not in ctx:
+        try:
+            from . import measure_standards
+            ctx["std"] = measure_standards.get(doc)
+        except Exception:                                 # noqa: BLE001
+            ctx["std"] = "none"
     for parent, cs in kids.values():
+        # the job's measurement standard (NRM2, CESMM, POMI - gap 31)
+        # leaves small voids in: those cutouts aren't taken off
+        if ctx.get("std", "none") != "none":
+            from . import measure_standards
+            cs, _kept = measure_standards.apply_to_cutouts(
+                ctx["std"], parent, cs, verts.get(id(parent)),
+                [verts.get(id(c)) for c in cs])
+            if not cs:
+                continue
         # cutouts that overlap each other, or reach outside the area, are
         # taken off once and only inside it (review QS-015, Nov 4)
         took = sum(c["value"] for c in cs)
@@ -3252,6 +3300,9 @@ def area_label_text(item):
     if item.get("cutouts"):
         n = item["cutouts"]
         text += f" net ({n} cutout{'s' if n > 1 else ''})"
+    if item.get("voids_kept"):       # gap 31: left in by the standard
+        k = item["voids_kept"]
+        text += f" ({k} small void{'s' if k > 1 else ''} left in)"
     if m != 1:
         text += f" x {m:g} typical = {_c2(item['value']):,.2f}"
     from . import measure_extra

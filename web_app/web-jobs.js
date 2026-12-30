@@ -41,6 +41,16 @@
     });
   }
 
+  // a measurement's points: a shape's Vertices, or the two ends (L) of a
+  // straight line - a wall or a pipe run taken off between two points
+  function verts(PDFLib, doc, a) {
+    const N = PDFLib.PDFName;
+    const v = nums(PDFLib, doc, a.lookup(N.of("Vertices")));
+    if (v.length >= 4) return v;
+    const l = nums(PDFLib, doc, a.lookup(N.of("L")));
+    return l.length === 4 ? l : v;
+  }
+
   // [{page, type, group, pts, key}] - each desktop measurement this page
   // set can show, plus how many of other kinds were left as they are
   function deskMarks(PDFLib, doc) {
@@ -61,13 +71,16 @@
         const parent = parts[5] || "";
         if (type === "area" && parent) type = "cutout";
         let pts = [];
-        const v = nums(PDFLib, doc, a.lookup(N.of("Vertices")));
+        const v = verts(PDFLib, doc, a);
         if (v.length >= 4) for (let k = 0; k + 1 < v.length; k += 2) pts.push([v[k], v[k + 1]]);
         if (type === "count") {
           const r = nums(PDFLib, doc, a.lookup(N.of("Rect")));
           if (r.length === 4) pts = [[(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]];
         }
-        if (!(type in KINDS || type === "cutout") || !pts.length ||
+        // a quantity worked out, not drawn (wall paint: an area carried
+        // on a wall's line) can't be shown from its points: it stays in
+        // the PDF as it is, and the estimate counts it
+        if (!(type in KINDS || type === "cutout") || !pts.length || !drawn(type, pts) ||
             pts.some((p) => !isFinite(p[0]) || !isFinite(p[1]))) {
           other++;
           continue;
@@ -98,6 +111,11 @@
       }
     });
     return out;
+  }
+
+  // enough points for what it says it is (an area needs three)
+  function drawn(type, pts) {
+    return pts.length >= ({ area: 3, cutout: 3, length: 2 }[type] || 1);
   }
 
   function keyOf(page, type, pts) {
@@ -256,13 +274,13 @@
           let type = parts[1] || "";
           if (type === "area" && parts[5]) type = "cutout";
           let pts = [];
-          const v = nums(PDFLib, doc, a.lookup(N.of("Vertices")));
+          const v = verts(PDFLib, doc, a);
           for (let k = 0; k + 1 < v.length; k += 2) pts.push([v[k], v[k + 1]]);
           if (type === "count") {
             const r = nums(PDFLib, doc, a.lookup(N.of("Rect")));
             if (r.length === 4) pts = [[(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]];
           }
-          const shown = (type in KINDS || type === "cutout") && pts.length;
+          const shown = (type in KINDS || type === "cutout") && pts.length && drawn(type, pts);
           if (shown && !keepDesk.has(keyOf(pi, type, pts))) { removed++; continue; }
         }
         keep.push(annots.get(i));

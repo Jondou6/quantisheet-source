@@ -934,6 +934,7 @@ def external_issue(doc, path, password=None, allow_unprotected=False):
     try:
         sanitize(copy, keep_job=False)
         jobdata.strip(copy)      # in case scrub missed a /Kids name tree
+        strip_markup_private(copy)
         left = jobdata.names(copy)
         if left:
             raise RuntimeError("job data could not be removed: "
@@ -943,6 +944,31 @@ def external_issue(doc, path, password=None, allow_unprotected=False):
     finally:
         copy.close()
     return removed
+
+
+# What a markup carries for the company alone (Dec 29, found building the
+# review copy, gap 32): a Tool Chest tool's values, its unit cost among
+# them (PSFields), the pre-bid scope and cost line (PSScope) and who drew
+# it, when and how (PSAudit). External Issue used to keep all three.
+MARKUP_PRIVATE_KEYS = ("PSFields", "PSScope", "PSAudit")
+
+
+def strip_markup_private(doc):
+    """Remove MARKUP_PRIVATE_KEYS from every markup. Returns how many
+    were removed. The takeoff itself (its subject: type, value, unit,
+    group) and how it was measured (PSMeasureX) stay."""
+    n = 0
+    for page in doc:
+        for a in page.annots() or []:
+            for k in MARKUP_PRIVATE_KEYS:
+                try:
+                    if doc.xref_get_key(a.xref, k)[0] != "null":
+                        doc.xref_set_key(a.xref, k, "null")
+                        n += 1
+                except Exception:                         # noqa: BLE001
+                    log.warning("markup field %s not removed", k,
+                                exc_info=True)
+    return n
 
 
 PROPERTY_KEYS = ("title", "author", "subject", "keywords", "creator",

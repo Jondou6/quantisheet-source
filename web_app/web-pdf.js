@@ -252,8 +252,10 @@
   }
 
   // drag a box on the page showing (mouse or finger); resolves with
-  // {page, rect} in the PDF's own units, or null if cancelled
-  function dragBox(ask) {
+  // {page, rect, a, b} in the PDF's own units (a and b: where the drag
+  // began and ended), or null if cancelled. mode "line" takes a drag in any
+  // direction (a door across its opening), "tap" a single tap (Dec 29)
+  function dragBox(ask, mode) {
     const app = window.PDFViewerApplication;
     const pno = page();
     const pv = app.pdfViewer.getPageView(pno);
@@ -278,22 +280,31 @@
       const done = (v) => { cover.remove(); bar.remove(); res(v); };
       bar.querySelector("button").onclick = () => done(null);
       const at = (e) => { const r = div.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height }; };
-      cover.addEventListener("pointerdown", (e) => { e.preventDefault(); cover.setPointerCapture(e.pointerId); start = at(e); box.style.display = "block"; });
+      if (mode === "line") Object.assign(box.style, { border: "0", borderTop: "3px solid #0e6a60", background: "none", height: "0", transformOrigin: "0 0" });
+      cover.addEventListener("pointerdown", (e) => { e.preventDefault(); cover.setPointerCapture(e.pointerId); start = at(e); box.style.display = mode === "tap" ? "none" : "block"; });
       cover.addEventListener("pointermove", (e) => {
-        if (!start) return;
+        if (!start || mode === "tap") return;
         const p = at(e);
+        if (mode === "line") {
+          const dx = p.x - start.x, dy = p.y - start.y;
+          Object.assign(box.style, { left: start.x + "px", top: start.y + "px", width: Math.hypot(dx, dy) + "px",
+            transform: "rotate(" + Math.atan2(dy, dx) + "rad)" });
+          return;
+        }
         Object.assign(box.style, { left: Math.min(start.x, p.x) + "px", top: Math.min(start.y, p.y) + "px",
           width: Math.abs(p.x - start.x) + "px", height: Math.abs(p.y - start.y) + "px" });
       });
       cover.addEventListener("pointerup", (e) => {
         if (!start) return;
         const p = at(e);
-        if (Math.abs(p.x - start.x) < 8 || Math.abs(p.y - start.y) < 8) { start = null; box.style.display = "none"; return; }
+        const small = mode === "line" ? Math.hypot(p.x - start.x, p.y - start.y) < 8
+          : mode === "tap" ? false : Math.abs(p.x - start.x) < 8 || Math.abs(p.y - start.y) < 8;
+        if (small) { start = null; box.style.display = "none"; return; }
         const vp = pv.viewport;
         const k = vp.width / p.w;            // screen pixels -> viewport units
         const a = vp.convertToPdfPoint(start.x * k, start.y * k);
         const b = vp.convertToPdfPoint(p.x * k, p.y * k);
-        done({ page: pno, rect: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])] });
+        done({ page: pno, a, b, rect: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])] });
       });
     });
   }
@@ -437,13 +448,17 @@
       btn("Watermark", { a: "wm", title: "See-through words across every page: DRAFT, NOT FOR CONSTRUCTION, BID SET" }) +
       btn("Flatten Markups & Fields", { a: "flat", title: "Burn markups and form entries into the pages so they can't be changed" }) +
       btn("Stitch Sheets at Match Lines", { a: "stitch", title: "A road, pipeline or site plan cut across sheets: one long page joined at the match lines, to measure a run end to end" }) +
-      btn("Compare Revisions…", { a: "compare", title: "This PDF against another issue of the same set: what was added, removed and changed" }) + btn("Compare Text With…", { a: "ctext", title: "The words that changed between this PDF and another issue, page by page: a spec section, a contract, a schedule" }) +
+      btn("Compare Revisions…", { a: "compare", title: "This PDF against another issue of the same set: what was added, removed and changed" }) + btn("Compare Text With…", { a: "ctext", title: "The words that changed between this PDF and another issue, page by page: a spec section, a contract, a schedule" }) + btn("Check Pipe Crossings…", { a: "xings", title: "Plan-and-profile sheets: the level of each pipe crossing, the clearance to the main pipe, and both readings of a blurred digit" }) +
+      btn("Copy Snippet", { a: "snipc", title: "Box part of a drawing to copy it as lines and text (not a picture), with its sheet's scale" }) +
+      btn("Paste Snippet at True Scale", { a: "snipp", title: "Tap where the copied snippet goes: it is sized to this sheet's scale" }) +
+      btn("Door Symbol…", { a: "door", title: "Drag across a door opening: the leaf and swing arc drawn to size, single or pair, either hand" }) +
       btn("Word Count", { a: "words" }) +
       btn("Export to Excel", { a: "excel", title: "A report or a table in this PDF as an Excel workbook, in its rows and columns" }) +
       btn("Read Aloud", { a: "read", title: "The page read out by this device's own voice" }) +
       btn("Save as Word", { a: "word" }) + btn("Print Check", { a: "print" }) +
       btn("Remove Hidden Information", { a: "hidden", title: "Before the file goes outside: metadata, attached files, scripts, hidden text, links and thumbnails taken out, then checked" }) +
-      btn("External Issue (no prices)", { a: "ext", title: "A copy for subs, owners and other outsiders: markups kept; the estimate, prices, margins, audit trail and hidden information left out" });
+      btn("External Issue (no prices)", { a: "ext", title: "A copy for subs, owners and other outsiders: markups kept; the estimate, prices, margins, audit trail and hidden information left out" }) +
+      btn("Review Copy (no unit prices)", { a: "revcopy", title: "The takeoff and estimate for a GC or owner to check: the drawings with the takeoff, then every line's quantity. Unit prices are taken out of the file and the copy is checked for them" });
     body.innerHTML = "<p>Tidy a scanned or combined set: take out blank sheets and repeated pages, crop away empty white borders, put a set scanned backwards in order, or turn scanned pages that went through the scanner crooked level. Undo in the editing tools takes a change back.</p><p><b>Export to Excel</b> saves a report or a table in this PDF as a workbook, in its rows and columns.</p>";
     const list = (ps) => ps.map((p) => p + 1).join(", ");
     on(top, "blank", () => run(async () => {
@@ -484,6 +499,33 @@
         "<p>Opened again and checked:</p><ul class='hid'>" + r.rows.map(line).join("") + "</ul>" +
         "<p>Markups and form entries are in it. The PDF open here wasn't changed, so keep working in it and send the external copy.</p>";
       say("Saved " + name + " without prices.");
+    }));
+    // Dec 29 (gap 32): File > Export > Review Copy (no unit prices), as on
+    // the desktop (reviewcopy.py): quantities for a GC or owner, every unit
+    // price taken out of the file, then the saved copy searched for them
+    on(top, "revcopy", () => run(async () => {
+      const drawings = confirm("Include the drawings with the takeoff markups?\n\nOK: the drawings, then the quantity list.\nCancel: the quantity list alone.\n\n" +
+                               "Unit prices, line totals and every other cost are left out either way.");
+      say("Making the review copy…");
+      const out = "/job/out-review.pdf";
+      const r = await call("review_copy", { out, drawings });
+      const line = (x) => "<li class='" + (x[0] === "PASS" ? "ok" : "no") + "'>" + (x[0] === "PASS" ? "✔ " : "✖ ") + esc(x[1]) +
+        (x[2] ? " <span>(" + esc(x[2]) + ")</span>" : "") + "</li>";
+      const base = ((W().name && W().name()) || "document.pdf").replace(/\.pdf$/i, "");
+      const name = base + " - review copy.pdf";
+      if (r.bad) {
+        body.innerHTML = "<p class='hid-head'><b>The review copy didn't pass its check, so it wasn't saved.</b></p><ul class='hid'>" + r.rows.map(line).join("") + "</ul>" +
+          "<p>A unit price is still written somewhere in the file (on a drawing or in a markup). Remove it, then make the copy again.</p>";
+        return say("The review copy didn't pass its check, so it wasn't saved.", true);
+      }
+      const bytes = await window.QSPy.readFile(out);
+      download(bytes, name, "application/pdf");
+      body.innerHTML = "<p class='hid-head'><b>Saved " + esc(name) + ": " + r.lines + " line(s) with quantities, no unit prices.</b></p>" +
+        "<p>Opened again and checked:</p><ul class='hid'>" + r.rows.map(line).join("") + "</ul>" +
+        (r.dropped.length ? "<p>Left out " + r.dropped.length + " markup(s) that showed a unit price:</p><ul>" +
+          r.dropped.map((d) => "<li>Page " + d[0] + ": " + esc(d[1]) + "</li>").join("") + "</ul>" : "") +
+        "<p>The PDF open here wasn't changed, so keep working in it and send the review copy.</p>";
+      say("Saved " + name + " without unit prices.");
     }));
     // Dec 22: PDF Management > Remove Hidden Information, as on the desktop
     on(top, "hidden", () => run(async () => {
@@ -832,17 +874,39 @@
         body.innerHTML = "<p><b>" + r.changed + " of " + r.rows.length + " sheet(s) changed.</b> Red is the older drawing, green the newer; what did not change stays dark, and each change has a cloud.</p>" +
           "<p>" + btn("Save the Comparison PDF", { a: "cmpsave", cls: "go" }) + "</p>" +
           "<table><tr><th>Sheet</th><th>What changed</th><th>Page in the comparison</th></tr>" +
-          r.rows.map((x) => "<tr><td>" + esc(x.sheet) + "</td><td>" + esc(x.what) + (x.changes ? " (" + x.pct + "% of the sheet)" : "") + "</td><td>" + x.page + "</td></tr>").join("") + "</table>" +
+          r.rows.map((x) => "<tr><td>" + esc(x.sheet) + "</td><td>" + esc(x.what) + (x.changes ? " (" + x.pct + "% of the sheet)" : "") +
+            (x.lined_up ? "<br><small" + (x.poor ? " style='color:#b00020'" : "") + ">" + esc(x.lined_up) + "</small>" : "") + "</td><td>" + x.page + "</td></tr>").join("") + "</table>" +
+          (r.rows.some((x) => x.poor) ? "<p style='color:#b00020'>Some sheets line up poorly even after a second, finer try: check those pages in the comparison PDF before trusting their changes.</p>" : "") +
           // the takeoff a change runs through (Dec 16, a buyer's test)
-          ((r.affected || []).length ? "<p><b>Takeoff on changed areas (" + r.affected.length + "):</b></p><table><tr><th>Item</th><th>Kind</th><th>Quantity</th><th>Sheet</th></tr>" +
+          ((r.affected || []).length ? "<p><b>Takeoff on changed areas (" + r.affected.length + "):</b> a measurement whose note or spec beside it changed is listed too, even when its quantity is the same.</p><table class='qsAffected'><tr><th>Item</th><th>Kind</th><th>Quantity</th><th>Sheet</th><th>Note</th></tr>" +
             r.affected.map((a) => "<tr><td>" + esc(a.name) + "</td><td>" + esc(a.type) + "</td><td>" +
-              (a.value === null ? "" : esc(Number(a.value).toFixed(2) + " " + a.unit)) + "</td><td>" + esc(a.sheet || "Page " + (a.page + 1)) + "</td></tr>").join("") + "</table>"
+              (a.value === null ? "" : esc(Number(a.value).toFixed(2) + " " + a.unit)) + "</td><td>" + esc(a.sheet || "Page " + (a.page + 1)) + "</td><td>" + esc(a.why || "") + "</td></tr>").join("") + "</table>"
             : r.changed ? "<p>No takeoff quantity sits on a changed area.</p>" : "") +
+          // Dec 29 (gap 18): each change named with its old and new value,
+          // numbered as its cloud and the summary beside the sheet
+          ((r.items || []).length ? "<p><b>Changes List (" + r.items.length + "):</b> each cloud in the comparison PDF has its number, and each sheet lists its changes beside the drawing." +
+            (r.not_clouded ? " " + r.not_clouded + " change(s) sit under no revision cloud on the newer drawing." : "") + "</p>" +
+            "<table class='qsRevItems'><tr><th>Sheet</th><th>#</th><th>Change</th><th>Page</th></tr>" +
+            r.items.map((x) => "<tr><td>" + esc(x.sheet) + "</td><td>" + x.n + "</td><td>" + esc(x.name) + "</td><td>" + x.page + "</td></tr>").join("") + "</table>" +
+            "<p>" + btn("Check Against Change List…", { a: "cmplist", title: "Pick the addendum narrative or revision list (PDF): the changed sheets it doesn't name are listed" }) + "</p><div class='qsRevMissing'></div>" : "") +
           (r.left_out ? "<p>The first " + r.rows.length + " sheets were compared; " + r.left_out + " more were left out. Compare a set that long on a computer.</p>" : "") +
           (newer ? "<p>The open PDF was only read. To carry your takeoff onto the new issue, open the older set (the one with your takeoff), compare it with this issue and choose <b>Slip Sheet</b>.</p>"
             : "<p>" + btn("Slip Sheet: Update This Set to the Newer Revision", { a: "slip", cls: "go", title: "The newer drawings go in under your takeoff and markups, sheet by sheet; the old drawing is kept as a hidden layer" }) + "</p>" +
               "<p>The open PDF was only read so far. <b>Slip Sheet</b> puts the newer drawings into this set under your takeoff and markups, lined up sheet by sheet, and keeps the old drawings as a hidden layer.</p>");
         on(body, "cmpsave", save);
+        on(body, "cmplist", async () => {
+          const g = await pickFile(".pdf,application/pdf");
+          if (!g) return null;
+          return run(async () => {
+            const LIST = "/tmp/qs-change-list.pdf";
+            const m = await call("compare_change_list", { change_list: LIST, other: OTHER }, { [LIST]: g.bytes, [OTHER]: f.bytes });
+            const box = body.querySelector(".qsRevMissing");
+            if (box) box.innerHTML = m.sheets.length
+              ? "<p><b>Not on the change list (" + m.sheets.length + " sheet(s)): " + esc(m.sheets.join(", ")) + "</b></p><ul>" + m.items.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"
+              : "<p><b>The change list names every changed sheet.</b></p>";
+            say(m.sheets.length ? m.sheets.length + " changed sheet(s) are not on the change list." : "The change list names every changed sheet.");
+          });
+        });
         // Dec 22: Slip Sheet (Takeoff > Carry Takeoff Forward on a computer)
         on(body, "slip", () => run(async () => {
           const label = ((window.QSWeb && window.QSWeb.name && window.QSWeb.name()) || "previous").replace(/\.pdf$/i, "");
@@ -866,6 +930,70 @@
           say("Updated " + s2.replaced + " sheet(s) to the newer issue.");
         }));
         say(r.changed ? r.changed + " sheet(s) changed. Save the comparison PDF to see them." : "No changes found.");
+      });
+    });
+    // Dec 29 (gap 16): Civil > Check Pipe Crossings, as on a computer
+    // (crossings.py): each crossing's level off the profile, the clearance
+    // to the main pipe, and both readings of a digit a scan blurred
+    on(top, "xings", () => run(async () => {
+      const need = prompt("Vertical separation needed between pipes, in feet (18 inches = 1.5 is the usual water / sewer rule):", "1.5");
+      if (need === null) return null;
+      say("Reading the profiles…");
+      const r = await call("pipe_crossings", { min_clear_ft: parseFloat(need) || 1.5 });
+      const cls = { clash: "background:#ffd9d9", "too close": "background:#fff1c2" };
+      body.innerHTML = "<p><b>" + esc(r.summary) + "</b></p>" +
+        (r.rows.length ? "<table class='qsXings'><tr><th>Sheet</th><th>Station</th><th>Crossing</th><th>Level</th><th>Clear (ft)</th><th>Status</th><th>Note</th></tr>" +
+          r.rows.map((x) => "<tr><td>" + esc(x.sheet) + "</td><td>" + esc(x.station) + "</td><td>" + esc(x.utility) + "</td><td>" + esc(x.level) + "</td><td>" +
+            (x.clearance === null ? "" : Number(x.clearance).toFixed(2)) + "</td><td style='" + (cls[x.status] || "") + "'>" + esc(x.status) + "</td><td>" + esc(x.note) + "</td></tr>").join("") + "</table>" +
+          "<p>" + btn("Mark on Drawing", { a: "xmark", cls: "go", title: "A cloud on each clash, close call and blurred level, with its note" }) + "</p>"
+          : "<p>No profile with a crossing was found: the check reads profile views with an elevation scale and a station row.</p>") +
+        (r.notes.length ? "<p><b>Inverts:</b></p><ul>" + r.notes.map((n) => "<li>" + esc(n) + "</li>").join("") + "</ul>" : "") +
+        "<p class='note'>Clearances use the pipes' nominal sizes; walls are not counted.</p>";
+      on(body, "xmark", () => run(async () => {
+        const m = await write("pipe_crossings_mark", { min_clear_ft: parseFloat(need) || 1.5 });
+        say("Clouded " + m.marked + " crossing(s) to check. Save the PDF to keep them.");
+      }));
+      say(r.summary);
+    }));
+    // Dec 29 (gap 22): Edit > Copy Snippet / Paste Snippet at True Scale
+    // and Markup > Door Symbol, as on a computer (snippet.py, doorsym.py)
+    on(top, "snipc", async () => {
+      const got = await dragBox("Drag a box around what to copy");
+      open("pages");
+      if (!got) return;
+      run(async () => {
+        const r = await call("snippet_copy", { page: got.page, pdf_rect: got.rect });
+        say("Copied a " + r.w_in + " x " + r.h_in + " in snippet" + (r.scale ? " with its sheet's scale." : " (this sheet has no scale).") +
+          " Go to the sheet it belongs on and tap Paste Snippet at True Scale.");
+      });
+    });
+    on(top, "snipp", async () => {
+      const got = await dragBox("Tap where the middle of the snippet goes", "tap");
+      open("pages");
+      if (!got) return;
+      run(async () => { const r = await write("snippet_paste", { page: got.page, at: got.a }); say(r.note); });
+    });
+    on(top, "door", async () => {
+      const width = prompt("Door width (3'-0\", 36\" or 900 mm). Leave blank to use the length you drag:", "3'-0\"");
+      if (width === null) return;
+      const kind = prompt("Single or Pair?", "Single");
+      if (kind === null) return;
+      const pair = /^p|^d/i.test(kind.trim());
+      let hinge = "a";
+      if (!pair) {
+        const h = prompt("Hinge at the Start or the End of your drag?", "Start");
+        if (h === null) return;
+        hinge = /^e/i.test(h.trim()) ? "b" : "a";
+      }
+      const sd = prompt("Swing to the Left or Right of your drag?", "Left");
+      if (sd === null) return;
+      const got = await dragBox("Drag across the door opening, jamb to jamb", "line");
+      open("pages");
+      if (!got) return;
+      run(async () => {
+        const r = await write("door_place", { page: got.page, a: got.a, b: got.b, width: width.trim(), double: pair,
+          hinge, side: /^r/i.test(sd.trim()) ? -1 : 1 });
+        say(r.note);
       });
     });
     on(top, "words", () => run(async () => {

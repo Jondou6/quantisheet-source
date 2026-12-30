@@ -70,7 +70,7 @@ const E = require(path.join(__dirname, '..', '..', 'web_app', 'web-edit.js'));
   await page.waitForSelector('#qsPdf ul.hid li', { timeout: 60000 });
   const head = await page.textContent('#qsPdf .hid-head');
   const rows = await page.$$eval('#qsPdf ul.hid li', (l) => l.map((x) => x.className));
-  say(/without job data \(.*estimate and prices.*\)/.test(head) && rows.length === 4 && rows.every((r) => r === 'ok'),
+  say(/without job data \(.*estimate and prices.*\)/.test(head) && rows.length === 5 && rows.every((r) => r === 'ok'),
       MODE + ': it says what was left out and every check passed (' + head.slice(0, 110) + ')');
   const c = await L.PDFDocument.load(bytes, { updateMetadata: false });
   const N = L.PDFName;

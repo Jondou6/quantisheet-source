@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QPushButton, QRadioButton, QSplitter, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget)
 
-from . import overlay
+from . import overlay, revitems
 from .dmoney import c2 as _c2
 
 
@@ -104,6 +104,15 @@ class CompareRevisionsDialog(QDialog):
         self.b_manual.setEnabled(False)
         self.b_manual.clicked.connect(lambda: self.align_manually())
         row.addWidget(self.b_manual)
+        # Dec 29 (gap 18): every change named with its old and new value
+        self.b_items = QPushButton("Changes List\u2026")
+        self.b_items.setToolTip("Each change named (Dimension 12'-0\" \u2192 "
+                                "14'-6\", Note added, Tag removed), numbered "
+                                "as its cloud; check it against the change "
+                                "list")
+        self.b_items.setEnabled(False)
+        self.b_items.clicked.connect(lambda: self.changes_list())
+        row.addWidget(self.b_items)
         row.addStretch()
         lay.addLayout(row)
         self.summary = QLabel("Pick the other revision and click Compare.")
@@ -170,6 +179,8 @@ class CompareRevisionsDialog(QDialog):
         done = self.results is not None
         this_newer = self.is_older.isChecked()
         self.b_overlay.setEnabled(done)
+        self.b_items.setEnabled(done and any(r["changes"]
+                                             for r in self.results or []))
         self.b_clouds.setEnabled(done and any(r["changes"]
                                               for r in self.results or []))
         self.b_slip.setEnabled(done and not this_newer)
@@ -221,6 +232,36 @@ class CompareRevisionsDialog(QDialog):
         self._enable()
         return self.results
 
+    def named(self):
+        """The changes named and numbered (revitems.items), worked out once
+        per comparison."""
+        if getattr(self, "_named_for", None) is not self.results or \
+                getattr(self, "_named_key", None) != self._align_key():
+            old, new, _side = self.sides()
+            try:
+                self._named = revitems.items(old, new, self.results)
+            except Exception:                             # noqa: BLE001
+                import logging
+                logging.getLogger(__name__).warning("naming changes",
+                                                    exc_info=True)
+                self._named = []
+            self._named_for = self.results
+            self._named_key = self._align_key()
+        return self._named
+
+    def _align_key(self):
+        return tuple((tuple(r["align"]), len(r["changes"]))
+                     for r in self.results or [])
+
+    def changes_list(self, show=True):
+        from .revitems_ui import RevisionItemsDialog
+        old, new, side = self.sides()
+        dlg = RevisionItemsDialog(self, self.named(), new, self.results,
+                                  side)
+        if show:
+            dlg.show()
+        return dlg
+
     def fill(self):
         side = self.sides()[2]
         other = "old" if side == "new" else "new"
@@ -257,9 +298,20 @@ class CompareRevisionsDialog(QDialog):
             text += (f"\n{len(failed)} sheet(s) couldn't be compared "
                      f"({failed[0]['failed'][:80]}); their changes aren't "
                      "counted.")
+        # each sheet's line-up checked (Dec 30): one still poor after a
+        # second, finer try is named so it can be lined up by hand
+        poor = [x for x in rs if x.get("align_poor") and not x.get("manual")]
+        if poor:
+            text += (f"\n{len(poor)} sheet(s) line up poorly ("
+                     + ", ".join(x["sheet"] or f"page {x[side] + 1}"
+                                 for x in poor[:6])
+                     + "): check them, or pick the row and use Align "
+                     "Manually.")
         # the takeoff a change runs through (Dec 16, a buyer's test)
         try:
-            self.affected = overlay.affected_takeoff(self.view.doc, rs, side)
+            # with the notes beside a measurement that changed (Dec 30)
+            self.affected = overlay.affected_takeoff(self.view.doc, rs, side,
+                                                     self.named())
         except Exception:                                 # noqa: BLE001
             self.affected = []
         if n:
@@ -342,29 +394,46 @@ class CompareRevisionsDialog(QDialog):
         lo, ln = self._labels()
         doc = overlay.overlay_document(old, new, self.results,
                                        f"Older: {lo}", f"Newer: {ln}",
-                                       self.old_color, self.new_color)
+                                       self.old_color, self.new_color,
+                                       items=self.named())
         v = self.win.open_document(doc, f"Overlay: {lo} vs {ln}")
         return v
 
     def cloud(self):
+        """Dec 29: each cloud numbered and named, with the sheet's changes
+        listed beside it (revitems.py)."""
         side = self.sides()[2]
+        items = self.named()
         if side == "new" and self.only_new.isChecked():
-            from . import prebid
-            marks = prebid.uncovered_change_marks(
-                self.view.doc, self.results,
-                f"Changed since {self._labels()[0]} - not taken off yet")
+            from . import annotate, prebid
+            doc, keep = self.view.doc, []
+            cover = {}
+            for it in items:
+                pno = it["new_page"]
+                if pno not in cover:
+                    cover[pno] = prebid._covered_rects(doc, pno) + [
+                        fitz.Rect(a.rect)
+                        for a in annotate.iter_annots(doc[pno])
+                        if prebid._is_cloud(doc, a)]
+                r = fitz.Rect(it["rect"])
+                if not any(r.intersects(h) for h in cover[pno]):
+                    keep.append(it)
+            marks = revitems.ops(doc, keep, "new", note_prefix=(
+                f"Changed since {self._labels()[0]} - not taken off yet"))
             n = self.view.apply_marks(marks) if marks else 0
-            self.win._flash(f"Clouded {n} change(s) not covered by your "
-                            "takeoff or markups")
-            return n
-        marks = overlay.cloud_ops(self.results, side,
-                                  f"Changed since {self._labels()[0]}"
-                                  if side == "new" else
-                                  f"Changed in {self._labels()[1]}")
+            self.win._flash(f"Clouded {len(keep)} change(s) not covered by "
+                            "your takeoff or markups, numbered, with a "
+                            "summary beside each sheet")
+            return len(keep) if n else 0
+        marks = revitems.ops(self.view.doc, items, side, self.results,
+                             f"Changed since {self._labels()[0]}"
+                             if side == "new" else
+                             f"Changed in {self._labels()[1]}")
         n = self.view.apply_marks(marks) if marks else 0
-        self.win._flash(f"Clouded {n} change(s) (layer "
+        self.win._flash(f"Clouded {len(items)} change(s), numbered, with a "
+                        "summary beside each sheet (layer "
                         f"\"{overlay.CHANGE_LAYER}\")")
-        return n
+        return len(items) if n else 0
 
     def slip(self):
         old, new, side = self.sides()
@@ -383,6 +452,7 @@ class CompareRevisionsDialog(QDialog):
             return None
         from . import revisions
         before = revisions.snapshot(self.view.doc)
+        named = self.named()            # read before the drawings change
 
         def run():
             out = overlay.slip_sheet(self.view.doc, new, self.results, label)
@@ -396,8 +466,8 @@ class CompareRevisionsDialog(QDialog):
             return None
         flags = overlay.flag_ops(self.view.doc, self.results, "old")
         n = self.view.apply_marks(flags) if flags else 0
-        clouds = overlay.cloud_ops(self.results, "old",
-                                   "Changed in " + self._labels()[1])
+        clouds = revitems.ops(self.view.doc, named, "old", self.results,
+                              "Changed in " + self._labels()[1])
         self.view.apply_marks(clouds) if clouds else 0
         res["flagged"] = n
         entry = self._record(before, [dict(p[2]) if isinstance(p[2], dict)

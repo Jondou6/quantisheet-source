@@ -39,11 +39,18 @@ def _by():
         return "AI"
 
 
-def apply_items(win, items, request, by=None):
-    """Make resolve()'s ok items on the window's open PDF: the marks as
-    one step in its undo list, logged for AI Changes. Returns the step,
-    or None when there was nothing to do."""
-    v = win._view
+def _path_of(win, view=None):
+    if view is not None:
+        return getattr(view, "_path", None)
+    return getattr(win, "_path", None)
+
+
+def apply_items(win, items, request, by=None, view=None):
+    """Make resolve()'s ok items on the window's open PDF (or on `view`,
+    another open tab: an AI app working on it through the live link,
+    app/ai_live.py): the marks as one step in its undo list, logged for
+    AI Changes. Returns the step, or None when there was nothing to do."""
+    v = view or win._view
     if v is None:
         return None
     items = [it for it in items if it.get("ok")]
@@ -51,7 +58,8 @@ def apply_items(win, items, request, by=None):
         return None
     by = by or _by()
     doc = v.doc
-    key = aichange.doc_key(doc, getattr(win, "_path", None))
+    path = _path_of(win, view)
+    key = aichange.doc_key(doc, path)
 
     def marks(ms):
         v.undo_label = "AI Changes"
@@ -64,16 +72,15 @@ def apply_items(win, items, request, by=None):
     step = aichange.apply_live(doc, items, request, by, marks, doc_changed)
     try:
         import os
-        aichange.record_step(key, step, os.path.basename(
-            getattr(win, "_path", "") or ""))
+        aichange.record_step(key, step, os.path.basename(path or ""))
     except Exception:                                     # noqa: BLE001
         log.warning("AI change not logged", exc_info=True)
-    _refresh(win)
+    _refresh(win, v)
     return step
 
 
-def _refresh(win):
-    v = win._view
+def _refresh(win, v=None):
+    v = v or win._view
     try:
         v._render()
     except Exception:                                     # noqa: BLE001
@@ -87,17 +94,18 @@ def _refresh(win):
         log.debug("panels not refreshed", exc_info=True)
 
 
-def undo_step(win, step):
-    """Take a logged step back out of the open PDF (itself a step in the
-    undo list). Returns aichange.undo()'s result."""
-    v = win._view
+def undo_step(win, step, view=None):
+    """Take a logged step back out of the open PDF, or out of `view`
+    (itself a step in the undo list). Returns aichange.undo()'s
+    result."""
+    v = view or win._view
     doc = v.doc
-    key = aichange.doc_key(doc, getattr(win, "_path", None))
+    key = aichange.doc_key(doc, _path_of(win, view))
     res = aichange.undo(doc, step)
     if res["undone"] or res["partly"]:
         v.history.snapshot(label="Undo AI Change")
         v.mark_dirty()
-        _refresh(win)
+        _refresh(win, v)
     # nothing left of it (Edit > Undo already took it back): done too
     aichange.mark_undone(key, step["id"], res["partly"])
     return res

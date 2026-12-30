@@ -729,7 +729,8 @@ class MainWindow(OneDialogMixin, MenusMixin, AiCommandsMixin, ExchangeMixin, Fie
         # Dec 10: the AI changes the job from a typed request
         ("AI", "Changes", [("Ask AI to Make Changes", "Ask AI to Change",
                             "ai"),
-                           ["AI Changes (See and Undo)"]]),
+                           ["AI Changes (See and Undo)",
+                            "Connect AI Apps"]]),
         ("AI", "Project", [("Ask the Project", "Ask", "ai"),
                            ("Draft Daily Log From Notes", "Daily Log",
                             "calendar"),

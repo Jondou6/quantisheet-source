@@ -928,7 +928,14 @@
                    specmfrs: "Manufacturers in Specs", buyqty: "Buy Quantities", revlog: "Revision Log", bidterms: "Find Bid Terms", projanalysis: "Project Analysis",
                    svc_calendar: "Dispatch Calendar", svc_techday: "Technician Day",
                    svc_messages: "Reminders & Reviews", svc_online: "Online Booking & Payments",
-                   regional: "Regional Cost Database" };
+                   regional: "Regional Cost Database",
+                   // Dec 29 (gaps 11, 12, 17, 19, 20, 21)
+                   linesources: "Line Sources & Assumptions", ranges: "Low / Expected / High",
+                   scopesweep: "Scope Sweep", supplyby: "Who Supplies It?", billreview: "Bill Review",
+                   laborhours: "Labor Hours",
+                   jobwalk: "Job Walk Memo to Good / Better / Best",
+                   // Dec 29 (gap 27)
+                   rfq: "Supplier Quote Requests", swap: "Swap a Product (Value Engineering)" };
 
   function download(bytes, name, type) {
     const a = document.createElement("a");
@@ -1105,6 +1112,14 @@
         const est = document.getElementById("qsEst");
         if (est) est.remove();
         window.QSTakeoff.takeWith(s2.take_off.name, s2.take_off.measure);
+        return s2;
+      }
+      if (s2.show && window.QSEstimate && window.QSEstimate.showRects) {
+        // Labor Hours' Show on Sheet: the page goes to the markups
+        box.remove(); box = null;
+        const est = document.getElementById("qsEst");
+        if (est) est.remove();
+        window.QSEstimate.showRects(s2.show);
         return s2;
       }
       if (s2.closed) { box.remove(); box = null; return s2; }

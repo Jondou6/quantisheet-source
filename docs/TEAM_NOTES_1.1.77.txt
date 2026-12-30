@@ -1,0 +1,16 @@
+QuantiSheet 1.1.77
+- AI Takeoff shows its plan before it draws, asks about rooms it isn't sure of, and puts each sheet on the drawing as its own Undo step. Double-Check (Second Pass) works the quantities out a second way and lists where they disagree. Takeoff > Measuring Rules shows and changes how it measures, with NRM2, CESMM or POMI to pick from. Run as a Queue runs the AI jobs in order with stop rules.
+- Automatic walls, rooms and heights: a default wall height, room heights and ceilings from the reflected ceiling plan, "unless noted otherwise" wall types, existing walls kept apart, wall runs with net area, windows with no tag, and painting as a line on each wall face. Find Similar offers the rooms or walls like the one you drew.
+- Floor area checked against the area schedule, roof pitch read off the plan, symbols with no legend counted, and each sheet's scale checked against its doors.
+- Auto Takeoff in the iPhone, iPad and Android apps.
+- Estimate > Line Sources & Assumptions shows where every estimate number comes from and how sure it is. Estimate Error Check also asks about prices per hundred or thousand read as each, wire priced at run length, tax counted twice, held lines, duplicate scope and more.
+- Estimate > Supplier Quote Requests (materials by supplier, request files you send) and Estimate > Swap a Product (another product on a priced line, no remeasuring).
+- Buy Quantities: stock lengths nested with the leftover, and mesh in whole sheets. Takeoff > Bar Bending Schedule for rebar. Takeoff > Base Bid & Alternates, and counts split by the letters at each symbol (WP, GFCI).
+- Compare Revisions names each change with its old and new value, numbers the clouds and lists changes missing from the change list. Since Proposal lists the estimate lines that moved since the proposal went out.
+- File > Export > Review Copy (no unit prices) for a GC or owner to check. File > Email Plans In: email plans to your own address and get the takeoff back, with follow-up questions answered only after you approve (Windows, Mac and Linux).
+- Review > Connect AI Apps connects a desktop AI app to QuantiSheet in one click.
+- Civil > Check Pipe Crossings, and Copy Snippet / Paste Snippet at true scale.
+- Fixed: File > Export > External Issue (strip pricing) now also removes each markup's unit cost and its other tool values. 1.1.76 and earlier left them inside the file, so make a new External Issue copy of anything you sent out that way.
+- Fixed: Mark Reviewed in Emailed Plans skipped its question.
+- Fixed: on a PC with both the Microsoft Store copy and a setup copy, starting the Store copy opened the setup copy instead.
+- Source code (GNU AGPL-3.0): https://github.com/Jondou6/quantisheet-source/tree/v1.1.77 - the full source of this build. Help > About shows the same link.

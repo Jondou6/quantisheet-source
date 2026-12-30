@@ -1,7 +1,7 @@
 """View > Drawing Color (Dec 23, Jon: "build whatever you think is next"):
 the drawing shown in Full Color, Grey or Faded Grey so takeoff and markup
 colours stand out on a colourful set (colour-coded MEP sheets, renderings,
-aerial photos) - STACK's grayscale drawings, ConstructConnect's plan view.
+aerial photos) - as other takeoff programs do (grayscale drawings, a plan view).
 Only the screen's picture of the drawing changes: markups keep their
 colours, and the PDF, exports and the automatic tools see the real thing.
 The web build has the same choice (web_app/web-tone.js). Made-up files."""

@@ -428,7 +428,7 @@ def test_drive_thru_lane_loops_round_the_building(sf):
     win = next(o for o in p["openings"] if o.get("drive_thru"))
     assert wy == win["along"]
     # stacking for 8 cars (assumed) said, with the length shown
-    assert ln["stack"] == rs.STACK and ln["need"] == rs.STACK * 20
+    assert ln["stack"] == rs.CAR_STACK and ln["need"] == rs.CAR_STACK * 20
     texts = views.all_texts(lay)
     stack = [t for t in texts if t["s"].startswith("STACKING 8 CARS "
                                                    "(ASSUMED)")]

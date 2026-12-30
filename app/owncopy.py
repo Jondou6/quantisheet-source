@@ -39,6 +39,11 @@ def shared_copy(exe=None, dirs=None):
     if not exe:
         return False
     e = _norm(exe)
+    # The Microsoft Store copy lives in Program Files\WindowsApps but is
+    # this person's own, updated by the Store (Dec 30: it opened the
+    # setup copy instead of itself on a PC with both).
+    if os.sep + "windowsapps" + os.sep in e.lower().replace("/", os.sep):
+        return False
     return any(e.startswith(d.rstrip("\\/") + os.sep)
                for d in (program_dirs() if dirs is None else dirs))
 

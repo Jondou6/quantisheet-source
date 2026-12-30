@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox,
                                QTableWidgetItem, QTabWidget, QVBoxLayout,
                                QWidget, QAbstractItemView)
 
-from . import annotate, estimate, roof, settings
+from . import annotate, estimate, roof, roofpitch, settings
 from .dmoney import c2 as _c2
 
 WASTE = {"Simple": 10, "Moderate": 12, "Complex": 15}
@@ -77,8 +77,10 @@ class TagTab(QWidget):
         h = QLabel("Draw roof facets as areas, ridges, hips, valleys, eaves "
                    "and flashing as lengths, and drains, curbs and vents as "
                    "counts. Then pick them here, say what they are and type "
-                   "the pitch. There is no default pitch: a facet without "
-                   "one is flagged 'check pitch'.")
+                   "the pitch, or press Read Pitch From Plan to take it from "
+                   "the 4/12 (6:12...) written inside each facet. There is "
+                   "no default pitch: a facet without one is flagged "
+                   "'check pitch'.")
         h.setWordWrap(True)
         h.setObjectName("muted")
         v.addWidget(h)
@@ -130,6 +132,15 @@ class TagTab(QWidget):
         self.clear_btn = QPushButton("Clear Roof Data")
         self.clear_btn.clicked.connect(self.clear)
         row.addWidget(self.clear_btn)
+        self.read_btn = QPushButton("Read Pitch From Plan")
+        self.read_btn.setToolTip(
+            "Fill in each roof area's pitch from the pitch written inside "
+            "it on the plan (4/12, 6:12, 1/4\" / 12), then the rakes, hips "
+            "and valleys from the facets they run along. Works on the "
+            "selected rows, or every roof item on this page if none is "
+            "selected; a pitch already typed is kept.")
+        self.read_btn.clicked.connect(self.read_pitch)
+        row.addWidget(self.read_btn)
         row.addStretch()
         self.apply_btn = QPushButton("Apply to Selected")
         self.apply_btn.setObjectName("primary")
@@ -218,12 +229,46 @@ class TagTab(QWidget):
             return 0
         d = self.data()
         why = check_data(d)
+        if why and d.get("type") in roof.AREA_TYPES and not d.get("pitch"):
+            # no pitch typed: each facet takes the one written inside it
+            found = roofpitch.read(v.doc, v.page, [
+                {**it, "roof": dict(d, pitch=None)} for it in its])
+            got = [(it, r, w) for it, r, w in found if r]
+            if got and len(got) == len(its):
+                for it, r, _w in got:
+                    r["type"] = d["type"]
+                n = v.apply_marks(roofpitch.marks(v.page, got))
+                self.refresh()
+                self.dlg.summary.refresh()
+                self.status.setText(roofpitch.report(found))
+                return n
         if why:
             self.status.setText(why)
             return 0
         n = v.apply_marks(roof_marks(v.page, its, d))
         self.refresh()
         self.dlg.summary.refresh()
+        return n
+
+    def read_pitch(self):
+        """Pitches off the plan for the selected rows, or every area and
+        tagged slope line on the page."""
+        v = self.view
+        if v is None or v.doc is None:
+            return 0
+        if is_aerial_page(v.doc, v.page):
+            self.status.setText(roof.PLANS_ONLY)
+            return 0
+        its = self.chosen() or [it for it in self.items
+                                if it["type"] in ("area", "length")]
+        found = roofpitch.read(v.doc, v.page, its)
+        mk = roofpitch.marks(v.page, found)
+        n = v.apply_marks(mk) if mk else 0
+        self.refresh()
+        self.dlg.summary.refresh()
+        self.status.setText(roofpitch.report(found) if found else
+                            "No roof areas on this page to read a pitch "
+                            "for: draw the facets as areas first.")
         return n
 
     def clear(self):

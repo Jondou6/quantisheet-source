@@ -105,6 +105,17 @@ def collect(doc):
                          g["unit_cost"], {_type_of(g.get("cost_type")): t},
                          key=f"takeoff:{g['name']}|{g['type']}|{g['unit']}",
                          basis=pricebasis.for_takeoff(g)))
+    # Dec 29 (gap 20, Bill Review): a takeoff group's fuller description,
+    # when one was written for the bill; the group keeps its own name
+    try:
+        from .estimating import linesource
+        recs = linesource.read(doc)["lines"]
+        for ln in out:
+            full = (recs.get(ln["key"]) or {}).get("full_desc")
+            if full and ln["source"] == "takeoff":
+                ln["desc"] = full
+    except Exception:                                     # noqa: BLE001
+        log.warning("fuller descriptions left out", exc_info=True)
     for p in estimate_lines.priced(doc):
         if not p["total"]:
             continue
@@ -159,8 +170,15 @@ def unpriced(doc, priced_names=None):
         priced_names = {ln["desc"] for ln in collect(doc)
                         if ln["source"] == "assembly"}
     by_asm = priced_by_assembly(doc, [g["name"] for g in tl], priced_names)
+    try:                     # held lines (linesource.hold): not unpriced
+        from .estimating import linesource
+        held = linesource.held_keys(doc)
+    except Exception:                                     # noqa: BLE001
+        held = set()
     out = []
     for g in tl:
+        if f"takeoff:{g['name']}|{g['type']}|{g['unit']}" in held:
+            continue
         if dmoney.cents(g.get("total") or 0):
             continue
         if g["name"] in by_asm:

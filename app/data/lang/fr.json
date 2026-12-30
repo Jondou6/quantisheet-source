@@ -1440,7 +1440,24 @@
   "Vertical scale...": "Échelle verticale...",
   "Same as across": "Comme l'horizontale",
   "Vertical by two points": "Verticale par deux points",
-  "Rise/drop:": "Montée/descente :"
+  "Rise/drop:": "Montée/descente :",
+  "Measuring Rules": "Règles de mesure",
+  "Double-Check (Second Pass)": "Double vérification (deuxième passe)",
+  "Save Disagreements": "Enregistrer les écarts",
+  "Undo This Run": "Défaire cette passe",
+  "Draw the Ticked Items": "Dessiner les éléments cochés",
+  "Draw Nothing": "Ne rien dessiner",
+  "Use This Name": "Utiliser ce nom",
+  "Keep, I'll Fix the Outline": "Garder, je corrigerai le contour",
+  "Add All the Rest": "Ajouter tout le reste",
+  "Skip All the Rest": "Passer tout le reste",
+  "AI Takeoff - What It Found": "Métré IA - ce qui a été trouvé",
+  "Measurement standard for this job": "Norme de métré de ce projet",
+  "Ask About Unsure Spaces": "Demander pour les espaces incertains",
+  "Rehearsal (Draw Nothing)": "Répétition (ne rien dessiner)",
+  "Run as a Queue…": "Exécuter en file…",
+  "Run AI Takeoff as a Queue": "Exécuter le métré IA en file",
+  "Run the Queue": "Exécuter la file"
  },
  "phrases": {
   "Whole Bid Folder…": "Dossier d'offre complet…",
@@ -4533,7 +4550,9 @@
   "typical": "type",
   "Angle": "Angle",
   "Part of QuantiSuite": "Fait partie de QuantiSuite",
-  "QuantiSuite apps": "Applications QuantiSuite"
+  "QuantiSuite apps": "Applications QuantiSuite",
+  "Ask me about rooms with no name and rooms it isn't sure of while it draws": "Me demander pendant le dessin pour les pièces sans nom et celles qui sont incertaines",
+  "Name it (e.g. STORAGE 104)": "Nommez-la (p. ex. RANGEMENT 104)"
  },
  "patterns": [
   [

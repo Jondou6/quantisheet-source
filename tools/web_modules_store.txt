@@ -1,0 +1,54 @@
+# Auto Takeoff in the copy inside the iPhone, iPad and Android apps only
+# (build_web_app.py --store-app; web-auto.js, app/webapi_auto.py). Never in
+# the public web files on quantisheet.com (Jon, Dec 10 2026: no code public).
+app.webapi_auto
+app.actgrid
+app.aitakeoff
+app.autoscale
+app.autotakeoff
+app.autotakeoff_review
+app.autowalls
+app.build_id
+app.callout_scope
+app.callouts
+app.civiltakeoff
+app.crosscheck
+app.envelope
+app.fittings
+app.name_memory
+app.rerun
+app.review
+app.review_queue
+app.room_finishes
+app.roomsnap
+app.scale_evidence
+app.scalecheck
+app.schedules
+app.sitelines
+app.sitework
+app.structural
+app.tradetakeoff
+app.wall_assembly
+app.wall_roles
+app.zones
+app.history
+app.webapi_auto_ask
+app.takeoff_ask
+app.sheet_check
+app.two_pass
+app.measure_rules
+app.wall_extras
+app.rcp
+app.similar
+app.areasched
+app.symbolfind
+app.roofpitch
+app.door_scale
+# Base Bid & Alternates, Symbol Letters, Bar Bending Schedule (web-parts.js;
+# Dec 29, gaps 28 to 30)
+app.webapi_parts
+app.symbol_mods
+app.barbending
+app.bidlines
+app.qcost
+app.ai_queue

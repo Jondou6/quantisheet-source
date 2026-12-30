@@ -250,7 +250,13 @@ def _add_pages():
          "the <b>Buy unit</b> (sheets, boxes, rolls) and the "
          "<b>Waste %</b>.",
          "The <b>Buy</b> column is the total plus waste, divided by the "
-         "size of one, rounded up to whole units. Click <b>Save</b>."],
+         "size of one, rounded up to whole units. Click <b>Save</b>.",
+         "Steel, pipe or conduit: on the <b>Stock Lengths</b> tab type "
+         "the stock length (20 for 20 ft sticks), the lap at joints and "
+         "the kerf; <b>Buy</b> is the sticks with every run nested on "
+         "them, and the cut plan shows the leftover.",
+         "Welded wire mesh: on the <b>Mesh Sheets</b> tab type the sheet's "
+         "width, length and lap for whole sheets."],
         ["The buy rules are kept with the job, by item name.",
          "Leave Size of one blank to clear an item's rule."],
         practice=False)

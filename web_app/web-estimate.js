@@ -26,6 +26,11 @@
       "<optgroup label='Takeoff'><option value='count'>Count Symbol…</option><option value='buyqty'>Buy Quantities (Sheets, Boxes, Rolls)…</option></optgroup><optgroup label='3D Model'><option value='ifc'>3D Model Quantities (IFC)…</option><option value='clash'>Check Model Clashes (IFC)…</option></optgroup>" +
       "<optgroup label='Bid'><option value='bidbuild'>Bid Build-up…</option><option value='proposal'>Create Proposal…</option>" +
       "<option value='placeholders'>Placeholders &amp; Allowances…</option><option value='escalation'>Escalation to Buy Date…</option>" +
+      // Dec 29 (gaps 11, 12, 17, 19, 20, 21): the desktop's windows, the same
+      "<option value='linesources'>Line Sources &amp; Assumptions…</option><option value='ranges'>Low / Expected / High…</option>" +
+      "<option value='scopesweep'>Scope Sweep…</option><option value='supplyby'>Who Supplies It? (Procurement Questions)…</option>" +
+      "<option value='billreview'>Bill Review (Measuring Aids, Short Names)…</option><option value='jobwalk'>Job Walk Memo to Good / Better / Best…</option><option value='laborhours'>Labor Hours (Show on Sheet)…</option>" +
+      "<option value='swap'>Swap a Product (Value Engineering)…</option><option value='rfq'>Supplier Quote Requests…</option>" +
       "<option value='submittal'>Bid Submittal Checklist…</option></optgroup>" +
       "<optgroup label='Civil'><option value='heavy:0'>Crew Estimate (Activities)…</option><option value='heavy:1'>Crews…</option>" +
       "<option value='heavy:2'>Equipment Rates…</option><option value='heavy:3'>Labor Burden &amp; Wages…</option>" +
@@ -34,7 +39,7 @@
       "<option value='heavy:13'>Bid Day (Unbalancing &amp; What-If)…</option></optgroup>" +
       "<optgroup label='Billing'><option value='billing:1'>Schedule of Values…</option><option value='billing:2'>Change Orders…</option>" +
       "<option value='billing:3'>Pay Applications…</option><option value='billing:4'>Lien Waivers…</option></optgroup>" +
-      "<optgroup label='Review'><option value='audit'>Measurement Audit…</option><option value='projanalysis'>Project Analysis (Bid Date, Bonds, LDs)…</option><option value='bidterms'>Find Bid Terms…</option>" +
+      "<optgroup label='Review'><option value='errorcheck'>Estimate Error Check (Prices, Tax, Setup)…</option><option value='audit'>Measurement Audit…</option><option value='projanalysis'>Project Analysis (Bid Date, Bonds, LDs)…</option><option value='bidterms'>Find Bid Terms…</option>" +
       "<option value='specmfrs'>Manufacturers in Specs…</option></optgroup>" +
       "<optgroup label='Field'><option value='fieldforms'>Custom Forms (Make, Fill In, PDF)…</option><option value='selections'>Client Selections (Allowances, Approvals)…</option></optgroup></select>";
 
@@ -58,6 +63,7 @@
       "flex-direction:column;font:14px system-ui,sans-serif;color:#1d2b29}" +
       "#qsEst .head{display:flex;align-items:baseline;gap:10px;padding:12px 14px 4px}" +
       "#qsEst .head b{font-size:17px}#qsEst .tot{margin-left:auto;font:700 17px system-ui,sans-serif;color:#0e6a60}" +
+      "#qsEst .notinc{padding:0 14px 4px;font-size:12px;color:#8a4b00;cursor:pointer;text-decoration:underline dotted}" +
       "#qsEst .msg{padding:0 14px 6px;color:#4d5f5c;font-size:13px;min-height:18px}" +
       "#qsEst .wrap{overflow:auto;padding:0 14px}" +
       "#qsEst table{border-collapse:collapse;width:100%;font-size:13px}" +
@@ -219,8 +225,25 @@
     } catch (e) { console.error("estimate:", e); }
   }
 
+  // Dec 30: what the total leaves out, and why, beside the total; a tap
+  // opens Line Sources & Assumptions, where the list is
+  function notIncluded(list) {
+    const el = box && box.querySelector(".notinc");
+    if (!el) return;
+    list = list || [];
+    el.hidden = !list.length;
+    if (!list.length) return;
+    const held = list.reduce((a, x) => a + (x.amount || 0), 0);
+    el.textContent = "Not included: " + list.length + " item(s)" + (held ? ", " + money(held) + " held out" : "") +
+      ". Why: " + list.slice(0, 3).map((x) => x.item + " (" + x.why + ")").join("; ") +
+      (list.length > 3 ? "; and " + (list.length - 3) + " more" : "") + ".";
+    el.title = list.map((x) => x.item + ": " + x.why).join("\n");
+    el.onclick = () => runMore("linesources");
+  }
+
   function fill(est) {
     box.querySelector(".tot").textContent = money(est.total);
+    notIncluded(est.not_included);
     const tb = box.querySelector("tbody");
     if (!tb) return;  // Markups & Proposal is showing
     tb.innerHTML = "";
@@ -618,6 +641,16 @@
     return r;
   }
 
+  // Labor Hours' Show on Sheet (Dec 30): go to the page, outline them
+  function showRects(r) {
+    if (!r || !r.rects) return;
+    const app = window.PDFViewerApplication;
+    app.page = r.page + 1;
+    if (W().tell) W().tell(r.group + ": " + r.rects.length + " markup(s) on " + r.label +
+      (r.pages && r.pages.length > 1 ? " (also on pages " + r.pages.filter((p) => p !== r.page).map((p) => p + 1).join(", ") + ")" : ""));
+    setTimeout(() => flashRects(r.page, r.rects), 300);
+  }
+
   // outline the line's markups on the page for a few seconds
   function flashRects(page, rects) {
     const app = window.PDFViewerApplication;
@@ -680,7 +713,7 @@
     box = document.createElement("div");
     box.id = "qsEst";
     box.innerHTML = "<div class='box'><div class='head'><b>Estimate</b><span class='bid'></span><span class='tot'></span></div>" +
-      "<div class='msg'></div><div class='wrap'><table><thead><tr><th>Code</th><th>Item</th><th>Kind</th>" +
+      "<div class='notinc' hidden></div><div class='msg'></div><div class='wrap'><table><thead><tr><th>Code</th><th>Item</th><th>Kind</th>" +
       "<th class='n'>Qty</th><th>Unit</th><th class='n'>Unit cost</th><th class='n'>Total</th></tr></thead>" +
       "<tbody></tbody></table></div>" +
       "<div class='add'><b style='font-size:13px'>Add a line:</b>" +
@@ -805,7 +838,7 @@
     return out;
   }
 
-  window.QSEstimate = { open, refresh, assemblyPick, assemblyApply, moreTools, runMore, setPrice, pending: () => pending().length, exportFile, change, settings, addLine, jobcost, findLine };
+  window.QSEstimate = { open, refresh, showRects, assemblyPick, assemblyApply, moreTools, runMore, setPrice, pending: () => pending().length, exportFile, change, settings, addLine, jobcost, findLine };
   document.addEventListener("webviewerloaded", () => {
     window.PDFViewerApplication.initializedPromise.then(() => null).then(() => null)
       .then(() => setTimeout(start, 0)).catch((e) => console.error("estimate:", e));

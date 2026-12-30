@@ -329,6 +329,15 @@ def checks(plans, specs=None):
                     q, "Open scope or missing information affects price "
                     "and responsibility.",
                     num or f"Page {i + 1}", quote, i, docname))
+    # 7. who supplies it (Dec 29, gap 17): owner-furnished items and parts
+    # furnished with the equipment, as procurement questions
+    try:
+        from ..estimating import supplyby
+        for f in supplyby.rfi_findings(plans):
+            found.append(_finding(f["question"], f["reason"],
+                                  f["reference"], f["quote"], f["page"]))
+    except Exception:                                     # noqa: BLE001
+        pass
     return found
 
 

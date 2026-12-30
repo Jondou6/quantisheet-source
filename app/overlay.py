@@ -262,6 +262,39 @@ def align(old_page, new_page, dpi=40, fine=100):
     return m
 
 
+ALIGN_OK = 0.6        # line-up score under which a sheet is checked again
+
+
+def checked_align(old_page, new_page):
+    """align(), checked (Dec 30, chief's second pass on the takeoff videos:
+    sheets that moved between issues are lined up and checked before the
+    changes are read). A sheet that lines up poorly at the quick setting
+    is tried again finer; -> (alignment, poor) where poor means it still
+    lines up under ALIGN_OK and is worth Align Manually."""
+    m = align(old_page, new_page)
+    if m[3] < ALIGN_OK:
+        try:
+            m2 = align(old_page, new_page, dpi=72, fine=150)
+            if m2[3] > m[3]:
+                m = m2
+        except Exception:                                 # noqa: BLE001
+            log.warning("second alignment failed", exc_info=True)
+    return m, bool(m[3] < ALIGN_OK)
+
+
+def align_note(r):
+    """One line on how a sheet pair was lined up, for the summaries."""
+    if r.get("old") is None or r.get("new") is None or r.get("failed"):
+        return ""
+    m = r.get("align") or IDENTITY
+    if r.get("align_poor"):
+        return (f"lines up poorly ({m[3] * 100:.0f}%): check it, or use "
+                "Align Manually")
+    if is_identity(m):
+        return "in the same place"
+    return "moved, lined up " + (f"{m[3] * 100:.0f}%" if m[3] else "")
+
+
 def _refine(old_page, new_page, m, dpi, rounds=2):
     """Fine-tune the shift of alignment `m` by phase correlation between
     the newer sheet and the older one redrawn through `m`."""
@@ -548,8 +581,9 @@ def compare(old, new, by_number=True, auto_align=True, find_changes=True,
              "changes": [], "changed_pct": 0.0}
         if i is not None and j is not None:
             try:
-                r["align"] = align(old[i], new[j]) if auto_align else \
-                    IDENTITY
+                if auto_align:
+                    r["align"], r["align_poor"] = checked_align(old[i],
+                                                                new[j])
                 if find_changes:
                     r["changes"], r["changed_pct"] = changes(
                         old[i], new[j], r["align"])
@@ -563,10 +597,11 @@ def compare(old, new, by_number=True, auto_align=True, find_changes=True,
 
 def overlay_document(old, new, results, old_label="Older",
                      new_label="Newer", old_color=OLD_COLOR,
-                     new_color=NEW_COLOR, clouds=True):
+                     new_color=NEW_COLOR, clouds=True, items=None):
     """A new document: one overlay page per compared sheet (older tinted
     red, newer green, each on its own layer), changes clouded, and a
-    bookmark per sheet."""
+    bookmark per sheet. `items` (revitems.items, Dec 29): each cloud
+    numbered and named, with a summary of the sheet's changes beside it."""
     out = fitz.open()
     oc_old = _ocg(out, f"{old_label} (red)")
     oc_new = _ocg(out, f"{new_label} (green)")
@@ -589,8 +624,20 @@ def overlay_document(old, new, results, old_label="Older",
         what = ("added sheet" if i is None else "removed sheet" if j is None
                 else f"{len(r['changes'])} change(s)")
         label = f"{r['sheet'] or f'Page {(j if j is not None else i) + 1}'}"
+        if r.get("align_poor"):
+            what += ", check the line-up"
         toc.append([1, f"{label} - {what}", page.number + 1])
-        if clouds and r["changes"]:
+        named = [it for it in items or [] if it["new_page"] == j and
+                 it["old_page"] == i] if clouds and items else []
+        if named:
+            from . import revitems
+            revitems.draw(page, named)
+            # each change linked to its spot (Dec 30): a bookmark under
+            # the sheet, and its line in the summary box
+            for it in named:
+                toc.append([2, revitems.line(it).replace("  ", ". ", 1),
+                            page.number + 1, _spot(it["rect"])])
+        elif clouds and r["changes"]:
             for n, c in enumerate(r["changes"], 1):
                 a = page.add_rect_annot(c)
                 a.set_border(width=1.5, clouds=1)
@@ -605,6 +652,15 @@ def overlay_document(old, new, results, old_label="Older",
             a.update()
     out.set_toc(toc)
     return out
+
+
+def _spot(rect, pad=36):
+    """A bookmark / link destination that shows `rect` with room round it
+    (top-left corner, page coordinates)."""
+    r = fitz.Rect(rect)
+    return {"kind": fitz.LINK_GOTO, "to": fitz.Point(max(0, r.x0 - pad),
+                                                     max(0, r.y0 - pad)),
+            "zoom": 0}
 
 
 def cloud_ops(results, doc_side="new", note=""):
@@ -653,39 +709,64 @@ def flag_ops(doc, results, doc_side="old"):
     return marks
 
 
-def affected_takeoff(doc, results, doc_side="old"):
+def takeoff_on(doc, pno):
+    """[(rect, xref, {"type", "value", "unit", "name"})] for the takeoff
+    measurements on page `pno` (their labels and hatches left out)."""
+    from . import annotate
+    out = []
+    for a in annotate.iter_annots(doc[pno]) or []:
+        subj = (a.info or {}).get("subject", "")
+        if not subj.startswith(annotate.TAKEOFF + ":") or \
+                annotate.is_label(doc, a) or annotate.is_hatch(doc, a):
+            continue
+        parts = (subj.split(":", 5) + [""] * 6)[:6]
+        try:
+            value = float(parts[2])
+        except ValueError:
+            value = None
+        out.append((fitz.Rect(a.rect), a.xref,
+                    {"type": parts[1], "value": value, "unit": parts[3],
+                     "name": parts[4] or "(no name)"}))
+    return out
+
+
+def affected_takeoff(doc, results, doc_side="old", named=None):
     """The takeoff quantities that sit on a changed area (Dec 16, a buyer's
     test: Compare found the removed wall but listed no quantity):
     [{"page", "sheet", "type", "name", "value", "unit"}], one per
     measurement, in page order. Whole sheets added or dropped are listed
-    by the sheet table; this is the measurements a change runs through."""
-    from . import annotate
+    by the sheet table; this is the measurements a change runs through.
+
+    With `named` (revitems.items, Dec 30): a measurement whose own shape
+    didn't change but whose note or spec beside it did (porch decking
+    still 205 SF, the note now COMPOSITE, not CEDAR) is listed too, with
+    "why" saying what the note says now."""
     out = []
+    seen = {}
     for r in results or []:
         pno = r.get(doc_side)
         if pno is None or not r.get("changes"):
             continue
         zones = [c if doc_side == "new" else map_rect(c, r["align"], True)
                  for c in r["changes"]]
-        seen = set()
-        for a in annotate.iter_annots(doc[pno]) or []:
-            subj = (a.info or {}).get("subject", "")
-            if not subj.startswith(annotate.TAKEOFF + ":") or \
-                    annotate.is_label(doc, a) or annotate.is_hatch(doc, a):
+        for rect, xref, info in takeoff_on(doc, pno):
+            if (pno, xref) in seen or not any(rect.intersects(z)
+                                              for z in zones):
                 continue
-            key = a.xref
-            if key in seen or not any(fitz.Rect(a.rect).intersects(z)
-                                      for z in zones):
-                continue
-            seen.add(key)
-            parts = (subj.split(":", 5) + [""] * 6)[:6]
-            try:
-                value = float(parts[2])
-            except ValueError:
-                value = None
-            out.append({"page": pno, "sheet": r.get("sheet") or "",
-                        "type": parts[1], "value": value, "unit": parts[3],
-                        "name": parts[4] or "(no name)"})
+            seen[(pno, xref)] = len(out)
+            out.append(dict(info, page=pno, sheet=r.get("sheet") or ""))
+    if named:
+        from . import revitems
+        try:
+            notes = revitems.note_only(doc, named, results, doc_side)
+        except Exception:                                 # noqa: BLE001
+            log.warning("note-only changes", exc_info=True)
+            notes = {}
+        for key, row in sorted(notes.items()):
+            if key in seen:
+                out[seen[key]]["why"] = row["why"]
+            else:
+                out.append(row)
     return out
 
 
@@ -698,7 +779,8 @@ def affected_text(items, most=8):
         v = "" if it["value"] is None else \
             f"{_c2(it['value']):,.2f} {it['unit']}"
         where = it["sheet"] or f"page {it['page'] + 1}"
-        lines.append(f"{it['name']} ({it['type']}) {v} - {where}")
+        why = f" - {it['why']}" if it.get("why") else ""
+        lines.append(f"{it['name']} ({it['type']}) {v} - {where}{why}")
     more = len(items) - most
     return "\n".join(lines) + (f"\n...and {more} more" if more > 0 else "")
 

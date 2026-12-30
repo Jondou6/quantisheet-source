@@ -85,6 +85,7 @@ def trail(doc):
                 "author": au.get("by") or info.get("title", ""),
                 "taken": taken, "method": au.get("method") or "unknown",
                 "confidence": au.get("conf"),
+                "rule": au.get("rule") or "",
                 "scale": au.get("scale") or "",
                 "status": annotate.status_of(doc, a),
                 "revision": au.get("rev") or _revision_at(revs, taken),
@@ -125,14 +126,16 @@ def summary(rows):
 def export_xlsx(rows, path):
     from . import pdfcore
     data = [["Sheet", "Page", "Group", "Type", "Quantity", "Unit", "Taken by",
-             "Taken", "How", "Confidence", "Scale", "Revision", "Status"]]
+             "Taken", "How", "Confidence", "Scale", "Revision", "Status",
+             "Measuring rule"]]
     for r in rows:
         data.append([r["sheet"], r["page"] + 1, r["group"], r["type"],
                      round(r["value"], 4), r["unit"], r["author"],
                      r["taken"].replace("T", " "),
                      METHODS.get(r["method"], r["method"]),
                      "" if r["confidence"] is None else r["confidence"],
-                     r["scale"], r["revision"], r["status"]])
+                     r["scale"], r["revision"], r["status"],
+                     r.get("rule", "")])
     pdfcore.write_xlsx(path, [("Measurement audit", data)])
     return path
 

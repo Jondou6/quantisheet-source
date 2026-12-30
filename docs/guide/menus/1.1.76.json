@@ -129,6 +129,28 @@
      ]
     },
     {
+     "text": "Email Plans In",
+     "keys": "",
+     "tip": "",
+     "menu": [
+      {
+       "text": "Set Up…",
+       "keys": "",
+       "tip": "Set Up"
+      },
+      {
+       "text": "Emailed Plans (check and send back)…",
+       "keys": "",
+       "tip": "Emailed Plans (check and send back)"
+      },
+      {
+       "text": "Check Now",
+       "keys": "",
+       "tip": ""
+      }
+     ]
+    },
+    {
      "text": "Create",
      "keys": "",
      "tip": "",
@@ -236,6 +258,11 @@
        "text": "External Issue (strip pricing)…",
        "keys": "",
        "tip": "External Issue (strip pricing)"
+      },
+      {
+       "text": "Review Copy (no unit prices)…",
+       "keys": "",
+       "tip": "Review Copy (no unit prices)"
       },
       {
        "text": "Images (PNG)…",
@@ -603,6 +630,16 @@
     },
     {
      "text": "Crop Pages",
+     "keys": "",
+     "tip": ""
+    },
+    {
+     "text": "Copy Snippet (Vector, Keeps Scale)",
+     "keys": "",
+     "tip": ""
+    },
+    {
+     "text": "Paste Snippet at True Scale",
      "keys": "",
      "tip": ""
     },
@@ -1328,6 +1365,11 @@
      "text": "My Stamps…",
      "keys": "",
      "tip": "My Stamps"
+    },
+    {
+     "text": "Door Symbol (Drag Across the Opening)",
+     "keys": "",
+     "tip": ""
     }
    ]
   },
@@ -1682,6 +1724,11 @@
      "tip": "Auto Takeoff (Review)"
     },
     {
+     "text": "Find Similar (From Selected Room or Wall)…",
+     "keys": "",
+     "tip": "Find Similar (From Selected Room or Wall)"
+    },
+    {
      "text": "Show Scale",
      "keys": "",
      "tip": ""
@@ -1796,6 +1843,11 @@
      "tip": ""
     },
     {
+     "text": "Measuring Rules…",
+     "keys": "",
+     "tip": "Measuring Rules"
+    },
+    {
      "text": "Auto Takeoff Walls & Doors on This Sheet…",
      "keys": "Ctrl+Shift+W",
      "tip": "Auto Takeoff Walls & Doors on This Sheet"
@@ -1819,6 +1871,16 @@
      "text": "Trade Takeoff (Pipe, Duct, Devices, Roof, Rebar, Earthwork)…",
      "keys": "Ctrl+Alt+T",
      "tip": "Trade Takeoff (Pipe, Duct, Devices, Roof, Rebar, Earthwork)"
+    },
+    {
+     "text": "Bar Bending Schedule (Rebar)…",
+     "keys": "",
+     "tip": "Bar Bending Schedule (Rebar)"
+    },
+    {
+     "text": "Split Counts by Symbol Letters (WP, GFCI, J, S)…",
+     "keys": "",
+     "tip": "Split Counts by Symbol Letters (WP, GFCI, J, S)"
     },
     {
      "text": "Count Fittings on Drawn Runs…",
@@ -2071,6 +2133,11 @@
      "tip": "Bid Form Autopilot"
     },
     {
+     "text": "Bid Form Lines: Where Each Comes From…",
+     "keys": "",
+     "tip": "Bid Form Lines: Where Each Comes From"
+    },
+    {
      "text": "Bid Form Workbook…",
      "keys": "",
      "tip": "Bid Form Workbook"
@@ -2109,6 +2176,46 @@
      "text": "Bid Gate Settings…",
      "keys": "",
      "tip": "Bid Gate Settings"
+    },
+    {
+     "text": "Line Sources & Assumptions…",
+     "keys": "",
+     "tip": "Each line's source (measured, from notes, quote, allowance, typed) and status (confirmed, assumed, open), the assumptions list and the share of the bid that is allowances"
+    },
+    {
+     "text": "Low / Expected / High…",
+     "keys": "",
+     "tip": "Low / Expected / High"
+    },
+    {
+     "text": "Scope Sweep…",
+     "keys": "",
+     "tip": "Work on the drawings with no estimate line, and estimate lines no sheet mentions"
+    },
+    {
+     "text": "Who Supplies It? (Procurement Questions)…",
+     "keys": "",
+     "tip": "Who Supplies It? (Procurement Questions)"
+    },
+    {
+     "text": "Swap a Product (Value Engineering)…",
+     "keys": "",
+     "tip": "Put another product on a priced line - the quantity stays as measured - and see the change to the bid first; every swap can be undone"
+    },
+    {
+     "text": "Supplier Quote Requests…",
+     "keys": "",
+     "tip": "The materials grouped by what each supplier sells, at least three suppliers per package, and a PDF, price sheet and email draft for each - you send them"
+    },
+    {
+     "text": "Bill Review (Measuring Aids, Short Names)…",
+     "keys": "",
+     "tip": "Bill Review (Measuring Aids, Short Names)"
+    },
+    {
+     "text": "Job Walk Memo to Good / Better / Best…",
+     "keys": "",
+     "tip": "Job Walk Memo to Good / Better / Best"
     },
     {
      "text": "Carry Takeoff Forward to a Revised Set…",
@@ -2151,6 +2258,11 @@
        "tip": ""
       }
      ]
+    },
+    {
+     "text": "Base Bid & Alternates…",
+     "keys": "",
+     "tip": "Base Bid & Alternates"
     },
     {
      "text": "Wood Sheathing Helper…",
@@ -2910,6 +3022,11 @@
      "tip": "AI Changes (See and Undo)"
     },
     {
+     "text": "Connect AI Apps…",
+     "keys": "",
+     "tip": "Connect AI Apps"
+    },
+    {
      "text": "Local AI Models…",
      "keys": "",
      "tip": "Local AI Models"
@@ -3283,6 +3400,11 @@
      "text": "Aerial Site Takeoff…",
      "keys": "",
      "tip": "Aerial Site Takeoff"
+    },
+    {
+     "text": "Check Pipe Crossings…",
+     "keys": "",
+     "tip": "Check Pipe Crossings"
     },
     {
      "text": "Production by Depth…",
@@ -3782,6 +3904,11 @@
        "tip": "External Issue (strip pricing)"
       },
       {
+       "text": "Review Copy (no unit prices)…",
+       "keys": "",
+       "tip": "Review Copy (no unit prices)"
+      },
+      {
        "text": "Images (PNG)…",
        "keys": "",
        "tip": "Images (PNG)"
@@ -4038,6 +4165,11 @@
        "text": "External Issue (strip pricing)…",
        "keys": "",
        "tip": "External Issue (strip pricing)"
+      },
+      {
+       "text": "Review Copy (no unit prices)…",
+       "keys": "",
+       "tip": "Review Copy (no unit prices)"
       },
       {
        "text": "Images (PNG)…",
@@ -5598,6 +5730,11 @@
      "label": "AI Changes (See and Undo)",
      "action": "AI Changes (See and Undo)…",
      "tip": "AI Changes (See and Undo)"
+    },
+    {
+     "label": "Connect AI Apps",
+     "action": "Connect AI Apps…",
+     "tip": "Connect AI Apps"
     }
    ],
    "Project": [

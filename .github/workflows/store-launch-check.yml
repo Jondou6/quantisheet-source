@@ -1,0 +1,57 @@
+# Does the live Microsoft Store QuantiSheet open, without a licence window,
+# on a clean Windows machine with no desktop copy installed? (Dec 30)
+# Installs the real Store build (9MZM8WD6CS7W) with winget, starts it the
+# way the Start menu does, and records its windows and a screenshot.
+name: Store launch check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  launch:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install QuantiSheet from the Microsoft Store
+        shell: pwsh
+        run: |
+          winget --version
+          winget install --id 9MZM8WD6CS7W --source msstore --accept-package-agreements --accept-source-agreements --disable-interactivity
+          Get-AppxPackage *QuantiSheet* | Format-List Name,Version,SignatureKind,InstallLocation
+          Test-Path "$env:LOCALAPPDATA\Programs\QuantiSheet\QuantiSheet.exe"
+      - name: Start it and look at its windows
+        shell: pwsh
+        run: |
+          $p = Get-AppxPackage *QuantiSheet* | Select-Object -First 1
+          if (-not $p) { throw "not installed" }
+          $app = (Get-AppxPackageManifest $p).Package.Applications.Application.Id
+          $aumid = "$($p.PackageFamilyName)!$app"
+          "AUMID $aumid"
+          Start-Process "shell:AppsFolder\$aumid"
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          New-Item -ItemType Directory -Force out | Out-Null
+          $seen = @()
+          foreach ($i in 1..24) {
+            Start-Sleep 5
+            $procs = Get-Process | Where-Object { $_.Path -and ($_.Path -like '*WindowsApps*QuantiSheet*' -or $_.Path -like '*QuantiSheet*') }
+            foreach ($q in $procs) { "{0,4}s pid {1} title '{2}' path {3}" -f ($i*5), $q.Id, $q.MainWindowTitle, $q.Path }
+            $seen += $procs | ForEach-Object { $_.MainWindowTitle } | Where-Object { $_ }
+            if ($i -in 4,12,24) {
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $bmp.Save("out/screen-$($i*5)s.png")
+            }
+          }
+          Get-ChildItem -Recurse "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)" -Include *.log -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_ -Tail 40; Copy-Item $_ out/ }
+          $titles = $seen | Sort-Object -Unique
+          "WINDOW TITLES: $($titles -join ' | ')"
+          if ($titles -match 'License') { throw "a licence window opened" }
+          if (-not ($titles -match '^QuantiSheet')) { throw "no QuantiSheet window opened" }
+          "OK: the Store build opened its main window with no licence window"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-launch
+          path: out/

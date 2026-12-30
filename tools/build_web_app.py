@@ -3,6 +3,15 @@ tablets, to live on quantisheet.com) as a folder of plain files any web
 host can serve, and a .zip of it.
 
     python tools/build_web_app.py [OUT_DIR] [--no-estimate] [--no-check]
+    python tools/build_web_app.py --store-app [OUT_DIR] ...
+
+--store-app makes the copy that goes inside the iPhone, iPad and Android
+apps only (default OUT_DIR web_app/dist-store, zip
+release/web/quantisheet-store-<version>.zip): the public files plus Auto
+Takeoff (web-auto.js and the takeoff engines in
+tools/web_modules_store.txt). Never put it on quantisheet.com: the
+takeoff engines stay out of the public web files (Jon, Dec 10 2026), and
+the public build still refuses them.
 
 The deploy check (tools/web_test/deploy_check.js) runs on every build
 before the zip is made; a build that fails it is not zipped.
@@ -128,6 +137,10 @@ OUT_DIR (default web_app/dist) gets:
     web-ask.js           Ask the Project: a question in plain words
                          answered from the open PDF - the figure, its
                          sentence and its page (app/askproject.py)
+    web-aiapps.js        Use With an AI App (Dec 29): the request and the
+                         page copied to the person's own AI chat app, its
+                         answer pasted back, checked and made as ticked
+                         changes with Undo (app/ai_package.py)
 and release/web/quantisheet-web-<version>.zip beside it.
 
 Nothing in it talks to a server: the PDF is opened from the device and
@@ -159,7 +172,7 @@ SCRIPTS = ("web-telemetry.js", "web-lang.js", "web-tone.js", "web-print.js", "pd
            "web-bidboard.js", "web-homeowner.js", "web-ask.js", "web-review.js",
            "web-translate.js", "web-tools.js", "web-read.js",
            "web-3d.js", "web-sync.js", "web-markups.js", "web-keys.js", "web-space.js",
-           "web-offline.js", "web-ai.js")
+           "web-offline.js", "web-ai.js", "web-aiapps.js")
 
 # Web stage W3: the desktop's own estimating code, run in the browser by
 # Pyodide 0.29.5 (Python 3.13, WebAssembly) with PyMuPDF 1.26.3. The
@@ -187,9 +200,13 @@ PYODIDE_SHA = {
 # alignment): numpy and OpenCV, from the same release (sha256 below)
 # segno (pure Python, BSD-3-Clause) draws QR codes for PDF Tools > Add a
 # QR Code; from PyPI, installed from this folder the first time it's used
+# shapely (BSD-3-Clause, with GEOS, LGPL-2.1, inside it), from the same
+# Pyodide release: AI Takeoff's exterior walls, roofs and site areas
+# (Auto Takeoff, Dec 10); without it those parts say they were left out
 PYODIDE_OPTIONAL = ("numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
                     "opencv_python-4.11.0.86-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
-                    "segno-1.6.6-py3-none-any.whl")
+                    "segno-1.6.6-py3-none-any.whl",
+                    "shapely-2.0.7-cp313-cp313-pyemscripten_2025_0_wasm32.whl")
 PYODIDE_SHA_OPTIONAL = {
     "numpy-2.2.5-cp313-cp313-pyemscripten_2025_0_wasm32.whl":
         "800c98edc0c864dfa49f07005680c699b4b42b84eae1f8cb19d35b3634e7f05c",
@@ -197,6 +214,8 @@ PYODIDE_SHA_OPTIONAL = {
         "eb9feb15145b633f2bdc7e9a4758d73dab5be2904d34433391c86e8734c033d9",
     "segno-1.6.6-py3-none-any.whl":
         "28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7",
+    "shapely-2.0.7-cp313-cp313-pyemscripten_2025_0_wasm32.whl":
+        "586daa7290c2d309f9e8d14589d4aa940b1d84502defb3adecc23e17897e476d",
 }
 CORE_FILES = ("pyodide.js", "pyodide.mjs", "pyodide.asm.js", "pyodide.asm.wasm",
               "python_stdlib.zip", "pyodide-lock.json")
@@ -206,11 +225,25 @@ APP_DATA = ("costbooks", "assembly_catalog.csv", "heavy_starter.json",
             "regional_costs.json")
 
 
+# only in the copy inside the store apps (--store-app): Auto Takeoff
+STORE_SCRIPTS = ("web-auto.js", "web-parts.js")   # web-parts: Dec 29, gaps 28-30
+
+
+def store_app():
+    """True for the copy that goes inside the iPhone, iPad and Android
+    apps (--store-app), never for quantisheet.com."""
+    return os.environ.get("QS_WEB_TARGET") == "store"
+
+
+def scripts():
+    return SCRIPTS + (STORE_SCRIPTS if store_app() else ())
+
+
 def new_lines(ver):
     """The web version's scripts, each with ?v=<version> so a browser
     holding an older copy fetches the new one (Chief's fix, Dec 1)."""
     return "".join(f'  <script src="../../{n}?v={ver}"></script>\n'
-                   for n in SCRIPTS)
+                   for n in scripts())
 # /app/ is the viewer itself (Dec 11: a meta-refresh stub there was a page
 # search engines skipped). The same page as pdfjs/web/viewer.html with a
 # <base> so its relative addresses (../build/pdf.mjs, viewer.css,
@@ -262,7 +295,11 @@ NOSCRIPT = ('<noscript><p>QuantiSheet on the web needs JavaScript. '
 # w9m: w9l + Leveling Board totals match the quotes: the stated total kept, two quotes from one company, no hidden plugs, "Base Total" a subtotal (Dec 23)
 # w9n: w9m + quanticalc 0.6.4: Stairs to IRC or IBC with landings and a drawing, Ramps (ADA), Egress, Spacing & Balusters, Lumber & Cut List and Retaining Walls cards, "How it's worked out" steps, the disclaimer under every answer and on copied results (Dec 28)
 # w9o: w9n + Print Preview: Print shows each page on its paper first (pages, paper, portrait or landscape), with edits, markups and takeoff (web-print.js) (Dec 29)
-WEB_STAGE = "w9o"
+# w9p: w9o + Auto Takeoff in the copy inside the iPhone, iPad and Android apps only (--store-app: web-auto.js and the takeoff engines; the public build still refuses them; Dec 29)
+# w9q: w9p + AI Takeoff in the apps shows what it found before drawing, asks about spaces it isn't sure of, writes each sheet's rooms, walls and counts as their own step to take off again, never draws over your own takeoff, warns about sheets nothing was taken from and counts that differ between disciplines, has Double-check (a second pass) and Measuring rules (Dec 29)
+# w9r: w9q + measurement standards (NRM2, CESMM, POMI) for the job: small cut-outs the standard leaves in are not taken off an area, in the totals and saved with the job; chosen in the apps' AI Takeoff Measuring rules (Dec 30); AI Takeoff checks each sheet's scale against its door swings (app.door_scale in the apps)
+# w9s: w9r + AI Takeoff in the apps: Ask about spaces it isn't sure of can be turned off (kept on the device), the list before drawing says it is the rehearsal, and each question and second-pass disagreement shows a possible cost where the estimate prices the item; Run as a queue: pick the AI jobs, each with its ticket and stop rules (no sheets, a check figure over its limit), ending with Review takeoff (Dec 30)
+WEB_STAGE = "w9s"
 SCRIPT_FONT_FILES = ("DancingScript-Regular.ttf", "DancingScript-Bold.ttf",
                      "DancingScript-OFL.txt")
 LANG_CODES = ("es", "fr")      # the screens' word lists (app/data/lang)
@@ -492,8 +529,10 @@ def build(out):
                  "web-review.js", "web-translate.js",
                  "web-tools.js", "web-read.js", "web-3d.js", "web-sync.js", "web-markups.js",
                  "web-keys.js", "web-space.js", "web-offline.js",
-                 "web-ai.js", "pdf-lib.min.js",
+                 "web-ai.js", "web-aiapps.js", "pdf-lib.min.js",
                  "pdf-lib.LICENSE.md"):
+        shutil.copy2(os.path.join(ROOT, "web_app", name), out)
+    for name in STORE_SCRIPTS if store_app() else ():
         shutil.copy2(os.path.join(ROOT, "web_app", name), out)
     # the script font (Dec 22): Dancing Script, the desktop's own two files
     # (app/data/fonts, SIL OFL 1.1), and fontkit (MIT) that pdf-lib needs
@@ -554,12 +593,17 @@ def build(out):
             have = [n for n in PYODIDE_OPTIONAL
                     if os.path.isfile(os.path.join(out, "pyodide", n))]
             info["later"] = [{"numpy": "numpy", "opencv_python":
-                              "opencv-python", "segno": "segno"}[
+                              "opencv-python", "segno": "segno",
+                              "shapely": "shapely"}[
                                   n.split("-")[0]] for n in have]
             # pure-Python wheels that aren't Pyodide packages: installed
             # from the file (web-py.js ensure)
             info["wheels"] = {n.split("-")[0]: n for n in have
                               if n.endswith("-py3-none-any.whl")}
+        if store_app():
+            info["target"] = "store"       # inside the store apps only
+            if has_py:
+                info["auto"] = True        # web-auto.js: Auto Takeoff
         if has_ocr:
             info["ocr"] = True             # web-ocr.js: Make Searchable
         if pairs:
@@ -628,7 +672,7 @@ PRIVATE = re.compile(r"\b(Chief|Jon|jdougherty\w*)\b|r2\.dev|pub-[0-9a-f]{8}")
 
 
 def check_public(out):
-    mine = list(SCRIPTS) + ["index.html", "version.json", "open.html",
+    mine = list(scripts()) + ["index.html", "version.json", "open.html",
                             "sw.js",
                             ] + [os.path.join("lang", c + ".json")
                                  for c in LANG_CODES] + [
@@ -684,8 +728,11 @@ STUBS = {
 }
 
 # never in the web version, whatever the list says
+# (Dec 10, Jon: automatic takeoff on the web - the AI Takeoff engine,
+# app.aitakeoff, reads linework and text and is no language model, so it
+# ships; its desktop window and the AI connections, app.ai.*, never do)
 NEVER = ("app.main_window", "app.mw_", "app.viewer", "app.docks", "app.ai.",
-         "app.aitakeoff", "app.proposal_ai", "app.secretstore",
+         "app.aitakeoff_ui", "app.proposal_ai", "app.secretstore",
          "app.betalicense", "app.packaged", "app.collab", "app.mail",
          "app.sign",
          # the automatic takeoff engines: not in the public web files
@@ -700,6 +747,13 @@ NEVER = ("app.main_window", "app.mw_", "app.viewer", "app.docks", "app.ai.",
          # the fittings counters are takeoff engines too
          "app.fittings", "app.runfittings",
          "app.label_search", "app.typed_count", "app.floorlayout")
+# never in the copy inside the store apps either (--store-app): the
+# desktop's windows and the AI connections. The takeoff engines above may
+# go there (tools/web_modules_store.txt) but never on quantisheet.com.
+STORE_NEVER = ("app.main_window", "app.mw_", "app.viewer", "app.docks",
+               "app.ai.", "app.aitakeoff_ui", "app.proposal_ai",
+               "app.secretstore", "app.betalicense", "app.packaged",
+               "app.collab", "app.mail", "app.sign")
 
 
 def web_modules():
@@ -711,6 +765,16 @@ def web_modules():
     bad = [m for m in mods if m == "app.ai" or m.startswith(NEVER)]
     if bad:
         raise SystemExit(f"never in the web version: {bad}")
+    if store_app():
+        with open(os.path.join(ROOT, "tools", "web_modules_store.txt"),
+                  encoding="utf-8") as f:
+            more = [ln.strip() for ln in f if ln.strip() and
+                    not ln.startswith("#")]
+        bad = [m for m in more if m == "app.ai" or
+               m.startswith(STORE_NEVER)]
+        if bad:
+            raise SystemExit(f"never in the store apps either: {bad}")
+        mods += [m for m in more if m not in mods]
     return mods
 
 
@@ -1017,7 +1081,8 @@ def translate_files(out):
 def zip_it(out):
     rel = os.path.join(ROOT, "release", "web")
     os.makedirs(rel, exist_ok=True)
-    path = os.path.join(rel, f"quantisheet-web-{web_version()}.zip")
+    kind = "store" if store_app() else "web"
+    path = os.path.join(rel, f"quantisheet-{kind}-{web_version()}.zip")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for base, _dirs, files in os.walk(out):
             for name in sorted(files):
@@ -1027,6 +1092,9 @@ def zip_it(out):
 
 
 def main(argv):
+    if "--store-app" in argv:            # the copy inside the store apps
+        argv = [a for a in argv if a != "--store-app"]
+        os.environ["QS_WEB_TARGET"] = "store"
     if "--no-estimate" in argv:          # a build without the engine
         argv = [a for a in argv if a != "--no-estimate"]
         os.environ["QS_PYODIDE"] = os.path.join(ROOT, "_no_pyodide_")
@@ -1036,7 +1104,8 @@ def main(argv):
         argv = argv[:k] + argv[k + 2:]
     check = "--no-check" not in argv     # (a quick local build only)
     argv = [a for a in argv if a != "--no-check"]
-    out = argv[0] if argv else os.path.join(ROOT, "web_app", "dist")
+    out = argv[0] if argv else os.path.join(
+        ROOT, "web_app", "dist-store" if store_app() else "dist")
     build(out)
     size = sum(os.path.getsize(os.path.join(b, f))
                for b, _d, fs in os.walk(out) for f in fs)

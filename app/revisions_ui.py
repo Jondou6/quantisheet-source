@@ -4,7 +4,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QInputDialog,
                                QLabel, QMessageBox, QPushButton, QSplitter,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout)
+                               QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
 from . import revisions, theme
 from .dmoney import c2 as _c2
@@ -58,6 +59,14 @@ class RevisionLogDialog(QDialog):
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.itemSelectionChanged.connect(self.show_detail)
         split.addWidget(self.table)
+        low = QWidget()
+        ll = QVBoxLayout(low)
+        ll.setContentsMargins(0, 0, 0, 0)
+        self.drift_note = QLabel("")
+        self.drift_note.setWordWrap(True)
+        self.drift_note.setTextFormat(Qt.RichText)
+        self.drift_note.hide()
+        ll.addWidget(self.drift_note)
         self.detail = QTableWidget(0, 7)
         self.detail.setHorizontalHeaderLabels(
             ["Assembly", "Trade", "Qty before", "Qty after", "Before",
@@ -65,7 +74,8 @@ class RevisionLogDialog(QDialog):
         self.detail.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.Stretch)
         self.detail.verticalHeader().hide()
-        split.addWidget(self.detail)
+        ll.addWidget(self.detail)
+        split.addWidget(low)
         split.setSizes([260, 300])
         lay.addWidget(split, 1)
         row = QHBoxLayout()
@@ -74,6 +84,21 @@ class RevisionLogDialog(QDialog):
                      "revision (Slip Sheet and Carry Takeoff do this for "
                      "you)")
         b.clicked.connect(lambda: self.record())
+        row.addWidget(b)
+        # Dec 29 (gap 18): the bid as the proposal went out, and only the
+        # estimate lines that moved since
+        self._drift = False
+        self.since = QPushButton("Since Proposal")
+        self.since.setToolTip("Only the estimate lines that moved since the "
+                              "last proposal was made (Create Proposal pins "
+                              "the bid each time); pick a revision to go "
+                              "back to it")
+        self.since.clicked.connect(lambda: self.show_drift())
+        row.addWidget(self.since)
+        b = QPushButton("Pin Baseline Now")
+        b.setToolTip("Keep the bid as it stands as the baseline that Since "
+                     "Proposal compares with")
+        b.clicked.connect(lambda: self.pin())
         row.addWidget(b)
         b = QPushButton("Show Takeoffs to Check")
         b.setToolTip("Filter the Markups list to takeoffs marked "
@@ -135,22 +160,62 @@ class RevisionLogDialog(QDialog):
             t.selectRow(len(self.rows) - 1)
         return self.rows
 
-    def show_detail(self):
-        r = self.table.currentRow()
-        if r < 0 or r >= len(self.rows):
-            self.detail.setRowCount(0)
+    def show_drift(self):
+        """The estimate lines that moved since the baseline, in the lower
+        table; the line above says by how much the bid moved."""
+        self._drift = True
+        d = revisions.drift(self.doc, getattr(self, "_now", None))
+        self.detail.setRowCount(0)
+        if d is None:
+            self.drift_note.setText(
+                "No baseline yet: Create Proposal pins the bid each time a "
+                "proposal is made, or use Pin Baseline Now.")
+            self.drift_note.show()
             return None
-        ch = revisions.revision_changes(self.doc, self.rows[r]["no"],
-                                        getattr(self, "_now", None))
+        self.drift_note.setText(
+            f"<b>Since {d['label']}</b> ({d['date'][:10]}): bid "
+            f"{_m(d['before'])} then, {_m(d['after'])} now "
+            f"(<b>{_m(d['change'], True)}</b>). {len(d['items'])} estimate "
+            "line(s) moved" + (":" if d["items"] else "."))
+        self.drift_note.show()
+        self._fill_detail(d["items"])
+        return d
+
+    def pin(self, label=None):
+        if label is None:
+            label, ok = QInputDialog.getText(
+                self, "Pin Baseline Now", "Name (e.g. Proposal sent to "
+                "owner):", text="Baseline")
+            if not ok or not label.strip():
+                return None
+        b = revisions.pin_baseline(self.doc, label.strip(),
+                                   getattr(self, "_now", None))
+        self.win._doc_edited()
+        self.show_drift()
+        return b
+
+    def _fill_detail(self, items):
         d = self.detail
-        d.setRowCount(len(ch["items"]))
-        for i, it in enumerate(ch["items"]):
+        d.setRowCount(len(items))
+        for i, it in enumerate(items):
             for c, v in enumerate((it["name"], it["trade"] or "",
                                    f"{_c2(it['qty_before']):,.2f} {it['unit']}",
                                    f"{_c2(it['qty_after']):,.2f} {it['unit']}",
                                    _m(it["before"]), _m(it["after"]),
                                    _m(it["change"], True))):
                 d.setItem(i, c, _it(v, c >= 2))
+
+    def show_detail(self):
+        self._drift = False
+        if getattr(self, "drift_note", None) is not None:
+            self.drift_note.hide()
+        r = self.table.currentRow()
+        if r < 0 or r >= len(self.rows):
+            self.detail.setRowCount(0)
+            return None
+        ch = revisions.revision_changes(self.doc, self.rows[r]["no"],
+                                        getattr(self, "_now", None))
+        self._fill_detail(ch["items"])
         return ch
 
     def record(self, label=None):

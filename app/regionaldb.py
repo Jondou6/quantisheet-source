@@ -1,4 +1,4 @@
-"""The Regional Cost Database (Dec 12, Jon: close STACK's cost-database
+"""The Regional Cost Database (Dec 12, Jon: close the cost-database
 gap with free public data, user-editable and updatable).
 
 What ships (app/data/regional_costs.json, made by

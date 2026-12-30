@@ -1,5 +1,5 @@
 """The main window's Regional Cost Database, Excel Live Sync and Sync
-Folder commands (Dec 12, closing STACK's gaps), kept out of
+Folder commands (Dec 12, closing the Dec 12 comparison gaps), kept out of
 main_window.py, which has a size limit."""
 import logging
 

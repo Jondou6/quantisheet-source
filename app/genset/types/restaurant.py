@@ -56,7 +56,7 @@ PLATE = 14.0
 PARAPET = 3.0
 PARKING_PER_1000 = 10.0        # assumed (zoning decides)
 LANE_W = 12.0                  # drive-thru lane (assumed)
-STACK = 8                      # cars stacked behind the window (assumed)
+CAR_STACK = 8                      # cars stacked behind the window (assumed)
 RR_SINGLE = (8.0, 9.0)         # single-user restroom, ft (x, y)
 JAN_D = 7.0
 WAIT_MIN = 8.0
@@ -623,11 +623,11 @@ def make_plan(fields):
                 f"{PLATE:g} ft to the roof bearing, {PARAPET:g} ft parapet",
                 "fully sprinklered (NFPA 13)"]
     if dt and side_asked in ("E", "W"):
-        assumed.append(f"a {LANE_W:g} ft drive-thru lane and {STACK} cars "
+        assumed.append(f"a {LANE_W:g} ft drive-thru lane and {CAR_STACK} cars "
                        "of stacking (by the civil engineer)")
     elif dt:
         assumed.append(f"drive-thru window on the east wall, a "
-                       f"{LANE_W:g} ft lane and {STACK} cars of stacking "
+                       f"{LANE_W:g} ft lane and {CAR_STACK} cars of stacking "
                        "(by the civil engineer)")
         if side_asked in ("N", "S"):
             warnings.append("The brief puts the drive-thru window on the "
@@ -689,7 +689,7 @@ def make_plan(fields):
     plan["parking"] = parts.parking(W, spaces, ratio, gross)
     if dt:
         plan["drive_thru"] = {"side": "E", "lane_w": LANE_W,
-                              "stack": STACK, "window_wall": "W2",
+                              "stack": CAR_STACK, "window_wall": "W2",
                               "assumed": side_asked not in ("E", "W")}
         if dt_side == "W":             # the brief's west side: mirrored
             _mirror_x(plan)

@@ -366,7 +366,8 @@ def _compare(old, new, max_pages=60):
              "changes": [], "changed_pct": 0.0}
         if i is not None and j is not None:
             try:
-                r["align"] = overlay.align(old[i], new[j])
+                r["align"], r["align_poor"] = overlay.checked_align(
+                    old[i], new[j])
                 r["changes"], r["changed_pct"] = overlay.changes(
                     old[i], new[j], r["align"])
             except Exception:
@@ -376,13 +377,50 @@ def _compare(old, new, max_pages=60):
     return results, left_out
 
 
-def compare_overlay(path, other, out, open_is_newer=True, max_pages=60):
+_LAST_COMPARE = {}      # the last compare_overlay, for compare_change_list
+
+
+def compare_change_list(path, change_list, other=None):
+    """Changes Missing From the Change List (Dec 29, revitems.py), after
+    compare_overlay: which changed sheets the change list (a PDF: the
+    addendum narrative or the revision list) doesn't name. -> {"sheets",
+    "items": ["A-102 #1 Linework added", ...], "not_clouded": [...]}"""
+    import fitz
+    from . import revitems
+    last = _LAST_COMPARE
+    if not last.get("results"):
+        raise ValueError("Compare the revisions first.")
+    if not change_list or not os.path.isfile(change_list):
+        raise ValueError("Pick the change list (a PDF).")
+    here = _doc(path)
+    there = fitz.open(other if other and os.path.isfile(other)
+                      else last["other"])
+    _OPEN.append(there)
+    new = here if last["open_is_newer"] else there
+    rep = revitems.check(new, last["items"], last["results"],
+                         revitems.change_list_text(change_list))
+    nl = rep["not_listed"]
+    return {"sheets": nl["sheets"],
+            "items": [f"{i['sheet']} #{i['n']} {i['name']}"
+                      for i in nl["items"]],
+            "not_clouded": [f"{i['sheet']} #{i['n']} {i['name']}"
+                            for i in rep["not_clouded"]]}
+
+
+def compare_overlay(path, other, out, open_is_newer=True, max_pages=60,
+                    change_list=None):
     """Compare Revisions (overlay.py, as Review > Compare Revisions on a
     computer): the open PDF against another issue of the same set. Sheets
     are paired by sheet number, lined up, and written as a new PDF at
     `out` with the older drawing red, the newer green and each change
     clouded. The open PDF itself is only read. -> {"rows": [{"sheet",
-    "what", "changes", "pct"}], "pages", "changed", "left_out"}."""
+    "what", "changes", "pct"}], "pages", "changed", "left_out"}.
+
+    Dec 29 (revitems.py): each change is also named with its old and new
+    value ("items"), its cloud numbered with a summary beside the sheet;
+    "not_clouded" counts the changes the architect drew no cloud round,
+    and with `change_list` (a PDF of the addendum narrative or revision
+    list) "missing" says which changed sheets it doesn't name."""
     import fitz
     from . import overlay
     if not other or not os.path.isfile(other):
@@ -399,16 +437,33 @@ def compare_overlay(path, other, out, open_is_newer=True, max_pages=60):
     results, left_out = _compare(old, new, max_pages)
     # the takeoff a change runs through (Dec 16, a buyer's test): the open
     # PDF's own measurements and the browser's, read on a copy
+    from . import revitems
+    try:
+        named = revitems.items(old, new, results)
+    except Exception:                                     # noqa: BLE001
+        log.info("naming the changes", exc_info=True)
+        named = []
     affected = []
     try:
         mine = fitz.open(stream=here.tobytes(), filetype="pdf")
         webapi.take_web(mine)
+        # with the notes beside a measurement that changed (Dec 30)
         affected = overlay.affected_takeoff(
-            mine, results, "new" if open_is_newer else "old")
+            mine, results, "new" if open_is_newer else "old", named)
         mine.close()
     except Exception:                                     # noqa: BLE001
         log.info("affected takeoff", exc_info=True)
-    doc = overlay.overlay_document(old, new, results)
+    try:
+        lst = revitems.change_list_text(change_list) \
+            if change_list and os.path.isfile(change_list) else None
+        report = revitems.check(new, named, results, lst)
+    except Exception:                                     # noqa: BLE001
+        log.info("checking the change list", exc_info=True)
+        report = {"not_clouded": [], "not_listed": None}
+    _LAST_COMPARE.clear()
+    _LAST_COMPARE.update(other=other, open_is_newer=open_is_newer,
+                         results=results, items=named)
+    doc = overlay.overlay_document(old, new, results, items=named)
     rows = []
     for k, r in enumerate(results):
         i, j = r["old"], r["new"]
@@ -419,14 +474,26 @@ def compare_overlay(path, other, out, open_is_newer=True, max_pages=60):
         rows.append({"sheet": r["sheet"] or
                      f"Page {(j if j is not None else i) + 1}",
                      "what": what, "changes": len(r["changes"]),
+                     "lined_up": overlay.align_note(r),
+                     "poor": bool(r.get("align_poor")),
                      "pct": round(float(r["changed_pct"]), 1),
                      "page": k + 1})
+    out_page = {(r["old"], r["new"]): k + 1 for k, r in enumerate(results)}
     doc.save(out, garbage=3, deflate=True)
     pages = doc.page_count
     doc.close()
     there.close()
     return {"rows": rows, "pages": pages, "left_out": left_out,
             "affected": affected,
+            "items": [{k: it[k] for k in ("n", "sheet", "name", "what",
+                                          "kind", "old", "new")} |
+                      {"page": out_page.get((it["old_page"], it["new_page"]),
+                                            0)} for it in named],
+            "not_clouded": len(report["not_clouded"]),
+            "not_clouded_items": [f"{it['sheet']} #{it['n']}"
+                                  for it in report["not_clouded"]],
+            "missing": {"sheets": report["not_listed"]["sheets"]}
+            if report.get("not_listed") is not None else None,
             "changed": sum(1 for r in rows if r["changes"] or
                            "sheet" in r["what"])}
 
@@ -520,9 +587,19 @@ def slip_sheet(path, other, out, label="", other_label="", max_pages=60):
     entry = revisions.record(mine, other_label, sheets, refs, before)
     revisions.write(here, revisions.read(mine))
     web_flagged = _flag_web_marks(here, results)
+    from . import revitems
+    try:                       # named before the drawings change (Dec 29)
+        named = revitems.items(here, there, results)
+    except Exception:                                     # noqa: BLE001
+        log.info("naming the changes", exc_info=True)
+        named = None
     res = overlay.slip_sheet(here, there, results, label)
-    # clouds on every change, and the desktop's own takeoff there flagged
-    marks = overlay.cloud_ops(results, "old", "Changed in " + other_label)
+    # clouds on every change, numbered with a summary beside the sheet
+    # (Dec 29), and the desktop's own takeoff there flagged
+    marks = revitems.ops(here, named, "old", results,
+                         "Changed in " + other_label) \
+        if named is not None else \
+        overlay.cloud_ops(results, "old", "Changed in " + other_label)
     flags = overlay.flag_ops(here, results, "old")
     for pno, kind, payload in marks + flags:
         try:
@@ -728,6 +805,7 @@ webapi.CALLS.update({
     "pages_trim": pages_trim, "pages_duplicates": pages_duplicates,
     "pages_straighten": pages_straighten,
     "compare_overlay": compare_overlay, "toolset_read": toolset_read,
+    "compare_change_list": compare_change_list,
     "pages_reverse": pages_reverse, "word_count": word_count,
     "export_excel": export_excel,
     "tags_get": tags_get, "tag_picture": tag_picture, "tags_set": tags_set,
@@ -1109,11 +1187,40 @@ def external_issue(path, out):
              ", ".join(sorted(meta))],
             ["PASS" if len(copy) == len(doc) else "FAIL", "Every page is there",
              f"{len(copy)} of {len(doc)}"]]
+    # Dec 29: a markup's unit cost, scope and audit record are gone too
+    keys = sum(1 for pg in copy for a in (pg.annots() or [])
+               for k in pdfcore2.MARKUP_PRIVATE_KEYS
+               if copy.xref_get_key(a.xref, k)[0] != "null")
+    rows.insert(1, ["PASS" if not keys else "FAIL",
+                    "Price and cost fields on markups",
+                    f"{keys} found" if keys else ""])
     return {"out": out, "left_out": labels, "rows": rows, "pages": len(copy),
             "bytes": os.path.getsize(out),
             "bad": any(r[0] != "PASS" for r in rows)}
 
-webapi.CALLS.update({"sanitize": sanitize, "external_issue": external_issue})
+
+
+def review_copy(path, out, drawings=True):
+    """File > Export > Review Copy (no unit prices), Dec 29 (gap 32), as the
+    desktop does it (reviewcopy.make): the drawings with the takeoff
+    markups, then a quantity list, with every unit price taken out of the
+    file. The browser's takeoff is turned into measurements first. The
+    saved copy is opened again and searched for each unit price; when one
+    is found the copy is deleted ("bad"). The job isn't changed.
+    -> {"out", "lines", "prices", "left_out", "dropped", "rows", "bad",
+    "message"}"""
+    from . import reviewcopy
+    doc = webapi._open(path)
+    _OPEN.append(doc)
+    r = reviewcopy.make(doc, out, allow_unprotected=not doc.is_encrypted,
+                        drawings=bool(drawings))
+    r["dropped"] = [list(x) for x in r["dropped"]]
+    r["message"] = reviewcopy.message(r, os.path.basename(out))
+    return r
+
+
+webapi.CALLS.update({"sanitize": sanitize, "external_issue": external_issue,
+                     "review_copy": review_copy})
 
 for _name, _fn in list(webapi.CALLS.items()):
     if getattr(_fn, "__module__", "") == __name__ and \

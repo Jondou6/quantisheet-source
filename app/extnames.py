@@ -192,6 +192,23 @@ CLOUD_AI_MODELS = (                         # (model id, what to tell the user)
     ("claude-haiku-5-5", "Fastest and cheapest"),
 )
 
+# ---- the desktop AI apps Review > Connect AI Apps sets up (app/ai_connect.py)
+# Dec 29 (gap 7): the Cloud AI desktop app keeps its local (stdio) MCP
+# servers under "mcpServers" in this JSON file, in this folder of the
+# per-user app data folder (%APPDATA% on Windows, ~/Library/Application
+# Support on the Mac, ~/.config on Linux). Its Microsoft Store copy keeps
+# the folder inside its package's own LocalCache\Roaming instead.
+CLOUD_AI_APP_DIR = "Claude"
+CLOUD_AI_APP_CONFIG = "claude_desktop_config.json"
+CLOUD_AI_APP_PACKAGES = "Claude_*"           # %LOCALAPPDATA%\Packages\<this>
+# The Preset B desktop app shares its MCP servers with its coding agent:
+# [mcp_servers.<name>] tables (command, args) in config.toml in this
+# folder of the home folder, or in the folder the environment variable
+# names.
+PRESET_B_APP_HOME = ".codex"
+PRESET_B_APP_HOME_ENV = "CODEX_HOME"
+PRESET_B_APP_CONFIG = "config.toml"
+
 # ---- preset_a..d: other online AI services (app/ai/compat.py) ---------------
 # (id, what the user sees, the address before /chat/completions)
 AI_PRESETS = (

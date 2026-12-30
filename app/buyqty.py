@@ -6,6 +6,10 @@ allowance, always rounded UP to whole ones.
 The rules are kept with the job (quantisheet_buy.json, by item name), so
 the Quantities panel and the totals show "buy 47 sheets" next to the
 measured total.
+
+Dec 29 (gap 26): a rule can also be "mode" "stock" (steel, pipe, conduit
+and rebar nested onto stock lengths, with the leftover) or "mode" "mesh"
+(welded wire mesh in whole sheets with a lap): buylength.py.
 """
 import json
 import math
@@ -26,10 +30,18 @@ def rules(doc):
     return {}
 
 
+def _save(doc, d):
+    embfiles.put(doc, FILE, json.dumps(d).encode("utf-8"),
+                 "QuantiSheet job data")
+
+
 def set_rule(doc, group, per, unit="each", waste=0.0):
-    """Set (per > 0) or clear (per falsy) the rule for an item."""
+    """Set (per > 0) or clear (per falsy) the rule for an item. Clearing
+    leaves a stock-length or mesh rule alone (its own tab clears it)."""
     d = rules(doc)
     if not per:
+        if (d.get(group) or {}).get("mode"):
+            return d
         d.pop(group, None)
     else:
         per = float(per)
@@ -40,8 +52,20 @@ def set_rule(doc, group, per, unit="each", waste=0.0):
             raise ValueError("waste must be 0-500 %")
         d[group] = {"per": per, "unit": str(unit or "each").strip() or
                     "each", "waste": waste}
-    embfiles.put(doc, FILE, json.dumps(d).encode("utf-8"),
-                 "QuantiSheet job data")
+    _save(doc, d)
+    return d
+
+
+def set_special(doc, group, rule, mode):
+    """Set a stock-length or mesh rule (from buylength.stock_rule /
+    mesh_rule), or with rule None clear the item's rule of that mode."""
+    d = rules(doc)
+    if rule is None:
+        if (d.get(group) or {}).get("mode") == mode:
+            d.pop(group, None)
+    else:
+        d[group] = dict(rule)
+    _save(doc, d)
     return d
 
 
@@ -60,8 +84,20 @@ def summary(doc, totals):
     """{group: (buy, unit)} for {(group, type, unit): total} totals."""
     rs = rules(doc)
     out = {}
-    for (group, _t, _u), total in totals.items():
+    items = None
+    for (group, mtype, unit), total in totals.items():
         r = rs.get(group or "")
+        if r and r.get("mode") == "stock":
+            if mtype != "length":
+                continue
+            from . import annotate, buylength
+            if items is None:
+                items = annotate.totals_items(doc)
+            res = buylength.best_nest(buylength.pieces_of(items, group), r)
+            if res and res["buy"]:
+                out[group] = (res["buy"],
+                              f"x {res['stock']:g} {unit} {r['unit']}")
+            continue
         if r:
             n = buy(total, r)
             if n is not None:

@@ -1,4 +1,4 @@
-"""Dec 12 (Jon: close STACK's gaps): the Regional Cost Database, Excel
+"""Dec 12 (Jon: close the Dec 12 comparison gaps): the Regional Cost Database, Excel
 Live Sync and the Sync Folder - cores, desktop windows and web calls."""
 import json
 import os

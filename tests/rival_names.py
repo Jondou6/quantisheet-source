@@ -13,15 +13,9 @@ them all"). tests/test_no_rival_names.py checks every file against these.
 """
 import re
 
-NAMES = ("Adobe", "Acrobat", "Bluebeam", "Revu", "Stirling", "Togal",
-         "StackCT", "On-Screen Takeoff", "Foxit", "PDF-XChange", "Nitro",
-         "Trimble", "PlanGrid", "Buildertrend", "Kreo",
-         "eTakeoff", "Beam AI", "PlanRadar", "Jobber", "Housecall Pro",
-         "ServiceTitan", "Fieldwire", "Houzz", "zzTakeoff", "Accubid",
-         "McCormick", "FastDUCT", "FastPIPE", "AGTEK", "LiveCount",
-         "Square Takeoff", "CompanyCam", "Raken", "PreconSuite",
-         # outside AI reviewers named in old comments
-         "Venice")
+NAMES = ()   # left out of the published source
+# as written: STACK (the takeoff product) in capitals; "stack" is a word
+NAMES_CASED = ()
 
 # any case
 PARTNERS = ("PlanSwift", "Procore", "Autodesk", "BuildingConnected", "Revit",
@@ -60,7 +54,8 @@ def _inside(names, cased=()):
     return "|".join(out)
 
 
-RIVALS = re.compile(r"\b(" + _alt(NAMES) + r")\b", re.I)
+RIVALS = re.compile(r"\b(" + _alt(NAMES) + r")\b" if NAMES
+                    else r"(?!x)x", re.I)
 PATTERN = re.compile(r"\b((?i:" + _alt(NAMES + PARTNERS) + r")|" +
-                     _alt(PARTNERS_CASED) + r")\b|" +
+                     _alt(PARTNERS_CASED + NAMES_CASED) + r")\b|" +
                      _inside(PARTNERS, PARTNERS_CASED))

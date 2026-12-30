@@ -71,9 +71,18 @@ const srv = http.createServer((q, r) => {
   const msg = await page.evaluate(() => document.querySelector('#qsPdf .msg').textContent);
   say(/^2 sheet\(s\) changed/.test(msg), 'it says what it found: ' + msg);
   say(said.length === 1 && /Which is the newer issue/.test(said[0]), 'it asked which issue is newer');
-  const rows = await page.evaluate(() => [...document.querySelectorAll('#qsPdf .body table tr')].slice(1).map((tr) => [...tr.children].map((c) => c.textContent).join(' / ')));
+  const rows = await page.evaluate(() => [...document.querySelector('#qsPdf .body table').querySelectorAll('tr')].slice(1).map((tr) => [...tr.children].map((c) => c.textContent).join(' / ')));
   say(rows.length === 3 && /^A-101 \/ \d+ change\(s\)/.test(rows[0]) && /^A-102 \/ no change found/.test(rows[1]) && /^A-103 \/ added sheet/.test(rows[2]),
       'the list: ' + rows.join(' | '));
+  // Dec 29 (gap 18): the Changes List, each change named and numbered
+  const named = await page.evaluate(() => [...document.querySelectorAll('#qsPdf .qsRevItems tr')].slice(1).map((tr) => [...tr.children].map((c) => c.textContent).join(' / ')));
+  say(named.length >= 2 && named.every((x) => /^A-101 \/ \d \/ Linework (added|removed|changed) \/ 1$/.test(x)) && !!(await page.$('#qsPdf [data-a=cmplist]')),
+      'the Changes List names each change, with Check Against Change List: ' + named.join(' | '));
+  const [lc] = await Promise.all([page.waitForEvent('filechooser'), page.evaluate(() => document.querySelector('#qsPdf [data-a=cmplist]').click())]);
+  await lc.setFiles(path.join(WORK, 'Addendum 2 - change list.pdf'));
+  await page.waitForFunction(() => /change list/.test((document.querySelector('#qsPdf .qsRevMissing') || {}).textContent || ''), null, { timeout: 60000 });
+  const miss = await page.evaluate(() => document.querySelector('#qsPdf .qsRevMissing').textContent);
+  say(/Not on the change list \(1 sheet\(s\)\): A-103/.test(miss), 'Check Against Change List: ' + miss);
   const fits = await page.evaluate(() => { const b = document.querySelector('#qsPdf [data-a=cmpsave]'); const r = b.getBoundingClientRect();
     const bx = document.querySelector('#qsPdf .box').getBoundingClientRect();
     return r.width > 0 && r.right <= innerWidth + 1 && bx.right <= innerWidth + 1 && bx.left >= -1; });

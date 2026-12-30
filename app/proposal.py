@@ -82,6 +82,9 @@ def defaults(doc):
                      "per the drawings provided.",
             "inclusions": "", "exclusions": DEFAULT_EXCLUSIONS,
             "qualifications": "", "takeoff_notes": True,
+            # Dec 29 (gap 11): the estimate's assumptions list
+            # (estimating/linesource.py) on the proposal
+            "show_assumptions": True,
             "show_schedule": False, "crew_size": 4,
             # Dec 11: the Why Us section (whyus.py) and this job's own
             # lines for it
@@ -904,10 +907,19 @@ def make_packet(doc, data, comp=None, page=None):
     quals = _lines(data.get("qualifications"))
     if data.get("takeoff_notes", True):
         quals += takeoff_notes(doc)
+    assumed = []
+    if data.get("show_assumptions", True):
+        try:
+            from .estimating import linesource
+            assumed = linesource.assumptions(doc)
+        except Exception:                                 # noqa: BLE001
+            log.warning("assumptions left off the proposal", exc_info=True)
     for title, key in (("Qualifications", None),
+                       ("Assumptions", "\0assumed"),
                        ("Inclusions", "inclusions"),
                        ("Exclusions", "exclusions")):
-        items = quals if key is None else _lines(data.get(key))
+        items = quals if key is None else assumed if key == "\0assumed" \
+            else _lines(data.get(key))
         if items:
             w.heading(title)
             for it in items:

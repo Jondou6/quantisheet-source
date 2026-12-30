@@ -102,6 +102,10 @@ def clean(data):
                 pm.append({"page": t["page"], "n": n})
     if pm:
         out["page_mult"] = pm
+    # the job's measurement standard (gap 31): NRM2, CESMM, POMI
+    std = data.get("standard")
+    if isinstance(std, str) and std in ("nrm2", "cesmm", "pomi", "none"):
+        out["standard"] = std
     # Takeoff Areas (Dec 23): named boxes, two corners in the browser's
     # PDF coordinates
     areas = []
@@ -523,6 +527,12 @@ def page_mults(doc, data):
     for t in (data or {}).get("page_mult") or []:
         if t["page"] < doc.page_count:
             annotate.set_page_multiplier(doc, t["page"], t["n"])
+            n += 1
+    std = (data or {}).get("standard")
+    if std:                 # the measurement standard rides along (gap 31)
+        from . import measure_standards
+        if measure_standards.get(doc) != std:
+            measure_standards.set(doc, std)
             n += 1
     return n
 

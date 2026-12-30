@@ -67,6 +67,7 @@ class BidFormDialog(QDialog):
         lay.addWidget(QLabel("Alternates (number, description, amount):"))
         self.alts = _grid(["No.", "Description", "Amount"])
         lay.addWidget(self.alts)
+        self._prefill_alternates()
         lay.addWidget(QLabel("Unit prices (item number on the form, price):"))
         self.units = _grid(["No.", "Price"])
         lay.addWidget(self.units)
@@ -78,6 +79,26 @@ class BidFormDialog(QDialog):
         go.clicked.connect(lambda: self.run())
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
+
+    def _prefill_alternates(self):
+        """Dec 29 (gap 28): the alternates priced from the takeoff
+        (Takeoff > Base Bid & Alternates), each at the client's price."""
+        try:
+            from . import bidparts
+            data = bidparts.read(self.doc)
+            if not data["alternates"]:
+                return
+            amounts = bidparts.bid_form_amounts(self.doc, data)
+        except Exception:                                 # noqa: BLE001
+            return
+        rows = [(a, amounts[int(a["no"])]) for a in data["alternates"]
+                if a["no"].isdigit() and int(a["no"]) in amounts]
+        if len(rows) > self.alts.rowCount():
+            self.alts.setRowCount(len(rows))
+        for r, (a, amt) in enumerate(rows):
+            for c, v in enumerate((a["no"], a["desc"] or
+                                   bidparts.alt_name(a), f"{_c2(amt):.2f}")):
+                self.alts.setItem(r, c, QTableWidgetItem(v))
 
     def _pick(self):
         p, _ = QFileDialog.getOpenFileName(self, "Owner's Bid Form", "",

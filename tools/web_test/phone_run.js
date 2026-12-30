@@ -41,7 +41,7 @@ const srv = http.createServer((q, r) => {
   if (u.endsWith('/')) u += 'index.html';
   if (u.endsWith('/version.json')) {
     r.writeHead(200, { 'content-type': 'application/json' });
-    r.end('{"version":"test","estimate":true}');
+    r.end('{"version":"test","estimate":true,"later":["opencv-python"]}');
     return;
   }
   const f = path.join(DIR, u);

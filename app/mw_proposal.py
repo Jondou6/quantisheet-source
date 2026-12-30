@@ -49,6 +49,8 @@ class ProposalMixin:
                                 f"Could not create the proposal:\n{ex}")
             return None
         proposal.write(v.doc, data)          # remembered with the job
+        from . import revisions       # the bid as it went out (Dec 29)
+        revisions.pin_proposal(v.doc, data)
         self._doc_edited()
         src = self._path
         self.open_document(out, f"Proposal {data.get('number', '')}")
@@ -69,3 +71,4 @@ class ProposalMixin:
         """The proposal just opened, boxed, saved and ready to send."""
         from .esign_ui import open_packet
         return open_packet(self, spots, data, comp)
+

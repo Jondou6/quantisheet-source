@@ -37,9 +37,19 @@ competitor review's gap 2) it can also:
 Every change is saved into the PDF with the AI as its author, logged for
 Review > AI Changes in QuantiSheet, and can be undone from there or with
 undo_change. A measurement the AI draws waits for a person to accept it
-and is in no total until then. A PDF that is open in QuantiSheet is not
-changed (the open window would not know); the person types the request
-in that window instead.
+and is in no total until then.
+
+Dec 29 (gap 7): open_pdfs lists the PDFs open in QuantiSheet, and a call
+for one of them (or with no path: the one the person is looking at) goes
+to the running window through the live link (app/ai_live.py), when the
+person has ticked "Let AI apps work on the PDFs open here" in Review >
+Connect AI Apps (app/ai_connect.py writes this command into the AI apps'
+settings). There it reads the document as it is on screen and makes the
+changes in the window, as Ask AI to Make Changes does. Without the live
+link a PDF that is open in QuantiSheet is not changed (the open window
+would write over it); the person types the request in that window
+instead. A PDF the person has open may be read and changed even when it
+is outside the --folder folders: they chose to open it.
 
 --folder limits it to PDFs under those folders (any number). Without one
 it reads any PDF path the assistant names, as the person running it
@@ -62,6 +72,10 @@ MAX_TEXT = 20000                 # characters of one page's text
 MAX_LINE = 4 * 1024 * 1024       # one request
 
 
+FIGURES = ("The figures in `did` are QuantiSheet's own (the user sees the "
+           "same words in Review > AI Changes): quote them as they are.")
+
+
 class ToolError(ValueError):
     """A problem the assistant should be told about (isError result)."""
 
@@ -74,13 +88,26 @@ def _schema(props, required=()):
 
 
 PATH = {"type": "string",
-        "description": "Full path of a PDF file on this computer."}
+        "description": "Full path of a PDF file on this computer. Leave "
+                       "it out for the PDF the user is looking at in "
+                       "QuantiSheet (see open_pdfs)."}
+
+OPEN_PDFS = {
+    "name": "open_pdfs",
+    "description": "The PDFs open in QuantiSheet right now: path, pages, "
+                   "the page shown, which one the user is looking at and "
+                   "whether it has unsaved changes. The other tools work "
+                   "on an open PDF as it is on screen (unsaved markups "
+                   "included), and changes to it appear there at once. "
+                   "Leave path out to use the one the user is looking at.",
+    "inputSchema": _schema({})}
 
 TOOLS = [
+    OPEN_PDFS,
     {"name": "pdf_info",
      "description": "Pages, sheet sizes, title, and how many markups and "
                     "takeoff measurements a PDF has.",
-     "inputSchema": _schema({"path": PATH}, ["path"])},
+     "inputSchema": _schema({"path": PATH})},
     {"name": "search_text",
      "description": "Find a word or phrase in a PDF (case does not "
                     "matter). Returns page numbers (from 1) and a "
@@ -90,25 +117,24 @@ TOOLS = [
          "query": {"type": "string", "minLength": 1},
          "max_results": {"type": "integer", "minimum": 1,
                          "maximum": 500, "default": 50}},
-         ["path", "query"])},
+         ["query"])},
     {"name": "page_text",
      "description": "The text of one page of a PDF (pages count from 1). "
                     "Long pages are cut at 20,000 characters.",
      "inputSchema": _schema({"path": PATH,
                              "page": {"type": "integer", "minimum": 1}},
-                            ["path", "page"])},
+                            ["page"])},
     {"name": "list_markups",
      "description": "Every markup in a PDF: page, kind, subject, comment, "
                     "author and review status. Optionally one page.",
      "inputSchema": _schema({"path": PATH,
-                             "page": {"type": "integer", "minimum": 1}},
-                            ["path"])},
+                             "page": {"type": "integer", "minimum": 1}})},
     {"name": "takeoff_quantities",
      "description": "The takeoff measurements in a PDF made with "
                     "QuantiSheet, grouped by subject, kind and unit, with "
                     "totals. Measurements still waiting for review are "
                     "listed apart and left out of the totals.",
-     "inputSchema": _schema({"path": PATH}, ["path"])},
+     "inputSchema": _schema({"path": PATH})},
     {"name": "find_text",
      "description": "Where a word or phrase is on the pages of a PDF: the "
                     "page and the rectangle [x0, y0, x1, y1] in points "
@@ -117,14 +143,14 @@ TOOLS = [
      "inputSchema": _schema({
          "path": PATH,
          "query": {"type": "string", "minLength": 1},
-         "page": {"type": "integer", "minimum": 1}}, ["path", "query"])},
+         "page": {"type": "integer", "minimum": 1}}, ["query"])},
     {"name": "page_lines",
      "description": "One page's lines of text with where each is: [x0, y0, "
                     "x1, y1, text], in points from the page's top-left "
                     "corner, plus the page's size and takeoff scale.",
      "inputSchema": _schema({"path": PATH,
                              "page": {"type": "integer", "minimum": 1}},
-                            ["path", "page"])},
+                            ["page"])},
     {"name": "search_prices",
      "description": "Search the price database (cost books) by words in "
                     "the code or description. Returns unit, material, "
@@ -146,11 +172,19 @@ def _change_tools():
                         "on the estimate, edit or delete markups, name "
                         "sheets, set scales. Only make "
                         "changes the user asked for. The changes are "
-                        "saved into the file, logged, and can be undone "
+                        "saved into the file (or, for a PDF open in "
+                        "QuantiSheet, made in the open window, where the "
+                        "user sees them at once and saves them), logged, "
+                        "and can be undone "
                         "with undo_change; tell the user what was changed "
                         "and that Review > AI Changes in QuantiSheet lists "
                         "and undoes it. Measurements wait for the user to "
-                        "accept them in QuantiSheet. Set preview true to "
+                        "accept them in QuantiSheet. Each line of the "
+                        "result's `did` is QuantiSheet's own wording with "
+                        "its own figures (lengths, areas, counts): when "
+                        "you report a quantity, give those figures, not "
+                        "your own; the user sees the same words in AI "
+                        "Changes. Set preview true to "
                         "check the changes without making them.\n\n"
                         + aichange.VOCABULARY,
          "inputSchema": _schema({
@@ -162,19 +196,18 @@ def _change_tools():
                          "description": "What the user asked for, in "
                                         "their words (kept in the log)."},
              "preview": {"type": "boolean", "default": False}},
-             ["path", "changes"])},
+             ["changes"])},
         {"name": "list_changes",
          "description": "What the AI has changed in a PDF, newest first: "
                         "when, the request, each change, and whether it "
                         "was undone.",
-         "inputSchema": _schema({"path": PATH}, ["path"])},
+         "inputSchema": _schema({"path": PATH})},
         {"name": "undo_change",
          "description": "Take one AI change back out of a PDF (the newest "
                         "one unless change_id names another from "
                         "list_changes).",
          "inputSchema": _schema({"path": PATH,
-                                 "change_id": {"type": "string"}},
-                                ["path"])},
+                                 "change_id": {"type": "string"}})},
     ]
 
 
@@ -228,7 +261,7 @@ class Server:
         return page - 1
 
     # -- tools
-    def pdf_info(self, path):
+    def pdf_info(self, path=None):
         from . import annotate
         doc = self._open(path)
         try:
@@ -248,7 +281,7 @@ class Server:
         finally:
             doc.close()
 
-    def search_text(self, path, query, max_results=50):
+    def search_text(self, path=None, query="", max_results=50):
         q = (query or "").strip()
         if not q:
             raise ToolError("Give something to search for.")
@@ -274,7 +307,7 @@ class Server:
         finally:
             doc.close()
 
-    def page_text(self, path, page):
+    def page_text(self, path=None, page=1):
         doc = self._open(path)
         try:
             pno = self._page(doc, page)
@@ -284,7 +317,7 @@ class Server:
         finally:
             doc.close()
 
-    def list_markups(self, path, page=None):
+    def list_markups(self, path=None, page=None):
         from . import aichange, annotate
         doc = self._open(path)
         try:
@@ -321,7 +354,7 @@ class Server:
         finally:
             doc.close()
 
-    def takeoff_quantities(self, path):
+    def takeoff_quantities(self, path=None):
         from . import annotate
         doc = self._open(path)
         try:
@@ -351,7 +384,7 @@ class Server:
         finally:
             doc.close()
 
-    def find_text(self, path, query, page=None):
+    def find_text(self, path=None, query="", page=None):
         from . import aichange
         doc = self._open(path)
         try:
@@ -363,7 +396,7 @@ class Server:
         finally:
             doc.close()
 
-    def page_lines(self, path, page):
+    def page_lines(self, path=None, page=1):
         from . import aichange
         doc = self._open(path)
         try:
@@ -399,8 +432,10 @@ class Server:
             raise ToolError(
                 "That PDF is open in QuantiSheet, so it wasn't changed "
                 "(the open window would overwrite the change). The user "
-                "can type the request there - Review > Ask AI to Make "
-                "Changes - or close the PDF and ask again.")
+                "can let AI apps work on the PDFs open there (Review > "
+                "Connect AI Apps, \"Let AI apps work on the PDFs open "
+                "here\"), type the request there - Review > Ask AI to "
+                "Make Changes - or close the PDF and ask again.")
         if not os.access(p, os.W_OK):
             doc.close()
             raise ToolError("That PDF is read-only.")
@@ -431,7 +466,7 @@ class Server:
                 except OSError:
                     pass
 
-    def make_changes(self, path, changes, request="", preview=False):
+    def make_changes(self, path=None, changes=(), request="", preview=False):
         from . import aichange
         doc, p = self._open_to_change(path)
         try:
@@ -462,7 +497,7 @@ class Server:
                                 "changed.") from None
             aichange.record_step(key, step, os.path.basename(p))
             out = {"changed": True, "change_id": step["id"],
-                   "did": step["changes"], "cant": cant,
+                   "did": step["changes"], "figures": FIGURES, "cant": cant,
                    "undo": "undo_change takes this back; in QuantiSheet, "
                            "Review > AI Changes lists it."}
             if step.get("failed"):
@@ -477,7 +512,7 @@ class Server:
             if not doc.is_closed:
                 doc.close()
 
-    def list_changes(self, path):
+    def list_changes(self, path=None):
         from . import aichange
         doc = self._open(path)
         try:
@@ -487,7 +522,7 @@ class Server:
         return {"changes": [aichange.public_step(s)
                             for s in reversed(steps)]}
 
-    def undo_change(self, path, change_id=None):
+    def undo_change(self, path=None, change_id=None):
         from . import aichange
         doc, p = self._open_to_change(path)
         try:
@@ -550,6 +585,61 @@ class Server:
         return {"query": query, "items": items}
 
     # -- protocol
+    # -- the live link (app/ai_live.py): PDFs open in QuantiSheet
+    def _live(self):
+        """The running QuantiSheet's live link, or None. Asked once a
+        call: QuantiSheet may have been opened or closed since."""
+        try:
+            from . import ai_live
+            return ai_live.client()
+        except Exception:                                 # noqa: BLE001
+            log.debug("live link not reached", exc_info=True)
+            return None
+
+    def open_pdfs(self):
+        live = self._live()
+        if live is None:
+            return {"connected": False, "open": [], "note": (
+                "QuantiSheet isn't open, or it isn't letting AI apps work "
+                "on its open PDFs (Review > Connect AI Apps). Give the "
+                "full path of a PDF instead.")}
+        return {"connected": True, "open": live.ask("open")}
+
+    def _route(self, name, args):
+        """Send a call for a PDF open in QuantiSheet there. Returns its
+        result, or None to do it here from the file."""
+        props = next(t for t in self.tools
+                     if t["name"] == name)["inputSchema"]["properties"]
+        if "path" not in props:
+            return None
+        live = self._live()
+        path = args.get("path")
+        if live is None:
+            if path is None:
+                raise ToolError(
+                    "Give the full path of a PDF. (Leaving it out means "
+                    "the PDF the user is looking at in QuantiSheet, and "
+                    "QuantiSheet isn't open or isn't letting AI apps work "
+                    "on its open PDFs: Review > Connect AI Apps.)")
+            return None
+        opened = live.ask("open")
+        if path is None:
+            if not any(o.get("looking_at") for o in opened):
+                raise ToolError("No PDF is open in QuantiSheet. Ask the "
+                                "user to open one, or give a full path.")
+        else:
+            want = os.path.normcase(os.path.realpath(
+                os.path.expanduser(path.strip())))
+            hit = [o for o in opened if o.get("path") and os.path.normcase(
+                os.path.realpath(o["path"])) == want]
+            if not hit:
+                return None
+            path = hit[0]["path"]
+        return live.ask("call", timeout_ms=300000, path=path, name=name,
+                        args={k: v for k, v in args.items() if k != "path"},
+                        client=self.client,
+                        allow_changes=self.allow_changes)
+
     def call_tool(self, name, args):
         fn = {t["name"]: getattr(self, t["name"])
               for t in self.tools}.get(name)
@@ -582,6 +672,11 @@ class Server:
             if want == "integer" and ((lo is not None and v < lo) or
                                       (hi is not None and v > hi)):
                 raise ToolError(f"{k} is out of range.")
+        if "path" in args and not args["path"].strip():
+            raise ToolError("Give the full path of a PDF file.")
+        done = self._route(name, args)
+        if done is not None:
+            return done
         return fn(**args)
 
     def handle(self, msg):
@@ -612,7 +707,9 @@ class Server:
                     "QuantiSheet reads construction PDFs on this computer: "
                     "drawings, specs, markups and takeoff quantities, and "
                     "searches its price database. Paths are full file "
-                    "paths; pages count from 1. " + (
+                    "paths; pages count from 1. open_pdfs lists the PDFs "
+                    "open in QuantiSheet; leave path out to work on the "
+                    "one the user is looking at. " + (
                         "It can also change a PDF with make_changes: only "
                         "when the user asks for a change, and tell them "
                         "what was changed. Every change is logged and "

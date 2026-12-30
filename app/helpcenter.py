@@ -157,6 +157,10 @@ tut("markup", "Markup and review", "Markups, Tool Chest and the Markups "
      "set statuses, add columns, export a summary.",
      "Right-click a markup > <b>Create RFI</b> to turn a question into a "
      "numbered RFI with the markup attached."],
+    ["Edit > <b>Copy Snippet</b> keeps a boxed area as lines and text with "
+     "its scale; <b>Paste Snippet at True Scale</b> sizes it to the sheet "
+     "you click on. Markup > <b>Door Symbol</b>: drag across an opening "
+     "for a leaf and swing drawn to scale."],
     try_=["Cloud"])
 
 tut("compare", "Markup and review", "Compare revisions", 4,
@@ -553,7 +557,10 @@ tut("civil", "AI tools", "Civil and sewer takeoff: pipe, manholes, depth",
      "bedding, backfill, haul-off and shoring. Add Trench pavement "
      "restoration or dewatering assemblies where they apply."],
     ["The Check column compares traced length with the LF written in the "
-     "labels."],
+     "labels.",
+     "Civil > <b>Check Pipe Crossings</b> reads each profile: the level of "
+     "every crossing, the clearance to the main pipe (clash, too close, "
+     "ok) and both readings of a digit a scan blurred."],
     ["Trade Takeoff (Pipe, Duct, Devices, Roof, Rebar, Earthwork)"])
 
 tut("voice", "AI tools", "Voice commands", 2,
@@ -1102,6 +1109,13 @@ tut("exports", "Working together", "Export: Excel, Word, CAD and images",
      "For people outside the company: File > Export > <b>External Issue "
      "(strip pricing)</b> keeps markups and removes prices, margins and job "
      "data.",
+     "Plans that come by email: File > <b>Email Plans In</b> takes off "
+     "plans emailed to your own address with +takeoff added, on this "
+     "computer, and keeps each takeoff for your check before Send Back.",
+     "To have a GC or owner check your quantities: File > Export > "
+     "<b>Review Copy (no unit prices)</b> saves the drawings with the "
+     "takeoff and a list of every line's quantity, with the unit prices "
+     "taken out of the file and the copy checked for them.",
      "PDF Management > <b>Remove Hidden Information</b> removes metadata, "
      "scripts, attachments and hidden text before you send a file; it tells "
      "you if a damaged file kept anything."],
@@ -1150,7 +1164,12 @@ MORE_TIPS = {
                "under Columns & Statuses; a checker sets one instead of "
                "deleting someone's markup."],
     "compare": ["Quick Compare (Same Sheets) is fastest when old and new are "
-                "the same sheet at the same size."],
+                "the same sheet at the same size.",
+                "Changes List names each change with its old and new value "
+                "(Dimension 12'-0\" \u2192 14'-6\"); Cloud Changes numbers "
+                "the clouds to match, with a summary beside the sheet. Check "
+                "Against Change List finds changed sheets the addendum "
+                "doesn't name."],
     "scale": ["<b>Auto Scale</b> reads the scale printed on every sheet at "
               "once; Check Against Dimensions confirms it from the drawing's "
               "own dimension strings.",

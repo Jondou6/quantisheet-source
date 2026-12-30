@@ -19,7 +19,7 @@
 (function () {
   "use strict";
   // the top row's tools that go under More on a mouse screen
-  const MORE = ["qsWebPdf", "qsWebMarkups", "qsWebBidPrep", "qsWebAsk", "qsWebBidBoard", "qsWebSync", "qsWebHome",
+  const MORE = ["qsWebPdf", "qsWebMarkups", "qsWebBidPrep", "qsWebAsk", "qsWebAiApp", "qsWebBidBoard", "qsWebSync", "qsWebHome",
                 "qsWebRfi", "qsWebCount", "qsWebChat", "qsWeb3D", "qsWebField", "qsWebSite",
                 "qsWebTranslate", "qsWebCalc"];
   const DESK = "html body:not(.qsTablet):not(.qsPhone) #toolbarViewerRight ";

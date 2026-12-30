@@ -25,7 +25,7 @@ def _it(v, right=False):
 
 class AuditDialog(QDialog):
     COLS = ["Sheet", "Group", "Quantity", "Taken by", "Taken", "How",
-            "Confidence", "Scale", "Revision", "Status"]
+            "Confidence", "Scale", "Revision", "Status", "Measuring rule"]
 
     def __init__(self, window, tab=0):
         super().__init__(window)
@@ -142,7 +142,8 @@ class AuditDialog(QDialog):
                     f"{_c2(r['value']):,.2f} {r['unit']}", r["author"],
                     r["taken"].replace("T", " ")[:16],
                     audit.METHODS.get(r["method"], r["method"]), conf,
-                    r["scale"], r["revision"], r["status"])
+                    r["scale"], r["revision"], r["status"],
+                    r.get("rule", ""))
             for c, val in enumerate(vals):
                 it = _it(val, c in (2, 6))
                 if c == 0:

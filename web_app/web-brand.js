@@ -66,7 +66,7 @@
     more.appendChild(document.createTextNode(
       "This is the browser version. QuantiSheet is also an app for Windows, " +
       "iPhone, iPad, Android and Linux, and the Mac app is coming soon. " +
-      "The Windows and Linux apps add AI takeoff. "));
+      "The apps add automatic takeoff: rooms, walls, scales and AI Takeoff. "));
     var a = el("a", { id: "qsBrandMoreLink", href: APPS },
       "color:#0e6a60;font-weight:600;white-space:nowrap");
     a.textContent = "See the downloads";

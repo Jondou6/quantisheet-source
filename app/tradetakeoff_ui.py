@@ -327,6 +327,13 @@ class LegendTab(_Tab):
                          "out and counted on every sheet (turned copies "
                          "too), named by its description.",
                          "Count Legend Symbols")
+        # Dec 29 (gap 29): letters at a symbol make it another item (WP,
+        # GFCI) or another device (J, S3): app/symbol_mods.py
+        from PySide6.QtWidgets import QCheckBox
+        self.split = QCheckBox("Split by the letters at each symbol (WP, "
+                               "GFCI; J and S counted apart)")
+        self.split.setChecked(True)
+        self.form.insertWidget(1, self.split)
 
     def find(self):
         doc = self.view.doc
@@ -353,6 +360,9 @@ class LegendTab(_Tab):
         finally:
             stopped = dlg.wasCanceled()
             dlg.close()
+        if self.data and self.split.isChecked():
+            from . import symbol_mods
+            self.data = symbol_mods.split_found(doc, self.data)
         self._fill([["", f["name"], len(f["hits"]),
                      len({h["page"] for h in f["hits"]})]
                     for f in self.data], [True] * len(self.data))
