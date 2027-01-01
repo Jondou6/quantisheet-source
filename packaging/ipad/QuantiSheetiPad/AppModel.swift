@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 #if DEBUG
 import PDFKit
@@ -143,7 +144,7 @@ final class AppModel: ObservableObject {
 
     // MARK: exports from the web app
 
-    private var exports: [String: (name: String, data: Data)] = [:]
+    private var exports: [String: (name: String, data: Data, print: Bool)] = [:]
 
     func handleBridgeMessage(_ body: Any) {
         guard let dict = body as? [String: Any], let type = dict["type"] as? String else { return }
@@ -170,7 +171,10 @@ final class AppModel: ObservableObject {
             alertMessage = "\(name) couldn't be opened. \(message)"
         case "exportBegin":
             if let id = dict["id"] as? String {
-                exports[id] = (name: Self.safeFileName(dict["name"] as? String ?? "QuantiSheet"), data: Data())
+                // print: the web app's Print made a print-ready PDF (sharp
+                // lines) for the system print screen (AirPrint)
+                exports[id] = (name: Self.safeFileName(dict["name"] as? String ?? "QuantiSheet"), data: Data(),
+                               print: dict["print"] as? Bool ?? false)
             }
         case "exportChunk":
             if let id = dict["id"] as? String, let b64 = dict["data"] as? String,
@@ -179,7 +183,11 @@ final class AppModel: ObservableObject {
             }
         case "exportEnd":
             if let id = dict["id"] as? String, let item = exports.removeValue(forKey: id) {
-                saveExport(name: item.name, data: item.data)
+                if item.print && Self.looksLikePDF(item.data) {
+                    printPDF(name: item.name, data: item.data)
+                } else {
+                    saveExport(name: item.name, data: item.data)
+                }
             }
         case "log":
             #if DEBUG
@@ -187,6 +195,30 @@ final class AppModel: ObservableObject {
             #endif
         default:
             break
+        }
+    }
+
+    /// Print: the print-ready PDF the web app made (Jan 1, 2027: the
+    /// drawing as lines, at the size and scale chosen in Print Preview)
+    /// goes to iOS's own print screen. Without a printer service the share
+    /// sheet opens instead (Save to Files, AirDrop, Print...).
+    private func printPDF(name: String, data: Data) {
+        guard UIPrintInteractionController.isPrintingAvailable,
+              UIPrintInteractionController.canPrint(data) else {
+            if let url = writeTemp(name: name, data: data) { exported = ExportedFile(url: url) }
+            return
+        }
+        let info = UIPrintInfo(dictionary: nil)
+        info.outputType = .general
+        info.jobName = (name as NSString).deletingPathExtension
+        let pic = UIPrintInteractionController.shared
+        pic.printInfo = info
+        pic.printingItem = data
+        pic.present(animated: true) { [weak self] _, _, error in
+            guard let error else { return }
+            Task { @MainActor in
+                self?.alertMessage = "Printing didn't start. \(error.localizedDescription)"
+            }
         }
     }
 

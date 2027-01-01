@@ -57,3 +57,11 @@ Mail, Print).
 
 CI: `.github/workflows/ipad-build.yml` (macos-26, branch `ipad`) tests an
 iPad simulator and an iPhone simulator. Apple portal: `APPLE_STEPS.md`.
+
+## Printing
+The web app's Print Preview (web build w10f and later) makes one
+print-ready PDF (the drawing kept as lines) and hands it over marked for
+printing (`exportBegin` with `print: true`). `AppModel.printPDF` sends it to
+iOS's print screen (AirPrint, `UIPrintInteractionController`); without
+printing the share sheet opens instead. Older web builds keep the share
+sheet, which has Print too.
