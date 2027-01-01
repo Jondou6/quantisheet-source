@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentResolver;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -16,6 +17,14 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.ParcelFileDescriptor;
+import android.print.PageRange;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
+import android.graphics.pdf.PdfRenderer;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
@@ -111,10 +120,13 @@ public final class MainActivity extends Activity {
     private static final class Export {
         final File file;
         final OutputStream out;
+        /** Print Preview's print-ready PDF: for Android's print screen. */
+        final boolean print;
 
-        Export(File file, OutputStream out) {
+        Export(File file, OutputStream out, boolean print) {
             this.file = file;
             this.out = out;
+            this.print = print;
         }
     }
 
@@ -532,7 +544,8 @@ public final class MainActivity extends Activity {
                 File dir = new File(ExportProvider.root(this), UUID.randomUUID().toString());
                 if (!dir.mkdirs()) throw new IOException("no room for " + dir);
                 File file = new File(dir, safeFileName(msg.optString("name", "QuantiSheet")));
-                exports.put(msg.optString("id"), new Export(file, new FileOutputStream(file)));
+                exports.put(msg.optString("id"), new Export(file, new FileOutputStream(file),
+                        msg.optBoolean("print", false)));
                 break;
             }
             case "exportChunk": {
@@ -544,8 +557,10 @@ public final class MainActivity extends Activity {
                 Export e = exports.remove(msg.optString("id"));
                 if (e != null) {
                     e.out.close();
-                    Log.i(TAG, "QS export " + e.file.getName() + " " + e.file.length());
-                    main.post(() -> exportFinished(e.file));
+                    Log.i(TAG, "QS export " + e.file.getName() + " " + e.file.length()
+                            + (e.print ? " (print)" : ""));
+                    if (e.print && looksLikePdf(e.file)) main.post(() -> printPdf(e.file));
+                    else main.post(() -> exportFinished(e.file));
                 }
                 break;
             }
@@ -554,6 +569,80 @@ public final class MainActivity extends Activity {
                 break;
             default:
                 break;
+        }
+    }
+
+    // ---- printing ----------------------------------------------------------------
+
+    /**
+     * Print (Jan 1, 2027): the web app's Print Preview makes one print-ready
+     * PDF (the drawing kept as lines, at the size and scale chosen there) and
+     * hands it over marked for printing. It goes to Android's own print
+     * screen (PrintManager): any printer with a print service, or Save as
+     * PDF. The web view itself has no window.print. Without a print service
+     * the file is offered to save or share instead.
+     */
+    private void printPdf(File file) {
+        if (isFinishing()) return;
+        PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+        String job = file.getName().replaceAll("(?i)\\.pdf$", "");
+        if (pm == null) {
+            offerFile("Print", "This device has no printing. Save the PDF or share it to a printer's app.", file);
+            return;
+        }
+        try {
+            pm.print(job, new PdfFileAdapter(file, job), new PrintAttributes.Builder().build());
+        } catch (RuntimeException e) {
+            Log.w(TAG, "print: " + e);
+            offerFile("Print", "The print screen didn't open (" + e.getMessage()
+                    + "). Save the PDF or share it to a printer's app.", file);
+        }
+    }
+
+    /** Hands a finished PDF file to the print framework as it is. */
+    static final class PdfFileAdapter extends PrintDocumentAdapter {
+        private final File file;
+        private final String name;
+
+        PdfFileAdapter(File file, String name) {
+            this.file = file;
+            this.name = name;
+        }
+
+        static int pageCount(File file) {
+            try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+                 PdfRenderer r = new PdfRenderer(fd)) {
+                return r.getPageCount();
+            } catch (Exception | LinkageError e) {
+                return PrintDocumentInfo.PAGE_COUNT_UNKNOWN;
+            }
+        }
+
+        @Override
+        public void onLayout(PrintAttributes oldAttributes, PrintAttributes newAttributes,
+                             CancellationSignal cancel, LayoutResultCallback callback, Bundle extras) {
+            if (cancel.isCanceled()) {
+                callback.onLayoutCancelled();
+                return;
+            }
+            PrintDocumentInfo info = new PrintDocumentInfo.Builder(name + ".pdf")
+                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                    .setPageCount(pageCount(file))
+                    .build();
+            callback.onLayoutFinished(info, oldAttributes == null || !newAttributes.equals(oldAttributes));
+        }
+
+        @Override
+        public void onWrite(PageRange[] pages, ParcelFileDescriptor destination,
+                            CancellationSignal cancel, WriteResultCallback callback) {
+            try (InputStream in = new FileInputStream(file);
+                 OutputStream out = new FileOutputStream(destination.getFileDescriptor())) {
+                copy(in, out);
+                if (cancel.isCanceled()) callback.onWriteCancelled();
+                else callback.onWriteFinished(new PageRange[] {PageRange.ALL_PAGES});
+            } catch (IOException e) {
+                callback.onWriteFailed(e.getMessage());
+            }
         }
     }
 

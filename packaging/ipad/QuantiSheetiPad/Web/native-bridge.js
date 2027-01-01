@@ -411,7 +411,10 @@
       const blob = await (await fetch(href)).blob();
       const bytes = new Uint8Array(await blobBytes(blob));
       const id = "x" + Date.now() + Math.random().toString(16).slice(2);
-      post({ type: "exportBegin", id: id, name: name, mime: blob.type || "", size: bytes.length });
+      // data-qs-print: Print Preview's print-ready PDF, for the app's own
+      // print screen (AirPrint / Android's print service) instead of Save
+      post({ type: "exportBegin", id: id, name: name, mime: blob.type || "", size: bytes.length,
+             print: anchor.hasAttribute("data-qs-print") });
       const step = 3 * 1024 * 1024;          // 3 MB raw -> 4 MB base64
       for (let i = 0; i < bytes.length; i += step) {
         post({ type: "exportChunk", id: id, data: toBase64(bytes.subarray(i, i + step)) });
