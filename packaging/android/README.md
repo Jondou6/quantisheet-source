@@ -81,9 +81,19 @@ The bridge catches the web app's downloads and sends the bytes to the app.
   (`ACTION_CREATE_DOCUMENT`) or **Share** (the system share sheet, through
   the app's own read-only, non-exported `ExportProvider`).
 
+## Printing
+Android's web view has no `window.print`, so the web app's Print Preview
+(web build w10f and later) makes one print-ready PDF with the desktop's own
+planner (the drawing, markups and takeoff kept as lines, at the size and
+scale chosen) and hands it over like a download marked for printing
+(`exportBegin` with `print: true`, from `<a download data-qs-print>`).
+`MainActivity.printPdf` gives that file to Android's print screen
+(`PrintManager`, `PdfFileAdapter`): any printer with a print service, or
+Save as PDF. No permission is needed. A device without printing is offered
+Save to device or Share instead. Older web builds (without the flag) keep
+the old Save or Share.
+
 ## Not in this first version
-- Print from inside the app (Android's web view has no `window.print`).
-  Save or share the PDF and print it from there.
 - A phone-style layout for a phone on its side (see Layouts).
 
 ## Build
