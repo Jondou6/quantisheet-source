@@ -5,8 +5,11 @@
 name: macOS build
 
 on:
-  push:
-    branches: [mac, mac-port]
+  # PAUSED 2027-01-01: the GitHub Actions allowance is used up, and Mac minutes are billed even on
+  # public repositories. This no longer runs on every push; start it by hand from Actions, Run workflow.
+  # To undo, put back the push trigger below.
+  # push:
+  #   branches: [mac, mac-port]
   workflow_dispatch:
     inputs:
       runner:
